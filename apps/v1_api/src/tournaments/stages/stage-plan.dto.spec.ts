@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { StageAssignDto, StagePlanDto } from './stage-plan.dto';
+import { StageAddFixtureDto, StageAssignDto, StagePlanDto } from './stage-plan.dto';
 describe('stage plan nested DTO', () => {
   const config = () => ({ version: 1, stages: [{ key: 'main', name: '본선', pools: [{ key: 'league', name: '본선리그', format: 'league', capacity: 5, legs: 1, sources: [] }] }] });
   it('본선만 있는 구조를 검증하고 알 수 없는 내부 필드를 거부한다', async () => {
@@ -27,5 +27,14 @@ describe('stage plan nested DTO', () => {
     expect(await validate(assign('pool_1'))).toHaveLength(0);
     expect(await validate(assign('pool 1'))).not.toHaveLength(0);
     expect(await validate(assign('pool/1'))).not.toHaveLength(0);
+  });
+  it('directEntry 시드 직행, knockoutStopAt 및 StageAddFixtureDto 를 검증한다', async () => {
+    const plan = plainToInstance(StagePlanDto, { version: 1, stages: [
+      { key: 's1', name: '예선', pools: [{ key: 'a', name: 'A조', format: 'knockout', capacity: 6, knockoutStopAt: 3, legs: 1, sources: [] }] },
+      { key: 's2', name: '본선', pools: [{ key: 'b', name: '본선', format: 'knockout', capacity: 4, legs: 1, sources: [{ poolKey: 'a', rank: 1 }, { poolKey: 'a', rank: 2 }, { poolKey: 'a', rank: 3 }, { directEntry: true }] }] },
+    ] });
+    expect(await validate(plan, { whitelist: true, forbidNonWhitelisted: true })).toHaveLength(0);
+    const addDto = plainToInstance(StageAddFixtureDto, { expectedRevision: 0, round: '순위 결정전', homeRegistrationId: '00000000-0000-4000-8000-000000000001', excludeFromStandings: true, reason: '동률 순위 결정전' });
+    expect(await validate(addDto, { whitelist: true, forbidNonWhitelisted: true })).toHaveLength(0);
   });
 });

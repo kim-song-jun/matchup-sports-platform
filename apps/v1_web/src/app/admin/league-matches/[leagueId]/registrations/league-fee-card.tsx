@@ -3,8 +3,8 @@
 import { useId, useRef, useState } from 'react';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1UpdateLeagueEntryFee } from '@/hooks/use-v1-api';
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { useV1UpdateLeagueEntryFee } from '@/hooks/admin/use-v1-admin-leagues';
+import { extractErrorCode, extractOperatorErrorMessage } from '@/lib/error-message';
 import { formatWithComma, onlyDigits } from '@/lib/number-format';
 import type { V1AdminLeagueDetail, V1UpdateLeagueEntryFeePayload } from '@/types/league-match';
 
@@ -135,7 +135,7 @@ export function LeagueFeeCard({
         setSaved(true);
       },
       onError: (error) => {
-        const message = extractErrorMessage(error, '참가비를 저장하지 못했어요.');
+        const message = extractOperatorErrorMessage(error, '참가비를 저장하지 못했어요.');
         if (pending) setModalError(message);
         else if (extractErrorCode(error) === REASON_REQUIRED_CODE) setPending(change);
         else setSaveError(message);
@@ -161,7 +161,7 @@ export function LeagueFeeCard({
   };
 
   const inputCls =
-    'mt-2 block min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-label)] text-[var(--text-strong)] disabled:opacity-60';
+    'mt-2 block min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] disabled:opacity-60';
   const labelCls = 'text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]';
   const locked = isFeeLocked(league.state);
   const disabled = !canWrite || locked || updateFee.isPending;
@@ -192,7 +192,7 @@ export function LeagueFeeCard({
         )}
       </div>
       <p className="mb-4 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-        신청 열기 전에 먼저 정해 주세요. 팀장 신청 화면의 입금 안내에 그대로 나와요.
+        신청 열기 전에 정해요. 팀장 입금 안내에 그대로 나와요.
         {inherited ? ' 금액과 계좌가 맞는지 확인하고 저장해 주세요.' : ''}
       </p>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-[200px_1fr_1fr_1fr_auto] md:items-end">

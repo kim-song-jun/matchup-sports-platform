@@ -11,10 +11,34 @@ export const ADMIN_MATCH_HIDDEN_BY_LABEL = {
   host: '주최자가 삭제',
 } as const;
 
-export function adminPushTargetLabel(target: 'user' | 'broadcast' | null): string {
+export function adminPushTargetLabel(target: 'user' | 'broadcast' | 'competition' | null): string {
   if (target === 'broadcast') return '전체 회원';
+  if (target === 'competition') return '대회·리그 참가팀';
   if (target === 'user') return '특정 회원';
   return '대상 미보관';
+}
+
+const PUSH_CAMPAIGN_STATUS_LABELS = {
+  draft: '초안',
+  pending_approval: '승인 대기',
+  scheduled: '예약됨',
+  sending: '발송 중',
+  sent: '발송됨',
+  expired: '만료',
+  cancelled: '취소됨',
+  rejected: '반려',
+} as const;
+
+/** 푸시 발송 캠페인 상태 — 미매핑 값은 영문 코드 대신 안전한 한글로 떨어진다. */
+export function adminPushCampaignStatusLabel(status: string): string {
+  return (PUSH_CAMPAIGN_STATUS_LABELS as Record<string, string>)[status] ?? '처리됨';
+}
+
+/** 성별 조건 표기 — 고르면 그 성별과 성별 미입력 회원이 함께 받는다는 사실을 라벨에 담는다. */
+export function adminPushGenderLabel(gender: 'male' | 'female' | null | undefined): string {
+  if (gender === 'male') return '남성 (성별 미입력 포함)';
+  if (gender === 'female') return '여성 (성별 미입력 포함)';
+  return '성별 구분 없음';
 }
 
 /**
@@ -24,9 +48,6 @@ export function adminPushTargetLabel(target: 'user' | 'broadcast' | null): strin
  * 알 수 없는 코드는 raw 문자열을 그대로 반환해 감사 정밀도를 유지해요.
  */
 const ACTION_LABEL_MAP: Record<string, string> = {
-  'league_match.swap_fixture_pair': '리그 경기 팀 조합 교환',
-  'league_match.swap_fixture_sides': '리그 경기 홈·원정 맞바꿈',
-  'league_match.reset_fixtures': '리그 대진 초기화',
   // 회원 · 매치 · 팀
   'user.status.update': '회원 상태 변경',
   'user.delete': '회원 삭제',
@@ -40,15 +61,18 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   'match.online.update': '매치 온라인 장소 분류 변경',
   'team.status.update': '팀 상태 변경',
   'team.rename': '보관 팀 이름 변경',
+  GAME_REVERT_START: '경기 시작 취소',
   'team_match.status.update': '팀매치 상태 변경',
   // 관리자
   'admin.grant': '관리자 권한 부여',
   'admin.revoke': '관리자 권한 회수',
+  'admin.roster.remove': '관리자 명단 영구 삭제',
   'admin.update': '관리자 정보 수정',
   // 대회
   'tournament.create': '대회 생성',
   'tournament.update': '대회 수정',
   'tournament.status': '대회 상태 변경',
+  'tournament.format.switched': '대회 방식 변경',
   // 대회 — 참가 신청
   'player.eligibility': '선수 자격 변경',
   'player.export': '명단 CSV 내려받기',
@@ -64,6 +88,9 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   'tournament.bracket.result.record': '경기 결과 입력',
   'tournament.bracket.standings.recalculate': '순위 재계산',
   'tournament.stages.confirm_ranks': '단계 팀 순위 확정',
+  'tournament.bracket.workbook.ranks': '엑셀 조 순위 연결 변경',
+  'tournament.bracket.workbook.create': '엑셀로 대진 생성',
+  'tournament.bracket.template.apply': '대진 템플릿 적용',
   // 대회 — 공지
   'tournament_announcement.create': '공지 작성',
   'tournament_announcement.publish': '공지 발행',
@@ -72,6 +99,181 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   'ad_campaign.update': '광고 수정',
   'ad_campaign.publish': '광고 게시',
   'ad_campaign.stop': '광고 중단',
+  // 문의
+  'inquiry.status.update': '문의 상태 변경',
+  'inquiry.reply': '문의 답변 작성',
+  'inquiry.reply.update': '문의 답변 수정',
+  'inquiry.block_reported_team': '신고된 팀 연락 차단',
+  'inquiry.guest_purge': '비회원 문의 개인정보 파기',
+  // 공지사항 · 팝업 · 푸시 · 알림 실패 확인
+  'notice.create': '공지사항 작성',
+  'notice.update': '공지사항 수정',
+  'notice.delete': '공지사항 삭제',
+  'popup.create': '팝업 생성',
+  'popup.update': '팝업 수정',
+  'popup.delete': '팝업 삭제',
+  'push.manual_send': '푸시 알림 직접 발송',
+  'push_campaign.create': '발송 캠페인 작성',
+  'push_campaign.update': '발송 캠페인 수정',
+  'push_campaign.submit': '발송 캠페인 승인 요청',
+  'push_campaign.send_single': '1명 발송',
+  'push_campaign.duplicate_skipped': '1명 발송 중복으로 건너뜀',
+  'push_campaign.approve': '발송 캠페인 승인',
+  'push_campaign.reject': '발송 캠페인 반려',
+  'push_campaign.cancel': '발송 캠페인 취소',
+  'push_campaign.urgent_send': '긴급 공지 발송',
+  'push_campaign.test_send': '내 기기로 시험 발송',
+  'sms_event_log.ack': 'SMS·인증 실패 확인 처리',
+  'web_push_failure_log.ack': '웹 푸시 실패 확인 처리',
+  // 설정 · 약관
+  'integration_settings.update': '연동 설정 수정',
+  'review_policy_settings.update': '후기 정책 수정',
+  'site_info_settings.update': '사이트 정보 수정',
+  'managed_terms.policy.create': '약관 정책 생성',
+  'managed_terms.policy.update': '약관 정책 수정',
+  'managed_terms.document.create': '약관 문서 생성',
+  'managed_terms.document.update_draft': '약관 문서 초안 수정',
+  'managed_terms.document.published': '약관 문서 게시',
+  'managed_terms.document.archived': '약관 문서 보관',
+  // 후기
+  'review.hide': '후기 숨김',
+  'review.unhide': '후기 다시 공개',
+  'team_match.review': '팀매치 운영 후기 작성',
+  'tournament.review_hide': '대회 후기 숨김',
+  'tournament.review_unhide': '대회 후기 다시 공개',
+  // 팀매치
+  'team_match.recruitment.create': '팀매치 모집 생성',
+  'team_match.recruitment.update': '팀매치 모집 수정',
+  'team_match.application.approve': '팀매치 신청 승인',
+  'team_match.application.reject': '팀매치 신청 거절',
+  'team_match.applications.assign': '팀매치 신청팀 확정',
+  'team_match.record': '팀매치 기록 입력',
+  'team_match.record_correction': '팀매치 기록 정정',
+  // 대회 — 설정 · 공개
+  'tournament.visibility': '대회 공개 범위 변경',
+  'tournament.mock_seed': '목업 대회 생성',
+  'tournament.award_sets_replace': '시상 안내 저장',
+  'tournament.awards_replace': '수상자 저장',
+  'tournament.schedule_time.create': '일정 시간 추가',
+  'tournament.schedule_time.update': '일정 시간 수정',
+  'tournament.competition_config.change': '대회 설정 변경',
+  'competition_config.create': '대회 설정 생성',
+  'competition_config.version.create': '대회 설정 새 버전 생성',
+  'competition_config.version.repoint': '대회 설정 적용 버전 변경',
+  // 대회 — 경기 시간 설정
+  'tournament.period_settings.change': '경기 시간 기본값 변경',
+  'tournament.period_settings.apply_pending': '시작 전 경기에 경기 시간 적용',
+  'tournament.stage_period_settings.change': '단계 경기 시간 변경',
+  'tournament.stage_period_settings.inherit': '단계 경기 시간 기본값 따르기',
+  'tournament.composition_period_settings.change': '단계 구성 경기 시간 변경',
+  'tournament.group_period_settings.change': '조 경기 시간 변경',
+  'tournament.group_period_settings.inherit': '조 경기 시간 기본값 따르기',
+  'tournament.match_period_settings.change': '경기별 경기 시간 변경',
+  'tournament.match_period_settings.inherit': '경기별 경기 시간 기본값 따르기',
+  // 대회 — 참가 신청 · 선수
+  'registration.roster_deadline_override_grant': '명단 마감 예외 허용',
+  'registration.roster_deadline_override_revoke': '명단 마감 예외 회수',
+  'tournament.registration.cancel_reject': '참가 취소 요청 거절',
+  'player.add': '선수 추가',
+  'player.remove': '선수 제외',
+  'player.settings': '선수 설정 변경',
+  // 대회 — 대진표
+  'tournament.bracket_publish': '대진표 공개',
+  'tournament.bracket_publish_schedule': '대진표 공개 예약',
+  'tournament.bracket_unpublish': '대진표 공개 취소',
+  'tournament.bracket.draft.save': '대진 초안 저장',
+  'tournament.bracket.reset': '대진 초기화',
+  'tournament.bracket.group.update': '조 수정',
+  'tournament.bracket.group.delete': '조 삭제',
+  'tournament.bracket.group_team.remove': '조 편성 해제',
+  'tournament.bracket.fixture.update': '대진 경기 수정',
+  'tournament.bracket.fixture.delete': '대진 경기 삭제',
+  'tournament.bracket.fixture.display_labels': '대진 경기 표시 이름 변경',
+  'tournament.bracket.fixture.started_team_change': '시작한 경기 팀 변경',
+  'tournament.bracket.fixture.swap_sides': '대진 경기 홈·원정 맞바꿈',
+  'tournament.fixture.groupTeamSwap': '조 경기 팀 맞바꾸기',
+  'tournament.bracket.sources.update': '진출 경로 수정',
+  'tournament.bracket.standings.recalculate_auto': '순위 자동 재계산',
+  'tournament.bracket.bye.save': '부전승 저장',
+  'tournament.bracket.bye.move': '부전승 이동',
+  'tournament.bracket.bye.side': '부전승 위치 변경',
+  'tournament.bracket.cross_group_round12': '조 교차 1·2라운드 편성',
+  'tournament.bracket.assign_finalists': '결선 진출팀 배정',
+  'tournament.slot.assign': '슬롯 팀 배정',
+  'tournament.slot.random_fill': '슬롯 무작위 채우기',
+  'tournament.slots.fill_from_standings': '순위로 슬롯 채우기',
+  'tournament.six_team.decide': '6팀 대진 결정',
+  'tournament.league.fixtures.reconcile': '리그 대진 재정리',
+  // 대회 — 단계 구성
+  'tournament.stages.generate': '단계 구성 생성',
+  'tournament.stages.structure': '단계 구조 변경',
+  'tournament.stages.assign': '단계 팀 배정',
+  'tournament.stages.acknowledge_started_correction': '시작된 단계 정정 확인',
+  'tournament.stages.rename': '단계 이름 변경',
+  'tournament.stages.randomize': '단계 무작위 편성',
+  'tournament.stages.automation': '단계 자동 진행 설정',
+  'tournament.stages.auto_advance': '단계 자동 진행',
+  'tournament.stages.six_team_bye': '6팀 부전승 선택',
+  'tournament.stages.six_team_sync': '6팀 대진 동기화',
+  'tournament.stages.fixture.remove': '단계 경기 제거',
+  'tournament.stages.fixture.replay': '단계 경기 재생성',
+  'tournament.stages.fixture.restore': '단계 경기 복원',
+  'tournament.stages.fixture.add': '단계 경기 추가',
+  'tournament.stage_tie_break.update': '단계 동률 규칙 변경',
+  // 대회 — 다중 결선
+  'tournament.multi_finals.setup': '다중 결선 설정',
+  'tournament.multi_finals.preliminary.update': '다중 결선 예선 설정 수정',
+  'tournament.multi_finals.selection': '다중 결선 진출팀 선택',
+  'tournament.multi_finals.assign': '다중 결선 팀 배정',
+  'tournament.multi_finals.generate': '다중 결선 대진 생성',
+  'tournament.multi_finals.reset': '다중 결선 초기화',
+  // 대회 — 공지 · 캠페인 · 협찬
+  'tournament_announcement.update': '공지 수정',
+  'tournament_announcement.delete': '공지 삭제',
+  'tournament_campaign.create': '캠페인 생성',
+  'tournament_campaign.update': '캠페인 수정',
+  'tournament_campaign.status': '캠페인 상태 변경',
+  'tournament_sponsor.create': '협찬 등록',
+  'tournament_sponsor.update': '협찬 수정',
+  'tournament_sponsor.deactivate': '협찬 비활성화',
+  // 정규 리그
+  'league.schedule_time.create': '일정 시간 추가',
+  'league.schedule_time.update': '일정 시간 수정',
+  'league_match.create': '정규 리그 생성',
+  'league_match.update_settings': '정규 리그 설정 수정',
+  'league_match.visibility': '정규 리그 공개 범위 변경',
+  'league_match.start': '정규 리그 시작',
+  'league_match.revert_to_draft': '정규 리그 초안으로 되돌리기',
+  'league_match.hold': '정규 리그 보류',
+  'league_match.resume': '정규 리그 재개',
+  'league_match.complete': '정규 리그 종료',
+  'league_match.revert_completion': '정규 리그 종료 취소',
+  'league_match.open_registration': '참가 접수 시작',
+  'league_match.close_registration': '참가 접수 마감',
+  'league_match.add_team': '참가 팀 추가',
+  'league_match.add_previous_season_teams': '지난 시즌 팀 추가',
+  'league_match.remove_team': '참가 팀 제외',
+  'league_match.apply_template': '리그 대진 템플릿 적용',
+  'league_match.generate_fixtures': '리그 대진 생성',
+  'league_match.regenerate_fixtures': '리그 대진 재생성',
+  'league_match.update_fixture': '리그 경기 수정',
+  'league_match.cancel_fixture': '리그 경기 취소',
+  'league_match.delete_fixture': '리그 경기 삭제',
+  'league_match.swap_fixture_pair': '리그 경기 팀 조합 교환',
+  'league_match.swap_fixture_sides': '리그 경기 홈·원정 맞바꿈',
+  'league_match.reset_fixtures': '리그 대진 초기화',
+  'league_match.record_forfeit': '몰수패 기록',
+  'league_match.update_discipline': '리그 징계 기준 수정',
+  'league_match.venue_updated': '리그 경기장 변경',
+  'league_match.cover_image_updated': '리그 대표 이미지 변경',
+  'league_match.entry_fee_updated': '리그 참가비 변경',
+  'league_match.link_next_season': '다음 시즌 연결',
+  'league_match.unlink_next_season': '다음 시즌 연결 해제',
+  'league_series.create': '리그 체계 생성',
+  'league_series.update': '리그 체계 수정',
+  'league_series.seed_season': '리그 체계 시즌 생성',
+  'league_series.commit_promotions': '승강 확정',
+  'league_series.convert_independent': '독립 리그로 전환',
 };
 
 export function adminActionLabel(action: string): string {
@@ -92,6 +294,8 @@ const TARGET_TYPE_LABEL_MAP: Record<string, string> = {
   team: '팀',
   team_join_application: '팀 가입 신청',
   team_membership: '팀 멤버십',
+  team_recruitment: '팀원 모집',
+  game: '경기',
   team_match: '팀매치',
   team_match_application: '팀매치 신청',
   tournament: '대회',
@@ -105,6 +309,37 @@ const TARGET_TYPE_LABEL_MAP: Record<string, string> = {
   chat: '채팅',
   chat_room_participant: '채팅 참여자',
   ad_campaign: '광고 캠페인',
+  inquiry: '문의',
+  inquiry_reply: '문의 답변',
+  notice: '공지사항',
+  popup: '팝업',
+  push: '푸시 알림',
+  push_campaign: '발송 캠페인',
+  sms_event_log: 'SMS·인증 실패 기록',
+  web_push_failure_log: '웹 푸시 실패 기록',
+  integration_settings: '연동 설정',
+  review_policy_settings: '후기 정책 설정',
+  site_info_settings: '사이트 정보 설정',
+  managed_terms_policy: '약관 정책',
+  managed_terms_document: '약관 문서',
+  post_event_review: '경기 후기',
+  tournament_review: '대회 후기',
+  competition_config: '대회 설정',
+  tournament_slot: '대진 슬롯',
+  tournament_campaign: '대회 캠페인',
+  tournament_sponsor: '대회 협찬',
+  league: '정규 리그',
+  league_match: '정규 리그',
+  league_series: '리그 체계',
+  match_participant: '매치 참가자',
+  auth_identity: '로그인 연결',
+  user_phone: '회원 휴대폰 번호',
+  user_session: '회원 로그인 세션',
+  user_profile: '회원 프로필',
+  user_region: '회원 활동 지역',
+  user_preferences: '회원 선호 설정',
+  user_notification_settings: '회원 알림 설정',
+  user_theme_settings: '회원 화면 테마 설정',
 };
 
 export function adminTargetTypeLabel(targetType: string): string {

@@ -17,7 +17,8 @@ const candidatesQuery = vi.hoisted(() => ({ value: {} as Record<string, unknown>
 const linkMutation = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 const unlinkMutation = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 vi.mock('@/hooks/use-admin-can-write', () => ({ useAdminCanWrite: () => canWrite.value }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
   useV1AdminLeagueMatch: () => ({ ...leagueQuery.value, refetch: leagueQuery.refetch }),
   useV1NextSeasonCandidates: () => ({ ...candidatesQuery.value, refetch: candidatesQuery.refetch }),
   useV1LinkNextSeason: () => linkMutation,
@@ -167,7 +168,7 @@ describe('기존 리그 잇기', () => {
     loadCandidates([]);
     render(<LeagueNextSeasonManage leagueId="league-1" />);
     openLinkMode();
-    expect(screen.getByText(/이을 수 있는 리그가 없어요/)).toBeInTheDocument();
+    expect(screen.getByText('같은 종목에서 지난 시즌이 없는 리그만 이을 수 있어요. 「새로 만들기」를 써 주세요.')).toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });
 

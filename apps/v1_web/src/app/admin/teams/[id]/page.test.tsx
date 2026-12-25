@@ -14,8 +14,11 @@ vi.mock('next/navigation', () => ({
   useParams: () => ({ id: 'team-1' }),
 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminMe: () => ({ data: { capabilities: hooks.capabilities } }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
   useV1RenameArchivedTeam: () => ({ mutate: hooks.renameMutate, isPending: false }),
   useV1AdminTeam: () => ({
     data: {
@@ -47,6 +50,13 @@ describe('AdminTeamDetailPage — 상태와 인원은 한 번씩만', () => {
     expect(screen.getByRole('link', { name: '김도윤' })).toHaveAttribute('href', '/admin/users/user-owner');
     expect(screen.queryByText('active')).not.toBeInTheDocument();
     expect(screen.getAllByText('활성')).toHaveLength(1);
+  });
+
+  it('신뢰 정보 안내는 표본이 적을 때의 주의만 말하고, 칩이 보여 주는 구분은 되풀이하지 않는다', () => {
+    render(<AdminTeamDetailPage />);
+
+    expect(screen.getByText('표본이 적으면 점수만 보고 판단하지 마세요.')).toBeInTheDocument();
+    expect(screen.queryByText(/확인된 자료·추정값·표본 부족을 구분해요/)).not.toBeInTheDocument();
   });
 
   it('멤버·매니저 수는 운영 요약에만 있고 상세 표에는 되풀이하지 않는다', () => {

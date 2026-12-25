@@ -7,6 +7,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
+import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
 import { createV1GameRosterMswHandlers, GAME_ROSTER_MSW } from '@/test/msw/game-roster-handlers';
 import { GameRosterClient } from './game-roster-client';
 
@@ -284,7 +286,7 @@ describe('자동으로 빠지거나 들어온 선수', () => {
     const unavailable = section(/결장 1명/);
     expect(within(unavailable).getByText('결장 · 부상')).toBeInTheDocument();
     expect(within(unavailable).getByText(/10\/1 \(목\)~10\/4 \(일\) 결장/)).toBeInTheDocument();
-    expect(within(unavailable).getByText(/기간은 경기 명단 관리에서 바꿔요/)).toBeInTheDocument();
+    expect(within(unavailable).getByText(/기간은 대회·리그 관리의 결장 기간에서 바꿔요/)).toBeInTheDocument();
     expect(within(unavailable).queryByText(/팀 멤버 관리/)).toBeNull();
     expect(within(unavailable).getByRole('link', { name: '결장 기간 관리' })).toHaveAttribute('href', `/teams/${teamId}/game-rosters`);
     expect(within(unavailable).queryByRole('button', { name: /되돌리기|결장.*변경/ })).toBeNull();
@@ -353,15 +355,13 @@ describe('권한별 — 팀·경기 명단 한 번의 조회로 연다', () => {
   it('이 팀이 뛰지 않는 경기(404)는 경기 명단이 없다고 안내하고 변경 기록을 부르지 않는다', async () => {
     renderScreen('team-2');
     expect(await screen.findByText('이 경기는 경기 명단이 없어요')).toBeInTheDocument();
-    expect(screen.getByText(/친선 경기는 참석명단에서 출전 선수를 정해요/)).toBeInTheDocument();
+    expect(screen.getByText('이 팀의 경기가 아니거나 아직 확정 전이에요. 친선 경기는 참석명단에서 정해요.')).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(getPaths()).toEqual([`/api/v1/teams/team-2/games/${G1.gameId}/roster`]);
   });
 });
 
 describe('참가 명단으로 가는 한 줄(Task 180 R-1 C)', () => {
-  const FROM = encodeURIComponent('/teams/team-1/games/roster-game-1/roster');
-
   it('팀장에게 출전 목록 끝에서 그 신청의 참가 명단 화면으로 바로 가는 길을 준다', async () => {
     renderScreen();
     await screen.findByRole('heading', { name: '출전 3명' });
@@ -369,16 +369,18 @@ describe('참가 명단으로 가는 한 줄(Task 180 R-1 C)', () => {
     const link = within(outing).getByRole('link', { name: '참가 선수 관리' });
     expect(link).toHaveAttribute(
       'href',
-      `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=roster-game-1&from=${FROM}`,
+      `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=roster-game-1`,
     );
-    expect(within(outing).getByText(/대회 참가 명단에서 관리해요\. 선수 변경은 시작 전 경기에 반영돼요\./)).toBeInTheDocument();
+    expect(within(outing).getByText('선수·등번호는 참가 명단에서 바꿔요')).toBeInTheDocument();
+    expect(within(outing).queryByText(/시작 전 경기에 반영/)).toBeNull();
+    expect(within(outing).queryByText(/출전 체크와는/)).toBeNull();
   });
 
   it('참가 명단이 없는 팀(팀원 전체 기준)은 내 신청 화면에서 명단을 내러 간다', async () => {
     mock.useTeamMembersFallback();
     renderScreen();
     const link = await screen.findByRole('link', { name: '참가 명단 내러 가기' });
-    expect(link).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/my?from=${FROM}`);
+    expect(link).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/my`);
     expect(screen.queryByRole('link', { name: '참가 선수 관리' })).toBeNull();
   });
 
@@ -403,12 +405,12 @@ describe('#1538 리그 전체 상태에 맞는 실제 명단 화면 entry', () =
   const readonlyName = '참가 명단 보기';
   const editName = '참가 선수 관리';
 
-  it('완료 리그의 종료 경기에서도 조회 링크/설명과 기존 중첩 from을 유지한다', async () => {
+  it('완료 리그의 종료 경기에서도 조회 링크/설명을 유지한다', async () => {
     leagueStatus('completed');
     mock.setGameState(G1.gameId, 'ENDED');
     renderScreen();
     const link = await screen.findByRole('link', { name: readonlyName });
-    expect(link).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=roster-game-1&from=${encodeURIComponent('/teams/team-1/games/roster-game-1/roster')}`);
+    expect(link).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=roster-game-1`);
     expect(screen.getByText('종료된 리그의 참가 명단은 조회만 할 수 있어요.')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: editName })).not.toBeInTheDocument();
     expect(screen.queryByText(/바꾸면 시작 전 경기에 모두 반영/)).not.toBeInTheDocument();
@@ -420,7 +422,7 @@ describe('#1538 리그 전체 상태에 맞는 실제 명단 화면 entry', () =
     mock.setGameState(G1.gameId, gameState);
     renderScreen();
     expect(await screen.findByRole('link', { name: editName })).toBeInTheDocument();
-    expect(screen.getByText(/리그 참가 명단에서 관리해요/)).toBeInTheDocument();
+    expect(screen.getByText('선수·등번호는 참가 명단에서 바꿔요')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: readonlyName })).not.toBeInTheDocument();
     expect(batchBodies()).toHaveLength(0);
   });
@@ -444,7 +446,7 @@ describe('#1538 리그 전체 상태에 맞는 실제 명단 화면 entry', () =
     renderScreen();
     try {
       expect(await screen.findByText('리그 상태를 확인하고 있어요. 참가 명단 화면에서 확인해 주세요.')).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: '참가 명단 확인' })).toHaveAttribute('href', expect.stringContaining('/roster?game=roster-game-1&from='));
+      expect(screen.getByRole('link', { name: '참가 명단 확인' })).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=roster-game-1`);
       expect(screen.queryByRole('link', { name: editName })).not.toBeInTheDocument();
       expect(batchBodies()).toHaveLength(0);
     } finally {
@@ -459,7 +461,7 @@ describe('#1538 리그 전체 상태에 맞는 실제 명단 화면 entry', () =
     leagueStatus('draft', 403);
     renderScreen();
     expect(await screen.findByText('리그 상태를 불러오지 못했어요. 조회할 수 없어요. 참가 명단 화면에서 확인해 주세요.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '참가 명단 확인' })).toHaveAttribute('href', expect.stringContaining('/roster?game=roster-game-1&from='));
+    expect(screen.getByRole('link', { name: '참가 명단 확인' })).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=roster-game-1`);
     expect(screen.queryByRole('link', { name: editName })).not.toBeInTheDocument();
     expect(batchBodies()).toHaveLength(0);
   });
@@ -469,7 +471,78 @@ describe('#1538 리그 전체 상태에 맞는 실제 명단 화면 entry', () =
     mock.useTeamMembersFallback();
     mock.setGameState(G1.gameId, 'ENDED');
     renderScreen();
-    expect(await screen.findByRole('link', { name: '신청 내역 보기' })).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/my?from=${encodeURIComponent('/teams/team-1/games/roster-game-1/roster')}`);
+    expect(await screen.findByRole('link', { name: '신청 내역 보기' })).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/my`);
     expect(screen.queryByRole('link', { name: '참가 명단 내러 가기' })).not.toBeInTheDocument();
+  });
+});
+
+describe('게이트에 막힌 명단 저장', () => {
+  const GATES = [
+    { code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, modalTitle: '1가지가 더 필요해요', dismiss: '다음에 할게요' },
+    { code: 'PHONE_VERIFICATION_REQUIRED', message: '휴대폰 본인인증을 완료해야 이용할 수 있어요.', details: null, modalTitle: '휴대폰 본인인증이 필요해요', dismiss: '나중에' },
+  ];
+  const errorBody = (statusCode: number, code: string, message: string, details: unknown = null) =>
+    HttpResponse.json({ status: 'error', statusCode, code, message, details, timestamp: '2026-10-01T00:00:00.000Z' }, { status: statusCode });
+  const WRITES = [
+    {
+      name: '변경사항 저장',
+      act: async () => {
+        fireEvent.click(await screen.findByRole('checkbox', { name: '박서준 이번 경기 출전' }));
+        fireEvent.click(screen.getByRole('button', { name: '변경사항 저장 (1건)' }));
+      },
+      kept: () => {
+        expect(screen.getByRole('checkbox', { name: '박서준 이번 경기 출전' })).not.toBeChecked();
+        expect(screen.getByRole('button', { name: '변경사항 저장 (1건)' })).toBeEnabled();
+      },
+    },
+    {
+      name: '참가 명단대로 되돌리기',
+      act: async () => {
+        mock.excludeAsTeamManager(G1.gameId, 'player-1', null);
+        fireEvent.click(await screen.findByRole('button', { name: '참가 명단대로' }));
+        fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '되돌리기' }));
+      },
+      kept: () => {
+        expect(screen.getByRole('button', { name: '참가 명단대로' })).toBeEnabled();
+        expect(screen.getByRole('checkbox', { name: '김민재 이번 경기 출전' })).not.toBeChecked();
+      },
+    },
+  ];
+
+  function renderWithGateModals() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    return render(
+      <QueryClientProvider client={client}>
+        <GameRosterClient teamId={teamId} gameId={G1.gameId} />
+        <ActivityProfileRequiredModal />
+        <PhoneVerificationRequiredModal />
+      </QueryClientProvider>,
+    );
+  }
+
+  describe.each(WRITES)('$name', (write) => {
+    it.each(GATES)('$code 에 막히면 창만 뜨고, 화면 안에는 같은 뜻의 오류 안내를 그리지 않은 채 화면이 그대로 남는다', async (gate) => {
+      server.use(http.post(`*${BATCH}`, () => errorBody(403, gate.code, gate.message, gate.details)));
+      renderWithGateModals();
+      await write.act();
+      fireEvent.click(within(await screen.findByRole('dialog', { name: gate.modalTitle })).getByRole('button', { name: gate.dismiss }));
+      await waitFor(() => expect(screen.queryByText(gate.modalTitle)).not.toBeInTheDocument());
+
+      expect(screen.queryByText(gate.message)).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      write.kept();
+    });
+
+    it.each([
+      { label: '서버 오류', respond: () => errorBody(500, 'INTERNAL_ERROR', '서버에서 문제가 생겼어요.'), shown: '서버에서 문제가 생겼어요.' },
+      { label: '네트워크 끊김', respond: () => HttpResponse.error(), shown: '명단을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.' },
+    ])('$label 로 실패하면 창은 뜨지 않고 화면 안에 오류 안내를 보여 준다', async ({ respond, shown }) => {
+      server.use(http.post(`*${BATCH}`, respond));
+      renderWithGateModals();
+      await write.act();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(shown);
+      expect(screen.queryByText(/가지가 더 필요해요|본인인증이 필요해요/)).not.toBeInTheDocument();
+    });
   });
 });

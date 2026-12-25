@@ -22,6 +22,10 @@ vi.mock('@/lib/client-error-reporter', () => ({ reportClientError: vi.fn() }));
 // useV1AuthMe 는 retry 를 명시적 undefined 로 넘겨 테스트 클라이언트의 retry:false 를 덮는다 — 실패 시험이 백오프를 기다리지 않게 한다.
 vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/hooks/use-v1-api')>();
+  return { ...actual, };
+});
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/hooks/use-v1-app-shell')>();
   return { ...actual, useV1AuthMe: () => actual.useV1AuthMe({ retry: false }) };
 });
 
@@ -89,12 +93,13 @@ function render(ui: ReactElement) {
 }
 
 describe('LoginDevicesPageClient - 처음 화면', () => {
-  it('무엇이 끊기고 무엇이 남는지 설명한 뒤에 버튼을 보여 준다', async () => {
+  it('무엇이 끊기고 무엇이 남는지 보여 준 뒤에 버튼을 보여 준다', async () => {
     serveMe({ providers: ['email'], hasPassword: true });
     render(<LoginDevicesPageClient />);
 
     expect(screen.getByRole('heading', { name: '다른 기기의 로그인을 끊어요' })).toBeInTheDocument();
-    expect(screen.getByText('잃어버린 휴대폰이나 남의 기기에 로그인해 둔 게 걱정될 때 써요.')).toBeInTheDocument();
+    // 제목이 이미 할 일을 말하므로 쓰는 때를 되풀이하는 설명 줄은 두지 않는다.
+    expect(screen.queryByText(/걱정될 때 써요/)).not.toBeInTheDocument();
     const rows = Array.from(document.querySelectorAll('.tm-info-row')).map((row) => row.textContent);
     expect(rows).toEqual(['이 기기로그인 유지', '다른 기기모두 로그아웃', '비밀번호·계정 정보그대로예요']);
     expect(screen.getByRole('button', { name: REVOKE_BUTTON })).toBeEnabled();
@@ -102,13 +107,13 @@ describe('LoginDevicesPageClient - 처음 화면', () => {
     expect(revokeCalls).toHaveLength(0);
   });
 
-  it('비밀번호가 있는 계정은 팁에서 비밀번호 변경으로 이어지고, 이 화면으로 돌아오게 한다', async () => {
+  it('비밀번호가 있는 계정은 팁에서 꼬리 없는 비밀번호 변경 링크로 이어진다', async () => {
     serveMe({ providers: ['email', 'kakao'], hasPassword: true });
     render(<LoginDevicesPageClient />);
 
     const link = await screen.findByRole('link', { name: '비밀번호 변경' });
-    expect(link).toHaveAttribute('href', '/auth/find-account?mode=reset-password&from=%2Fmy%2Fsettings%2Fdevices');
-    expect(link.closest('p')).toHaveTextContent('기기를 잃어버렸다면 비밀번호 변경도 함께 해 두면 더 안전해요.');
+    expect(link).toHaveAttribute('href', '/auth/find-account?mode=reset-password');
+    expect(link.closest('p')).toHaveTextContent('비밀번호도 바꿔 두면 더 안전해요.');
   });
 
   it('소셜로만 들어오는 계정은 바꿀 비밀번호가 없으니 링크 없이 그 계정의 보안을 말한다', async () => {

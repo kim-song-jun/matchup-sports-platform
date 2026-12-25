@@ -22,7 +22,8 @@ describe('IdentityLinkExpiryService', () => {
 
   function makeTx(overrides: {
     events: unknown[];
-    existingNotification?: unknown;
+    /** 같은 businessKey 행이 이미 있다(재시도·다른 워커) — insert 가 건너뛰어 아무것도 돌려주지 않는다. */
+    existingNotification?: boolean;
     teamMatch?: unknown;
   }) {
     return {
@@ -53,8 +54,9 @@ describe('IdentityLinkExpiryService', () => {
       // 영영 누락되지 않게 하기 위해서다.
       $queryRaw: jest.fn().mockResolvedValue([{ now: new Date() }]),
       v1Notification: {
-        findUnique: jest.fn().mockResolvedValue(overrides.existingNotification ?? null),
-        createMany: jest.fn().mockResolvedValue({ count: 1 }),
+        createManyAndReturn: jest.fn().mockImplementation(({ data }: { data: Array<{ businessKey: string }> }) =>
+          Promise.resolve(overrides.existingNotification ? [] : data.map((row) => ({ id: `nid:${row.businessKey}` }))),
+        ),
       },
     };
   }
@@ -91,7 +93,7 @@ describe('IdentityLinkExpiryService', () => {
       where: { id: 'game-1' },
       data: { version: { increment: 1 } },
     });
-    const [{ data }] = tx.v1Notification.createMany.mock.calls[0] as [
+    const [{ data }] = tx.v1Notification.createManyAndReturn.mock.calls[0] as [
       { data: Array<{ recipientUserId: string; businessKey: string; deepLink: string | null }> },
     ];
     expect(data[0]).toMatchObject({
@@ -99,7 +101,11 @@ describe('IdentityLinkExpiryService', () => {
       businessKey: 'identity-attest-expired:req-1:requester',
       deepLink: '/team-matches/tm-1',
     });
-    expect(push.sendToUser).toHaveBeenCalledWith('requester', expect.objectContaining({ title: '기록 연결 요청이 만료됐어요' }));
+    // 푸시는 이번 insert 가 저장한 알림함 행 id 를 싣는다 — 열람이 그 행에 기록된다.
+    expect(push.sendToUser).toHaveBeenCalledWith(
+      'requester',
+      expect.objectContaining({ title: '기록 연결 요청이 만료됐어요', notificationId: 'nid:identity-attest-expired:req-1:requester' }),
+    );
   });
 
   it.each([
@@ -115,7 +121,7 @@ describe('IdentityLinkExpiryService', () => {
 
     expect(tx.v1ParticipantIdentityLinkEvent.create).not.toHaveBeenCalled();
     expect(tx.v1Game.update).not.toHaveBeenCalled();
-    expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+    expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
   });
 
   it('REQUESTED 원장이 없는 만료 잡은 조용히 성공 처리하지 않는다', async () => {
@@ -126,7 +132,7 @@ describe('IdentityLinkExpiryService', () => {
     );
     expect(tx.v1ParticipantIdentityLinkEvent.create).not.toHaveBeenCalled();
     expect(tx.v1Game.update).not.toHaveBeenCalled();
-    expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+    expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
   });
 
   it('아직 24시간이 지나지 않았으면 쓰지 않는다(잡이 일찍 깬 경우)', async () => {
@@ -157,7 +163,7 @@ describe('IdentityLinkExpiryService', () => {
   });
 
   it('재시도로 알림이 이미 있으면 푸시를 다시 보내지 않는다', async () => {
-    const tx = makeTx({ events: [requestedEvent], existingNotification: { id: 'n-1' } });
+    const tx = makeTx({ events: [requestedEvent], existingNotification: true });
     const push = { sendToUser: jest.fn().mockResolvedValue({}) };
 
     await new IdentityLinkExpiryService(push as never).handler(claim, tx as never);
@@ -182,7 +188,7 @@ describe('IdentityLinkExpiryService', () => {
 
     await new IdentityLinkExpiryService().handler(claim, tx as never);
 
-    const [{ data }] = tx.v1Notification.createMany.mock.calls[0] as [
+    const [{ data }] = tx.v1Notification.createManyAndReturn.mock.calls[0] as [
       { data: Array<{ deepLink: string | null }> },
     ];
     expect(data[0]).toMatchObject({ deepLink: '/tournaments/tournament-1/matches/tm-1' });
@@ -205,7 +211,7 @@ describe('IdentityLinkExpiryService', () => {
 
     expect(tx.v1ParticipantIdentityLinkEvent.create).not.toHaveBeenCalled();
     expect(tx.v1Game.update).not.toHaveBeenCalled();
-    expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+    expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
   });
 
   it('신청자가 이 알림 축을 꺼 뒀으면 통보하지 않는다', async () => {
@@ -219,7 +225,7 @@ describe('IdentityLinkExpiryService', () => {
 
     // 만료 자체는 기록하되 통보만 건너뛴다 — 원장 정합성은 선호도와 무관하다.
     expect(tx.v1ParticipantIdentityLinkEvent.create).toHaveBeenCalled();
-    expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+    expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
   });
 
   it('fails closed before mutation when the participant belongs to another game', async () => {
@@ -231,7 +237,7 @@ describe('IdentityLinkExpiryService', () => {
     );
     expect(tx.v1ParticipantIdentityLinkEvent.create).not.toHaveBeenCalled();
     expect(tx.v1Game.update).not.toHaveBeenCalled();
-    expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+    expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
   });
 
   it('fails closed before mutation when the requested event does not match the claimed request', async () => {
@@ -244,7 +250,7 @@ describe('IdentityLinkExpiryService', () => {
     );
     expect(tx.v1ParticipantIdentityLinkEvent.create).not.toHaveBeenCalled();
     expect(tx.v1Game.update).not.toHaveBeenCalled();
-    expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+    expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
   });
 
   it('신청과 같은 트랜잭션에서 요청 id 기준 멱등 키로 +24h 잡을 예약한다', async () => {

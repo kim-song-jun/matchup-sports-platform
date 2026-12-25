@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { TeamScheduleListPageClient } from '@/components/team-schedules/team-schedules-client';
 import { buildNoIndexMetadata, buildPublicMetadata, fetchPublicV1 } from '@/lib/seo';
+import { buildDissolvedTeamSchedulesTitle, buildTeamSchedulesDescription, buildTeamSchedulesTitle } from '@/lib/share-preview';
 import type { V1TeamDetail } from '@/types/api';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -9,10 +10,10 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const team = await fetchPublicV1<V1TeamDetail>(`/teams/${encodedId}`);
   if (!team) return buildNoIndexMetadata('팀 일정을 찾을 수 없어요');
   // 해체된 팀은 팀 상세와 같이 검색에서 뺀다.
-  if (team.dissolution) return buildNoIndexMetadata(`${team.name} 일정 (해체된 팀)`);
+  if (team.dissolution) return buildNoIndexMetadata(buildDissolvedTeamSchedulesTitle(team.name));
   return buildPublicMetadata({
-    title: `${team.name} 일정`,
-    description: `${team.name}의 공개된 훈련·경기·행사 일정을 한눈에 확인하세요.`,
+    title: buildTeamSchedulesTitle(team.name),
+    description: buildTeamSchedulesDescription(team.name),
     path: `/teams/${encodedId}/schedules`,
   });
 }

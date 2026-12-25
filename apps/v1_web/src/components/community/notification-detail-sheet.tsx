@@ -7,6 +7,7 @@ import { NotificationTypeIcon, notificationTypeLabel, notificationVisualType } f
 import { useOverlayHistory } from '@/components/v1-ui/use-overlay-history';
 import { useTopmostEscape } from '@/components/v1-ui/use-topmost-escape';
 import { lockBodyScroll } from '@/lib/body-scroll-lock';
+import { gaClick } from '@/lib/click-analytics';
 
 interface NotificationDetailSheetProps {
   /** null이면 닫힌 상태 — 열려 있는 동안에만 알림 모델을 넘긴다. */
@@ -157,6 +158,7 @@ export function NotificationDetailSheet({ notification, onClose, onNavigate }: N
             className="tm-btn tm-btn-md tm-btn-primary"
             style={{ flex: 1, minHeight: 44 }}
             onClick={() => onNavigate(shown)}
+            {...gaClick('notification_go')}
           >
             {shown.actionLabel}
           </button>

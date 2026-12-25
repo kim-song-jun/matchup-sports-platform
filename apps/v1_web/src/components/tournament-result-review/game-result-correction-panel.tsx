@@ -14,7 +14,7 @@ import { useV1GameEventsBackfill } from '@/hooks/use-v1-game-operations';
 import { AlertBanner, ErrorState } from '@/components/v1-ui/primitives';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { Button } from '@/components/v1-ui/button';
-import { formatGameResultScoreWithPenalties } from '@/lib/game-result-score';
+import { formatGameResultScoreWithPenalties, readGameResultScore } from '@/lib/game-result-score';
 import { deriveEditableGoalEvents } from '@/lib/result-goal-events';
 import { RevisionTimeline } from './revision-timeline';
 import { GameSummaryHeader } from './game-summary-header';
@@ -23,6 +23,7 @@ import { ResultEditModal, type ResultEditSubmitInput } from './result-edit-modal
 import {
   canActOnResultReview,
   describeResultReviewError,
+  describeResultReviewErrorUnlessGated,
   isDirectorOfficializeDisabledError,
   officializeAlwaysAllowed,
 } from './result-review-copy';
@@ -34,6 +35,7 @@ import type { GameEventRecord } from '@/types/game-operations';
 import { josa } from '@/lib/korean';
 
 type DirectorGateStatus = 'unknown' | 'enabled' | 'disabled';
+
 type CorrectionSnapshot = {
   expectedVersion: number;
   baseRevisionId: string;
@@ -60,9 +62,8 @@ function resolveEditPrefill(
 }
 
 /**
- * GameResultCorrectionPanel -- the records/corrections screen's per-game
- * surface (screen A-04, and the correction half of A-03's officialize/void
- * authority). Drives `POST /games/:gameId/corrections` (create),
+ * GameResultCorrectionPanel -- the results screen's per-game surface for an
+ * already-confirmed result (fix, re-enter after void, void). Drives `POST /games/:gameId/corrections` (create),
  * `.../officialize` (confirm a correction draft), and `.../void`
  * (retract the current official result) -- all named in
  * `tournament-result-review.controller.ts`.
@@ -117,6 +118,8 @@ export function GameResultCorrectionPanel({
   const { confirm, ConfirmModal: officializeConfirmModal } = useConfirm();
 
   const [correctionFormOpen, setCorrectionFormOpen] = useState(autoOpen);
+  const [editingPendingDraft, setEditingPendingDraft] = useState(false);
+  const [dismissedDraftIds, setDismissedDraftIds] = useState<ReadonlySet<string>>(() => new Set());
   const [correctionSnapshot, setCorrectionSnapshot] = useState<CorrectionSnapshot | null>(null);
   const [voidRequested, setVoidRequested] = useState(false);
   const [directorGateStatus, setDirectorGateStatus] = useState<DirectorGateStatus>('unknown');
@@ -196,10 +199,16 @@ export function GameResultCorrectionPanel({
   const editPrefill = resolveEditPrefill(currentOfficial, isVoided ? currentPointerRevision : null, revisions);
   const pendingCorrection =
     draftBase
-      ? revisions.find(
-          (revision) => revision.state === 'DRAFT' && revision.supersedesId === draftBase.id,
-        ) ?? null
+      ? revisions
+          .filter(
+            (revision) =>
+              revision.state === 'DRAFT' &&
+              revision.supersedesId === draftBase.id &&
+              !dismissedDraftIds.has(revision.id),
+          )
+          .sort((a, b) => b.revision - a.revision)[0] ?? null
       : null;
+  const pendingScore = pendingCorrection === null ? null : readGameResultScore(pendingCorrection.score);
   const entryCopy = isVoided
     ? {
         cardTitle: '무효 처리된 경기의 결과를 다시 입력해요',
@@ -212,24 +221,28 @@ export function GameResultCorrectionPanel({
         modalMessage:
           '새로 확정할 점수·참가자 기록과 사유를 입력해 주세요. 확정 전까지는 무효 상태가 그대로 유지돼요.',
         modalConfirmLabel: '결과 제출',
+        submitHint: '제출한 뒤 결과 확정을 눌러야 순위표에 반영돼요.',
         reasonLabel: '재입력 사유',
       }
     : {
-        cardTitle: '공식 결과를 정정해요',
-        startCta: '정정 시작',
-        pendingTitle: '정정 초안이 대기 중이에요',
-        confirmCta: '정정 확정',
-        confirmTitle: '정정 내용을 확정할까요?',
-        confirmMessage: '확정 전 사유와 변경 내용을 다시 확인해 주세요.',
-        modalTitle: '결과를 정정할까요?',
+        cardTitle: '공식 결과를 고쳐요',
+        startCta: '결과 고치기',
+        pendingTitle: '고친 결과가 확정을 기다려요',
+        confirmCta: pendingScore === null ? '결과 확정' : `${josa(`${pendingScore.home} : ${pendingScore.away}`, ['으로', '로'])} 결과 확정`,
+        confirmTitle: '고친 결과를 확정할까요?',
+        confirmMessage: '확정 전 이유와 바뀐 내용을 다시 살펴봐 주세요.',
+        modalTitle: '결과를 고칠까요?',
         modalMessage:
           '변경할 점수·참가자 기록과 사유를 입력해 주세요. 확정 전까지는 기존 공식 결과가 그대로 유지돼요.',
-        modalConfirmLabel: '정정 제출',
-        reasonLabel: '정정 사유',
+        modalConfirmLabel: '고친 내용 저장',
+        submitHint: '저장한 뒤 결과 확정을 눌러야 순위표에 반영돼요.',
+        reasonLabel: '고친 이유',
       };
   const readOnly = !canActOnResultReview(game.actorRole);
   const officializeAlwaysVisible = officializeAlwaysAllowed(game.actorRole);
   const showGatedCta = officializeAlwaysVisible || directorGateStatus !== 'disabled';
+  const officializeErrorMessage =
+    officialize.isError && !isDirectorOfficializeDisabledError(officialize.error) ? describeResultReviewErrorUnlessGated(officialize.error) : null;
 
   async function handleOfficializeCorrection() {
     if (!pendingCorrection) return;
@@ -241,7 +254,7 @@ export function GameResultCorrectionPanel({
       // 승부차기까지 넣어 읽어준다 — 결선 무승부를 확정하는 자리에서 정규 점수만
       // 보여주면 정작 승자를 가른 값이 확인 문구에서 빠진다.
       message: `${josa(formatGameResultScoreWithPenalties(pendingCorrection.score), ['으로', '로'])} 공식 결과를 확정해요. ${entryCopy.confirmMessage}`,
-      confirmLabel: entryCopy.confirmCta,
+      confirmLabel: '결과 확정',
     });
     if (!ok) return;
     officialize.mutate(
@@ -272,24 +285,39 @@ export function GameResultCorrectionPanel({
     );
   }
 
+  async function handleCancelPendingDraft() {
+    if (!pendingCorrection) return;
+    const ok = await confirm({
+      title: '정정 초안을 취소할까요?',
+      message: '아직 확정하지 않은 초안이라 기존 공식 결과는 그대로 유지돼요. 화면에서 이 초안을 접고 새로 고치기를 시작할 수 있어요.',
+      confirmLabel: '초안 취소',
+      cancelLabel: '돌아가기',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    setDismissedDraftIds((prev) => new Set(prev).add(pendingCorrection.id));
+  }
+
   const renderCorrectionEditor = () => {
     if (!correctionFormOpen || !draftBase || !editPrefill) return null;
     // The editor seeds once: opening before the log arrives would erase existing card times on save.
     if (eventsQuery.isPending) return <p role="status" className="tm-text-caption">기존 경기 기록을 불러오고 있어요.</p>;
     if (eventsQuery.isError) return <ErrorState title="경기 기록을 불러오지 못했어요" message={describeResultReviewError(eventsQuery.error)} onRetry={() => void eventsQuery.refetch()} />;
-    const baseGoalEvents = deriveEditableGoalEvents(editPrefill.goalEvents, eventsQuery.data?.events ?? []);
+    const prefillSource = editingPendingDraft && pendingCorrection ? pendingCorrection : editPrefill;
+    const baseGoalEvents = deriveEditableGoalEvents(prefillSource.goalEvents, eventsQuery.data?.events ?? []);
     return (
       <ResultEditModal
         open
-        title={entryCopy.modalTitle}
+        title={editingPendingDraft ? '정정 초안을 수정할까요?' : entryCopy.modalTitle}
         message={entryCopy.modalMessage}
         confirmLabel={entryCopy.modalConfirmLabel}
+        submitHint={entryCopy.submitHint}
         reasonLabel={entryCopy.reasonLabel}
         base={{
-          score: editPrefill.score,
+          score: prefillSource.score,
           goalEvents: baseGoalEvents,
-          participants: editPrefill.resultParticipants,
-          mvpParticipantId: editPrefill.mvpParticipantId,
+          participants: prefillSource.resultParticipants,
+          mvpParticipantId: prefillSource.mvpParticipantId,
         }}
         sides={game.sides}
         lineups={lineupsQuery.data ?? []}
@@ -299,9 +327,10 @@ export function GameResultCorrectionPanel({
         isKnockoutFixture={game.isKnockoutFixture}
         presentation={inline ? 'inline' : 'modal'}
         submitting={createCorrection.isPending}
-        errorMessage={createCorrection.isError ? describeResultReviewError(createCorrection.error) : null}
+        errorMessage={createCorrection.isError ? describeResultReviewErrorUnlessGated(createCorrection.error) : null}
         onCancel={() => {
           setCorrectionFormOpen(false);
+          setEditingPendingDraft(false);
           setCorrectionSnapshot(null);
           createCorrection.reset();
         }}
@@ -331,6 +360,7 @@ export function GameResultCorrectionPanel({
                   inlineFocusTargetRef.current = 'title';
                 }
                 setCorrectionFormOpen(false);
+                setEditingPendingDraft(false);
                 setCorrectionSnapshot(null);
                 onSaved?.();
               } },
@@ -341,10 +371,7 @@ export function GameResultCorrectionPanel({
   };
 
   return (
-    <div
-      className="[--button-fill-primary:var(--static-blue)] [--button-fill-primary-hover:color-mix(in_srgb,var(--static-blue)_88%,var(--static-black))]"
-      style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
-    >
+    <div className="flex flex-col gap-4">
       {inline ? (
         <h2
           ref={inlinePanelTitleRef}
@@ -352,17 +379,17 @@ export function GameResultCorrectionPanel({
           className="sr-only"
           style={{ outline: 'none' }}
         >
-          경기 결과 정정
+          경기 결과 고치기
         </h2>
       ) : null}
       <GameSummaryHeader game={game} currentRevision={currentPointerRevision} />
 
       {readOnly ? (
-        <AlertBanner tone="info" message="이 화면에서는 결과를 볼 수만 있어요. 정정·무효화 권한이 없어요." />
+        <AlertBanner tone="info" message="이 화면에서는 결과를 볼 수만 있어요. 결과를 고치거나 무효로 만들 권한이 없어요." />
       ) : null}
 
       {!currentPointerRevision ? (
-        <AlertBanner tone="info" message="공식 확정된 결과가 없어서 정정할 수 없어요." />
+        <AlertBanner tone="info" message="확정된 결과가 없어서 고칠 수 없어요." />
       ) : null}
 
       {isVoided ? (
@@ -372,47 +399,79 @@ export function GameResultCorrectionPanel({
         />
       ) : null}
 
-      {inline && correctionFormOpen ? renderCorrectionEditor() : null}
+      {inline && correctionFormOpen && !readOnly ? renderCorrectionEditor() : null}
 
       {(!inline || !correctionFormOpen) && draftBase && !readOnly ? (
-        <div className="tm-card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
           {pendingCorrection ? (
             <>
-              <p className="tm-text-label" style={{ fontWeight: 600 }}>
+              <p className="tm-text-label font-semibold">
                 {entryCopy.pendingTitle}
               </p>
-              <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
-                {pendingCorrection.reason ? `사유: ${pendingCorrection.reason}` : null}
-              </p>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {pendingCorrection.reason ? (
+                <p className="tm-text-caption text-[var(--text-muted)]">
+                  사유: {pendingCorrection.reason}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap gap-2">
                 {showGatedCta ? (
                   <Button
                     ref={confirmCorrectionButtonRef}
                     variant="primary"
                     size="md"
-                    className="self-start"
+                    className="tm-console-primary self-start"
                     loading={officialize.isPending}
                     onClick={() => void handleOfficializeCorrection()}
                   >
                     {entryCopy.confirmCta}
                   </Button>
                 ) : null}
+                <Button
+                  variant="outline"
+                  size="md"
+                  disabled={officialize.isPending}
+                  onClick={() => {
+                    if (draftBase === null) return;
+                    if (inline) {
+                      restoreInlineFocusRef.current = true;
+                      inlineFocusTargetRef.current = 'confirm';
+                    }
+                    setEditingPendingDraft(true);
+                    setCorrectionSnapshot({
+                      expectedVersion: game.version,
+                      baseRevisionId: draftBase.id,
+                      eventsHash: pendingCorrection.eventsHash,
+                    });
+                    setCorrectionFormOpen(true);
+                  }}
+                >
+                  초안 수정
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="md"
+                  disabled={officialize.isPending}
+                  onClick={() => void handleCancelPendingDraft()}
+                >
+                  초안 취소
+                </Button>
               </div>
             </>
           ) : (
             <>
-              <p className="tm-text-label" style={{ fontWeight: 600 }}>{entryCopy.cardTitle}</p>
+              <p className="tm-text-label font-semibold">{entryCopy.cardTitle}</p>
               <Button
                 ref={startCorrectionButtonRef}
                 variant="primary"
                 size="md"
-                className="self-start"
+                className="tm-console-primary self-start"
                 onClick={() => {
                   if (draftBase === null || editPrefill === null) return;
                   if (inline) {
                     restoreInlineFocusRef.current = true;
                     inlineFocusTargetRef.current = 'start';
                   }
+                  setEditingPendingDraft(false);
                   setCorrectionSnapshot({
                     expectedVersion: game.version,
                     baseRevisionId: draftBase.id,
@@ -427,24 +486,24 @@ export function GameResultCorrectionPanel({
           )}
           {!officializeAlwaysVisible && directorGateStatus === 'disabled' ? (
             <>
-              <AlertBanner tone="warning" message="정정 확정/무효화 기능이 아직 활성화되지 않았어요. 플랫폼 운영팀에 문의해 주세요." />
+              <AlertBanner tone="warning" message="결과 확정·무효화 기능이 아직 활성화되지 않았어요. 플랫폼 운영팀에 문의해 주세요." />
               <Button variant="ghost" size="sm" onClick={() => setDirectorGateStatus('unknown')}>
                 다시 확인
               </Button>
             </>
           ) : null}
-          {officialize.isError && !isDirectorOfficializeDisabledError(officialize.error) ? (
-            <AlertBanner tone="error" message={`${describeResultReviewError(officialize.error)} 다시 시도해 주세요.`} />
+          {officializeErrorMessage !== null ? (
+            <AlertBanner tone="error" message={`${officializeErrorMessage} 다시 시도해 주세요.`} />
           ) : null}
         </div>
       ) : null}
 
       {(!inline || !correctionFormOpen) && currentOfficial && !readOnly ? (
-        <div className="tm-card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <p className="tm-text-label" style={{ fontWeight: 600, color: 'var(--red700)' }}>
+        <div className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
+          <p className="tm-text-label font-semibold text-[var(--red700)]">
             공식 결과 무효화
           </p>
-          <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
+          <p className="tm-text-caption text-[var(--text-muted)]">
             {isRegularLeague
               ? '무효화하면 이 경기의 공식 점수·기록이 취소되고 리그 순위·전적 집계에서 빠져요.'
               : '무효화하면 이 경기의 공식 점수·기록이 모두 취소되고, 다음 라운드 진행에도 영향을 줄 수 있어요.'}
@@ -453,8 +512,7 @@ export function GameResultCorrectionPanel({
             <Button
               variant="outline"
               size="md"
-              className="self-start"
-              style={{ color: 'var(--red700)' }}
+              className="self-start text-[var(--red700)]"
               onClick={() => setVoidRequested(true)}
             >
               무효화
@@ -464,9 +522,9 @@ export function GameResultCorrectionPanel({
       ) : null}
 
       {currentOfficial && game.actorRole === 'platform_ops' && !(inline && correctionFormOpen) ? (
-        <div className="tm-card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <p className="tm-text-label" style={{ fontWeight: 600 }}>기록 시각 정정</p>
-          <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
+        <div className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
+          <p className="tm-text-label font-semibold">기록 시각 고치기</p>
+          <p className="tm-text-caption text-[var(--text-muted)]">
             골·카드·파울·교체가 기록된 시각만 고쳐요. 점수와 카드 수는 바뀌지 않아요. 골·카드는 공개 화면과 결과 변경 이력에도 남아요.
           </p>
           {eventsQuery.isPending ? (
@@ -483,6 +541,7 @@ export function GameResultCorrectionPanel({
               sides={game.sides}
               lineups={lineupsQuery.data ?? []}
               periodCount={regularPeriodCountOf(game.periods.length, game.periodDurations)}
+              cancelledRecords="toggle"
               onEditEvent={(event, linkedEvents) => {
                 correctEventTime.reset();
                 setTimeTarget(event);
@@ -494,7 +553,7 @@ export function GameResultCorrectionPanel({
       ) : null}
 
       <div>
-        <p className="tm-text-label" style={{ fontWeight: 600, marginBottom: 8 }}>처리 이력</p>
+        <p className="tm-text-label mb-2 font-semibold">처리 이력</p>
         <RevisionTimeline revisions={revisions} />
       </div>
 
@@ -504,7 +563,7 @@ export function GameResultCorrectionPanel({
         <EventTimeCorrectionSheet
           open
           mode="admin"
-          title="기록 시각 정정"
+          title="기록 시각 고치기"
           summary={[timeLinked.length > 0 ? SECOND_YELLOW_RED_LABEL : eventTypeLabel(timeTarget), eventTimeSummary(timeTarget, game.sides, lineupsQuery.data ?? [], '')].filter((part) => part.length > 0).join(' · ')}
           linkedNotice={timeLinked.length > 0 ? '옐로카드와 레드카드가 함께 옮겨져요.' : undefined}
           periodLabel={periodNameOf(timeTarget.period, regularPeriodCountOf(game.periods.length, game.periodDurations))}
@@ -543,7 +602,7 @@ export function GameResultCorrectionPanel({
                 // 옐로 정정은 이미 저장됐고, 화면 데이터는 mutation 의 onSuccess 가 다시 읽는다.
                 if (index === 0) throw err;
                 throw new Error(
-                  `옐로카드 시각은 옮겼지만 레드카드 시각은 못 옮겼어요. ${eventTimeCorrectionErrorMessage(err)} 다시 정정하면 레드카드만 옮겨요.`,
+                  `옐로카드 시각은 옮겼지만 레드카드 시각은 못 옮겼어요. ${eventTimeCorrectionErrorMessage(err)} 다시 고치면 레드카드만 옮겨요.`,
                 );
               }
             }
@@ -556,18 +615,19 @@ export function GameResultCorrectionPanel({
         />
       ) : null}
 
-      {!inline && correctionFormOpen ? renderCorrectionEditor() : null}
+      {!inline && correctionFormOpen && !readOnly ? renderCorrectionEditor() : null}
 
       <ReasonModal
         open={voidRequested}
+        key={voidRequested ? 'void-open' : 'void-closed'}
         title="결과를 무효화할까요?"
-        message="무효화는 되돌릴 수 없어요. 사유를 남겨 주세요."
-        confirmationText={isRegularLeague ? '결과 무효' : undefined}
+        message="공식 결과를 취소하고 경기를 시작 전으로 돌려요. 기록은 이력으로 남아요."
+        confirmationText="결과 무효"
         reasonLabel="무효화 사유"
         confirmLabel="무효화"
         tone="danger"
         submitting={voidRevision.isPending}
-        errorMessage={voidRevision.isError ? describeResultReviewError(voidRevision.error) : null}
+        errorMessage={voidRevision.isError ? describeResultReviewErrorUnlessGated(voidRevision.error) : null}
         onCancel={() => {
           setVoidRequested(false);
           voidRevision.reset();
@@ -575,7 +635,7 @@ export function GameResultCorrectionPanel({
         onConfirm={(reason) => {
           if (!currentOfficial) return;
           voidRevision.mutate(
-            { ...(isRegularLeague ? { resetToScheduled: true } : {}), revisionId: currentOfficial.id, expectedVersion: game.version, reason },
+            { revisionId: currentOfficial.id, expectedVersion: game.version, reason },
             {
               onSuccess: () => {
                 setVoidRequested(false);

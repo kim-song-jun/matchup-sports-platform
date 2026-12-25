@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { deriveFoulCounts } from './team-foul-counter';
+import {
+  DEFAULT_TEAM_FOUL_THRESHOLD,
+  deriveFoulCounts,
+  parseTeamFoulThresholdInput,
+  resolveTeamFoulThreshold,
+} from './team-foul-counter';
 import type { GameEventRecord } from '@/types/game-operations';
 
 function foul(id: string, sideId: string, period: number, reversesEventId: string | null = null): GameEventRecord {
@@ -31,7 +36,7 @@ describe('deriveFoulCounts', () => {
     const original = foul('e1', 's-home', 1);
     const reversal: GameEventRecord = { ...foul('e2', 's-home', 1), type: 'CORRECTION', reversesEventId: 'e1' };
     // 유일한 FOUL이 되돌려졌으므로 이 사이드는 아예 키를 갖지 않는다(0으로
-    // 채워진 키가 아니라). TeamFoulCounterBar 등 소비처는 항상
+    // 채워진 키가 아니라). 점수 카드 등 소비처는 항상
     // `counts[side.id] ?? 0` 으로 읽으므로 이 둘은 동치다 — 여기서는 파생
     // 함수가 실제로 만드는 값을 그대로 검증한다.
     expect(deriveFoulCounts([original, reversal], 1)).toEqual({});
@@ -132,5 +137,59 @@ describe('deriveFoulCounts', () => {
       ];
       expect(deriveFoulCounts(events, 1)).toEqual({ 's-home': 2 });
     });
+  });
+});
+
+describe('deriveFoulCounts — 카드의 팀 파울 선택(2026-12-24)', () => {
+  const chosen = (event: GameEventRecord, teamFoul: boolean): GameEventRecord => ({ ...event, payload: { ...event.payload, teamFoul } });
+
+  it('넣은 카드만 세고, 고른 값이 없는 이전 카드는 전처럼 센다', () => {
+    expect(deriveFoulCounts([chosen(card('e1', 's-home', 'p-1', 'YELLOW'), true)], 1)).toEqual({ 's-home': 1 });
+    expect(deriveFoulCounts([chosen(card('e1', 's-home', 'p-1', 'YELLOW'), false)], 1)).toEqual({});
+    expect(deriveFoulCounts([chosen(card('e1', 's-home', 'p-1', 'RED'), false)], 1)).toEqual({});
+    expect(deriveFoulCounts([card('e1', 's-home', 'p-1', 'YELLOW'), card('e2', 's-home', 'p-2', 'RED')], 1)).toEqual({ 's-home': 2 });
+  });
+
+  it('넣지 않은 옐로도 경고 누적에는 들어가 뒤의 레드를 세지 않는다', () => {
+    const events = [
+      chosen(card('e1', 's-home', 'p-1', 'YELLOW'), false),
+      chosen(card('e2', 's-home', 'p-1', 'YELLOW'), true),
+      card('e3', 's-home', 'p-1', 'RED'),
+    ];
+    expect(deriveFoulCounts(events, 1)).toEqual({ 's-home': 1 });
+  });
+
+  it('카드를 취소하면 넣은 팀 파울도 빠진다', () => {
+    const reversal: GameEventRecord = { ...foul('e2', 's-home', 1), type: 'CORRECTION', reversesEventId: 'e1' };
+    expect(deriveFoulCounts([chosen(card('e1', 's-home', 'p-1', 'YELLOW'), true), reversal], 1)).toEqual({});
+  });
+});
+
+describe('resolveTeamFoulThreshold', () => {
+  it('서버가 준 값을 그대로 쓰고, 없거나 범위 밖이면 기본값(5)이다', () => {
+    expect(DEFAULT_TEAM_FOUL_THRESHOLD).toBe(5);
+    expect(resolveTeamFoulThreshold(3)).toBe(3);
+    expect(resolveTeamFoulThreshold(20)).toBe(20);
+    expect(resolveTeamFoulThreshold(null)).toBe(5);
+    expect(resolveTeamFoulThreshold(undefined)).toBe(5);
+    expect(resolveTeamFoulThreshold(0)).toBe(5);
+    expect(resolveTeamFoulThreshold(21)).toBe(5);
+    expect(resolveTeamFoulThreshold(2.5)).toBe(5);
+  });
+});
+
+describe('parseTeamFoulThresholdInput', () => {
+  it('빈칸은 null(기본값으로 되돌리기), 1~20 정수는 그 값이다', () => {
+    expect(parseTeamFoulThresholdInput('')).toBeNull();
+    expect(parseTeamFoulThresholdInput('   ')).toBeNull();
+    expect(parseTeamFoulThresholdInput('1')).toBe(1);
+    expect(parseTeamFoulThresholdInput(' 7 ')).toBe(7);
+    expect(parseTeamFoulThresholdInput('20')).toBe(20);
+  });
+
+  it('0·21 이상·소수·음수·글자는 invalid 다', () => {
+    for (const raw of ['0', '21', '3.5', '-1', 'abc', '5개', '1e1']) {
+      expect(parseTeamFoulThresholdInput(raw)).toBe('invalid');
+    }
   });
 });

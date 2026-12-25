@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Users } from 'lucide-react';
 import { Card, EmptyState } from '@/components/v1-ui/primitives';
+import { gaClick } from '@/lib/click-analytics';
 
 /**
  * 팀이 없는 새 가입자의 "다음 경기" 자리. 보여 줄 경기가 없으니 먼저 해 볼 일을 안내한다.
@@ -14,9 +15,10 @@ export function HomeStarterCard() {
         <EmptyState
           icon={<Users size={32} strokeWidth={1.5} />}
           title="팀에 들어가면 경기 일정이 여기 떠요"
-          sub="팀을 만들거나 내 지역 팀을 찾아보세요. 팀 없이도 개인 매치에 참가할 수 있어요."
+          sub="팀 없이도 개인 매치는 바로 할 수 있어요."
           cta="팀 만들기"
           ctaHref="/teams/new"
+          ctaTracking={gaClick('team_create_start')}
         />
         <div style={{ display: 'flex', gap: 8 }}>
           <Link className="tm-btn tm-btn-sm tm-btn-outline" href="/teams" style={{ flex: 1 }}>

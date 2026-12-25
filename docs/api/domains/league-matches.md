@@ -25,6 +25,10 @@ Registration availability/deadline and publication remain separate facts; changi
 not close registration, change `isPublic`, start a game, or rewrite historical rows.
 The public list's compatible `status=draft` filter selects all three pre-start storage values,
 matching `GET /league-matches?state=draft`; ordinary tournament drafts remain hidden.
+`GET /league-matches?teamId=` (team detail "참가 중인 경기 > 리그") returns only leagues the team is confirmed in.
+`cancelled` leagues are left out; finished ones (`completed`, or past their last day) **stay** and come last through the
+state-group order (in progress → before start → finished). Since 2026-12-19 the list no longer drops finished leagues —
+every caller that passes `teamId` now receives them too. Without `teamId` nothing changes.
 
 ## New league lifecycle (2026-10-18)
 
@@ -173,12 +177,15 @@ as a deadlock victim. Team removal and hold release already hold the league row 
 transaction, so they are unaffected; manual completion (`complete`) gets the same retryable 409 when
 the league row is busy.
 
-While a league is on hold, already-scheduled notifications for its fixtures are
-suppressed at fire time (the outbox rows are kept, so resuming re-enables the next
-firing): game day-before/kickoff reminders and lineup reminders/todos
-(`NOT_IN_HELD_LEAGUE_WHERE`), the admin result-entry reminder, team schedule
-RSVP-deadline and guest-recruitment-close reminders for fixture schedules, and the
-league roster-submission reminder (`src/league-matches/league-hold.ts`).
+While a league is on hold or deleted (and while a tournament is deleted),
+already-scheduled notifications for its fixtures are suppressed at fire time (the
+outbox rows are kept, so resuming or restoring re-enables the next firing): game
+day-before/kickoff reminders and lineup reminders/todos, the admin result-entry
+reminder, team schedule RSVP-deadline and guest-recruitment-close reminders for
+fixture schedules, and the league roster-submission reminder. The same fixtures also
+leave members' schedules, calendar feeds, widgets and the home next game. The rule
+lives in `src/common/competition/competition-visibility.ts` (`LIVE_*` for member and
+notification surfaces, `PUBLIC_*` = live + `isPublic` for public pages and records).
 
 ## Open registration (접수 시작하기)
 
@@ -368,8 +375,10 @@ Optional roster, participant capacity and plan fields:
   `409 TOURNAMENT_CAPACITY_FULL` and the transaction is rolled back.
 - `plannedFixtureCount` (1–500): total games planned for the league. It is only the default for the
   fixture generation form (see `fixtureCount` below); it never limits manual fixtures.
+- `teamFoulThreshold` (1–20, optional): team-foul warning count — the operator console shows "다음부터 세컨 페널티킥" (notice) once a team's fouls in a period reach it, and "세컨 페널티킥" from the next foul on — with 5, the 6th foul. Omitted or `null` = default 5 (the column stays `NULL`). Editable later with `PATCH /admin/league-matches/:leagueId` and returned by the admin detail (`null` = default).
 - `registrationDeadlineAt` (ISO, optional): stored for open-registration; a past value returns
   `422 LEAGUE_REGISTRATION_DEADLINE_PAST`. Creating does not open registration.
+- `showTeamFouls` (boolean, optional): whether the spectator fixture page draws the live team-foul bars. Omitted on create = off (the column default is `FALSE` since 2026-11-30). Same on/off rules as `POST /admin/tournaments` (`null` is rejected; the column is `NOT NULL`).
 - `entryFee` (integer 0–100,000,000, optional) with `bankName` / `bankAccount` / `bankHolder`
   (same validation as the entry-fee endpoint): sending `entryFee` confirms the fee in the same
   transaction (`entryFeeConfiguredAt` set; 0 is free). `entryFee > 0` without all three bank fields
@@ -411,6 +420,10 @@ arbitrary regions.
 유지한다. 상태 필터가 없으면 `active → draft → completed → on_hold` 순서이고 각 상태 안에서는
 `createdAt DESC, id DESC`다. `nextCursor`는 `<state>:<id>` 복합값이므로 그대로 다음 요청에
 보낸다. `/tournaments` 목록의 불투명 정렬 cursor와 서로 바꾸지 않는다.
+
+`GET /api/v1/league-matches?query=`는 리그 이름과 소속 체계 이름을 대소문자 구분 없이 부분 일치로 거른다
+(앞뒤 공백은 무시하고 공백뿐이면 필터 없음, 최대 50자 — 넘으면 `400`). 비공개·삭제 리그를 숨기는 기준과 상태 순서·커서는
+`query`가 없을 때와 같고 `sportId`·`regionId`·`teamId`·`state`와 함께 쓸 수 있다. 통합 검색 화면이 이 값으로 리그를 찾는다.
 
 점유 수는 `confirmedCount + pendingPaymentCount`다. `confirmed`와 `awaiting_payment`·
 `payment_checking`·`paid`가 자리를 점유하며 `applied`·`seeded`·`promoted` 등 유입 출처를
@@ -566,7 +579,7 @@ A league can be drawn first and filled with teams later. A **slot** (`V1Tourname
 `awaySlotId`.
 
 - `POST /api/v1/admin/league-matches/:leagueId/fixtures/template`
-  (`{ teamCount: 3..20, legs: positive integer (maximum 240 fixtures in total), schedule: { dates: string[], time: string }, gamesPerDay?: 1..50, gameDurationMinutes?: 5..240, breakMinutes?: 0..120, placeName?, replaceExisting? }`)
+  (`{ teamCount: 2..20, legs: integer 1..300, schedule: { dates: string[], time: string }, gamesPerDay?: 1..50, gameDurationMinutes?: 5..240, breakMinutes?: 0..120, placeName?, replaceExisting? }`)
   creates `teamCount` slots and the round-robin fixtures between them in one transaction (response
   `{ slots, fixtures }`). `schedule` is required: one date per round (`LEAGUE_SCHEDULE_SLOTS_INSUFFICIENT`
   / `LEAGUE_SCHEDULE_DATE_PAST` / `LEAGUE_SCHEDULE_DATE_INVALID` as in bulk generation). Without
@@ -589,7 +602,7 @@ A league can be drawn first and filled with teams later. A **slot** (`V1Tourname
     `409 BRACKET_LOCKED` and nothing changes.
   - Support admins get `403`.
 - `POST /api/v1/admin/league-matches/:leagueId/fixtures/template/preview`
-  (`{ teamCount: 3..20, legs: positive integer (maximum 240 fixtures in total), time: 'HH:mm', gamesPerDay?, gameDurationMinutes?, breakMinutes? }` — the apply
+  (`{ teamCount: 2..20, legs: integer 1..300, time: 'HH:mm', gamesPerDay?, gameDurationMinutes?, breakMinutes? }` — the apply
   numbers without dates, place or `replaceExisting`) writes nothing and answers `200` with the timetable creation
   would write: `{ teamCount, legs, totalRounds, fixtureCount, gamesPerDay, days[], checks }`. `days[]` is
   `{ day, startTime, endTime, games[] }` with `games[]` = `{ round, order, startTime, endTime, homePosition, awayPosition, backToBack[] }`
@@ -667,7 +680,8 @@ added, removed, cancelled or regenerated by this settings request.
 작은 값은 `409 LEAGUE_CAPACITY_BELOW_OCCUPANCY`로 거절한다. 점유 수와 같은 값은 허용한다.
 거절 시 설정·`updatedAt`·감사 기록은 변경되지 않으며 기존 참가를 대기·취소로 옮기지 않는다.
 성공한 저장의 `league_match.update_settings` 감사 before/after에는 `maxTeams`가 포함된다.
-`genderCategory`(`mixed`·`male`·`female`)도 생략하면 저장값을 유지한다. `null` 로 되돌리는 값은 받지 않고(대회 정보 수정과 같다),
+`genderCategory`(`mixed`·`male`·`female`)도 생략하면 저장값을 유지한다. 리그 설정에는 `null` 로 되돌리는 길을 두지 않는다
+(대회 정보 수정 `PATCH /admin/tournaments/:id` 는 `genderCategory: null` 로 성별 구분을 지울 수 있다 — [tournaments.md](./tournaments.md)).
 바꿔도 이미 올린 참가 명단은 지우지 않는다. 감사 before/after에 포함된다.
 Empty rulesText is stored as null. Unknown UI fields and missing/invalid fields return
 `400 VALIDATION_ERROR`. No idempotency header is required by this route; optimistic concurrency
@@ -676,15 +690,15 @@ uses exact `updatedAt` (`expectedUpdatedAt`) rather than `expectedVersion`.
 A tournament row lock, version check, write and `league_match.update_settings` before/after audit
 share one transaction. Stale snapshots return `409 LEAGUE_SETTINGS_STALE`. Completed/cancelled
 leagues accept only `title`, `rulesText` and `regionId` changes; a changed `startsOn`, `endsOn`,
-`registrationDeadlineAt`, `plannedFixtureCount`, `maxTeams` or `genderCategory` returns
+`registrationDeadlineAt`, `plannedFixtureCount`, `maxTeams`, `minPlayers`, `maxPlayers` or `genderCategory` returns
 `409 LEAGUE_ENDED_FIELD_LOCKED` with the changed names in `details.fields` (unchanged values pass). End before start returns `422 LEAGUE_PERIOD_INVALID`.
 Changed periods cannot exclude the start/end of a non-cancelled, non-deleted existing fixture
 (`409 LEAGUE_FIXTURES_OUTSIDE_PERIOD`). No fixtures are moved automatically.
 Changed inactive/non-district regions return `422 LEAGUE_REGION_INVALID`.
 A changed, non-null deadline must be future (`422 LEAGUE_REGISTRATION_DEADLINE_PAST`);
-null closes new applications. Unchanged historical deadlines are preserved. Lifecycle,
-publication, existing applications, fees, sports, teams and fixtures stay unchanged.
-`maxPlayers`와 `teamCount`는 이 기본 정보 수정 계약에 포함되지 않는다.
+`null` removes the deadline and keeps registration open until explicitly closed via `접수 마감하기`. Unchanged historical deadlines are preserved. `minPlayers > maxPlayers`
+returns `422 LEAGUE_ROSTER_RANGE_INVALID`. Lifecycle, publication, existing applications, fees, sports, teams and fixtures stay unchanged.
+`teamCount`는 이 기본 정보 수정 계약에 포함되지 않는다.
 
 The admin detail links to `/admin/league-matches/:leagueId/edit` for writers on unfinished leagues.
 The form hydrates that exact league, preserves failed drafts, and confirms explicit discard/reload.
@@ -696,6 +710,8 @@ now includes nullable `rulesText`, rendered as operating guidance only when popu
 
 - 대진 재생성은 교체한 모든 옛 대진(기존 취소 대진 포함)의 `deletedAt`을 설정한다. Game·결과·감사 기록은 보존하고 현재 목록·주차·경기 수에서 제외한다. 확정 결과가 있으면 기존 409 계약대로 재생성을 거부한다.
 - `PATCH /admin/league-matches/:leagueId`의 `yellowAccumulationLimit`, `redCardSuspensionMatches`는 리그 상세에서 설정한다. 1~20 정수, `null`은 미적용이며 LIVE·PAUSED·ENDED 경기가 있으면 `LEAGUE_DISCIPLINE_LOCKED`다.
+- 같은 `PATCH /admin/league-matches/:leagueId`가 `teamFoulThreshold`(1~20 정수, `null` = 기본값 5로 되돌리기)도 받는다. 생략한 키는 유지한다. **이 값은 `LEAGUE_DISCIPLINE_LOCKED`로 잠기지 않는다** — 잠금은 `yellowAccumulationLimit`·`redCardSuspensionMatches`를 바꾸는 요청에만 걸리고, 팀 파울 기준은 화면 안내일 뿐 이미 치른 경기를 소급하지 않아 리그 진행 중에도 바꿀 수 있다. 응답에 `teamFoulThreshold`가 포함된다.
+- 같은 `PATCH`가 `showTeamFouls`(boolean, 관전 화면 팀 파울 바 표시 여부)도 받는다. 생략한 키는 유지하고 `null`은 `400`이다. 팀 파울 기준과 같이 **`LEAGUE_DISCIPLINE_LOCKED`로 잠기지 않아** 리그 진행 중에도 켜고 끌 수 있고, 응답과 관리자 상세에 `showTeamFouls`가 포함된다. 운영 콘솔의 팀 파울·경고와 기록에는 영향이 없다.
 - 빈 확정 명단의 자동 채움은 활성 팀 멤버십 등번호를 참가 명단에 함께 저장한다. 번호를 임의로 생성하거나 기존 참가 명단을 백필하지 않는다.
 - 결과 미입력 리마인더에 두 팀 이름을 표시하고 해당 경기 결과 검토로 연결한다. 단일 경기 취소 알림도 두 팀 이름을 표시한다.
 
@@ -745,6 +761,8 @@ now includes nullable `rulesText`, rendered as operating guidance only when popu
 - Start time remains required: no null/unset operation. Existing direct datetime entry remains available. Shared selector combines presets and actual game starts, uses KST input, and isolates league cache keys from tournament cache keys. Save failures remain visible; a failed post-save refresh is reported separately.
 
 공유 신청 제출·참가 확정에도 [대회 생성·접수 상태 보호](./tournaments.md#생성접수-상태-보호-2026-11-18)를 적용한다. 종료·취소 리그의 새 확정·대기 처리는409이며, 기존 목표 상태의 멱등 읽기는 유지한다.
+
+정규 리그 일정 엑셀은 기존 경기 수정 API와 `POST /api/v1/admin/league-matches/:leagueId/fixtures/manual/batch`를 사용한다. 후자는 선택 입력 `expectedFixtureCount`(0 이상 정수)를 지원한다. 리그 잠금을 획득한 후 삭제되지 않은 경기 수가 다르면 409 LEAGUE_FIXTURES_STALE을 반환한다. 생략한 기존 수동 추가 요청은 이전과 동일하다. 한 파일의 기존 경기 수정은 순차 처리하고 신규 경기 최대 30개는 단일 트랜잭션으로 저장한다.
 
 ## League fixture operations (2026-12-17)
 

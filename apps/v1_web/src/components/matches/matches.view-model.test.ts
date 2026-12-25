@@ -29,6 +29,21 @@ describe('applyLabel — 참가 CTA 라벨 계약', () => {
     expect(applyLabel('guest', 'recruiting', false, undefined)).toBe('참가 신청');
   });
 
+  it('호스트가 거절한 신청자만 "다시 신청하기" — 철회·만료·승인 취소 신청자의 버튼은 그대로 "참가 신청"', () => {
+    expect(applyLabel('rejected', 'recruiting', true, '신청할 수 있어요.')).toBe('다시 신청하기');
+    // 자격 확인이 끝나기 전에도 같은 말이라 버튼 글자가 바뀌어 보이지 않는다.
+    expect(applyLabel('rejected', 'recruiting', undefined, undefined)).toBe('다시 신청하기');
+    for (const state of ['withdrawn', 'expired', 'cancelled_by_host', 'none'] as const) {
+      expect(applyLabel(state, 'recruiting', true, '신청할 수 있어요.')).toBe('참가 신청');
+    }
+  });
+
+  it('거절된 신청자도 신청할 수 없는 매치면 차단 사유·마감 문구가 먼저다', () => {
+    expect(applyLabel('rejected', 'recruiting', false, '정원이 가득 찼어요.')).toBe('정원이 가득 찼어요.');
+    expect(applyLabel('rejected', 'closed', true)).toBe('신청 마감');
+    expect(applyLabel('rejected', 'full', true)).toBe('신청 불가');
+  });
+
   /**
    * [P2] status==='closed'(마감 시각이 지남)만 본문 상태 카드와 같은 말 '신청 마감'으로
    * 통일한다 — 카드 제목("신청이 마감됐어요")과 버튼이 다른 단어를 쓰면 어휘가 갈린다.

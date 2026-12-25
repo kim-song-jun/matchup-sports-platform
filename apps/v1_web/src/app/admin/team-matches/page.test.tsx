@@ -3,21 +3,41 @@
  * 서버는 목록 응답에 이미 `league` 를 실어 보내는데 프론트 타입에 선언이 없어 화면이 통째로
  * 버리고 있었다 — 운영자는 단발 경기와 리그전을 목록에서 구분할 수 없었다.
  */
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
 import type { V1AdminTeamMatchRow } from '@/types/api';
 import AdminTeamMatchesPage from './page';
+
+afterEach(() => {
+  __resetOverlayHistoryForTests();
+  cleanup();
+  window.history.replaceState(null, '', '/');
+});
 
 const { hooks } = vi.hoisted(() => ({ hooks: { rows: [] as V1AdminTeamMatchRow[], filters: {} as Record<string, unknown> } }));
 
 const { routerPush } = vi.hoisted(() => ({ routerPush: vi.fn() }));
 
 vi.mock('next/navigation', () => ({
+  usePathname: () => '/admin/team-matches',
   useSearchParams: () => new URLSearchParams(window.location.search),
   useRouter: () => ({ push: routerPush }),
 }));
 vi.mock('@/hooks/use-v1-api', () => ({
+  useV1MasterRegions: () => ({
+    data: [
+      { id: 'region-seoul', name: '서울', parentId: null },
+      { id: 'region-seongdong', name: '성동구', parentId: 'region-seoul' },
+      { id: 'region-busan', name: '부산', parentId: null },
+    ],
+  }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
+  useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
   useV1AdminTeamMatches: (filters: Record<string, unknown>) => {
     hooks.filters = filters;
     return ({
@@ -33,15 +53,7 @@ vi.mock('@/hooks/use-v1-api', () => ({
     refetch: vi.fn(),
   });
   },
-  useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
   useV1ChangeTeamMatchStatus: () => ({ mutate: vi.fn(), isPending: false }),
-  useV1MasterRegions: () => ({
-    data: [
-      { id: 'region-seoul', name: '서울', parentId: null },
-      { id: 'region-seongdong', name: '성동구', parentId: 'region-seoul' },
-      { id: 'region-busan', name: '부산', parentId: null },
-    ],
-  }),
 }));
 
 const BASE: V1AdminTeamMatchRow = {
@@ -67,6 +79,13 @@ function renderWith(rows: V1AdminTeamMatchRow[]) {
 }
 
 describe('AdminTeamMatchesPage 리그 표시', () => {
+  it('제목 아래에는 종류 칩이 보여 주는 말 대신 리그·대회 경기를 어디서 관리하는지만 적는다', () => {
+    renderWith([BASE]);
+
+    expect(screen.getByText('리그·대회 경기는 각 운영 화면에서 관리해요.')).toBeInTheDocument();
+    expect(screen.queryByText(/함께 조회해요/)).not.toBeInTheDocument();
+  });
+
   it('리그전은 리그 배지와 리그명이 함께 보이고 리그 상세로 이어진다', () => {
     renderWith([{ ...BASE, league: { leagueId: 'lg-7', title: '가을 리그' } }]);
 
@@ -121,26 +140,56 @@ describe('AdminTeamMatchesPage 리그 표시', () => {
 
 
 describe('competition moderation boundary', () => {
-  it('대회 소속과 관리 경로를 보여주고 일반 상태 변경은 숨긴다', () => {
+  it('대회 소속과 관리 경로를 보여주고 일반 상태 변경은 숨긴다', async () => {
+    const user = userEvent.setup();
     hooks.rows = [{ ...BASE, league: null, tournament: { tournamentId: 'cup-1', title: '가을 컵' } }];
     render(<AdminTeamMatchesPage />);
     expect(screen.getAllByRole('link', { name: '대회 가을 컵 상세 보기' })[0]).toHaveAttribute('href', '/admin/tournaments/cup-1');
-    expect(screen.getAllByRole('link', { name: '대회 관리' })[0]).toHaveAttribute('href', '/admin/tournaments/cup-1');
     expect(screen.getAllByText(/가을 컵 ·/)[0]).toBeInTheDocument();
-    expect(screen.queryAllByRole('button', { name: /상태 변경/ })).toHaveLength(0);
+    await user.click(screen.getAllByRole('button', { name: /더보기$/ })[0]);
+    expect(screen.getByRole('link', { name: '대회 관리' })).toHaveAttribute('href', '/admin/tournaments/cup-1');
+    expect(screen.queryByRole('button', { name: '상태 변경' })).not.toBeInTheDocument();
   });
-  it('리그에 대회 관계도 있을 때 리그로 분류한다', () => {
+  it('리그에 대회 관계도 있을 때 리그로 분류한다', async () => {
+    const user = userEvent.setup();
     hooks.rows = [{ ...BASE, league: { leagueId: 'league-1', title: '가을 리그' }, tournament: { tournamentId: 'league-1', title: '가을 리그' } }];
     render(<AdminTeamMatchesPage />);
-    expect(screen.getAllByRole('link', { name: '리그 관리' })[0]).toHaveAttribute('href', '/admin/league-matches/league-1');
+    await user.click(screen.getAllByRole('button', { name: /더보기$/ })[0]);
+    expect(screen.getByRole('link', { name: '리그 관리' })).toHaveAttribute('href', '/admin/league-matches/league-1');
     expect(screen.queryByRole('link', { name: '대회 관리' })).not.toBeInTheDocument();
-    expect(screen.queryAllByRole('button', { name: /상태 변경/ })).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: '상태 변경' })).not.toBeInTheDocument();
   });
-  it('친선 경기에서는 일반 상태 변경을 유지한다', () => {
+  it('친선 경기에서는 더보기 메뉴 안에 상태 변경을 유지한다', async () => {
     hooks.rows = [{ ...BASE, league: null, tournament: null }];
+    const user = userEvent.setup();
     render(<AdminTeamMatchesPage />);
-    expect(screen.getAllByRole('button', { name: /상태 변경/ }).length).toBeGreaterThan(0);
+    await user.click(screen.getAllByRole('button', { name: /더보기$/ })[0]);
+    expect(screen.getByRole('button', { name: '상태 변경' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '닫기' }));
   });
+});
+
+it('주소에 kind 가 없으면 친선 경기로 시작하고, 선택 칸에도 친선 경기가 보인다', () => {
+  hooks.rows = [];
+  window.history.replaceState(null, '', '/admin/team-matches');
+  render(<AdminTeamMatchesPage />);
+  expect(hooks.filters).toMatchObject({ kind: 'friendly' });
+  expect(screen.getByRole('combobox', { name: '경기 유형' })).toHaveValue('friendly');
+});
+
+it('kind=all 주소는 전체 경기로 열려 API 에 kind 를 보내지 않는다', () => {
+  hooks.rows = [];
+  window.history.replaceState(null, '', '/admin/team-matches?status=recruiting&kind=all');
+  render(<AdminTeamMatchesPage />);
+  expect(hooks.filters).not.toHaveProperty('kind');
+  expect(screen.getByRole('combobox', { name: '경기 유형' })).toHaveValue('all');
+});
+
+it('알 수 없는 kind 값은 기본인 친선 경기로 떨어진다', () => {
+  hooks.rows = [];
+  window.history.replaceState(null, '', '/admin/team-matches?kind=bogus');
+  render(<AdminTeamMatchesPage />);
+  expect(hooks.filters).toMatchObject({ kind: 'friendly' });
 });
 
 it('경기 유형을 바꾸면 API 필터와 첫 페이지에 반영하고, 상세 왕복 뒤 복원되도록 URL에도 남긴다', async () => {
@@ -153,8 +202,13 @@ it('경기 유형을 바꾸면 API 필터와 첫 페이지에 반영하고, 상�
   expect(window.location.search).toBe('?q=QA0930&kind=tournament');
   await user.selectOptions(screen.getByRole('combobox', { name: '경기 유형' }), 'league');
   expect(hooks.filters).toMatchObject({ kind: 'league', page: 1 });
-  await user.selectOptions(screen.getByRole('combobox', { name: '경기 유형' }), '');
+  // 전체는 기본값(친선)과 구분되어야 하므로 주소에 kind=all 로 남는다.
+  await user.selectOptions(screen.getByRole('combobox', { name: '경기 유형' }), 'all');
   expect(hooks.filters).not.toHaveProperty('kind');
+  expect(window.location.search).toBe('?q=QA0930&kind=all');
+  // 기본값(친선)으로 돌아오면 주소에서 kind 를 지운다.
+  await user.selectOptions(screen.getByRole('combobox', { name: '경기 유형' }), 'friendly');
+  expect(hooks.filters).toMatchObject({ kind: 'friendly', page: 1 });
   expect(window.location.search).toBe('?q=QA0930');
   window.history.replaceState(null, '', '/');
 });
@@ -195,7 +249,8 @@ it('완료 경기의 일반 상태 모달도 실제로 선택 가능한 상태�
   hooks.rows = [{ ...BASE, league: null, tournament: null, status: 'completed' }];
   const user = userEvent.setup();
   render(<AdminTeamMatchesPage />);
-  await user.click(screen.getAllByRole('button', { name: /상태 변경/ })[0]);
+  await user.click(screen.getAllByRole('button', { name: /더보기$/ })[0]);
+  await user.click(screen.getByRole('button', { name: '상태 변경' }));
   const select = await screen.findByRole('combobox', { name: '변경할 상태' });
   expect(select).toHaveValue('recruiting');
   expect(screen.queryByRole('option', { name: '완료' })).not.toBeInTheDocument();

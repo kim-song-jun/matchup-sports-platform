@@ -2,8 +2,8 @@
 
 import { useEffect, useRef } from 'react';
 import { X, Copy } from 'lucide-react';
-import { useAdminErrorLog } from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { useAdminErrorLog } from '@/hooks/admin/use-v1-admin-console';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { useAdminToast, AdminToasts } from '@/components/admin';
 import type { V1AdminErrorLogDetail } from '@/types/api';
@@ -52,6 +52,8 @@ function metaMarkdown(detail: V1AdminErrorLogDetail): string {
     `- userId: ${detail.userId ?? '없음'}`,
     `- userAgent: ${detail.userAgent ?? '없음'}`,
     `- 서버 버전: ${detail.releaseSha ?? '없음'}`,
+    `- 최근 서버 버전: ${detail.latestReleaseSha ?? '확인 불가'}`,
+    ...(detail.requestSamples ?? []).map(({ id, at }) => `- 요청 ID: ${id} · ${formatAdminDateTime(at)}`),
   ].join('\n');
 }
 
@@ -179,7 +181,7 @@ export function ErrorLogDetailModal({ id, open, onClose }: ErrorLogDetailModalPr
       await navigator.clipboard.writeText(text);
       showToast(`${label} 복사했어요.`, 'success');
     } catch (err) {
-      showToast(extractErrorMessage(err, `${label} 복사에 실패했어요.`), 'error');
+      showToast(extractOperatorErrorMessage(err, `${label} 복사에 실패했어요.`), 'error');
     }
   }
 
@@ -187,7 +189,7 @@ export function ErrorLogDetailModal({ id, open, onClose }: ErrorLogDetailModalPr
     <>
       {/* Backdrop */}
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-[2px]"
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--scrim-dark-32)] backdrop-blur-[2px]"
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
@@ -234,11 +236,11 @@ export function ErrorLogDetailModal({ id, open, onClose }: ErrorLogDetailModalPr
           {/* Body */}
           <div className="overflow-y-auto px-5 py-5 flex flex-col gap-6">
             {isLoading && (
-              <p className="text-sm text-[var(--text-muted)]">불러오는 중…</p>
+              <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">불러오는 중…</p>
             )}
             {isError && (
-              <p className="text-sm text-[var(--red700)]">
-                {extractErrorMessage(error, '에러 상세를 불러오지 못했어요.')}
+              <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)]">
+                {extractOperatorErrorMessage(error, '에러 상세를 불러오지 못했어요.')}
               </p>
             )}
             {detail && (
@@ -254,7 +256,9 @@ export function ErrorLogDetailModal({ id, open, onClose }: ErrorLogDetailModalPr
                     <MetaRow label="발생 횟수" value={detail.occurrenceCount.toLocaleString('ko-KR')} />
                     <MetaRow label="userId" value={detail.userId ?? '—'} mono />
                     <MetaRow label="userAgent" value={detail.userAgent ?? '—'} mono />
-                    <MetaRow label="서버 버전" value={detail.releaseSha ?? '—'} mono />
+                    <MetaRow label="그룹 최근 서버 버전" value={detail.latestReleaseSha ?? '확인 불가'} mono />
+                    <MetaRow label="최근 요청 (최대 16건)" value={(detail.requestSamples ?? []).map(({ id, at }) => id + ' · ' + formatAdminDateTime(at)).join(' / ') || '기록 없음'} mono />
+                    <MetaRow label="그룹 최초 서버 버전" value={detail.releaseSha ?? '—'} mono />
                   </dl>
                 </Section>
 
@@ -358,7 +362,7 @@ function MetaRow({ label, value, mono }: { label: string; value: string; mono?: 
 
 function CodeBlock({ content }: { content: string }) {
   return (
-    <pre className="overflow-x-auto max-h-[280px] overflow-y-auto rounded-xl bg-[var(--grey100)] border border-[var(--border)] p-3 text-[length:var(--font-size-caption)] font-mono text-[var(--text-body)] whitespace-pre">
+    <pre className="overflow-x-auto max-h-[280px] overflow-y-auto rounded-xl bg-[var(--surface-soft)] border border-[var(--border)] p-3 text-[length:var(--font-size-caption)] font-mono text-[var(--text-body)] whitespace-pre">
       {content}
     </pre>
   );

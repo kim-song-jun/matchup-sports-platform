@@ -197,12 +197,12 @@ describe('EmailChangeClient — 변경 흐름', () => {
   });
 
   it('첫 단계의 뒤로 가기는 돌아갈 프로필 수정 화면(그 화면의 쿼리 포함)으로 간다', async () => {
-    nav.params = new URLSearchParams({ redirect: '/my/profile/edit?from=%2Fmy%2Fsettings' });
+    nav.params = new URLSearchParams({ redirect: '/my/profile/edit?returnTo=%2Fmy%2Fsettings' });
     renderClient();
     await heading(EMAIL_STEP);
 
     for (const link of screen.getAllByRole('link', { name: '뒤로가기' })) {
-      expect(link).toHaveAttribute('href', '/my/profile/edit?from=%2Fmy%2Fsettings');
+      expect(link).toHaveAttribute('href', '/my/profile/edit?returnTo=%2Fmy%2Fsettings');
     }
   });
 
@@ -218,7 +218,7 @@ describe('EmailChangeClient — 변경 흐름', () => {
 describe('EmailChangeClient — 시작·이메일 단계의 오류', () => {
   it('로그인한 지 오래됐으면(RECENT_LOGIN_REQUIRED) 이메일 변경용 안내를 보이고, 다시 로그인하면 이 화면으로 돌아오게 한다', async () => {
     const user = userEvent.setup();
-    nav.params = new URLSearchParams({ redirect: '/my/profile/edit?from=%2Fmy' });
+    nav.params = new URLSearchParams({ redirect: '/my/profile/edit?returnTo=%2Fmy' });
     renderClient();
     await heading(EMAIL_STEP);
 
@@ -230,7 +230,7 @@ describe('EmailChangeClient — 시작·이메일 단계의 오류', () => {
     expect(screen.queryByLabelText('이메일')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '다시 로그인하기' }));
     expect(signOut.signOutAndLeave).toHaveBeenCalledExactlyOnceWith(
-      `/login?redirect=${encodeURIComponent('/my/profile/edit/email?redirect=%2Fmy%2Fprofile%2Fedit%3Ffrom%3D%252Fmy')}`,
+      `/login?redirect=${encodeURIComponent('/my/profile/edit/email?redirect=%2Fmy%2Fprofile%2Fedit%3FreturnTo%3D%252Fmy')}`,
       { failureMessage: '로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요.' },
     );
     expect(calls.patch).toEqual([]);
@@ -484,7 +484,8 @@ describe('EmailChangeClient — 프로필 상태', () => {
       renderClient();
 
       expect(await heading('프로필을 먼저 저장해 주세요')).toBeInTheDocument();
-      expect(screen.getByText(/이름·닉네임·성별이 저장돼 있고/)).toBeInTheDocument();
+      expect(screen.getByText('이름·닉네임·성별·생년월일·휴대폰이 필요해요.')).toBeInTheDocument();
+      expect(screen.queryByText(/올바르게 입력돼 있어야 해요/)).not.toBeInTheDocument();
       expect(screen.getByText(/비어 있는 정보: 이름/)).toBeInTheDocument();
       expect(screen.queryByLabelText('이메일')).not.toBeInTheDocument();
       expect(screen.getByRole('link', { name: '프로필로 돌아가기' })).toHaveAttribute('href', PROFILE_EDIT);

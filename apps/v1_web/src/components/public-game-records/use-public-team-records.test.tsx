@@ -11,7 +11,8 @@ vi.mock('@/lib/api-client', async (importOriginal) => ({
   v1Get,
 }));
 
-import { publicGameRecordsKeys, usePublicTeamRecords } from './use-public-game-records';
+import { publicGameRecordsKeys } from './public-game-records-keys';
+import { usePublicTeamRecords } from './use-public-game-records';
 
 function response(teamName: string): PublicTeamRecordsResponse {
   return {
@@ -31,7 +32,7 @@ function response(teamName: string): PublicTeamRecordsResponse {
         friendly: { played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0 },
       },
     },
-    availableSeasons: ['2026'],
+    availableSeasons: ['2026'], seasonCounts: [{ season: '2026', played: 0, byType: { tournament: 0, league: 0, friendly: 0 } }],
     items: [{
       gameId: 'game-1',
       teamMatchId: null,

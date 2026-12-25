@@ -4,6 +4,7 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEve
 import { ChevronDown, MapPin, Pencil, Search } from 'lucide-react';
 import { AlertTriangleIcon } from '@/components/v1-ui/icons';
 import { RecentVenueChips } from '@/components/v1-ui/create-form-fields';
+import { RequiredMark } from '@/components/v1-ui/required-mark';
 import { KakaoMapPreview } from '@/components/v1-ui/kakao-map-preview';
 import { useV1PlaceSearch } from '@/hooks/use-v1-api';
 import { V1ApiError } from '@/lib/api-client';
@@ -55,6 +56,8 @@ export type PlacePickerProps = {
   /** 라벨 `htmlFor` 가 가리키는 입력 id. 생략하면 `useId()` 로 만든다. */
   id?: string;
   label: string;
+  /** 라벨 옆에 별표를 달고 입력에 aria-required 를 준다. 라벨의 접근 가능한 이름은 그대로다. */
+  required?: boolean;
   value: PlaceValue | null;
   onChange: (value: PlaceValue | null) => void;
   error?: string;
@@ -66,11 +69,21 @@ export type PlacePickerProps = {
   className?: string;
   /** 직접 입력 이름 길이. 화면이 보내는 DTO 의 한도(`PLACE_NAME_MAX_LENGTH`)를 넘긴다. */
   maxLength: number;
+  /**
+   * 검색 칸에 쳐 두었지만 고르지도 「이름만 직접 입력」으로 확정하지도 않은 글(앞뒤 공백 제외).
+   * 고르거나 확정하거나 지우면 빈 문자열이다 — 저장 화면이 그 글을 조용히 버리지 않게 알리는 용도.
+   */
+  onPendingTextChange?: (text: string) => void;
+  /** 옆 칸이 흰 바탕 + 테두리 입력칸인 폼(어드민)은 `outlined` — 한 폼 안의 입력칸은 같은 바탕을 쓴다. */
+  fieldTone?: 'filled' | 'outlined';
+  /** 직접 입력 칸 아래 안내. 상세에서 지도 검색을 제공하지 않는 화면이 바꿔 넣는다. */
+  manualHint?: string;
 };
 
 export function PlacePicker({
   id,
   label,
+  required = false,
   value,
   onChange,
   error,
@@ -79,6 +92,9 @@ export function PlacePicker({
   placeholder = '장소 이름이나 주소를 검색해요',
   className,
   maxLength,
+  onPendingTextChange,
+  fieldTone = 'filled',
+  manualHint = '이름만 저장돼요. 지도는 보이지 않고, 상세 화면에서는 지도 앱 이름 검색으로 안내해요.',
 }: PlacePickerProps) {
   const autoId = useId();
   const inputId = id ?? `${autoId}-input`;
@@ -86,6 +102,9 @@ export function PlacePicker({
   const errorId = `${autoId}-error`;
   const statusId = `${autoId}-status`;
   const inputRef = useRef<HTMLInputElement>(null);
+  const fieldClass = ['tm-create-input', fieldTone === 'outlined' ? 'tm-create-input-outlined' : '', error ? 'tm-create-input-error' : '']
+    .filter(Boolean)
+    .join(' ');
 
   const [mode, setMode] = useState<'search' | 'manual'>(value?.kind === 'manual' ? 'manual' : 'search');
   const [query, setQuery] = useState('');
@@ -98,6 +117,13 @@ export function PlacePicker({
   const [focusChangeNext, setFocusChangeNext] = useState(false);
   // 고른 직후에만 지도를 화면 안으로 끌어온다 — 값이 채워진 채 열린 수정 폼은 스크롤하지 않는다.
   const [justPicked, setJustPicked] = useState(false);
+
+  const pendingText = mode === 'search' && value === null ? query.trim() : '';
+  const onPendingTextChangeRef = useRef(onPendingTextChange);
+  onPendingTextChangeRef.current = onPendingTextChange;
+  useEffect(() => {
+    onPendingTextChangeRef.current?.(pendingText);
+  }, [pendingText]);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(query.trim()), SEARCH_DEBOUNCE_MS);
@@ -245,7 +271,14 @@ export function PlacePicker({
 
   return (
     <div className={['tm-create-field', className].filter(Boolean).join(' ')}>
-      <label htmlFor={inputId} className="tm-text-label">{label}</label>
+      {required ? (
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
+          <label htmlFor={inputId} className="tm-text-label">{label}</label>
+          <RequiredMark />
+        </div>
+      ) : (
+        <label htmlFor={inputId} className="tm-text-label">{label}</label>
+      )}
       {value?.kind === 'picked' ? (
         <div
           style={{
@@ -288,7 +321,7 @@ export function PlacePicker({
         </div>
       ) : mode === 'manual' ? (
         <>
-          <div className={`tm-create-input ${error ? 'tm-create-input-error' : ''}`}>
+          <div className={fieldClass}>
             <Pencil size={16} strokeWidth={2} aria-hidden="true" style={{ color: 'var(--text-caption)', flex: 'none' }} />
             <input
               id={inputId}
@@ -300,6 +333,7 @@ export function PlacePicker({
               maxLength={maxLength}
               disabled={disabled}
               aria-invalid={error ? true : undefined}
+              aria-required={required || undefined}
               aria-describedby={describedBy}
               onChange={(event) => {
                 const name = event.target.value;
@@ -309,7 +343,7 @@ export function PlacePicker({
             />
           </div>
           <div className="tm-text-caption" style={{ color: 'var(--text-muted)', marginTop: 8, lineHeight: 1.5 }}>
-            이름만 저장돼요. 지도는 보이지 않고, 상세 화면에서는 지도 앱 이름 검색으로 안내해요.
+            {manualHint}
           </div>
           <button
             type="button"
@@ -324,7 +358,7 @@ export function PlacePicker({
         </>
       ) : (
         <>
-          <div className={`tm-create-input ${error ? 'tm-create-input-error' : ''}`}>
+          <div className={fieldClass}>
             <Search size={16} strokeWidth={2} aria-hidden="true" style={{ color: 'var(--text-caption)', flex: 'none' }} />
             <input
               id={inputId}
@@ -337,6 +371,7 @@ export function PlacePicker({
               aria-controls={listboxId}
               aria-activedescendant={listVisible && activeIndex >= 0 ? optionId(activeIndex) : undefined}
               aria-invalid={error ? true : undefined}
+              aria-required={required || undefined}
               aria-describedby={describedBy}
               autoComplete="off"
               value={query}

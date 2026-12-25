@@ -1,5 +1,6 @@
 'use client';
 
+import { AdminButton } from '@/components/admin';
 import { FixtureTimePicker } from './fixture-time-picker';
 import { WinnerTargetField } from './winner-target-field';
 import { PlacePicker } from '@/components/v1-ui/place-picker';
@@ -11,10 +12,11 @@ import { fixtureVenueValue, fixtureVenuePatch } from './fixture-venue-patch';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { CompetitionFieldPicker } from '@/components/admin/competition-field-picker';
 import { PeriodOverrideField, useMatchPeriodOverride } from '@/components/admin/period-override-field';
-import { useV1TournamentFields, useV1UpdateFixture } from '@/hooks/use-v1-api';
+import { useV1TournamentFields } from '@/hooks/use-v1-api';
+import { useV1UpdateFixture } from '@/hooks/admin/use-v1-admin-tournaments';
 import { automaticFixtureSideLabel, buildSideLabelContext } from '@/lib/bracket-canvas-layout';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdminBracketFixture, V1AdminBracketGroup, V1AdminBracketSlot, V1UpdateFixturePayload } from '@/types/api';
 
 export type LabelDraft = { displayTitle: string; homeDisplayLabel: string; awayDisplayLabel: string };
@@ -71,8 +73,9 @@ type EditorScope =
 export function FixtureMetadataEditor(props: {
   tournamentId: string; fixture: V1AdminBracketFixture; groups: readonly V1AdminBracketGroup[];
   fixtures: readonly V1AdminBracketFixture[]; slots: readonly V1AdminBracketSlot[]; canWrite: boolean;
+  showWinnerTargetDirect?: boolean;
 } & EditorScope) {
-  const { tournamentId, fixture, groups, fixtures, slots, canWrite } = props;
+  const { tournamentId, fixture, groups, fixtures, slots, canWrite, showWinnerTargetDirect = false } = props;
   const showToast = props.scope === 'time-venue' ? null : props.showToast;
   const id = useId();
   const mutation = useV1UpdateFixture(tournamentId);
@@ -140,23 +143,23 @@ export function FixtureMetadataEditor(props: {
     if (!fixtureChanged && !periods.payload) { setMessage('변경한 항목이 없어요.'); return; }
     try {
       if (fixtureChanged) await mutation.mutateAsync({ fixtureId: fixture.id, ...body });
-    } catch (err) { setError(extractErrorMessage(err, '경기 정보를 저장하지 못했어요. 다시 시도해 주세요.')); return; }
+    } catch (err) { setError(extractOperatorErrorMessage(err, '경기 정보를 저장하지 못했어요. 다시 시도해 주세요.')); return; }
     try {
       await periods.save();
       dirty.current = false; timeDirty.current = false; placeDirty.current = false; setMessage('경기 정보를 저장했어요.');
     } catch (err) {
-      const reason = extractErrorMessage(err, '경기 방식을 저장하지 못했어요. 다시 시도해 주세요.');
+      const reason = extractOperatorErrorMessage(err, '경기 방식을 저장하지 못했어요. 다시 시도해 주세요.');
       setError(fixtureChanged ? `경기 정보는 저장됐어요. 경기 방식은 저장하지 못했어요: ${reason}` : reason);
     }
   }
   const moreId = `${id}-more`;
   // 고를 수 있는 등록 구장이 없으면 선택창은 「구장 미정」 하나뿐인 빈 칸이다 — 직접 입력을 기본 영역으로 올린다.
   const venueInBasic = fieldId === '' && registeredFields.data !== undefined && !registeredFields.data.items.some(field => field.active);
-  const venuePicker = <PlacePicker id={`${id}-venue`} label="구장 직접 입력" maxLength={PLACE_NAME_MAX_LENGTH.tournament} value={clearPlace ? null : venue} onChange={value => editPlace(() => { setClearPlace(false); setVenue(value); })} disabled={disabled} />;
+  const venuePicker = <PlacePicker id={`${id}-venue`} fieldTone="outlined" label="구장 직접 입력" maxLength={PLACE_NAME_MAX_LENGTH.tournament} value={clearPlace ? null : venue} onChange={value => editPlace(() => { setClearPlace(false); setVenue(value); })} disabled={disabled} />;
   const venueExtras = <>
     {!fieldId && !venueInBasic ? venuePicker : null}
-    <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost self-start min-h-[44px]" disabled={disabled || (!fieldId && !fixture.venue)}
-      onClick={() => editPlace(() => { setFieldId(''); setClearPlace(true); setVenue(null); })}>구장 비우기</button>
+    <AdminButton type="button" variant="ghost" size="sm" className="self-start" disabled={disabled || (!fieldId && !fixture.venue)}
+      onClick={() => editPlace(() => { setFieldId(''); setClearPlace(true); setVenue(null); })}>구장 비우기</AdminButton>
   </>;
   return <><form onSubmit={save} className="flex flex-col gap-3" aria-label="경기 정보 편집">
     <h3 className="tm-text-label font-semibold" style={{ color: 'var(--text-strong)' }}>시간·구장</h3>
@@ -170,14 +173,19 @@ export function FixtureMetadataEditor(props: {
     </div>
     <FixtureTimePicker tournamentId={tournamentId} fixtures={fixtures} value={joinLocal(date, clock)} disabled={disabled}
       onChange={value => editTime(value.slice(0, 10), value.slice(11, 16))} />
-    <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost self-start min-h-[44px]" disabled={disabled || (!date && !clock)} onClick={() => editTime('', '')}>날짜·시각 비우기</button>
+    <AdminButton type="button" variant="ghost" size="sm" className="self-start" disabled={disabled || (!date && !clock)} onClick={() => editTime('', '')}>날짜·시각 비우기</AdminButton>
     {venueInBasic ? venuePicker : <CompetitionFieldPicker tournamentId={tournamentId} value={fieldId} onChange={value => editPlace(() => { setFieldId(value); setClearPlace(!value); if (!value) setVenue(null); })}
       disabled={disabled} allowNew={false} allowEmpty emptyLabel="구장 미정" />}
     {showToast === null ? venueExtras : <>
+    {showWinnerTargetDirect ? (
+      <WinnerTargetField tournamentId={tournamentId} fixture={fixture} groups={groups} fixtures={fixtures} canWrite={canWrite} showToast={showToast} />
+    ) : null}
     <div className="flex flex-col gap-1">
-      <button type="button" className="tm-btn tm-btn-sm tm-btn-outline self-start min-h-[44px]" aria-expanded={moreOpen} aria-controls={moreOpen ? moreId : undefined}
-        onClick={() => setMoreOpen(open => !open)}>{moreOpen ? '접기' : '더 보기'}</button>
-      <p className="tm-text-caption text-[var(--text-muted)]">표시 문구 · 경기 방식 · 번호 · 이긴 팀이 갈 경기</p>
+      <AdminButton type="button" variant="secondary" size="sm" className="self-start" aria-expanded={moreOpen} aria-controls={moreOpen ? moreId : undefined}
+        onClick={() => setMoreOpen(open => !open)}>{moreOpen ? '접기' : '더 보기'}</AdminButton>
+      <p className="tm-text-caption text-[var(--text-muted)]">
+        {showWinnerTargetDirect ? '표시 문구 · 경기 방식 · 번호' : '표시 문구 · 경기 방식 · 번호 · 이긴 팀이 갈 경기'}
+      </p>
     </div>
     {moreOpen ? <div id={moreId} className="flex flex-col gap-3">
       <FixtureLabelFields fixture={fixture} groups={groups} fixtures={fixtures} slots={slots} value={labels} onChange={value => edit(() => setLabels(value))} disabled={disabled} />
@@ -195,11 +203,13 @@ export function FixtureMetadataEditor(props: {
         <input id={`${id}-number`} className="tm-input" type="number" min={1} max={2147483647} step={1} value={number} disabled={disabled} onChange={event => edit(() => setNumber(event.target.value))} />
       </label>
       {venueExtras}
-      <WinnerTargetField tournamentId={tournamentId} fixture={fixture} groups={groups} fixtures={fixtures} canWrite={canWrite} showToast={showToast} />
+      {!showWinnerTargetDirect ? (
+        <WinnerTargetField tournamentId={tournamentId} fixture={fixture} groups={groups} fixtures={fixtures} canWrite={canWrite} showToast={showToast} />
+      ) : null}
     </div> : null}
     </>}
     {error ? <p role="alert" className="tm-text-caption text-[var(--red700)]">{error}</p> : null}
     {message ? <p role="status" className="tm-text-caption text-[var(--text-muted)]">{message}</p> : null}
-    {canWrite ? <button type="submit" className="tm-btn tm-btn-md tm-btn-outline" disabled={pending}>{pending ? '저장 중…' : '저장'}</button> : null}
+    {canWrite ? <AdminButton type="submit" variant="secondary" size="md" disabled={pending}>{pending ? '저장 중…' : '저장'}</AdminButton> : null}
   </form>{ConfirmModal}</>;
 }

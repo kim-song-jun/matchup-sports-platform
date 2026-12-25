@@ -34,15 +34,13 @@ const popup: V1AdminPopupRow = {
 const { searchParamsMock } = vi.hoisted(() => ({ searchParamsMock: { value: new URLSearchParams() } }));
 
 vi.mock('next/navigation', () => ({
+  usePathname: () => '/admin/content',
   useSearchParams: () => searchParamsMock.value,
 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
-  useV1AdminTournaments: () => ({
-    data: { items: [{ id: 'tournament-1', title: '서울 풋살 챔피언십' }] },
-    isPending: false,
-  }),
   useV1AdminPopups: () => ({
     data: {
       items: [popup],
@@ -66,6 +64,12 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1UploadAdminContentAsset: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useV1DeleteAdminContentAsset: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
+  useV1AdminTournaments: () => ({
+    data: { items: [{ id: 'tournament-1', title: '서울 풋살 챔피언십' }] },
+    isPending: false,
+  }),
+}));
 
 describe('AdminPopupsPage', () => {
   beforeEach(() => {
@@ -80,7 +84,7 @@ describe('AdminPopupsPage', () => {
     expect(screen.getByRole('button', { name: /새 팝업/ })).toBeInTheDocument(); // 헤더는 허브 소유 — 뷰 자체 렌더 확인은 툴바 버튼으로
     expect(screen.getAllByText('서비스 점검 안내')[0]).toBeInTheDocument();
 
-    await user.click(screen.getAllByRole('button', { name: '조회' })[0]);
+    await user.click(screen.getAllByRole('button', { name: '서비스 점검 안내 상세 보기' })[0]);
     expect((await screen.findAllByText('7월 15일 새벽에 서비스 점검을 진행합니다.')).length).toBeGreaterThan(1);
 
     await user.click(within(screen.getByLabelText('팝업 상세 조회')).getByRole('button', { name: '수정하기' }));
@@ -90,7 +94,8 @@ describe('AdminPopupsPage', () => {
     await user.click(screen.getByRole('button', { name: '새 팝업' }));
     expect(screen.getByRole('heading', { name: '새 팝업 생성' })).toBeInTheDocument();
 
-    await user.click(screen.getAllByRole('button', { name: '삭제' })[0]);
+    await user.click(screen.getAllByRole('button', { name: '서비스 점검 안내 더보기' })[0]);
+    await user.click(screen.getByRole('button', { name: '삭제' }));
     // window.confirm 대신 공용 ConfirmModal이 뜨고, 모달의 '삭제' 확인을 눌러야 mutation이 실행된다
     const confirmDialog = await screen.findByRole('dialog', { name: '팝업을 삭제할까요?' });
     await user.click(within(confirmDialog).getByRole('button', { name: '삭제' }));
@@ -99,6 +104,13 @@ describe('AdminPopupsPage', () => {
 
   // 모바일 가로 넘침(#1463): 단일 열 grid 의 암묵 트랙은 min-content 라 편집기의 datetime-local·select 고유 폭이
   // 트랙을 키운다. 트랙이 minmax(0,1fr) 로 고정돼야 aside 가 viewport 안에 머문다.
+  it('아직 고르지 않은 팝업 상세 칸은 제목만 두고 같은 말을 되풀이하는 설명을 두지 않는다', () => {
+    render(<AdminPopupsPage />);
+
+    expect(screen.getByText('팝업을 선택해 주세요')).toBeInTheDocument();
+    expect(screen.queryByText(/목록의 조회 버튼을 누르면/)).not.toBeInTheDocument();
+  });
+
   it('pins every single-column grid track in the editor to minmax(0,1fr) so intrinsic input widths cannot widen the page', async () => {
     const user = userEvent.setup();
     render(<AdminPopupsPage />);
@@ -147,7 +159,8 @@ describe('AdminPopupsPage', () => {
     const user = userEvent.setup();
     render(<AdminPopupsPage />);
 
-    await user.click(screen.getAllByRole('button', { name: '수정' })[0]);
+    await user.click(screen.getAllByRole('button', { name: '서비스 점검 안내 더보기' })[0]);
+    await user.click(screen.getByRole('button', { name: '수정' }));
 
     const status = screen.getByLabelText('공개 상태');
     expect(within(status).getByRole('option', { name: '공개' })).toBeInTheDocument();
@@ -185,7 +198,8 @@ describe('AdminPopupsPage', () => {
     const user = userEvent.setup();
     render(<AdminPopupsPage />);
 
-    await user.click(screen.getAllByRole('button', { name: '수정' })[0]);
+    await user.click(screen.getAllByRole('button', { name: '서비스 점검 안내 더보기' })[0]);
+    await user.click(screen.getByRole('button', { name: '수정' }));
     await user.click(screen.getByRole('checkbox', { name: /홈/ }));
     await user.click(screen.getByRole('checkbox', { name: /개인 매치/ }));
     await user.click(screen.getByRole('button', { name: '수정 저장' }));
@@ -198,7 +212,8 @@ describe('AdminPopupsPage', () => {
     const user = userEvent.setup();
     render(<AdminPopupsPage />);
 
-    await user.click(screen.getAllByRole('button', { name: '수정' })[0]);
+    await user.click(screen.getAllByRole('button', { name: '서비스 점검 안내 더보기' })[0]);
+    await user.click(screen.getByRole('button', { name: '수정' }));
     await user.selectOptions(screen.getByLabelText('특정 대회 상세'), 'tournament-1');
 
     expect(screen.getByLabelText('정확한 내부 경로')).toHaveValue('/tournaments/tournament-1');
@@ -216,7 +231,8 @@ describe('AdminPopupsPage', () => {
     const user = userEvent.setup();
     render(<AdminPopupsPage />);
 
-    await user.click(screen.getAllByRole('button', { name: '수정' })[0]);
+    await user.click(screen.getAllByRole('button', { name: '서비스 점검 안내 더보기' })[0]);
+    await user.click(screen.getByRole('button', { name: '수정' }));
     fireEvent.change(screen.getByLabelText('노출 시작'), { target: { value: '2026-07-20T10:00' } });
     fireEvent.change(screen.getByLabelText('노출 종료'), { target: { value: '2026-07-20T10:00' } });
     await user.click(screen.getByRole('button', { name: '수정 저장' }));

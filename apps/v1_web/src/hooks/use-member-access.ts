@@ -1,8 +1,10 @@
 'use client';
 
+import { useSyncExternalStore } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { v1Get, v1Post } from '@/lib/api-client';
 import { clearV1IdentityCache } from '@/lib/query-keys';
+import { suppressAnalytics } from '@/lib/analytics';
 import { disconnectV1Socket } from '@/lib/v1-socket';
 
 export type MemberAccessStatus = { active: false } | {
@@ -14,11 +16,38 @@ export function hasMemberAccessHint() {
   catch { console.warn('회원 조회 표시를 저장소에서 읽지 못했어요.'); return false; } // The server always enforces the signed cookie even without a UI hint.
 }
 
-export function useMemberAccessStatus() {
-  return useQuery({ queryKey: ['v1', 'admin', 'member-access'],
+export const MEMBER_ACCESS_STATUS_KEY = ['v1', 'admin', 'member-access'] as const;
+
+// Set when the API itself shows a live session (/auth/me, a MEMBER_ACCESS_* refusal or an active status answer):
+// the stored hint can be missing while the signed cookie is still there.
+let detectedFromServer = false;
+const detectionListeners = new Set<() => void>();
+export function markMemberAccessDetected() {
+  if (detectedFromServer) return;
+  detectedFromServer = true;
+  suppressAnalytics(); // An admin browsing as a member must not show up as a normal visitor in GA.
+  detectionListeners.forEach((notify) => notify());
+}
+function subscribeToDetection(notify: () => void) {
+  detectionListeners.add(notify);
+  return () => { detectionListeners.delete(notify); };
+}
+function memberAccessExpected() {
+  if (detectedFromServer) return true;
+  try { return window.localStorage.getItem(MEMBER_ACCESS_HINT) === 'active'; }
+  catch { return true; } // Unreadable storage cannot rule a session out, so the server is still asked.
+}
+
+/** Whether a member-access session may be live for this browser. Only decides if the status is worth asking. */
+export function useMemberAccessExpected() {
+  return useSyncExternalStore(subscribeToDetection, memberAccessExpected, () => false);
+}
+
+export function useMemberAccessStatus(options?: { enabled?: boolean }) {
+  return useQuery({ queryKey: MEMBER_ACCESS_STATUS_KEY,
     queryFn: () => v1Get<MemberAccessStatus>('/admin/member-access'), retry: false, staleTime: 0,
     refetchInterval: (query) => query.state.data?.active ? 15_000 : false,
-    refetchOnWindowFocus: true });
+    refetchOnWindowFocus: true, enabled: options?.enabled });
 }
 
 export function useMemberAccessTransition(userId?: string) {

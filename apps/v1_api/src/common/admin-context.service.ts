@@ -119,6 +119,19 @@ export type AdminActionLogInput = {
 
 export type AdminActionLogResult = { actionLogId: string; statusChangeLogId: string | null };
 
+async function ensureDirectorGrantStable(
+  client: Prisma.TransactionClient | PrismaService,
+  admin: Extract<V1TournamentManager, { id: null }>,
+): Promise<void> {
+  // Never impersonate a platform admin or manufacture an admin FK for a director.
+  // On a transaction client this holds the grant stable until the enclosing mutation commits.
+  await client.$queryRaw`SELECT id FROM v1_tournament_staff_assignments WHERE id = ${admin.assignmentId} FOR SHARE`;
+  const current = await getActiveTournamentDirector(client, admin.userId, { tournamentId: admin.tournamentId });
+  if (current.assignmentId !== admin.assignmentId || current.assignmentVersion !== admin.assignmentVersion) {
+    throw new ForbiddenException({ code: 'STAFF_SCOPE_DENIED', message: '대회 배정이 변경됐어요. 다시 확인해 주세요.' });
+  }
+}
+
 /**
  * 서비스 인스턴스 없이 호출자 client(대개 트랜잭션)에 감사 로그를 남긴다. `…InTx` 함수가 쓰고,
  * `logAdminAction` 도 이 함수에 위임하므로 기록 모양은 하나다.
@@ -129,13 +142,7 @@ export async function writeAdminActionLog(
   input: AdminActionLogInput,
 ): Promise<AdminActionLogResult> {
   if (admin.id === null) {
-    // Never impersonate a platform admin or manufacture an admin FK for a director.
-    // On a transaction client this holds the grant stable until the enclosing mutation commits.
-    await client.$queryRaw`SELECT id FROM v1_tournament_staff_assignments WHERE id = ${admin.assignmentId} FOR SHARE`;
-    const current = await getActiveTournamentDirector(client, admin.userId, { tournamentId: admin.tournamentId });
-    if (current.assignmentId !== admin.assignmentId || current.assignmentVersion !== admin.assignmentVersion) {
-      throw new ForbiddenException({ code: 'STAFF_SCOPE_DENIED', message: '대회 배정이 변경됐어요. 다시 확인해 주세요.' });
-    }
+    await ensureDirectorGrantStable(client, admin);
     const actionLog = await client.v1OperationAudit.create({ data: {
       actorType: 'USER', actorUserId: admin.userId, action: input.action,
       resourceType: input.targetType, resourceId: input.targetId, tournamentId: admin.tournamentId,
@@ -179,4 +186,78 @@ export async function writeAdminActionLog(
   }
 
   return { actionLogId: actionLog.id, statusChangeLogId };
+}
+
+/** 배치 정리(템플릿 teardown 등)에서 동일한 감사·상태 변경 계약으로 여러 행을 한 번에 기록한다. */
+export async function writeAdminActionLogsBatch(
+  client: Prisma.TransactionClient | PrismaService,
+  admin: V1TournamentManager,
+  inputs: readonly AdminActionLogInput[],
+): Promise<void> {
+  if (inputs.length === 0) return;
+  if (admin.id === null) {
+    await ensureDirectorGrantStable(client, admin);
+    await client.v1OperationAudit.createMany({
+      data: inputs.map((input) => ({
+        actorType: 'USER' as const,
+        actorUserId: admin.userId,
+        action: input.action,
+        resourceType: input.targetType,
+        resourceId: input.targetId,
+        tournamentId: admin.tournamentId,
+        requestId: randomUUID(),
+        reason: input.reason ?? null,
+        before: input.beforeJson,
+        after: {
+          ...(input.afterJson && typeof input.afterJson === 'object' && !Array.isArray(input.afterJson) ? input.afterJson : {}),
+          _authorization: { role: 'tournament_director', assignmentId: admin.assignmentId, assignmentVersion: admin.assignmentVersion },
+        },
+      })),
+    });
+    const statusLogs = inputs.flatMap((input) =>
+      input.toStatus
+        ? [{
+            targetType: input.targetType,
+            targetId: input.targetId,
+            fromStatus: input.fromStatus ?? null,
+            toStatus: input.toStatus,
+            actorType: 'user' as const,
+            actorUserId: admin.userId,
+            reason: input.reason ?? null,
+          }]
+        : [],
+    );
+    if (statusLogs.length > 0) {
+      await client.v1StatusChangeLog.createMany({ data: statusLogs });
+    }
+    return;
+  }
+
+  await client.v1AdminActionLog.createMany({
+    data: inputs.map((input) => ({
+      adminUserId: admin.id,
+      action: input.action,
+      targetType: input.targetType,
+      targetId: input.targetId,
+      reason: input.reason ?? null,
+      beforeJson: input.beforeJson,
+      afterJson: input.afterJson,
+    })),
+  });
+  const statusLogs = inputs.flatMap((input) =>
+    input.toStatus
+      ? [{
+          targetType: input.targetType,
+          targetId: input.targetId,
+          fromStatus: input.fromStatus ?? null,
+          toStatus: input.toStatus,
+          actorType: 'admin' as const,
+          adminUserId: admin.id,
+          reason: input.reason ?? null,
+        }]
+      : [],
+  );
+  if (statusLogs.length > 0) {
+    await client.v1StatusChangeLog.createMany({ data: statusLogs });
+  }
 }

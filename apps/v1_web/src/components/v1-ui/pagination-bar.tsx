@@ -1,5 +1,7 @@
 'use client';
 
+import { buildPageTokens } from './pagination-pages';
+
 /**
  * 목록 하단 페이지네이션 바.
  *
@@ -34,7 +36,7 @@ export function PaginationBar({
 }: PaginationBarProps) {
   const from = (page - 1) * limit + 1;
   const to = Math.min(page * limit, total);
-  const pages = visiblePages(page, totalPages);
+  const tokens = buildPageTokens(page, totalPages);
 
   // 44×44: 프로젝트 터치 타겟 최솟값. 40px 로 두면 목록 19곳의 페이지네이션이 전부
   // 기준 미달이 된다(실측: 이전/다음 44×40, 숫자 40×40).
@@ -53,8 +55,19 @@ export function PaginationBar({
     'inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-2 rounded-lg',
     'transition-colors',
     'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-    'disabled:cursor-not-allowed disabled:opacity-40',
+    'aria-disabled:opacity-40',
   ].join(' ');
+
+  // `disabled` 를 쓰지 않는다 — 누른 버튼이 그 순간 잠기면 브라우저가 초점을 지워, 키보드로 넘기는 사람이
+  // 페이지 맨 위에서 다시 시작한다. 초점은 두고 이동만 막는다.
+  // 커서도 인라인이다 — 레이어 밖의 `button { cursor: pointer }` 가 `aria-disabled:` 유틸리티를 이긴다.
+  const goTo = (target: number, blocked: boolean) => ({
+    'aria-disabled': blocked || undefined,
+    style: blocked ? { ...btnFont, cursor: 'default' } : btnFont,
+    onClick: () => {
+      if (!blocked) onPageChange(target);
+    },
+  });
 
   return (
     <nav className="flex flex-wrap items-center justify-between gap-3 pt-1" aria-label={label}>
@@ -66,53 +79,48 @@ export function PaginationBar({
       <div className="flex items-center gap-1">
         <button
           type="button"
-          onClick={() => onPageChange(page - 1)}
-          disabled={page <= 1 || loading}
+          {...goTo(page - 1, page <= 1 || Boolean(loading))}
           className={[btn, 'text-[var(--text-muted)] hover:bg-[var(--surface-soft)]'].join(' ')}
-          style={btnFont}
           aria-label="이전 페이지"
         >
           이전
         </button>
 
-        {pages.map((item, index) =>
-          item === null ? (
+        {tokens.map((token, index) =>
+          token.kind === 'gap' ? (
             // 페이지가 많을 때의 생략 구간. 버튼이 아니므로 포커스를 받지 않는다.
             <span
               key={`gap-${index}`}
-              className="px-1 text-[var(--text-muted)] select-none"
+              className={['px-1 text-[var(--text-muted)] select-none', token.compactOnly ? 'sm:hidden' : ''].join(' ')}
               aria-hidden="true"
             >
               …
             </span>
           ) : (
             <button
-              key={item}
+              key={token.page}
               type="button"
-              onClick={() => onPageChange(item)}
-              disabled={loading}
-              aria-current={item === page ? 'page' : undefined}
-              aria-label={`${item}페이지`}
+              {...goTo(token.page, Boolean(loading))}
+              aria-current={token.page === page ? 'page' : undefined}
+              aria-label={`${token.page}페이지`}
               className={[
                 btn,
                 'tabular-nums',
-                item === page
+                token.compactHidden ? 'max-sm:hidden' : '',
+                token.page === page
                   ? 'bg-blue-500 text-white'
                   : 'text-[var(--text-muted)] hover:bg-[var(--surface-soft)]',
               ].join(' ')}
-              style={btnFont}
             >
-              {item}
+              {token.page}
             </button>
           ),
         )}
 
         <button
           type="button"
-          onClick={() => onPageChange(page + 1)}
-          disabled={page >= totalPages || loading}
+          {...goTo(page + 1, page >= totalPages || Boolean(loading))}
           className={[btn, 'text-[var(--text-muted)] hover:bg-[var(--surface-soft)]'].join(' ')}
-          style={btnFont}
           aria-label="다음 페이지"
         >
           다음
@@ -120,25 +128,4 @@ export function PaginationBar({
       </div>
     </nav>
   );
-}
-
-/**
- * 현재 페이지 주변만 보여주고 나머지는 생략(null)으로 접는다. 페이지가 수백 개가 되어도
- * 버튼 줄이 넘치지 않게 한다.
- */
-function visiblePages(page: number, totalPages: number): Array<number | null> {
-  if (totalPages <= 7) {
-    return Array.from({ length: totalPages }, (_, index) => index + 1);
-  }
-
-  const pages: Array<number | null> = [1];
-  const start = Math.max(2, page - 1);
-  const end = Math.min(totalPages - 1, page + 1);
-
-  if (start > 2) pages.push(null);
-  for (let current = start; current <= end; current += 1) pages.push(current);
-  if (end < totalPages - 1) pages.push(null);
-
-  pages.push(totalPages);
-  return pages;
 }

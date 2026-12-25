@@ -1,11 +1,11 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton } from '@/components/admin';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
-import { useV1ChangeLeagueState } from '@/hooks/use-v1-api';
+import { useV1ChangeLeagueState } from '@/hooks/admin/use-v1-admin-leagues';
 import { leagueStateLabel } from '@/lib/v1-status-labels';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdminLeagueDetail, V1LeagueStateValue } from '@/types/league-match';
 
 // "지금은 ○○" 문장 — 라벨에 조사를 붙이면 '보류이에요'·'종료이에요'가 된다.
@@ -50,10 +50,10 @@ export function leagueStateOptions(series: Pick<V1AdminLeagueDetail, 'state' | '
     if (state === 'on_hold' && target === holdRestore) return '보류를 풀고 보류 전 상태와 공개 설정으로 돌아가요.';
     switch (target) {
       case 'draft':
-        if (state === 'active') return '리그 시작을 취소하고 마감 상태로 돌아가요. 대진·참가 팀은 그대로 남고, 신청을 다시 받으려면 신청 관리에서 접수를 시작해요.';
+        if (state === 'active') return '마감 상태로 돌아가요. 대진·참가 팀은 그대로예요.';
         return '시작 전 상태로 돌아가요. 신청은 신청 관리에서 접수를 시작하거나 마감해요.';
       case 'active':
-        return state === 'completed' ? '종료를 풀고 다시 진행 중으로 돌려요. 남은 경기가 모두 확정되면(총 경기 수를 정했으면 그 수를 채우면) 다시 자동으로 종료돼요.' : '리그를 시작해요. 접수 중이던 참가 신청은 닫혀요.';
+        return state === 'completed' ? '다시 진행 중으로 돌려요. 남은 경기가 모두 확정되면 다시 자동으로 끝나요.' : '리그를 시작해요. 접수 중이던 참가 신청은 닫혀요.';
       case 'on_hold':
         return '리그와 경기가 공개 화면에서 숨겨져요. 대진·결과·참가 팀은 그대로 남아요.';
       case 'completed':
@@ -100,13 +100,13 @@ export function LeagueStateModal({
           showToast(result.alreadyProcessed ? `이미 ${targetLabel(result.state)} 상태예요.` : `리그를 ${targetLabel(result.state)} 상태로 바꿨어요.`, 'success');
           onClose();
         },
-        onError: (err) => setError(extractErrorMessage(err, '리그 상태를 바꾸지 못했어요.')),
+        onError: (err) => setError(extractOperatorErrorMessage(err, '리그 상태를 바꾸지 못했어요.')),
       },
     );
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-gray-900/50 sm:items-center sm:p-4" onClick={onBackdropClick}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim-dark-32)] sm:items-center sm:p-4" onClick={onBackdropClick}>
       <div
         ref={dialogRef}
         role="dialog"
@@ -127,7 +127,7 @@ export function LeagueStateModal({
                 key={option.state}
                 className={[
                   'flex min-h-[var(--size-touch-min)] items-start gap-3 rounded-xl border px-3 py-3',
-                  target === option.state ? 'border-blue-500 bg-[var(--blue50)]' : 'border-[var(--border)]',
+                  target === option.state ? 'border-[var(--blue500)] bg-[var(--blue50)]' : 'border-[var(--border)]',
                   disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
                 ].join(' ')}
               >
@@ -138,7 +138,7 @@ export function LeagueStateModal({
                   checked={target === option.state}
                   disabled={disabled || changeState.isPending}
                   onChange={() => setTarget(option.state)}
-                  className="mt-1 h-4 w-4 accent-blue-600"
+                  className="mt-1 h-4 w-4 accent-[var(--blue600)]"
                 />
                 <span className="min-w-0">
                   <span className="block text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
@@ -163,7 +163,7 @@ export function LeagueStateModal({
             rows={3}
             onChange={(event) => setReason(event.target.value)}
             disabled={changeState.isPending}
-            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           />
         </div>
         {error ? (
@@ -172,12 +172,12 @@ export function LeagueStateModal({
           </p>
         ) : null}
         <div className="flex gap-2">
-          <Button variant="outline" block onClick={onClose} disabled={changeState.isPending}>
+          <AdminButton variant="secondary" size="md" className="flex-1" onClick={onClose} disabled={changeState.isPending}>
             취소
-          </Button>
-          <Button variant="primary" block onClick={submit} disabled={!canSubmit} loading={changeState.isPending}>
-            {startOnly ? '리그 시작하기' : '바꾸기'}
-          </Button>
+          </AdminButton>
+          <AdminButton variant="primary" size="md" className="flex-1" onClick={submit} disabled={!canSubmit || changeState.isPending}>
+            {changeState.isPending ? '바꾸는 중…' : startOnly ? '리그 시작하기' : '바꾸기'}
+          </AdminButton>
         </div>
       </div>
     </div>

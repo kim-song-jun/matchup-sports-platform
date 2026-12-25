@@ -213,6 +213,92 @@ describe('개인 매치 참여 이력 HTTP/DB 계약', () => {
     } finally { notifications.mockRestore(); }
   }, 30000);
 
+  // 알림은 응답 뒤에 비동기로 저장된다. 「안 갔다」를 단언하려면 시도가 모두 끝난 뒤에 행을 세어야 한다.
+  async function hostNotificationsSettledAfter(matchId: string, expectedHostAttempts: number, run: () => Promise<void>) {
+    type Dispatcher = { createNotificationWithPrefCheck: (...args: unknown[]) => Promise<void> };
+    const dispatcher = app.get(NotificationsService) as unknown as Dispatcher;
+    const original = dispatcher.createNotificationWithPrefCheck.bind(dispatcher);
+    const inFlight: Promise<void>[] = [];
+    const spy = jest.spyOn(dispatcher, 'createNotificationWithPrefCheck').mockImplementation((...args) => {
+      const attempt = original(...args);
+      inFlight.push(attempt);
+      return attempt;
+    });
+    const hostAttempts = () => spy.mock.calls.filter(([recipient, message]) => recipient === host && (message as { targetId: string | null }).targetId === matchId).length;
+    try {
+      await run();
+      const deadline = Date.now() + 10000;
+      while (hostAttempts() < expectedHostAttempts && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(hostAttempts()).toBe(expectedHostAttempts);
+      await Promise.all(inFlight);
+    } finally { spy.mockRestore(); }
+  }
+
+  it('거절된 신청자는 상세에서 거절 사실을 받고 다시 신청할 수 있으며, 같은 날 재신청 알림은 호스트에게 한 번만 간다', async () => {
+    const id = await createMatch();
+    const received = () => db.v1Notification.findMany({
+      where: { recipientUserId: host, targetId: id, title: '매치 신청이 도착했어요' },
+      orderBy: { createdAt: 'asc' },
+    });
+    const reject = async (applicationId: string) => { await post(host, `/match-applications/${applicationId}/reject`, { reason: '일정 불일치' }).expect(201); };
+    let memberApplicationId = '';
+    let outsiderApplicationId = '';
+
+    await hostNotificationsSettledAfter(id, 1, async () => {
+      memberApplicationId = (await post(member, `/matches/${id}/applications`).expect(201)).body.data.applicationId;
+      await reject(memberApplicationId);
+    });
+
+    // 거절 직후: 본인에게만 거절 사실이 보이고 다시 신청할 수 있다고 판정된다.
+    const rejectedDetail = (await get(member, `/matches/${id}`).expect(200)).body.data;
+    expect(rejectedDetail.viewer).toMatchObject({ state: 'rejected', applicationId: memberApplicationId });
+    expect(Math.abs(Date.now() - new Date(rejectedDetail.viewer.rejectedAt).getTime())).toBeLessThan(60000);
+    expect((await get(member, `/matches/${id}/application-eligibility`).expect(200)).body.data).toMatchObject({ eligible: true, viewerState: 'rejected' });
+    expect((await get(outsider, `/matches/${id}`).expect(200)).body.data.viewer).not.toHaveProperty('rejectedAt');
+    expect((await get(host, `/matches/${id}`).expect(200)).body.data.viewer).not.toHaveProperty('rejectedAt');
+
+    // 같은 날 재신청 3번: 신청 행은 하나를 재사용하고, 호스트에게는 첫 신청 1건 + 재신청 1건만 간다.
+    await hostNotificationsSettledAfter(id, 3, async () => {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const resubmitted = await post(member, `/matches/${id}/applications`).expect(201);
+        expect(resubmitted.body.data).toMatchObject({ applicationId: memberApplicationId, status: 'requested' });
+        if (attempt < 2) await reject(memberApplicationId);
+      }
+    });
+    const afterMember = await received();
+    expect(afterMember).toHaveLength(2);
+    expect(afterMember.filter((row) => row.businessKey !== null)).toHaveLength(1);
+    expect(afterMember.find((row) => row.businessKey !== null)?.businessKey).toContain(`:${id}:${member}:`);
+    expect(await db.v1MatchApplication.count({ where: { matchId: id, applicantUserId: member } })).toBe(1);
+    expect(await db.v1StatusChangeLog.count({ where: { targetId: memberApplicationId, reason: 'match_application_resubmitted' } })).toBe(3);
+    // 재신청하면 거절 표시는 사라진다.
+    expect((await get(member, `/matches/${id}`).expect(200)).body.data.viewer).toMatchObject({ state: 'requested' });
+    expect((await get(member, `/matches/${id}`).expect(200)).body.data.viewer).not.toHaveProperty('rejectedAt');
+
+    // 다른 신청자의 재신청은 묶이지 않고 호스트에게 따로 간다.
+    await hostNotificationsSettledAfter(id, 2, async () => {
+      outsiderApplicationId = (await post(outsider, `/matches/${id}/applications`).expect(201)).body.data.applicationId;
+      await reject(outsiderApplicationId);
+      await post(outsider, `/matches/${id}/applications`).expect(201);
+    });
+    const afterOutsider = await received();
+    expect(afterOutsider).toHaveLength(4);
+    expect(afterOutsider.filter((row) => row.businessKey?.includes(`:${outsider}:`))).toHaveLength(1);
+  }, 60000);
+
+  it('재신청은 신청이 끝난 상태에서만 접수한다 — 대기 중이거나 승인된 신청자의 재요청은 충돌이다', async () => {
+    const id = await createMatch();
+    const applicationId: string = (await post(member, `/matches/${id}/applications`).expect(201)).body.data.applicationId;
+    const requestedAgain = await post(member, `/matches/${id}/applications`).expect(409);
+    expect(requestedAgain.body.code).toBe('ALREADY_REQUESTED');
+    await post(host, `/match-applications/${applicationId}/approve`).expect(201);
+    const approvedAgain = await post(member, `/matches/${id}/applications`).expect(409);
+    expect(approvedAgain.body.code).toBe('ALREADY_PARTICIPANT');
+    await post(host, `/matches/${id}/applications`).expect(409);
+    expect(await db.v1MatchApplication.findUniqueOrThrow({ where: { id: applicationId } })).toMatchObject({ status: 'approved' });
+    expect(await db.v1StatusChangeLog.count({ where: { targetId: applicationId, reason: 'match_application_resubmitted' } })).toBe(0);
+  });
+
   it('호스트 완료는 참여·후기 자격을 저장하고 재시도해도 중복 집계하지 않는다', async () => {
     const id = await createMatch();
     await join(id);
@@ -273,6 +359,33 @@ describe('개인 매치 참여 이력 HTTP/DB 계약', () => {
     await post(member, `/matches/${id}/applications`).expect(201);
     await post(host, `/match-applications/${applicationId}/approve`).expect(201);
     expect(await db.v1MatchParticipant.findUnique({ where: { id: participant.id } })).toMatchObject({ status: 'active', cancelledAt: null });
+  });
+
+  it('승인이 취소된 참가자는 알림·상세 사유·내 매치 이력으로 취소 사실을 알 수 있다', async () => {
+    const id = await createMatch();
+    const applicationId = await join(id);
+    const participant = await db.v1MatchParticipant.findUniqueOrThrow({ where: { applicationId } });
+    const notifications = jest.spyOn(app.get(NotificationsService), 'emitNotification');
+    try {
+      await post(host, `/match-participants/${participant.id}/cancel-approval`, { reason: '  인원 조정  ' }).expect(201);
+      const sent = notifications.mock.calls.filter(([recipient, type, target]) => recipient === member && type === 'match_participant_removed' && target === id);
+      expect(sent).toHaveLength(1);
+      expect(sent[0][3]).toContain('사유: 인원 조정');
+    } finally { notifications.mockRestore(); }
+
+    expect((await get(member, `/matches/${id}`)).body.data.viewer).toMatchObject({ state: 'cancelled_by_host', endedReason: '인원 조정' });
+    // 기본 목록은 그대로이고, 이력 화면이 includeRemoved 를 켜야 보인다.
+    const plain = (await get(member, '/me/matches?mode=joined&limit=50')).body.data.items.map((item: { matchId: string }) => item.matchId);
+    expect(plain).not.toContain(id);
+    const history = (await get(member, '/me/matches?mode=joined&limit=50&includeRemoved=true')).body.data.items;
+    expect(history.find((item: { matchId: string }) => item.matchId === id)).toMatchObject({ viewerState: 'cancelled_by_host' });
+    // 다른 사람의 이력에는 섞이지 않는다.
+    const others = (await get(outsider, '/me/matches?mode=joined&limit=50&includeRemoved=true')).body.data.items.map((item: { matchId: string }) => item.matchId);
+    expect(others).not.toContain(id);
+    // 30일이 지난 취소는 이력에서 빠진다.
+    await db.v1MatchApplication.update({ where: { id: applicationId }, data: { reviewedAt: new Date(Date.now() - 31 * 86400000) } });
+    const stale = (await get(member, '/me/matches?mode=joined&limit=50&includeRemoved=true')).body.data.items.map((item: { matchId: string }) => item.matchId);
+    expect(stale).not.toContain(id);
   });
 
   it('불참 처리 후 완료해도 불참자는 후기·활동 횟수에서 제외된다', async () => {

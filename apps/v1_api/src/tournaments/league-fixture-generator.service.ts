@@ -1,8 +1,9 @@
-import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma, V1GameSideKey } from '@prisma/client';
 import { generateRoundRobin } from '../common/scheduling/round-robin';
 import { resolveFixtureStartAt, type FixtureScheduleTemplate } from '../league-matches/round-robin-schedule';
 import { AdminContextService } from '../common/admin-context.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { canonicalGameCommandPayloadHash, GamesService } from '../games/games.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { V1AuthUser } from '../auth/v1-auth-user';
@@ -15,6 +16,13 @@ import { competitionMatchLabel } from './tournament-round-label';
 import { lockGameRows } from '../games/roster/game-roster-sync';
 import { competitionTeamTargets, enqueueRosterResync } from '../games/roster/roster-resync-events';
 import { updateTournamentMatchInTx } from './tournament-match-update';
+import {
+  captureFixtureScheduleAfter,
+  captureFixtureScheduleBefore,
+  notifyFixtureSchedule,
+  type FixtureScheduleBefore,
+  type FixtureScheduleSnapshot,
+} from './fixture-schedule-notice';
 
 /**
  * League generation operates on the canonical TeamMatch/Details/Game unit.
@@ -414,12 +422,12 @@ function plannedFixtureCount(teamCount: number, legs: number): number {
 /**
  * 인터랙티브 트랜잭션 상한. **앞단 프록시 상한보다 반드시 낮아야 한다.**
  *
- * 예전 값은 120초였는데 앞단 ALB idle_timeout 이 60초다. 그래서 큰 조를 생성하면 운영자는
+ * 예전 값은 120초였는데 앞단 CloudFront 오리진 응답 대기가 60초다. 그래서 큰 조를 생성하면 운영자는
  * 60초에 504 를 받아 "실패했다"고 믿는 동안 백엔드는 계속 돌아 **그대로 커밋**했다. 그 다음
  * 클릭은 `LEAGUE_FIXTURES_ALREADY_EXIST` 로 막히고, 교체를 눌러도 방금 만들어진 게임 때문에
- * 지울 수 없어 조가 잠긴다. nginx 만 늘려서는 풀리지 않는다 — 커넥션을 끊는 쪽은 ALB 다.
+ * 지울 수 없어 조가 잠긴다. nginx 만 늘려서는 풀리지 않는다 — 커넥션을 끊는 쪽은 CloudFront 다.
  *
- * 그래서 **앱이 먼저 포기**하게 둔다. 45초 + `maxWait` 5초 = 최악 50초라 ALB 60초 안에서
+ * 그래서 **앱이 먼저 포기**하게 둔다. 45초 + `maxWait` 5초 = 최악 50초라 앞단 60초 안에서
  * 끝나고, Prisma 가 트랜잭션을 만료시키면 열려 있던 쓰기는 전부 롤백된다 — 운영자가 받는
  * 실패가 실제 실패와 일치한다.
  *
@@ -448,12 +456,18 @@ function isExpiredTransactionError(error: unknown): boolean {
   return /expired transaction|transaction already closed/i.test(error.message);
 }
 
+/** What the generation transaction read around its writes, handed to the schedule notice after commit. */
+type GeneratedScheduleNotice = { before: ReadonlyMap<string, FixtureScheduleBefore>; after: readonly FixtureScheduleSnapshot[] };
+
 @Injectable()
 export class LeagueFixtureGeneratorService {
+  private readonly logger = new Logger(LeagueFixtureGeneratorService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly adminContext: AdminContextService,
     private readonly games: GamesService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async generate(user: V1AuthUser, tournamentId: string, dto: GenerateLeagueFixturesDto) {
@@ -554,6 +568,7 @@ export class LeagueFixtureGeneratorService {
           where: { tournamentId, groupId: currentGroup.id },
           select: existingFixtureSelect,
         });
+        const scheduleBefore = await captureFixtureScheduleBefore(tx, currentFixtures.map((fixture) => fixture.teamMatchId));
         if (dto.replaceExisting && currentFixtures.length > 0) {
           // Slot-built fixtures take their teams from the slots; template replace is the only regeneration path.
           const slotLinked = await tx.v1TeamMatch.count({
@@ -676,7 +691,7 @@ export class LeagueFixtureGeneratorService {
           pairedRows.map(({ row }) => row),
           teamIdsByRegistrationId,
         )) {
-          return { createdCount: 0, deleted: 0, rows: pairedRows.map(({ row }) => row), teamCount: currentGroup.groupTeams.length, oddTeamCount: currentGroup.groupTeams.length % 2 !== 0 };
+          return { createdCount: 0, deleted: 0, rows: pairedRows.map(({ row }) => row), teamCount: currentGroup.groupTeams.length, oddTeamCount: currentGroup.groupTeams.length % 2 !== 0, notice: null };
         }
         assertLeagueGenerationAllowed({
           ...currentGuardBase,
@@ -743,9 +758,20 @@ export class LeagueFixtureGeneratorService {
             },
             tx,
           );
-          return { createdCount: 0, deleted: 0, rows: pairedRows.map(({ row }) => row), teamCount: currentGroup.groupTeams.length, oddTeamCount: currentGroup.groupTeams.length % 2 !== 0 };
+          return {
+            createdCount: 0,
+            deleted: 0,
+            rows: pairedRows.map(({ row }) => row),
+            teamCount: currentGroup.groupTeams.length,
+            oddTeamCount: currentGroup.groupTeams.length % 2 !== 0,
+            notice: {
+              before: scheduleBefore,
+              after: await captureFixtureScheduleAfter(tx, reconciledRows.map((row) => row.id)),
+            } satisfies GeneratedScheduleNotice,
+          };
         }
 
+        const createdFixtureIds: string[] = [];
         for (const { row, home, away } of pairedRows) {
           // The generator now creates the canonical TeamMatch/Details/Game unit. The
           // durable key remains coordinate-based so retries cannot create a second row.
@@ -764,7 +790,7 @@ export class LeagueFixtureGeneratorService {
             venue: null,
           });
 
-          await createTournamentMatchInTx(tx, this.games, {
+          const created = await createTournamentMatchInTx(tx, this.games, {
             tournamentId,
             groupId: row.groupId,
             round: row.round,
@@ -810,6 +836,7 @@ export class LeagueFixtureGeneratorService {
             durableCommandId,
             payloadHash,
           });
+          createdFixtureIds.push(created.teamMatchId);
         }
         // 생성 스냅샷은 참가 명단 원본이라 결장 기간·출전정지·등번호가 빠져 있다 — 후속 이벤트가 맞춘다.
         await enqueueRosterResync(
@@ -820,10 +847,24 @@ export class LeagueFixtureGeneratorService {
           ),
         );
 
-        return { createdCount: builtRows.length, deleted: deletedCount, rows: builtRows, teamCount: currentGroup.groupTeams.length, oddTeamCount: currentGroup.groupTeams.length % 2 !== 0 };
+        return {
+          createdCount: builtRows.length,
+          deleted: deletedCount,
+          rows: builtRows,
+          teamCount: currentGroup.groupTeams.length,
+          oddTeamCount: currentGroup.groupTeams.length % 2 !== 0,
+          notice: { before: scheduleBefore, after: await captureFixtureScheduleAfter(tx, createdFixtureIds) } satisfies GeneratedScheduleNotice,
+        };
       },
     );
-    const { createdCount, deleted, rows, teamCount, oddTeamCount } = generated;
+    const { createdCount, deleted, rows, teamCount, oddTeamCount, notice } = generated;
+    if (notice !== null) {
+      notifyFixtureSchedule(
+        { prisma: this.prisma, notifications: this.notifications },
+        { competitionId: tournamentId, after: notice.after, before: notice.before },
+        this.logger,
+      );
+    }
 
     const warnings: Array<{ code: string; message: string }> = [];
     if (!dto.schedule) {

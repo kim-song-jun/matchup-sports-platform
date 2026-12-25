@@ -240,6 +240,7 @@ describe('TournamentsAdminController (real V1AuthGuard)', () => {
     const ctx = {
       switchToHttp: () => ({
         getRequest: () => ({
+          url: '/api/v1/admin/tournaments',
           header: (_: string) => undefined,
         }),
       }),

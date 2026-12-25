@@ -1,5 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsInt,
@@ -183,4 +184,44 @@ export class AssignGoalAssistDto {
   @ValidateIf((dto: AssignGoalAssistDto) => dto.assistParticipantId !== null)
   @IsUUID()
   assistParticipantId!: string | null;
+}
+
+/** 경기 중 기록의 선수 바꾸기. 규칙(같은 팀·카드 제한·어시스트 비움)은 `event-player-change.ts`. */
+export class ChangeGameEventPlayerDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  expectedVersion!: number;
+
+  @IsString()
+  @IsNotEmpty()
+  clientEventId!: string;
+
+  @ValidateIf((_dto, value) => value !== undefined)
+  @IsString()
+  @Matches(/\S/, { message: 'takeoverToken must contain a non-whitespace character' })
+  takeoverToken?: string;
+
+  @IsUUID()
+  participantId!: string;
+}
+
+/** 경기 중 카드의 팀 파울 여부 바꾸기. 규칙은 `event-team-foul-change.ts` 에 있다. */
+export class ChangeCardTeamFoulDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  expectedVersion!: number;
+
+  @IsString()
+  @IsNotEmpty()
+  clientEventId!: string;
+
+  @ValidateIf((_dto, value) => value !== undefined)
+  @IsString()
+  @Matches(/\S/, { message: 'takeoverToken must contain a non-whitespace character' })
+  takeoverToken?: string;
+
+  @IsBoolean()
+  teamFoul!: boolean;
 }

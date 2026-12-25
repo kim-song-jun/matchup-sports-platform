@@ -7,7 +7,6 @@ import { SportGlyph } from '@/components/v1-ui/sport-glyph';
 import { trackEvent } from '@/lib/analytics';
 import { useV1PushRegistration } from '@/hooks/use-v1-push-registration';
 import {
-  useV1AuthMe,
   useV1CompleteOnboarding,
   useV1DeferOnboarding,
   useV1MasterRegions,
@@ -16,6 +15,7 @@ import {
   useV1ResolveLocation,
   useV1SaveOnboardingPreferences,
 } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import type { V1OnboardingPreferencePayload, V1OnboardingStep, V1Region } from '@/types/api';
 import { AUTH_WELCOME_STAGE, AuthFrame, AuthIllustration, JOURNEY_DONE_STAGE } from './auth-page';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -80,7 +80,7 @@ const stepMeta: Record<OnboardingRouteStep, { stepNo: number; title: string; sub
   region: {
     stepNo: 3,
     title: '주 활동 지역을 선택해 주세요',
-    sub: '위치 권한 없어도 괜찮아요. 지역을 직접 고르면 다음으로 넘어가요. 지금 정하지 않으면 "나중에 설정하기"를 눌러 주세요.',
+    sub: '지역은 직접 골라도 되고, 나중에 정해도 돼요.',
   },
   confirm: {
     stepNo: 4,

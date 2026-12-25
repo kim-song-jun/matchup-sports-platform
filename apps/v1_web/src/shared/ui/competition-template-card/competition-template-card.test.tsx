@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { CompetitionTemplateCard } from './competition-template-card';
+import { CompetitionTemplateCard, CompetitionTemplateGraphicView } from './competition-template-card';
 
 describe('CompetitionTemplateCard', () => {
   it('radio card exposes its Korean name and updates the selected value through normal radio interaction', () => {
@@ -14,11 +14,10 @@ describe('CompetitionTemplateCard', () => {
     expect(onChange).toHaveBeenCalledWith('knockout');
   });
 
-  it('separate-route card remains a real link with an understandable accessible name', () => {
-    render(<CompetitionTemplateCard mode="link" href="/admin/league-matches/new" graphic="league-single"
-      title="정규 리그 만들기" description="대회와 별도 화면에서 정규 리그를 만들어요." linkLabel="정규 리그 생성 화면으로 이동" />);
+  it('홈·원정 리그 그림은 용어표의 「홈·원정」으로 적고 「어웨이」는 쓰지 않는다', () => {
+    const { container } = render(<CompetitionTemplateGraphicView type="league-double" />);
 
-    expect(screen.getByRole('link', { name: /정규 리그 만들기/ })).toHaveAttribute('href', '/admin/league-matches/new');
-    expect(screen.getByText('정규 리그 생성 화면으로 이동 →')).toBeInTheDocument();
+    expect(container).toHaveTextContent('홈·원정');
+    expect(container).not.toHaveTextContent('어웨이');
   });
 });

@@ -44,7 +44,8 @@ const idle = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 beforeEach(() => vi.clearAllMocks());
 
 vi.mock('@/hooks/use-admin-can-write', () => ({ useAdminCanWrite: () => true }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminTerms: () => ({
     data: { items: [policy] },
     isPending: false,
@@ -72,6 +73,15 @@ describe('TermsView 노출 위치 행의 접근 가능한 이름', () => {
     expect(orders.map((el) => (el as HTMLInputElement).value)).toEqual(['3', '7']);
     expect(contexts[1]).toHaveValue('footer');
     expect(requirements[1]).toHaveValue('display_only');
+  });
+});
+
+describe('TermsView 발행본 잠김 안내', () => {
+  it('왜 막히는지 사정 설명 없이 「발행한 본문은 고칠 수 없어요」만 말한다', () => {
+    render(<TermsView />);
+
+    expect(screen.getByText('발행한 본문은 고칠 수 없어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/감사 이력을 위해/)).not.toBeInTheDocument();
   });
 });
 

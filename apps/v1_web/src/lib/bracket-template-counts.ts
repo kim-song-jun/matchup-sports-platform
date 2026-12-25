@@ -3,6 +3,9 @@ import type { BracketTemplateInput } from '@/types/api';
 /** 서버 `BRACKET_TEMPLATE_MAX_FIXTURES` 와 같은 값 — 넘으면 422 `BRACKET_TEMPLATE_TOO_LARGE`. */
 export const BRACKET_TEMPLATE_MAX_FIXTURES = 240;
 
+/** 유연 토너먼트(2~128팀, 128강 포함) 최대 정원. */
+export const FLEXIBLE_KNOCKOUT_MAX_TEAMS = 128;
+
 export type TemplatePlanCounts = { groups: number; slots: number; fixtures: number; edges: number };
 
 export type GroupKnockoutShape = {
@@ -69,14 +72,16 @@ export function planBracketTemplateCounts(input: BracketTemplateInput): Template
   const size = input.groupCount * input.advancePerGroup;
   if (![2, 4, 8, 16].includes(size) || (size === 2 && input.thirdPlace)) return null;
   const split = input.lowerBracket === true;
+  const fifth = input.fifthPlace ? 1 : 0;
+  if (fifth && (split || input.groupCount !== 2 || input.advancePerGroup !== 2)) return null;
   if (split && (input.advancePerGroup !== 2 || ![2, 4, 8].includes(input.groupCount) || input.teamsPerGroup < 4)) return null;
   const third = input.thirdPlace ? 1 : 0;
   const bracketCount = split ? 2 : 1;
   const stageFixtures = input.groupCount * ((input.teamsPerGroup * (input.teamsPerGroup - 1)) / 2) * input.legs;
   return {
-    groups: input.groupCount + (Math.log2(size) + third) * bracketCount,
-    slots: input.groupCount * input.teamsPerGroup + size * bracketCount,
-    fixtures: stageFixtures + (size - 1 + third) * bracketCount,
+    groups: input.groupCount + fifth + (Math.log2(size) + third) * bracketCount,
+    slots: input.groupCount * input.teamsPerGroup + size * bracketCount + 2 * fifth,
+    fixtures: stageFixtures + fifth + (size - 1 + third) * bracketCount,
     // 결선 첫 라운드는 순위 자리가 대신해 연결선이 없다 — 둘째 라운드부터 양쪽 연결(size - 2) + 3·4위전 패자 2.
     edges: (size - 2 + third * 2) * bracketCount,
   };
@@ -84,4 +89,20 @@ export function planBracketTemplateCounts(input: BracketTemplateInput): Template
 
 export function exceedsFixtureLimit(counts: TemplatePlanCounts): boolean {
   return counts.fixtures > BRACKET_TEMPLATE_MAX_FIXTURES;
+}
+
+/** 2~128팀 자유 토너먼트의 그룹·자리·경기·연결 수를 계산한다. */
+export function flexibleKnockoutCounts(teamCount: number, thirdPlace = false): (TemplatePlanCounts & { width: number; byes: number }) | null {
+  if (!Number.isInteger(teamCount) || teamCount < 2 || teamCount > FLEXIBLE_KNOCKOUT_MAX_TEAMS) return null;
+  const width = 2 ** Math.ceil(Math.log2(teamCount));
+  const rounds = Math.log2(width);
+  const third = thirdPlace && teamCount >= 4 ? 1 : 0;
+  return {
+    groups: rounds + third,
+    slots: teamCount,
+    fixtures: teamCount - 1 + third,
+    edges: Math.max(0, teamCount - 2) + third * 2,
+    width,
+    byes: width - teamCount,
+  };
 }

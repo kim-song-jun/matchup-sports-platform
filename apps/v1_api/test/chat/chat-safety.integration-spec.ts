@@ -2,7 +2,6 @@ import type { INestApplication } from '@nestjs/common';
 import request = require('supertest');
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { RealtimeGateway } from '../../src/realtime/realtime.gateway';
-import { WebPushService } from '../../src/notifications/web-push.service';
 import { createV1IntegrationApp } from '../integration/integration-app';
 import { createChatSafetyFixture, chatSafetyIds as ids } from '../fixtures/chat-safety';
 
@@ -39,17 +38,17 @@ describe('chat safety HTTP with PostgreSQL', () => {
     const rooms = await request(app.getHttpServer()).get('/api/v1/chat/rooms').set('x-v1-user-id', ids.a).expect(200);
     expect(rooms.body.data.items[0]).toMatchObject({ lastMessage: null, unreadCount: 0 });
     const events = jest.spyOn(app.get(RealtimeGateway), 'emitToUser');
-    const pushes = jest.spyOn(app.get(WebPushService), 'sendToUser');
     await request(app.getHttpServer()).post(base).set('x-v1-user-id', ids.b).send({ content: '차단 후 새 메시지' }).expect(201);
     expect(events.mock.calls.some(([id, event]) => id === ids.a && event === 'chat:message')).toBe(false);
     expect(events.mock.calls.some(([id, event]) => id === ids.c && event === 'chat:message')).toBe(true);
-    expect(pushes.mock.calls.some(([id]) => id === ids.a)).toBe(false);
+    // Push goes out from the worker for rows armed here, so no row for A also means no push for A.
     expect(await prisma.v1Notification.count({ where: { recipientUserId: ids.a, targetId: ids.room } })).toBe(0);
+    expect(await prisma.v1Notification.count({ where: { recipientUserId: ids.c, targetId: ids.room, pushDueAt: { not: null } } })).toBe(1);
     await request(app.getHttpServer()).post(base).set('x-v1-user-id', ids.a).send({ content: '반대 방향 메시지' }).expect(201);
     const reverse = await request(app.getHttpServer()).get(base).set('x-v1-user-id', ids.b).expect(200);
     expect(reverse.body.data.items.some((m: { content: string }) => m.content === '반대 방향 메시지')).toBe(false);
     expect(reverse.body.data.items.find((m: { content: string }) => m.content === '차단 후 새 메시지').unreadCount).toBe(1);
-    events.mockRestore(); pushes.mockRestore();
+    events.mockRestore();
   });
   it('only permits the blocking user to undo their block and restores history after unblock', async () => {
     await request(app.getHttpServer()).delete(`/api/v1/chat/blocked-users/${ids.b}`).set('x-v1-user-id', ids.c).expect(200);

@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HOME_CHAT_ROW_LIMIT } from '@/lib/home-layout-hint';
 import { v1Keys } from '@/lib/query-keys';
 import type { V1ChatRoom, V1Home } from '@/types/api';
 import { HomePageClient } from './home-client';
@@ -31,7 +32,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('@/components/v1-ui/shell-override', () => ({ useShellOverride: () => undefined }));
 // Unrelated banners do not own the home or chat HTTP/query contract under test.
-vi.mock('./use-record-consent-nudge', () => ({ useRecordConsentNudge: () => undefined }));
+vi.mock('./use-record-consent-nudge', () => ({ useRecordConsentNudge: () => ({ nudge: undefined, pending: false }) }));
 vi.mock('@/components/lineup/lineup-todo-card', () => ({ LineupTodoCard: () => null }));
 vi.mock('@/components/tournaments/pending-review-card', () => ({
   PendingReviewsCard: () => null, usePendingReviewsSummary: () => ({ total: 0 }),
@@ -48,12 +49,16 @@ const signedOutHome: V1Home = {
 let home: V1Home;
 let room: V1ChatRoom;
 let listReads = 0;
+let memberAccessReads = 0;
 const clients: QueryClient[] = [];
 function success(data: unknown) {
   return HttpResponse.json({ status: 'success', data, timestamp });
 }
 const server = setupServer(
-  http.get('*/api/v1/admin/member-access', () => success({ active: false })),
+  http.get('*/api/v1/admin/member-access', () => {
+    memberAccessReads += 1;
+    return success({ active: false });
+  }),
   http.get('*/api/v1/ads/active', () => success([])),
   http.get('*/api/v1/team-matches', () => success({ items: [], pageInfo })),
   http.get('*/api/v1/home', () => success(home)),
@@ -75,10 +80,11 @@ beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
   home = signedInHome;
   listReads = 0;
+  memberAccessReads = 0;
   room = {
     roomId: 'room-1', roomType: 'team', title: '동기화 팀', status: 'active',
     linkedTarget: { type: 'team', id: 'team-1', title: '동기화 팀', route: '/teams/team-1' },
-    linkedTargetCancelled: false, teamContact: null, pinned: false, muted: false, unreadCount: 1,
+    linkedTargetCancelled: false, lastMessageAt: timestamp, createdAt: '2026-12-01T00:00:00.000Z', teamContact: null, pinned: false, muted: false, canLeave: false, unreadCount: 1,
     lastMessage: { messageId: 'msg-old', contentPreview: '이전 홈 미리보기', sentAt: timestamp },
   };
 });
@@ -123,7 +129,9 @@ describe('HomePageClient 실제 최근 채팅 HTTP 소비자', () => {
     const { client, unmount } = renderHome();
     await screen.findByText('이전 홈 미리보기');
     expect(screen.getByText('읽지 않은 메시지 1개')).toBeInTheDocument();
-    room = { ...room, unreadCount: 2,
+    // Without the member-access hint the home screen does not ask for the status at all.
+    expect(memberAccessReads).toBe(0);
+    room = { ...room, unreadCount: 2, lastMessageAt: timestamp,
       lastMessage: { messageId: 'msg-new', contentPreview: '다른 탭에서 갱신한 홈 메시지', sentAt: timestamp } };
     // When the same-account event arrives, without notification:new or navigation.
     emitMessage();
@@ -136,6 +144,18 @@ describe('HomePageClient 실제 최근 채팅 HTTP 소비자', () => {
     expect(socket.listeners.get('chat:message')?.size ?? 0).toBe(0);
     unmount();
     expect(socket.listeners.get('chat:message')?.size ?? 0).toBe(0);
+  });
+
+  it('21번째 방의 안 읽음도 배지에 더하고, 최근 채팅 줄 수는 늘리지 않는다', async () => {
+    // Like the server: 20 rooms a page unless a limit is asked for.
+    server.use(http.get('*/api/v1/chat/rooms', ({ request }) => {
+      const limit = Number(new URL(request.url).searchParams.get('limit') ?? 20);
+      const rooms = Array.from({ length: 21 }, (_, index) => ({ ...room, roomId: `room-${index}`, title: `팀 방 ${index}`, unreadCount: 1 }));
+      return success({ items: rooms.slice(0, limit), pageInfo });
+    }));
+    renderHome();
+    expect(await screen.findByText('읽지 않은 메시지 21개')).toBeInTheDocument();
+    expect(screen.getAllByText('이전 홈 미리보기')).toHaveLength(HOME_CHAT_ROW_LIMIT);
   });
 
   it('비로그인 홈은 socket을 만들지 않고 인증된 HTTP 상태로 바뀐 뒤에만 구독한다', async () => {

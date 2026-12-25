@@ -3,33 +3,66 @@
 import Link from 'next/link';
 import type { CSSProperties, FocusEvent, ReactNode } from 'react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Check, ChartNoAxesColumn, ChevronDown, Info, Lock, Users } from 'lucide-react';
+import { Check, ChartNoAxesColumn, ChevronDown, Lock, Plus, Users } from 'lucide-react';
+import { ListRegionNotice } from '@/components/v1-ui/list-region-notice';
+import { ListRegionHold } from '@/components/v1-ui/list-region-hold';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
-import { AlertBanner, Card, EmptyState, ErrorState, KPIStat, SectionTitle } from '@/components/v1-ui/primitives';
-import { ChevronLeftIcon, ChevronRightIcon, FilterIcon, PlusIcon, SearchIcon, ShareIcon } from '@/components/v1-ui/icons';
+import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
+import { AlertBanner, Card, EmptyState, ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
+import { ChevronLeftIcon, ChevronRightIcon, FilterIcon, PlusIcon, SearchIcon } from '@/components/v1-ui/icons';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
-import { ReviewHighlightLine } from '@/components/v1-ui/review-highlight-line';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { FieldErrorText } from '@/components/v1-ui/create-form-fields';
 import { readTopbarHeight } from '@/components/v1-ui/focus-below-topbar';
 import { revealAndFocus } from '@/components/v1-ui/reveal-and-focus';
 import { optimizedCssUrl } from '@/lib/assets';
+import { TeamCoverNudge, TeamCoverPill, TeamCoverSheet } from './team-cover-editor';
+import { gaClick } from '@/lib/click-analytics';
 import { useV1PublicTeamReviewSummary } from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { isTeamLogoPreset, TEAM_LOGO_PRESETS } from '@/lib/team-logo-presets';
 import { isTeamOperatorRole } from '@/lib/team-role';
-import { withFromPath } from '@/lib/session-storage';
+import { ReportMenu } from '@/components/report/report-menu';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
-import { formatTournamentDateTimeShort } from '@/lib/date-utils';
-import { TeamInternalMatchesSection } from '@/components/team-internal-matches/team-internal-matches-section';
-import { TeamUpcomingGamesCard } from './team-upcoming-games-card';
-import { TeamCompetitionEntriesSection } from './team-competition-entries-section';
+import { ReviewHighlightLine } from '@/components/v1-ui/review-highlight-line';
+import { TeamScheduleCalendar } from './team-schedule-calendar';
+import { TeamSportFilterBar } from './team-sport-filter-bar';
+import { TeamRecruitStrip, TeamRecruitingList, TeamRecruitingStrip, TeamRecruitingStripSkeleton } from './team-recruiting';
+import {
+  TeamChatFab,
+  TeamDetailTabBar,
+  TeamDetailTabPanel,
+  TeamRecordsTab,
+  useTeamDetailTab,
+  useTeamDetailTabIds,
+  type TeamDetailTabKey,
+} from './team-detail-member-tabs';
+import { TeamGameManageTab } from './team-game-manage-tab';
+
+import {
+  TeamActivitySection,
+  TeamDetailHeader,
+  TeamIntroSection,
+  TeamJoinConditions,
+  TeamParticipationList,
+  TeamParticipationSection,
+  type TeamActivityRows,
+  type TeamConditionRow,
+  type TeamDetailStat,
+  type TeamParticipationTab,
+} from './team-detail-profile';
+import { TeamParticipationSkeleton } from './team-participation-skeleton';
+import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { formatTeamCardMembers, teamCardGenderLabel } from './teams.card-model';
+import { submittedTextLength } from '@/lib/create-form-limits';
+import { TeamHomePlaceField } from './team-home-place-field';
+import { TEAM_ACTIVITY_MEMO_MAX_LENGTH, TEAM_INTRODUCTION_MAX_LENGTH, TEAM_NAME_MAX_LENGTH, teamTextLimitErrors } from './teams.limits';
 import { TeamMembersSection } from './team-members-section';
 import { SoloOwnerCard, TeamManageDissolveEntry } from './team-dissolve-entry';
+import { TeamManageMenu } from './team-manage-menu';
 import type {
   TeamDetailViewModel,
   TeamFormViewModel,
@@ -40,9 +73,8 @@ import type {
 } from './teams.types';
 
 /** 서버 CreateTeamInvitationDto 의 `@MaxLength(200)` 과 같은 값이어야 한다. */
-export const INVITE_MESSAGE_MAX_LENGTH = 200;
 
-const ACTIVITY_DAY_OPTIONS = [
+export const ACTIVITY_DAY_OPTIONS = [
   { value: 'mon', label: '월' },
   { value: 'tue', label: '화' },
   { value: 'wed', label: '수' },
@@ -69,7 +101,7 @@ const ACTIVITY_FREQUENCY_OPTIONS = [
   { value: 'irregular', label: '비정기' },
 ] as const;
 
-const ACTIVITY_TIME_SLOT_OPTIONS = [
+export const ACTIVITY_TIME_SLOT_OPTIONS = [
   { value: 'morning', label: '오전' },
   { value: 'lunch', label: '점심' },
   { value: 'afternoon', label: '오후' },
@@ -88,20 +120,20 @@ const ACTIVITY_TYPE_OPTIONS = [
   { value: 'competitive', label: '실력 중심' },
 ] as const;
 
-export function TeamListPageView({ model, fromHref }: { readonly model: TeamListViewModel; readonly fromHref?: string }) {
+export function TeamListPageView({ model }: { readonly model: TeamListViewModel }) {
   // RouteChromeConfig엔 floatingSlot 필드가 없다(정적 테이블은 ReactNode를 못 담는다,
   // 설계 문서 §1.3) — FAB이 고정 JSX라도 항상 override로 옮긴다.
   useShellOverride({
     // 팀이 없는 새 사용자에게 "+" 만으로는 진입점이 약하다 — 글자를 함께 쓴다(F21).
     // 필터 시트가 열려 있으면 FAB 이 시트 하단 버튼·칩을 가리므로 올리지 않는다.
-    floatingSlot: model.filterSheet?.open ? undefined : <Link className="tm-floating-fab tm-floating-fab-extended tm-hide-desktop tm-team-mobile-create" href="/teams/new"><PlusIcon size={20} strokeWidth={2.4} aria-hidden="true" />팀 만들기</Link>,
+    floatingSlot: model.filterSheet?.open ? undefined : <Link className="tm-floating-fab tm-floating-fab-extended tm-hide-desktop tm-team-mobile-create" href="/teams/new" {...gaClick('team_create_start')}><PlusIcon size={20} strokeWidth={2.4} aria-hidden="true" />팀 만들기</Link>,
   });
   return (
     <>
       {/* Desktop-only page header with inline create CTA */}
       <div className="tm-team-desktop-header tm-show-desktop">
         <h1 className="tm-text-heading tm-team-desktop-header-title">팀</h1>
-        <Link className="tm-team-desktop-create-btn" href="/teams/new">
+        <Link className="tm-team-desktop-create-btn" href="/teams/new" {...gaClick('team_create_start')}>
           <PlusIcon size={18} strokeWidth={2.5} aria-hidden="true" />
           팀 만들기
         </Link>
@@ -114,7 +146,7 @@ export function TeamListPageView({ model, fromHref }: { readonly model: TeamList
             <div className="tm-text-body-lg">내 팀</div>
             <div className="tm-my-team-row">
               {model.myTeams.map((team) => (
-                <Link key={team.id} className="tm-my-team-chip tm-pressable" href={withFromPath(`/teams/${team.id}`, fromHref)}>
+                <Link key={team.id} className="tm-my-team-chip tm-pressable" href={`/teams/${team.id}`} {...gaClick('my_team_chip')}>
                   {/* 목록 카드(TeamCard)와 같은 로고 크기(lg). 이름·종목 줄에 인라인 display:block 을 두면 line-clamp-1(display:-webkit-box)을
                       덮어써서 긴 이름이 3줄로 늘어나 카드가 목록 카드보다 커진다 — 클래스만 쓴다. */}
                   <TeamAvatar teamId={team.id} name={team.name} logoUrl={team.logoUrl} size="lg" />
@@ -126,29 +158,23 @@ export function TeamListPageView({ model, fromHref }: { readonly model: TeamList
               ))}
             </div>
           </section>
-        ) : null}
-        <div className="tm-sport-chip-row" role="group" aria-label="종목 필터">{model.chips.map((chip) => chip.href ? <Link key={chip.label} className={`tm-chip ${chip.active ? 'tm-chip-active' : ''}`} href={chip.href} aria-current={chip.active ? 'page' : undefined}>{chip.label}{typeof chip.count === 'number' ? <span className="tab-num"> {chip.count}</span> : null}</Link> : <button key={chip.label} className={`tm-chip ${chip.active ? 'tm-chip-active' : ''}`} type="button" aria-pressed={chip.active}>{chip.label}{typeof chip.count === 'number' ? <span className="tab-num"> {chip.count}</span> : null}</button>)}</div>
-        {/* 모바일 진입점 위계: summary-bar 텍스트를 tm-text-heading으로 승격해 페이지 진입점을 명확히 함.
-            desktop에는 이미 .tm-team-desktop-header가 제목을 담당하므로 모바일에서만 노출. */}
-        {/* 2026-09-07: 별도 줄에 있던 모바일 전용 h2(tm-text-heading 24px)를 요약 바 안으로
-            흡수했다. /matches·/team-matches 와 같은 처리로 모아 목록 화면의 제목이 한 가지가
-            되고, 세로 44px 를 돌려받는다(사용자 확정 — 보이는 제목을 주되 줄은 더하지 않는다).
-            hide/show-desktop 으로 같은 값을 두 번 그리던 중복도 함께 사라진다. */}
-        <div className="tm-team-summary-bar">
-          <div className="tm-team-summary-meta">
-            <h2 className="tm-list-scope-heading">{model.summary.scope}</h2>
-            <div className="tm-text-caption tab-num"><TeamSummaryText summary={model.summary} /></div>
-          </div>
-          <Link className="tm-btn tm-btn-md tm-btn-primary tm-team-tablet-create" href="/teams/new">
-            <PlusIcon size={18} strokeWidth={2.5} aria-hidden="true" />
-            팀 만들기
-          </Link>
-        </div>
+        ) : model.myTeamsPlaceholder ? <TeamMyTeamsReserve /> : null}
+        {/* 2026-12 사용자 확정: 목록 머리의 회색 요약 바(제목 + 팀 수)를 없앴다 — 종목 칩이 이미 개수를 보여 주고,
+            눈에 보이는 제목은 /matches·/team-matches 와 달리 팀 목록만 뺐다. 화면의 유일한 헤딩이라 화면 읽기용으로만 남긴다.
+            태블릿(768~1023)에서도 모바일과 같은 하단 "+ 팀 만들기" 버튼을 쓴다(요약 바 안 인라인 버튼은 바와 함께 없앴다). */}
+        <h2 className="sr-only">{model.summary.scope}</h2>
+        {model.recruitingList ? null : model.recruitingStrip ? <TeamRecruitingStrip strip={model.recruitingStrip} /> : model.recruitingStripPlaceholder ? <TeamRecruitingStripSkeleton /> : null}
+        <TeamSportFilterBar>
+          <div className="tm-sport-chip-row" role="group" aria-label="종목 필터">{model.chips.map((chip) => chip.href ? <Link key={chip.label} className={`tm-chip ${chip.active ? 'tm-chip-active' : ''}`} href={chip.href} scroll={false} aria-current={chip.active ? 'page' : undefined} {...gaClick('sport_chip', { option: chip.sportKey })}>{chip.label}{typeof chip.count === 'number' ? <span className="tab-num"> {chip.count}</span> : null}</Link> : <button key={chip.label} className={`tm-chip ${chip.active ? 'tm-chip-active' : ''}`} type="button" aria-pressed={chip.active}>{chip.label}{typeof chip.count === 'number' ? <span className="tab-num"> {chip.count}</span> : null}</button>)}</div>
+        </TeamSportFilterBar>
+        {model.recruitingList ? <TeamRecruitingList list={model.recruitingList} /> : (
+        <>
+        <ListRegionNotice notice={model.regionPriorityNotice} />
         {model.listLoading ? (
           <TeamListSkeleton />
         ) : model.teams.length ? (
           <>
-            <div className="tm-team-card-stack">{model.teams.map((team) => <TeamCard key={team.id} team={team} fromHref={fromHref} />)}</div>
+            <TeamListCards model={model} />
             {model.hasNextPage && model.loadMoreLocked ? (
               <button type="button" disabled className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block tm-load-more">
                 {model.isFetchingNextPage ? '불러오는 중…' : model.loadMoreError ? '다시 불러오기' : '더 보기'}
@@ -163,6 +189,7 @@ export function TeamListPageView({ model, fromHref }: { readonly model: TeamList
                   prefetch={false}
                   className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block tm-load-more"
                   aria-disabled={model.isFetchingNextPage || model.loadMoreBusy || model.loadMoreLocked || !model.loadMoreHref || undefined}
+                  {...gaClick('load_more')}
                   onClick={(event) => {
                     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                     if (model.isFetchingNextPage || model.loadMoreBusy || model.loadMoreLocked || !model.loadMoreHref) {
@@ -188,7 +215,10 @@ export function TeamListPageView({ model, fromHref }: { readonly model: TeamList
             sub="다른 종목을 선택하거나 필터를 초기화해 다시 확인해 주세요."
             cta={model.filterCount > 0 || model.chips.some((chip) => chip.active && chip.label !== '전체') ? '전체 팀 보기' : undefined}
             ctaHref="/teams"
+            ctaTracking={gaClick('empty_cta')}
           />
+        )}
+        </>
         )}
       </div>
       {model.filterSheet?.open ? <TeamFilterSheet model={model} /> : null}
@@ -196,34 +226,43 @@ export function TeamListPageView({ model, fromHref }: { readonly model: TeamList
   );
 }
 
-function TeamSummaryText({ summary }: { summary: TeamListViewModel['summary'] }) {
-  if (typeof summary.total !== 'number') {
-    return <span role="status">{summary.totalState === 'error' ? '팀 수 정보를 불러오지 못했어요' : '팀 수 확인 중…'}</span>;
-  }
-  const partiallyLoaded = typeof summary.loaded === 'number' && summary.loaded < summary.total;
+/**
+ * 「내 팀」 줄이 도착하기 전의 자리 — 실제 줄(`<section className="tm-my-team-section">`)과 같은 클래스 구조라 같은 칸이 된다.
+ * 칩은 `.tm-my-team-chip` 을 그대로 써서 높이·여백이 실제 칩과 어긋나지 않는다. 지난 방문에 줄이 없었다면 `<html>` 속성이 숨긴다(`lib/teams-my-teams-hint.ts`).
+ */
+function TeamMyTeamsReserve() {
   return (
-    <>
-      <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>{summary.total}</span>
-      팀
-      {partiallyLoaded ? (
-        <> · 현재 <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>{summary.loaded}</span>팀 표시</>
-      ) : (
-        <> · 가입 가능 <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>{summary.recruiting}</span></>
-      )}
-      {typeof summary.nearby === 'number' ? <> · 내 주변 {summary.nearby}</> : null}
-      {summary.totalRefreshError ? <> · 팀 수를 새로 확인하지 못했어요</> : null}
-    </>
+    <div className="tm-my-team-section tm-my-team-reserve" aria-hidden="true">
+      <div className="tm-text-body-lg"><span className="tm-skeleton tm-my-team-title-skeleton" /></div>
+      <div className="tm-my-team-row">
+        <div className="tm-my-team-chip tm-my-team-chip-skeleton tm-skeleton" />
+      </div>
+    </div>
+  );
+}
+
+function TeamListCards({ model }: { readonly model: TeamListViewModel }) {
+  const stack = <div className="tm-team-card-stack">{model.teams.map((team, index) => <TeamCard key={team.id} team={team} position={index + 1} />)}</div>;
+  if (!model.regionHold) return stack;
+  return (
+    <ListRegionHold hold={model.regionHold} skeleton={<div className="tm-team-card-stack"><TeamSkeletonBlocks count={model.teams.length} /></div>}>
+      {stack}
+    </ListRegionHold>
   );
 }
 
 function TeamListSkeleton() {
   return (
     <div className="tm-team-card-stack" aria-busy="true" aria-label="팀 목록 불러오는 중">
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="tm-review-skeleton" style={{ height: 98, borderRadius: 'var(--radius-container)' }} aria-hidden="true" />
-      ))}
+      <TeamSkeletonBlocks count={3} />
     </div>
   );
+}
+
+function TeamSkeletonBlocks({ count }: { count: number }) {
+  return Array.from({ length: count }, (_, i) => (
+    <div key={i} className="tm-review-skeleton" style={{ height: 98, borderRadius: 'var(--radius-container)' }} aria-hidden="true" />
+  ));
 }
 
 export function TeamStatePageView({ model }: { model: TeamStateViewModel }) {
@@ -248,7 +287,7 @@ export function TeamStatePageView({ model }: { model: TeamStateViewModel }) {
           <Card pad={16} className="tm-team-state-error-card tm-on-tint" style={{ marginTop: 20, background: 'var(--grey50)' }}>
             <div className="tm-text-label">목록에서 다시 확인해 주세요</div>
             <div className="tm-text-caption" style={{ marginTop: 8, lineHeight: 1.55 }}>
-              새로고침 후에도 같은 문제가 반복되면 잠시 뒤 다시 시도해 보세요.
+              새로고침 후에도 같은 문제가 반복되면 잠시 후 다시 시도해 보세요.
             </div>
             <Link className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" href="/teams" style={{ marginTop: 16 }}>목록으로 돌아가기</Link>
           </Card>
@@ -259,200 +298,14 @@ export function TeamStatePageView({ model }: { model: TeamStateViewModel }) {
 }
 
 /**
- * "이 팀의 열린 매치" — this team's recruiting team-matches (GET /team-matches?teamId).
- * Lets a prospective member judge the team's activity before requesting to join.
- * Clean v1 card style + 해요체 copy.
- */
-function TeamOpenMatchesSection({
-  fromHref,
-  matches,
-  loading,
-}: {
-  fromHref: string;
-  matches?: TeamDetailViewModel['openMatches'];
-  loading?: boolean;
-}) {
-  const items = matches ?? [];
-  return (
-    <>
-      <SectionTitle title="이 팀의 열린 매치" sub="이 팀이 지금 모집 중인 경기예요." />
-      {loading ? (
-        <div style={{ display: 'grid', gap: 8 }} aria-busy="true" aria-label="열린 매치 불러오는 중">
-          {[0, 1].map((i) => (
-            <div key={i} className="tm-review-skeleton" style={{ height: 64, borderRadius: 'var(--radius-field)' }} aria-hidden="true" />
-          ))}
-        </div>
-      ) : items.length ? (
-        <div style={{ display: 'grid', gap: 8 }}>
-          {items.map((match) => (
-            <Link
-              key={match.id}
-              className="tm-pressable"
-              // 뒤로가기가 이 팀 상세로 돌아오도록 출처를 함께 넘긴다(team-matches-client.tsx가 `?from=`을 읽는다).
-              href={withFromPath(`/team-matches/${match.id}`, fromHref)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                border: '1px solid var(--border)',
-                borderRadius: 'var(--radius-field)',
-                padding: '16px 16px',
-                background: 'var(--bg)',
-                textDecoration: 'none',
-                color: 'inherit',
-              }}
-            >
-              <div style={{ minWidth: 0 }}>
-                <div className="tm-text-label" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{match.title}</div>
-                <div className="tm-text-caption" style={{ marginTop: 4 }}>{[match.dateLabel, match.venue].filter(Boolean).join(' · ')}</div>
-              </div>
-              {/* P0/P1: 색상+아이콘+텍스트 병행 (WCAG 1.4.1) */}
-              <span className="tm-badge tm-badge-blue" style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                <svg width="7" height="7" viewBox="0 0 7 7" aria-hidden="true" style={{ flexShrink: 0 }}><circle cx="3.5" cy="3.5" r="3.5" fill="currentColor" /></svg>
-                모집 중
-              </span>
-            </Link>
-          ))}
-        </div>
-      ) : (
-        <Card pad={16} className="tm-on-tint" style={{ background: 'var(--grey50)' }}>
-          <div className="tm-text-label">아직 열어둔 매치가 없어요</div>
-          <div className="tm-text-caption" style={{ marginTop: 4 }}>이 팀이 새 경기를 모집하면 여기서 확인할 수 있어요.</div>
-        </Card>
-      )}
-    </>
-  );
-}
-
-/**
- * "내 리그" (R4) — 이 팀이 host 또는 신청자로 속한 팀매치 목록(GET /team-matches?teamId=)
- * 에서 distinct 로 추린 리그. 전용 리그 API가 없어 팀 상세 진입점을 만드는 유일한
- * 방법이었다 -- 리그 상세로 가는 인앱 링크가 team-matches 상세 화면 배지 하나뿐이라
- * (team-matches-page.tsx 참고) 팀장·선수가 리그를 발견할 방법이 사실상 없었다.
- * 리그가 하나도 없으면 제목까지 포함해 섹션 전체를 렌더하지 않는다 -- 빈 섹션 노출 금지.
- * 단, 이는 "진짜 0개"에만 적용된다 -- myLeaguesQuery 가 실패한 경우도 items가 빈 배열이
- * 되어 이 조건과 100% 겹쳐 버리므로(그룹 F 재감사), error 를 loading/empty 와 분리된
- * 3번째 상태로 먼저 분기한다. 에러일 때는 섹션을 감추지 않고 재시도 CTA를 보여준다 —
- * "보낸 초대" 섹션(InvitationSection, 이 파일 listError 분기)과 동일하게 EmptyState를
- * 에러 표시에도 재사용해 이 페이지 안에서 시각적으로 통일한다.
- */
-function TeamMyLeaguesSection({
-  leagues,
-  loading,
-  error,
-  onRetry,
-}: {
-  leagues?: TeamDetailViewModel['myLeagues'];
-  loading?: boolean;
-  error?: boolean;
-  onRetry?: () => void;
-}) {
-  const items = leagues ?? [];
-  if (!loading && !error && items.length === 0) return null;
-  return (
-    <>
-      <SectionTitle title="내 리그" sub="이 팀이 참가 중인 리그예요." />
-      {loading ? (
-        <div style={{ display: 'grid', gap: 8 }} aria-busy="true" aria-label="내 리그 불러오는 중">
-          {[0, 1].map((i) => (
-            <div key={i} className="tm-review-skeleton" style={{ height: 56, borderRadius: 'var(--radius-field)' }} aria-hidden="true" />
-          ))}
-        </div>
-      ) : error ? (
-        <EmptyState
-          title="리그 정보를 불러오지 못했어요"
-          sub="잠시 후 다시 시도해 주세요."
-          cta="다시 시도"
-          onCta={onRetry}
-        />
-      ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 8 }}>
-          {items.map((league) => (
-            <Link
-              key={league.leagueId}
-              className="tm-pressable"
-              href={league.href}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                border: '1px solid var(--border)',
-                borderRadius: 'var(--radius-field)',
-                padding: '16px 16px',
-                background: 'var(--bg)',
-                textDecoration: 'none',
-                color: 'inherit',
-              }}
-            >
-              <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span className="tm-badge tm-badge-grey" style={{ flexShrink: 0 }}>정규 리그</span>
-                <div className="tm-text-label" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{league.title}</div>
-              </div>
-              <ChevronRightIcon size={18} strokeWidth={2} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--text-caption)' }} />
-            </Link>
-          ))}
-        </div>
-      )}
-    </>
-  );
-}
-
-function TeamOperationsSection({
-  operations,
-  compact = false,
-}: {
-  operations?: TeamDetailViewModel['operations'];
-  compact?: boolean;
-}) {
-  if (!operations?.length) return null;
-  return (
-    <section style={{ display: 'grid', gap: 12, marginTop: compact ? 0 : 14, marginBottom: compact ? 14 : 0 }}>
-      <div>
-        <div className="tm-text-body-lg">운영 메뉴</div>
-        <div className="tm-text-caption" style={{ marginTop: 3 }}>팀 정보와 멤버 운영을 이 화면에서 이어서 관리해요.</div>
-      </div>
-      <div style={{ display: 'grid', gap: 8 }}>
-        {operations.map((operation) => (
-          <Link
-            key={operation.href}
-            className="tm-pressable"
-            href={operation.href}
-            style={{
-              display: 'grid',
-              gap: 4,
-              border: '1px solid var(--border)',
-              borderRadius: 'var(--radius-control)',
-              padding: compact ? '12px 14px' : '14px 16px',
-              background: 'var(--bg)',
-              color: 'inherit',
-              textDecoration: 'none',
-            }}
-          >
-            <span className="tm-text-label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              {operation.label}
-              {operation.badge ? (
-                <span className="tm-badge tm-badge-blue" aria-label={operation.badgeLabel ?? `${operation.badge}건`}>{operation.badge}</span>
-              ) : null}
-            </span>
-            <span className="tm-text-caption">{operation.sub}</span>
-          </Link>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-/**
  * 팀 멤버가 접근할 수 있는 전체 목록으로 보낸다. 미리보기 뒤에 남은 멤버가 있으면
  * 기존 수량 라벨을 유지하고, 전원을 미리 보여주는 작은 팀에도 명시적인 진입점을 둔다.
  * 화면의 주요 CTA(가입/채팅 버튼)와 겹치지 않도록 tm-list-row 안의 텍스트 링크로만 표현한다.
  */
-function TeamMembersMoreLink({ teamId, count, from }: { teamId: string; count: number; from?: string | null }) {
+function TeamMembersMoreLink({ teamId, count }: { teamId: string; count: number }) {
   return (
     <Link
-      href={withFromPath(`/teams/${teamId}/members`, from)}
+      href={`/teams/${teamId}/members`}
       className="tm-list-row tm-pressable"
       style={{ justifyContent: 'center', gap: 4, minHeight: 44, textDecoration: 'none' }}
     >
@@ -464,15 +317,16 @@ function TeamMembersMoreLink({ teamId, count, from }: { teamId: string; count: n
   );
 }
 
-function TeamDetailMembersCard({ team, subPageFrom }: { team: TeamDetailViewModel['team']; subPageFrom?: string | null }) {
+function TeamDetailMembersCard({ team }: { team: TeamDetailViewModel['team'] }) {
   return (
     <section className="tm-team-detail-members-section">
       <div className="tm-section-row tm-team-detail-members-head" style={{ alignItems: 'flex-start', gap: 12, marginTop: 0 }}>
         <div style={{ minWidth: 0, flex: '1 1 auto' }}>
-          <div className="tm-text-body-lg">주요 멤버</div>
+          <div className="tm-text-body-lg">멤버</div>
           {team.memberAccess.message ? <div className="tm-text-caption" style={{ marginTop: 4, lineHeight: 1.45 }}>{team.memberAccess.message}</div> : null}
         </div>
-        {team.memberAccess.enabled ? <span className="tm-badge tm-badge-blue">공개</span> : <span className="tm-badge tm-badge-grey" style={{ gap: 4 }}><Lock size={11} aria-hidden="true" />비공개</span>}
+        {/* 공개는 기본이라 배지 없이 두고, 비공개일 때만 알린다(2026-12-18). */}
+        {team.memberAccess.enabled ? null : <span className="tm-badge tm-badge-grey" style={{ gap: 4 }}><Lock size={11} aria-hidden="true" />비공개</span>}
       </div>
       {team.memberAccess.canView ? (
         <div style={{ display: 'grid', gap: 8 }}>
@@ -482,93 +336,10 @@ function TeamDetailMembersCard({ team, subPageFrom }: { team: TeamDetailViewMode
               return member.profileHref ? <Link key={member.membershipId} className="tm-list-row tm-pressable" href={member.profileHref}>{content}</Link> : <div key={member.membershipId} className="tm-list-row">{content}</div>;
             })
           ) : <div className="tm-text-caption" style={{ lineHeight: 1.55 }}>공개된 멤버가 아직 없어요.</div>}
-          <TeamMembersMoreLink teamId={team.id} count={team.memberAccess.moreCount} from={subPageFrom} />
+          <TeamMembersMoreLink teamId={team.id} count={team.memberAccess.moreCount} />
         </div>
       ) : <div className="tm-text-caption" style={{ lineHeight: 1.55 }}>멤버 목록은 비공개예요. 팀에 속한 멤버만 볼 수 있어요.</div>}
     </section>
-  );
-}
-
-function TeamBasicInfoCard({ team, capacity }: { team: TeamDetailViewModel['team']; capacity: string }) {
-  return (
-    <>
-      <SectionTitle title="팀 기본 정보" sub="가입 전 필요한 정보를 확인해 주세요." />
-      <Card pad={16} className="tm-team-detail-basic-info-card">
-        <div className="tm-team-detail-info-group">
-          <div className="tm-text-label">팀 개요</div>
-          <div className="tm-team-detail-info-grid">
-            <InfoRow label="팀명" value={team.name} />
-            <InfoRow label="종목" value={formatTeamSports(team.sports)} muted={team.sports.length === 0} />
-            <InfoRow label="시/도" value={team.city} />
-            <InfoRow label="구/군" value={team.county} />
-          </div>
-        </div>
-        <div className="tm-team-detail-info-group">
-          <div className="tm-text-label">가입 조건</div>
-          <div className="tm-team-detail-info-grid">
-            <InfoRow label="레벨" value={team.level} />
-            <InfoRow label="성별 조건" value={team.genderRule || '성별 미설정'} />
-            <InfoRow label="정원" value={capacity} />
-            <InfoRow label="회비" value={formatMembershipFee(team.membershipFee)} muted={team.membershipFee == null} />
-            <InfoRow label="가입 신청" value={team.statusLabel} />
-          </div>
-        </div>
-        <div className="tm-team-detail-info-group">
-          <div className="tm-text-label">팀 소개와 활동</div>
-          <InfoRow label="팀 소개" value={team.description} preserveLineBreaks />
-          <InfoRow label="활동 일정" value={team.activity || '활동 일정 미정'} muted={!team.activity} />
-          {team.schedule ? <InfoRow label="정기 일정" value={team.schedule} /> : null}
-        </div>
-      </Card>
-    </>
-  );
-}
-
-/** 팀 기록 링크 카드 — 전적·후기가 같은 모양이어야 한 묶음으로 읽힌다. 모바일·데스크톱
- *  두 레이아웃이 **같은 컴포넌트**를 쓴다(예전엔 같은 마크업이 두 벌로 복사돼 있었다). */
-function TeamRecordLinkCard({
-  href,
-  title,
-  description,
-  badge,
-}: {
-  /** 없으면 링크가 아니라 표시 전용 카드로 그린다 — 갈 곳이 없는데 눌리는 것처럼 보이면 안 된다. */
-  href?: string;
-  title: string;
-  description: ReactNode;
-  badge?: string | null;
-}) {
-  const body = (
-    <>
-      <div>
-        <div className="tm-text-label">{title}</div>
-        <div className="tm-text-caption" style={{ marginTop: 4 }}>{description}</div>
-      </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        {badge ? (
-          <span className="tm-badge tm-badge-blue" style={{ whiteSpace: 'nowrap' }}>{badge}</span>
-        ) : null}
-        {href ? <ChevronRightIcon size={18} aria-hidden="true" /> : null}
-      </div>
-    </>
-  );
-  const style: CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    border: '1px solid var(--border)',
-    borderRadius: 'var(--radius-field)',
-    padding: '16px 16px',
-    background: 'var(--bg)',
-    textDecoration: 'none',
-    color: 'inherit',
-  };
-  if (href === undefined) return <div className="tm-team-detail-record-card" style={style}>{body}</div>;
-  return (
-    <Link className="tm-pressable tm-team-detail-record-card" href={href} style={style}>
-      {body}
-    </Link>
   );
 }
 
@@ -590,18 +361,31 @@ export function TeamDetailPageSkeleton() {
 
 export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailViewModel; refreshError?: ReactNode }) {
   const { team, mode } = model;
-  const locked = mode === 'pending' || mode === 'closed';
   const cta = model.ctaLabel ?? (mode === 'mine' ? '팀 관리' : mode === 'pending' ? '신청 상태 보기' : mode === 'closed' ? '모집 알림 받기' : '가입 신청');
   // 승인 대기 중의 CTA는 "신청 취소"(파괴적 액션)다. 상태는 안내 카드가 이미 설명하므로
   // 버튼까지 최강 강조로 두면 취소가 권장 행동처럼 읽힌다 → neutral로 낮춘다.
   const ctaTone = mode === 'pending' || mode === 'closed' ? 'tm-btn-neutral' : 'tm-btn-primary';
-  const memberCapacity = formatMemberCapacity(team);
   const capacity = formatCapacity(team);
   const [heroMessage, setHeroMessage] = useState('');
+  const [joinConfirmOpen, setJoinConfirmOpen] = useState(false);
   const heroMessageTimeoutRef = useRef<number | null>(null);
   const heroActionMountedRef = useRef(false);
   const mobileBodyRef = useRef<HTMLElement>(null);
   const mobileCtaRef = useRef<HTMLDivElement>(null);
+  // 팀 일정 만들기·⋯ 팀 관리 시트와 같은 판정이다(팀장·매니저, 인증 확인 뒤).
+  const canManage = model.manageMenu !== undefined;
+  const [activeTab, setActiveTab] = useTeamDetailTab(canManage);
+  const desktopTabIds = useTeamDetailTabIds();
+  const mobileTabIds = useTeamDetailTabIds();
+  // 상단 이미지 — 헤더 알약 버튼과 만든 직후 안내 카드가 같은 시트를 연다(시트는 헤더 밖에 한 번만 그린다).
+  const [coverSheetOpen, setCoverSheetOpen] = useState(false);
+  const [coverNudgeDismissed, setCoverNudgeDismissed] = useState(false);
+  const coverEditor = model.coverEditor;
+  const coverAction = coverEditor ? <TeamCoverPill onClick={() => setCoverSheetOpen(true)} /> : undefined;
+  const coverNudge =
+    model.justCreated && coverEditor && !coverEditor.coverImageUrl && !coverNudgeDismissed ? (
+      <TeamCoverNudge onOpen={() => setCoverSheetOpen(true)} onDismiss={() => setCoverNudgeDismissed(true)} />
+    ) : null;
 
   useEffect(() => {
     heroActionMountedRef.current = true;
@@ -614,6 +398,10 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
     };
   }, []);
 
+  // 하단 고정 가입 버튼은 소속 회원이 아닐 때만 그려진다. 처음엔 일반 화면으로 그렸다가 회원으로 확인되면 버튼이
+  // 사라지므로, 그때마다 다시 재고 정리한다 — 한 번만 재면 사라진 버튼 높이(0)+16px 가 남아 회원 화면 끝이 팀 채팅
+  // 동그란 버튼에 가렸다(PR #2654 alpha 확인). 버튼이 없으면 인라인 값을 지워 CSS 기본 여백으로 돌아간다.
+  const hasMobileCta = mode !== 'mine';
   useEffect(() => {
     const body = mobileBodyRef.current;
     const cta = mobileCtaRef.current;
@@ -624,18 +412,17 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       body.style.paddingBottom = `${cta.getBoundingClientRect().height + 16}px`;
     };
     syncBottomSpace();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(syncBottomSpace);
-    observer.observe(cta, { box: 'border-box' });
-    return () => observer.disconnect();
-  }, []);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(syncBottomSpace);
+    observer?.observe(cta, { box: 'border-box' });
+    return () => {
+      observer?.disconnect();
+      body.style.paddingBottom = '';
+    };
+  }, [hasMobileCta]);
 
   /**
    * 팀 후기 요약. **공개 엔드포인트**(`GET /teams/:id/reviews`)라 내 팀이든 남의 팀이든
-   * 그 팀이 받은 평가를 그대로 읽는다 — 예전에는 "로그인한 나"가 받은 후기를 주는
-   * `/reviews/received` 밖에 없어서 내 팀에서만 보여줄 수 있었다.
-   *
-   * 공개라고 규칙이 느슨한 건 아니다: 서버가 같은 상호평가 공개 게이트를 지나므로,
+   * 그 팀이 받은 평가를 그대로 읽는다. 서버가 같은 상호평가 공개 게이트를 지나므로,
    * 상대가 아직 안 썼고 유예 시간도 안 지난 후기는 여기에도 안 잡힌다.
    */
   const isMyTeam = mode === 'mine';
@@ -647,15 +434,6 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       ? null
       : (reviewSummary.data?.bySport ?? []).reduce((sum, row) => sum + (row.ratingAvg ?? 0) * row.ratingCount, 0) /
         teamReviewCount;
-  const teamReviewHighlight = reviewSummary.data?.highlight ?? null;
-  const teamReviewDescription: ReactNode =
-    teamReviewCount === 0
-      ? '아직 받은 후기가 없어요. 경기를 마치면 쌓여요.'
-      : teamReviewHighlight
-        ? <ReviewHighlightLine subject={isMyTeam ? '함께 뛴 팀들이' : '이 팀과 뛴 팀들이'} highlight={teamReviewHighlight} />
-        : isMyTeam
-          ? '함께 뛴 팀들이 남긴 평가를 확인해요.'
-          : '이 팀과 뛴 팀들이 남긴 평가예요.';
 
   const heroActionBusyRef = useRef(false);
   const showHeroMessage = (message: string, duration: number) => {
@@ -669,7 +447,8 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       if (heroActionMountedRef.current) setHeroMessage('');
     }, duration);
   };
-  const runHeroAction = (action: (() => void | Promise<unknown>) | undefined, successMessage: string, failureMessage = '잠시 후 다시 시도해 주세요.') => {
+  // successMessage 는 결과를 보고 고르는 함수도 받는다 — null 이면 안내를 띄우지 않는다(공유창 닫기 등).
+  const runHeroAction = (action: (() => void | Promise<unknown>) | undefined, successMessage: string | ((result: unknown) => string | null), failureMessage = '잠시 후 다시 시도해 주세요.') => {
     // 로딩 중 재클릭 시 중복 제출 방지 — disabled/loading prop은 리렌더 이후에나 반영되므로
     // 동기적인 ref 락으로 한 번 더 막는다.
     if (!action || heroActionBusyRef.current) return;
@@ -679,10 +458,13 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
     // Promise.resolve 호출보다 먼저라 동기 throw 시 .finally를 건너뛰어 락이 영구 고정됨).
     void Promise.resolve()
       .then(() => action())
-      .then(() => {
-        showHeroMessage(successMessage, 2600);
+      .then((result) => {
+        const message = typeof successMessage === 'function' ? successMessage(result) : successMessage;
+        if (message) showHeroMessage(message, 2600);
       })
       .catch((err: unknown) => {
+        // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 준다.
+        if (isGloballyHandledError(err)) return;
         // 서버는 '이미 가입 신청해서 승인을 기다리고 있어요.'처럼 구체적인 사유를 준다.
         // 이를 버리고 일반 문구로 덮으면 사용자는 무엇이 잘못됐는지 알 수 없다.
         showHeroMessage(extractErrorMessage(err, failureMessage), 4000);
@@ -690,6 +472,128 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       .finally(() => {
         heroActionBusyRef.current = false;
       });
+  };
+  const runCta = () =>
+    runHeroAction(model.onCta, model.ctaSuccessMessage ?? (mode === 'pending' ? '신청을 취소했어요.' : '신청을 완료했어요.'), model.ctaFailureMessage);
+  // 실제 가입 신청을 보내는 순간에만 한 번 묻는다 — 예전 버튼 위 안내("신청 전 팀 정보와 내 프로필
+  // 공개 범위를 확인해 주세요")를 신청 직전 확인으로 옮겼다. 로그인·재시도·채팅 같은 다른 갈래는 바로 실행한다.
+  const needsJoinConfirm = mode === 'default' && cta === '가입 신청';
+  const onCtaClick = () => {
+    if (needsJoinConfirm) {
+      setJoinConfirmOpen(true);
+      return;
+    }
+    runCta();
+  };
+  const onShare = () =>
+    runHeroAction(model.onShare, (result) => {
+      if (result === 'cancelled') return null;
+      return result === 'shared' ? '가입 신청 링크를 공유했어요' : '가입 신청 링크를 복사했어요';
+    });
+
+  // ── 상단 팀 정보 ──
+  const chips = [
+    // 칩은 한 단어라 목록 카드와 같이 '남'·'여'를 '남성'·'여성'으로 풀어 쓴다(가입 조건 표는 그대로).
+    teamCardGenderLabel(team.genderRule),
+    team.level && team.level !== '레벨 미설정' ? team.level : '',
+  ].filter(Boolean);
+  // 기본 상태 '가입 가능'은 칩 없이 두고 예외(모집 마감·정원 마감)만 알린다(H2·G13) — 주황 주의 칩.
+  const alertChip = team.status === 'closed' ? team.statusLabel : undefined;
+  // 정원이 다 찬 팀 — 버튼이 '정원 마감'으로 막힐 때 왜 막혔는지 버튼 위에 한 줄(A안).
+  const fullNotice = cta === '정원 마감' ? (
+    <p className="tm-text-caption tm-team-full-notice">정원이 다 찼어요.</p>
+  ) : null;
+  // 만든 지 3개월이 안 된 팀 — 경기·후기가 아직 없는 이유를 한 단어로 알린다(2026-11-26 사용자 확정).
+  const newTeamBadge = team.isNew ? '신생팀' : undefined;
+  const recentMatchCount = team.recentMatchCount;
+  const stats: TeamDetailStat[] = [
+    {
+      key: 'members',
+      value: team.capacity > 0 ? <>{team.members}<small>/{team.capacity}</small></> : <>{team.members}<small>명</small></>,
+      label: '멤버',
+      ariaLabel: `멤버 ${formatMemberCapacity(team)}`,
+      href: team.memberAccess.canView ? `/teams/${team.id}/members` : undefined,
+    },
+    {
+      key: 'recent',
+      value: recentMatchCount === undefined ? '—' : <>{recentMatchCount}<small>경기</small></>,
+      label: '최근 3개월',
+      ariaLabel: recentMatchCount === undefined ? '팀 전적 보기' : `최근 3개월 ${recentMatchCount}경기, 팀 전적 보기`,
+      // 기록 공개가 꺼진 팀은 팀원이 아니면 전적 화면이 막혀 있다 — 경기 수 숫자만 보이고 링크는 걸지 않는다(멤버 링크와 같은 방식).
+      href: team.recordsAccess.canView ? `/teams/${team.id}/records` : undefined,
+    },
+    {
+      key: 'reviews',
+      value: teamReviewAvg === null ? '—' : <><span className="tm-team-profile-star" aria-hidden="true">★</span>{teamReviewAvg.toFixed(1)}</>,
+      label: teamReviewCount > 0 ? `후기 ${teamReviewCount}팀` : '후기 없음',
+      // 별점만 두면 몇 팀이 준 점수인지 알 수 없다 — 개수를 함께 읽는다.
+      ariaLabel: teamReviewAvg === null ? '받은 후기 없음' : `받은 후기 평균 ${teamReviewAvg.toFixed(1)}점, ${teamReviewCount}팀`,
+      // 내 팀만 내가 받은 후기 화면으로 보낸다 — 남의 팀 후기 목록 화면은 없다.
+      href: isMyTeam ? '/my/reviews?tab=received' : undefined,
+    },
+  ];
+  const teamReviewHighlight = reviewSummary.data?.highlight ?? null;
+  const reviewFootnote = teamReviewHighlight ? (
+    <ReviewHighlightLine subject={isMyTeam ? '함께 뛴 팀들이' : '이 팀과 뛴 팀들이'} highlight={teamReviewHighlight} />
+  ) : undefined;
+
+  const conditionRows: TeamConditionRow[] = [
+    { label: '레벨', value: team.level },
+    { label: '성별', value: team.genderRule || '성별 미설정', muted: !team.genderRule },
+    { label: '정원', value: capacity },
+    { label: '회비', value: formatMembershipFee(team.membershipFee), muted: team.membershipFee == null },
+    { label: '가입 신청', value: team.statusLabel },
+  ];
+  const activityRows = teamActivityRows(team);
+  const participationTabs = buildParticipationTabs(model);
+
+  // The CTA is the join entry for a visitor and the chat entry for a member (same condition as the chat FAB).
+  const ctaTracking = model.joinStart
+    ? gaClick('team_join_start', { option: model.joinStart })
+    : mode === 'mine' && model.onCta ? gaClick('detail_chat') : undefined;
+  const ctaButton = (
+    <button className={`tm-btn tm-btn-lg ${ctaTone} tm-btn-block`} type="button" disabled={!model.onCta || model.ctaPending} onClick={onCtaClick} {...ctaTracking}>
+      {model.ctaPending ? '처리 중' : cta}
+    </button>
+  );
+  const ctaBlock = model.contactHref || model.contactUnavailableReason ? (
+    <TeamContactRow href={model.contactHref} unavailableReason={model.contactUnavailableReason}>{ctaButton}</TeamContactRow>
+  ) : ctaButton;
+  // P2: 완료 메시지 .tm-complete-check 마이크로인터랙션
+  const heroStatus = heroMessage ? <div className="tm-text-caption tm-complete-check tm-team-hero-message" role="status">{heroMessage}</div> : null;
+  const reportMenu = model.reportable ? <ReportMenu target={{ type: 'team', id: team.id }} /> : undefined;
+  // 팀원도 가입 전인 사람도 [홈 · 기록 · 정보] 탭으로 본다(2026-12-18 사용자 확정). 처음엔 모두 홈이다. 팀장·매니저만 [경기 관리]가 더 있다.
+  // 홈 = (가입 안 한 사람에게만) 팀원 모집 띠 · 팀 소개 · 활동 정보 · 팀 일정 달력(운영 기능 입구는 헤더 ⋯ 팀 관리 시트), 정보 = 가입 조건 · 참가 경기 · 멤버.
+  const manageMore = model.manageMenu ? <TeamManageMenu menu={model.manageMenu} /> : undefined;
+  const renderTab = (tab: TeamDetailTabKey, layout: 'mobile' | 'desktop') => {
+    if (tab === 'home') {
+      return (
+        <>
+          {model.recruitStrip ? <TeamRecruitStrip strip={model.recruitStrip} /> : null}
+          <TeamIntroSection text={team.description} clamp={layout === 'mobile'} />
+          <TeamActivitySection rows={activityRows} />
+          {/* 경기·훈련·이벤트·팀 내 경기를 한 달력·목록으로(E안, 2026-12-03). 가입 전인 사람에게는 서버가 공개 일정만 내려 준다. */}
+          <TeamScheduleCalendar
+            teamId={team.id}
+            isMember={mode === 'mine'}
+            canManageSchedules={canManage}
+            canManageRosters={model.canManageGameRosters === true}
+            canManageInternalMatches={model.canManageInternalMatches === true}
+          />
+        </>
+      );
+    }
+    if (tab === 'manage') return <TeamGameManageTab teamId={team.id} />;
+    if (tab === 'records') return <TeamRecordsTab teamId={team.id} locked={!team.recordsAccess.canView} />;
+    return (
+      <>
+        {/* 데스크톱은 가입 조건이 오른쪽 고정 카드에 있다. */}
+        {layout === 'mobile' ? <TeamJoinConditions rows={conditionRows} /> : null}
+        {/* 참가 중인 경기(매치·리그·대회)는 "우리 팀이 어디에 나가나"라 정보 탭에 둔다(2026-12-03 결정 6). */}
+        <TeamParticipationSection tabs={participationTabs} />
+        <TeamDetailMembersCard team={team} />
+      </>
+    );
   };
 
   return (
@@ -703,263 +607,183 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
         <div className="tm-text-heading" style={{ margin: '0.67em 0' }} aria-hidden="true">{team.name}</div>
       </div>
 
-      {/* Desktop 2-column layout */}
+      {/* Desktop: 왼쪽 본문(팀 정보 → 소개 → 활동 → 참가 경기 → 멤버) + 오른쪽 고정 카드(가입 조건 + 신청). */}
       <div className="tm-team-detail-desktop-layout tm-show-desktop">
-        {/* LEFT: hero + info */}
         <div className="tm-team-detail-desktop-main">
           {refreshError ? <div style={{ marginBottom: 'var(--spacing-4)' }}>{refreshError}</div> : null}
-          {model.justCreated && model.manageShortcuts ? <TeamCreatedNotice inviteHref={model.manageShortcuts.inviteHref} /> : null}
-          <Card pad={20} className="tm-team-detail-hero-card" style={teamHeroStyle(team)}>
-            <button
-              className="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button"
-              type="button"
-              aria-label="공유"
-              onClick={() => runHeroAction(model.onShare, '링크를 복사했어요')}
-              style={{ position: 'absolute', top: 14, right: 14 }}
-            >
-              <ShareIcon size={20} />
-            </button>
-            <TeamAvatar teamId={team.id} name={team.name} logoUrl={team.logoUrl} size="xl" />
-            <div className="tm-team-detail-hero-identity">
-              <h2 className="tm-text-heading" style={{ color: 'var(--static-white)' }}>{team.name}</h2>
-              <div className="tm-text-caption" style={{ color: 'var(--overlay-white-72)', marginTop: 4 }}>{team.sport} · {team.region}</div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-                {/* 기본 상태 '가입 가능'은 칩 없이 두고 예외(가입 닫힘·정원 마감)만 알린다(H2·G13). */}
-                {team.status === 'closed' ? <span className="tm-badge tm-badge-grey">{team.statusLabel}</span> : null}
-                <span className="tm-badge tm-badge-grey">{memberCapacity}</span>
-              </div>
-            </div>
-          </Card>
-          {model.manageShortcuts ? <TeamManageShortcuts shortcuts={model.manageShortcuts} /> : null}
-          {/* 전술보드 입구 — 히어로 바로 아래. 팀 일정(V1TeamSchedule)에는 대회 경기가
-              들어오지 않아 별도 목록이 필요하다(컴포넌트 주석 참고).
-              위치를 여기로 올린 이유: 처음엔 기본 정보 위에 뒀는데, 그 자리는 "열린 매치"와
-              "내 리그"(리그가 많은 팀은 카드가 7장 넘는다) 아래라 390px 에서 한참 스크롤해야
-              나왔다 — alpha 실화면 캡처로 확인했다. 팀장이 우리 팀에 들어와 가장 먼저 하는
-              일이 다음 경기 준비이므로 모집 공고보다 앞이 맞다. 경기가 없으면 이 섹션은
-              스스로 사라지므로(컴포넌트가 null 반환) 없는 팀의 화면은 그대로다. */}
-          {/* 비회원·가입 희망자는 매치·리그보다 팀 소개·가입 조건을 먼저 봐야 한다(QA
-              피드백) — 팀장이 다음 경기를 준비하는 mode==='mine' 에서만 아래쪽 원래
-              자리(경기 정보 다음)에 남기고, 그 외에는 히어로 바로 다음으로 끌어올린다. */}
-          {mode !== 'mine' ? <TeamBasicInfoCard team={team} capacity={capacity} /> : null}
-          {mode === 'mine' ? <TeamUpcomingGamesCard teamId={team.id} canManageRosters={model.canManageGameRosters === true} /> : null}
-          {mode === 'mine' ? <TeamInternalMatchesSection teamId={team.id} canManage={model.canManageInternalMatches === true} /> : null}
-          <TeamOpenMatchesSection fromHref={model.selfHref ?? `/teams/${model.team.id}`} matches={model.openMatches} loading={model.openMatchesLoading} />
-          {model.competitionEntries ? (
-            <TeamCompetitionEntriesSection model={model.competitionEntries} />
-          ) : (
-            <TeamMyLeaguesSection leagues={model.myLeagues} loading={model.myLeaguesLoading} error={model.myLeaguesError} onRetry={model.onRetryMyLeagues} />
-          )}
-          <TeamRecordLinkCard
-            href={withFromPath(`/teams/${team.id}/records`, model.subPageFrom)}
-            title="팀 전적"
-            description="승·무·패와 경기별 기록을 확인해요."
-          />
-          {isMyTeam || teamReviewCount > 0 ? (
-            <TeamRecordLinkCard
-              href={isMyTeam ? withFromPath('/my/reviews?tab=received', model.selfHref ?? `/teams/${model.team.id}`) : undefined}
-              title="받은 후기"
-              description={teamReviewDescription}
-              badge={teamReviewCount > 0 && teamReviewAvg !== null ? `${teamReviewAvg.toFixed(1)} · ${teamReviewCount}팀` : null}
-            />
-          ) : null}
-          {mode === 'mine' ? (
-            <Link
-              className="tm-pressable"
-              href={`/teams/${team.id}/schedules`}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                border: '1px solid var(--border)',
-                borderRadius: 'var(--radius-field)',
-                padding: '16px 16px',
-                background: 'var(--bg)',
-                textDecoration: 'none',
-                color: 'inherit',
-              }}
-            >
-              <div>
-                <div className="tm-text-label">팀 일정</div>
-                <div className="tm-text-caption" style={{ marginTop: 4 }}>훈련·경기·이벤트 일정을 보고 참석을 체크해요.</div>
-              </div>
-              <ChevronRightIcon size={18} aria-hidden="true" />
-            </Link>
-          ) : null}
-          {mode === 'mine' ? <TeamBasicInfoCard team={team} capacity={capacity} /> : null}
-          <TeamOperationsSection operations={model.operations} />
-          {/* (3) 비공개 카드: opacity dim 제거(텍스트 대비 정상화). disabled 회색 pill → Lock 아이콘 + tm-badge-grey 정적 라벨. */}
-          <TeamDetailMembersCard team={team} subPageFrom={model.subPageFrom} />
+          {model.justCreated && model.manageMenu ? <TeamCreatedNotice inviteHref={model.manageMenu.inviteHref} /> : null}
+          {coverNudge}
+          <TeamDetailHeader team={team} chips={chips} badge={newTeamBadge} alertChip={alertChip} stats={stats} onShare={onShare} nameAs="h2" footnote={reviewFootnote} action={manageMore} report={reportMenu} coverAction={coverAction} />
+          <TeamDetailTabBar active={activeTab} onChange={setActiveTab} ids={desktopTabIds} canManage={canManage} />
+          <TeamDetailTabPanel tab={activeTab} ids={desktopTabIds} canManage={canManage}>{renderTab(activeTab, 'desktop')}</TeamDetailTabPanel>
         </div>
 
-        {/* RIGHT: sticky sidebar
-            (4) identity(팀 로고+팀명/지역) 중복 제거 — 히어로 카드에 이미 표시됨.
-            구분선도 함께 제거. CTA + 핵심 결정단서(정원·모집상태·정기일정 1줄)만 남김. */}
-        <aside className="tm-team-detail-desktop-sidebar">
-          {/* 핵심 결정단서: 정원·모집상태·정기일정 — 가입 전 즉시 판단에 필요한 3가지 */}
-          <div className="tm-team-detail-sidebar-meta">
-            {/* 기본 상태 '가입 가능'은 칩 없이 두고 예외(가입 닫힘·정원 마감)만 알린다(H2·G13). */}
-            {team.status === 'closed' ? <span className="tm-badge tm-badge-grey">{team.statusLabel}</span> : null}
-            <span className="tm-badge tm-badge-grey">{memberCapacity}</span>
-          </div>
-          {team.activity ? (
-            <div className="tm-text-caption" style={{ color: 'var(--text-muted)', lineHeight: 1.5 }}>
-              활동 일정 · {team.activity}
-            </div>
-          ) : null}
-          {team.schedule ? (
-            <div className="tm-text-caption" style={{ color: 'var(--text-muted)', lineHeight: 1.5 }}>
-              정기 일정 · {team.schedule}
-            </div>
-          ) : null}
-          <div className="tm-team-detail-sidebar-divider" />
-          {/* 이미 소속된 사람에게는 안내 문구를 쓰지 않는다 — 팀원에겐 관리 권한이 없고(F33),
-              버튼이 이미 "팀 채팅"이라 다른 일을 말하게 된다(F24). */}
-          {mode === 'pending' ? (
-            <TeamJoinPendingNotice requestedAtLabel={model.joinRequest?.requestedAtLabel} />
-          ) : mode === 'mine' ? null : (
-            <div className="tm-text-caption" style={{ color: 'var(--text-muted)', lineHeight: 1.5 }}>
-              {locked
-                ? '신청 상태를 확인하고 다음 행동을 선택해 주세요.'
-                : '신청 전에 팀 정보와 내 프로필 공개 범위를 확인해 주세요.'}
-            </div>
-          )}
-          {/* P2: 완료 메시지에 .tm-complete-check 마이크로인터랙션 적용 (globals.css 키프레임) */}
-          {heroMessage ? <div className="tm-text-caption tm-complete-check" role="status" style={{ color: 'var(--text-caption)', marginTop: 8 }}>{heroMessage}</div> : null}
-          <div className="tm-team-detail-sidebar-cta">
-            {model.contactHref || model.contactUnavailableReason ? (
-              <TeamContactRow href={model.contactHref} unavailableReason={model.contactUnavailableReason}>
-                <button
-                  className={`tm-btn tm-btn-lg ${ctaTone} tm-btn-block`}
-                  type="button"
-                  disabled={!model.onCta || model.ctaPending}
-                  onClick={() => runHeroAction(model.onCta, model.ctaSuccessMessage ?? (mode === 'pending' ? '신청을 취소했어요.' : '신청을 완료했어요.'), model.ctaFailureMessage)}
-                >
-                  {model.ctaPending ? '처리 중' : cta}
-                </button>
-              </TeamContactRow>
-            ) : (
-              <button
-                className={`tm-btn tm-btn-lg ${ctaTone} tm-btn-block`}
-                type="button"
-                disabled={!model.onCta || model.ctaPending}
-                onClick={() => runHeroAction(model.onCta, model.ctaSuccessMessage ?? (mode === 'pending' ? '신청을 취소했어요.' : '신청을 완료했어요.'), model.ctaFailureMessage)}
-              >
-                {model.ctaPending ? '처리 중' : cta}
-              </button>
-            )}
-          </div>
+        <aside className="tm-team-detail-desktop-sidebar" aria-label="가입">
+          <TeamJoinConditions rows={conditionRows} bare />
+          {/* 이미 소속된 사람에게는 안내를 쓰지 않는다 — 버튼이 이미 "팀 채팅"이라 다른 일을 말하게 된다(F24). */}
+          {mode === 'pending' ? <TeamJoinPendingNotice requestedAtLabel={model.joinRequest?.requestedAtLabel} /> : null}
+          {heroStatus}
+          {fullNotice}
+          <div className="tm-team-detail-sidebar-cta">{ctaBlock}</div>
+          {needsJoinConfirm ? <p className="tm-text-caption tm-team-side-hint">신청하면 팀장·매니저가 내 프로필을 보고 승인해요.</p> : null}
         </aside>
       </div>
 
-      {/* Mobile layout (unchanged) */}
+      {/* Mobile — 탭 막대가 상단바 아래에 붙고, 본문을 좌우로 밀면 옆 탭으로 넘어간다. */}
       <article ref={mobileBodyRef} className="tm-team-detail-body tm-hide-desktop tm-content-enter">
         {refreshError ? <div style={{ marginBottom: 'var(--spacing-4)' }}>{refreshError}</div> : null}
-        {model.justCreated && model.manageShortcuts ? <TeamCreatedNotice inviteHref={model.manageShortcuts.inviteHref} /> : null}
-        <Card pad={20} className="tm-team-detail-hero-card" style={teamHeroStyle(team)}>
-          <button
-            className="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button"
-            type="button"
-            aria-label="공유"
-            onClick={() => runHeroAction(model.onShare, '링크를 복사했어요')}
-            style={{ position: 'absolute', top: 14, right: 14 }}
-          >
-            <ShareIcon size={20} />
-          </button>
-          <TeamAvatar teamId={team.id} name={team.name} logoUrl={team.logoUrl} size="xl" />
-          <div className="tm-team-detail-hero-identity">
-            <div className="tm-text-heading" style={{ color: 'var(--static-white)' }} aria-hidden="true">{team.name}</div>
-            <div className="tm-text-caption" style={{ color: 'var(--overlay-white-72)', marginTop: 4 }}>{team.sport} · {team.region}</div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-              {/* 기본 상태 '가입 가능'은 칩 없이 두고 예외(가입 닫힘·정원 마감)만 알린다(H2·G13). */}
-              {team.status === 'closed' ? <span className="tm-badge tm-badge-grey">{team.statusLabel}</span> : null}
-              <span className="tm-badge tm-badge-grey">{memberCapacity}</span>
-            </div>
-          </div>
-        </Card>
-        {model.manageShortcuts ? <TeamManageShortcuts shortcuts={model.manageShortcuts} /> : null}
-        {mode === 'pending' ? (
-          <TeamJoinPendingNotice requestedAtLabel={model.joinRequest?.requestedAtLabel} />
-        ) : null}
-        {/* 전술보드 입구 — **모바일 블록에도 반드시 있어야 한다.** 이 화면은 데스크톱
-            (.tm-show-desktop)과 모바일(.tm-hide-desktop) JSX 를 따로 그리는데, 처음엔
-            데스크톱 쪽에만 넣어서 **모바일에서는 진입점이 아예 없었다** — 이 앱의 본무대가
-            모바일인데도. alpha 390/768 캡처가 그 섹션을 못 찾아 드러났다(데스크톱 1440
-            에서만 찍혔다). 두 블록을 함께 고치는 것이 이 파일의 규약이다. */}
-        {/* 비회원·가입 희망자는 매치·리그보다 팀 소개·가입 조건을 먼저 봐야 한다(QA
-            피드백) — mode==='mine' 에서만 아래쪽 원래 자리(경기 정보 다음)에 남긴다. */}
-        {mode !== 'mine' ? <TeamBasicInfoCard team={team} capacity={capacity} /> : null}
-        {mode === 'mine' ? <TeamUpcomingGamesCard teamId={team.id} canManageRosters={model.canManageGameRosters === true} /> : null}
-        {mode === 'mine' ? <TeamInternalMatchesSection teamId={team.id} canManage={model.canManageInternalMatches === true} /> : null}
-        <TeamOpenMatchesSection fromHref={model.selfHref ?? `/teams/${model.team.id}`} matches={model.openMatches} loading={model.openMatchesLoading} />
-        {model.competitionEntries ? (
-            <TeamCompetitionEntriesSection model={model.competitionEntries} />
-          ) : (
-            <TeamMyLeaguesSection leagues={model.myLeagues} loading={model.myLeaguesLoading} error={model.myLeaguesError} onRetry={model.onRetryMyLeagues} />
-          )}
-
-        {/* 기록으로 가는 링크 묶음. 예전에는 "팀 전적" 링크 하나가 위 매치 섹션과 **간격 0px
-            로 맞붙어**(alpha 390 실측) 그 섹션의 일부처럼 보였다 — 별개 항목이므로 자기
-            제목과 여백을 가진 섹션으로 세운다. */}
-        <SectionTitle title="팀 기록" sub="이 팀의 성적과 평가를 확인해요." />
-        <div style={{ display: 'grid', gap: 12 }}>
-          {/* 데스크톱 레이아웃에만 있던 링크 — 모바일에서 팀 전적으로 갈 방법이 아예 없었다. */}
-          <TeamRecordLinkCard
-            href={withFromPath(`/teams/${team.id}/records`, model.subPageFrom)}
-            title="팀 전적"
-            description="승·무·패와 경기별 기록을 확인해요."
-          />
-          {/* 내 팀은 후기가 0건이어도 "아직 없다"는 사실이 정보다(쌓아야 할 것). 남의 팀은
-              받은 후기가 있을 때만 보여준다 — 빈 카드는 방문자에게 알려줄 게 없다. */}
-          {isMyTeam || teamReviewCount > 0 ? (
-            <TeamRecordLinkCard
-              href={isMyTeam ? withFromPath('/my/reviews?tab=received', model.selfHref ?? `/teams/${model.team.id}`) : undefined}
-              title="받은 후기"
-              description={teamReviewDescription}
-              // 별점만 두면 몇 명이 준 점수인지 알 수 없다 — 개수를 함께 적는다.
-              badge={teamReviewCount > 0 && teamReviewAvg !== null ? `${teamReviewAvg.toFixed(1)} · ${teamReviewCount}팀` : null}
-            />
-          ) : null}
-          {mode === 'mine' ? (
-            <TeamRecordLinkCard
-              href={`/teams/${team.id}/schedules`}
-              title="팀 일정"
-              description="훈련·경기·이벤트 일정을 보고 참석을 체크해요."
-            />
-          ) : null}
-        </div>
-        {mode === 'mine' ? <TeamBasicInfoCard team={team} capacity={capacity} /> : null}
-        <TeamOperationsSection operations={model.operations} />
-        {/* (3) 비공개 카드: opacity dim 제거(텍스트 대비 정상화). disabled 회색 pill → Lock 아이콘 + tm-badge-grey 정적 라벨. */}
-        <TeamDetailMembersCard team={team} subPageFrom={model.subPageFrom} />
+        {model.justCreated && model.manageMenu ? <TeamCreatedNotice inviteHref={model.manageMenu.inviteHref} /> : null}
+          {coverNudge}
+        <TeamDetailHeader team={team} chips={chips} badge={newTeamBadge} alertChip={alertChip} stats={stats} onShare={onShare} footnote={reviewFootnote} action={manageMore} report={reportMenu} coverAction={coverAction} />
+        {mode === 'pending' ? <TeamJoinPendingNotice requestedAtLabel={model.joinRequest?.requestedAtLabel} /> : null}
+        {/* 이 화면은 데스크톱·모바일 JSX 를 따로 그린다 — 두 블록을 함께 고치는 것이 이 파일의 규약이다. */}
+        {mode === 'mine' ? heroStatus : null}
+        <TeamDetailTabBar active={activeTab} onChange={setActiveTab} ids={mobileTabIds} canManage={canManage} />
+        <TeamDetailTabPanel tab={activeTab} ids={mobileTabIds} onChange={setActiveTab} canManage={canManage}>{renderTab(activeTab, 'mobile')}</TeamDetailTabPanel>
       </article>
-      <div ref={mobileCtaRef} className="tm-fixed-cta tm-hide-desktop">
-        {/* 승인 대기 중에는 본문의 안내 카드가 상태를 이미 설명하고, 이미 소속된 사람에게는
-            버튼("팀 채팅")과 다른 일을 말하는 안내가 없어야 한다(F24·F33). */}
-        {mode === 'pending' || mode === 'mine' ? null : (
-          <div className="tm-text-caption" style={{ marginBottom: 8 }}>
-            {locked
-              ? '상태를 확인한 뒤 다음 행동을 선택해 주세요.'
-              : '신청 전 팀 정보와 내 프로필 공개 범위를 확인해 주세요.'}
-          </div>
-        )}
-        {/* P2: 완료 메시지 .tm-complete-check 마이크로인터랙션 */}
-        {heroMessage ? <div className="tm-text-caption tm-complete-check" role="status" style={{ color: 'var(--text-caption)', marginBottom: 8 }}>{heroMessage}</div> : null}
-        {model.contactHref || model.contactUnavailableReason ? (
-          <TeamContactRow href={model.contactHref} unavailableReason={model.contactUnavailableReason}>
-            <button className={`tm-btn tm-btn-lg ${ctaTone} tm-btn-block`} type="button" disabled={!model.onCta || model.ctaPending} onClick={() => runHeroAction(model.onCta, model.ctaSuccessMessage ?? (mode === 'pending' ? '신청을 취소했어요.' : '신청을 완료했어요.'), model.ctaFailureMessage)}>
-              {model.ctaPending ? '처리 중' : cta}
-            </button>
-          </TeamContactRow>
-        ) : (
-          <button className={`tm-btn tm-btn-lg ${ctaTone} tm-btn-block`} type="button" disabled={!model.onCta || model.ctaPending} onClick={() => runHeroAction(model.onCta, model.ctaSuccessMessage ?? (mode === 'pending' ? '신청을 취소했어요.' : '신청을 완료했어요.'), model.ctaFailureMessage)}>
-            {model.ctaPending ? '처리 중' : cta}
-          </button>
-        )}
-      </div>
+      {/* 소속 회원의 팀 채팅 — 하단 긴 버튼 대신 오른쪽 아래 동그란 버튼(모바일). 데스크톱은 오른쪽 카드 버튼 그대로.
+          셸의 floatingSlot 은 화면 전체에 한 칸이고 부모(TeamDetailPageClient)가 자식보다 늦게 게시해 지워진다 —
+          그래서 이 화면이 직접 고정 위치로 그린다(PR #2569 alpha 확인에서 처음 연 화면에 버튼이 없었다). */}
+      {coverEditor ? <TeamCoverSheet open={coverSheetOpen} editor={coverEditor} onClose={() => setCoverSheetOpen(false)} /> : null}
+      {mode === 'mine' && model.onCta ? <TeamChatFab onClick={onCtaClick} pending={model.ctaPending} /> : null}
+      {mode === 'mine' ? null : (
+        <div ref={mobileCtaRef} className="tm-fixed-cta tm-hide-desktop">
+          {heroStatus}
+          {fullNotice}
+          {ctaBlock}
+        </div>
+      )}
+      <ConfirmModal
+        open={joinConfirmOpen}
+        title={`${team.name}에 가입 신청할까요?`}
+        message="신청하면 팀장·매니저가 내 프로필을 보고 승인해요. 승인되면 알림으로 알려드려요."
+        confirmLabel="신청하기"
+        onCancel={() => setJoinConfirmOpen(false)}
+        onConfirm={() => {
+          setJoinConfirmOpen(false);
+          runCta();
+        }}
+      />
     </>
   );
+}
+
+/** 요일 하나면 '일요일', 여럿이면 '수·일', 묶음이면 '평일'·'주말'·'매일'. */
+function formatDetailActivityDays(days: string[]) {
+  const ordered = ACTIVITY_DAY_OPTIONS.filter((option) => days.includes(option.value));
+  if (ordered.length === 1) return `${ordered[0].label}요일`;
+  return formatActivityDays(days);
+}
+
+/** 활동 정보 두 줄의 글자 — 선택지 라벨 단일 소스(이 파일의 ACTIVITY_*_OPTIONS)로 바꾼다. */
+function teamActivityRows(team: TeamDetailViewModel['team']): TeamActivityRows {
+  const profile = team.activityProfile;
+  if (!profile) return { schedule: team.activity, types: '', region: team.region, area: '', homePlace: null };
+  const schedule = [
+    formatDetailActivityDays(profile.days),
+    labelFromOptions(ACTIVITY_TIME_SLOT_OPTIONS, profile.timeSlots).join('·'),
+    profile.frequency ? labelFromOptions(ACTIVITY_FREQUENCY_OPTIONS, [profile.frequency])[0] ?? '' : '',
+  ].filter(Boolean).join(' · ');
+  return {
+    schedule,
+    types: labelFromOptions(ACTIVITY_TYPE_OPTIONS, profile.types).join(', '),
+    region: team.region,
+    area: profile.area ?? '',
+    homePlace: profile.homePlace ?? null,
+  };
+}
+
+/**
+ * 참가 중인 경기 탭 세 개. 매치는 이 팀이 모집 중인 팀매치, 리그·대회는 팀원이면 신청 줄
+ * (신청 상태·참가 명단 버튼), 비회원이면 공개 목록(참가 확정된 것만)이다.
+ */
+function buildParticipationTabs(model: TeamDetailViewModel): TeamParticipationTab[] {
+  const matches = (model.openMatches ?? []).map((match) => ({
+    key: match.id,
+    href: `/team-matches/${match.id}`,
+    title: match.title,
+    sub: [match.phase === 'ended' ? '종료' : '', match.dateLabel, match.venue].filter(Boolean).join(' · '),
+    past: match.phase !== undefined,
+    // 모집 중인 매치만 오므로 알약은 달지 않는다 — 시작 전이라 선명한 줄 그대로가 곧 "모집 중"이다(2026-12-19 사용자 확정).
+  }));
+  const matchTab: TeamParticipationTab = {
+    key: 'match',
+    label: '매치',
+    count: matches.length,
+    state: model.openMatchesLoading ? 'loading' : 'ready',
+    content: model.openMatchesLoading ? <TeamParticipationSkeleton label="매치 불러오는 중" /> : <TeamParticipationList items={matches} />,
+  };
+
+  const entries = model.competitionEntries;
+  if (entries) {
+    const state: TeamParticipationTab['state'] = entries.loading ? 'loading' : entries.error ? 'error' : 'ready';
+    const entriesTab = (key: 'league' | 'tournament', label: string, kind: 'LEAGUE' | 'TOURNAMENT'): TeamParticipationTab => {
+      const rows = entries.rows.filter((row) => row.kind === kind);
+      return {
+        key,
+        label,
+        count: rows.length,
+        state,
+        content:
+          state === 'loading' ? (
+            <TeamParticipationSkeleton label={`${label} 불러오는 중`} />
+          ) : state === 'error' ? (
+            <EmptyState title="대회·리그 정보를 불러오지 못했어요" sub="잠시 후 다시 시도해 주세요." cta="다시 시도" onCta={entries.onRetry} />
+          ) : (
+            // 매치·비회원 목록과 같은 줄 — 제목, 보조 한 줄, 오른쪽 상태 알약. 끝난 줄만 회색이다.
+            <TeamParticipationList
+              items={rows.map((row) => ({
+                key: row.key,
+                href: row.href,
+                title: row.title,
+                // 알약은 달지 않는다. 끝난 줄만 "종료"를 앞에 붙이고, 신청 상태·명단 안내는 아래 줄에 둔다.
+                sub: [row.ended ? '종료' : '', row.dateLabel, row.venue].filter(Boolean).join(' · '),
+                detail: [row.statusLabel, `선수 ${row.playerCount}명`, row.rosterNote].filter(Boolean).join(' · '),
+                past: row.ended,
+              }))}
+            />
+          ),
+      };
+    };
+    return [matchTab, entriesTab('league', '리그', 'LEAGUE'), entriesTab('tournament', '대회', 'TOURNAMENT')];
+  }
+
+  const leagues = model.myLeagues ?? [];
+  const leagueState: TeamParticipationTab['state'] = model.myLeaguesLoading ? 'loading' : model.myLeaguesError ? 'error' : 'ready';
+  const leagueTab: TeamParticipationTab = {
+    key: 'league',
+    label: '리그',
+    count: leagues.length,
+    state: leagueState,
+    content:
+      leagueState === 'loading' ? (
+        <TeamParticipationSkeleton label="리그 불러오는 중" />
+      ) : leagueState === 'error' ? (
+        // 통신 오류를 "리그 0개"로 위장하지 않는다 — 탭을 감추지 않고 재시도를 보인다.
+        <EmptyState title="리그 정보를 불러오지 못했어요" sub="잠시 후 다시 시도해 주세요." cta="다시 시도" onCta={model.onRetryMyLeagues} />
+      ) : (
+        <TeamParticipationList
+          items={leagues.map((league) => ({ key: league.leagueId, href: league.href, title: league.title, sub: [league.past ? '종료' : '', league.sub ?? ''].filter(Boolean).join(' · '), past: league.past }))}
+        />
+      ),
+  };
+  const tournaments = model.publicTournaments;
+  const tournamentState: TeamParticipationTab['state'] = !tournaments ? 'ready' : tournaments.loading ? 'loading' : tournaments.error ? 'error' : 'ready';
+  const tournamentTab: TeamParticipationTab = {
+    key: 'tournament',
+    label: '대회',
+    count: tournaments?.items.length ?? 0,
+    state: tournamentState,
+    content:
+      tournamentState === 'loading' ? (
+        <TeamParticipationSkeleton label="대회 불러오는 중" />
+      ) : tournamentState === 'error' ? (
+        <EmptyState title="대회 정보를 불러오지 못했어요" sub="잠시 후 다시 시도해 주세요." cta="다시 시도" onCta={tournaments?.onRetry} />
+      ) : (
+        <TeamParticipationList items={(tournaments?.items ?? []).map((item) => ({ key: item.id, href: item.href, title: item.title, sub: [item.past ? '종료' : '', item.sub].filter(Boolean).join(' · '), past: item.past }))} />
+      ),
+  };
+  return [matchTab, leagueTab, tournamentTab];
 }
 
 /** 팀을 막 만든 팀장에게 — 성공했다는 사실과 다음 할 일(첫 멤버 초대)을 한 줄로(G12 F25). */
@@ -972,22 +796,6 @@ function TeamCreatedNotice({ inviteHref }: { inviteHref: string }) {
         <div className="tm-text-caption" style={{ marginTop: 2 }}>첫 멤버를 초대하면 팀이 시작돼요.</div>
       </div>
       <Link className="tm-btn tm-btn-sm tm-btn-primary" style={{ minHeight: 44, flex: 'none' }} href={inviteHref}>멤버 초대</Link>
-    </div>
-  );
-}
-
-/** 팀장·매니저 바로가기 두 칸 — 두 화면 아래 운영 메뉴까지 내려가지 않게(G12 F26). */
-function TeamManageShortcuts({ shortcuts }: { shortcuts: NonNullable<TeamDetailViewModel['manageShortcuts']> }) {
-  return (
-    <div className="tm-team-shortcut-grid">
-      <Link className="tm-card tm-pressable tm-team-shortcut" href={shortcuts.membersHref}>
-        <span className="tm-text-label">멤버 관리</span>
-        <span className="tm-text-caption">초대·가입 신청·역할</span>
-      </Link>
-      <Link className="tm-card tm-pressable tm-team-shortcut" href={shortcuts.editHref}>
-        <span className="tm-text-label">팀 정보 수정</span>
-        <span className="tm-text-caption">소개·로고·공개 범위</span>
-      </Link>
     </div>
   );
 }
@@ -1018,13 +826,15 @@ function TeamContactRow({ href, unavailableReason, children }: { href?: string; 
   const reasonId = useId();
   return (
     <>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 8 }}>
+      {/* 컨택이 앞(좁게), 주 행동(가입 신청)이 뒤(넓게) — 2026-11-26 사용자 확정. 360px 이하에서도 한 줄을
+          지킨다(인라인 grid 를 세로로 쌓는 전역 규칙을 피하려고 클래스로 둔다 — globals.css .tm-team-contact-row). */}
+      <div className="tm-team-contact-row">
         {unavailableReason || !href ? (
           <button className="tm-btn tm-btn-lg tm-btn-neutral" type="button" disabled aria-describedby={reasonId}>
             컨택 보내기
           </button>
         ) : (
-          <Link className="tm-btn tm-btn-lg tm-btn-neutral" href={href}>
+          <Link className="tm-btn tm-btn-lg tm-btn-neutral" href={href} {...gaClick('detail_contact')}>
             컨택 보내기
           </Link>
         )}
@@ -1039,19 +849,10 @@ function TeamContactRow({ href, unavailableReason, children }: { href?: string; 
   );
 }
 
-// 팀 상단 이미지가 그려지는 최대 폭: 상세 히어로 카드 데스크톱 1440 632px·태블릿 560px, 폼 미리보기 560px 이하.
-// 600 이면 2배 폭이 1200 단계에 걸린다.
+// 폼 미리보기의 팀 상단 이미지 최대 폭(560px 이하). 600 이면 2배 폭이 1200 단계에 걸린다.
+// 팀 상세의 커버 배너(team-detail-profile.tsx TEAM_COVER_BANNER_WIDTH)도 같은 600 이다.
 const TEAM_COVER_DISPLAY_WIDTH = 600;
 
-function teamHeroStyle(team: Pick<TeamModel, 'coverImageUrl'>): CSSProperties {
-  if (!team.coverImageUrl) return { position: 'relative' };
-  return {
-    position: 'relative',
-    backgroundImage: `linear-gradient(180deg, rgba(20, 24, 31, 0.45), rgba(20, 24, 31, 0.72)), ${optimizedCssUrl(team.coverImageUrl, TEAM_COVER_DISPLAY_WIDTH)}`,
-    backgroundSize: 'cover',
-    backgroundPosition: 'center',
-  };
-}
 
 export function TeamFormPageView({
   model,
@@ -1063,7 +864,6 @@ export function TeamFormPageView({
   teamId?: string;
   cancelHref?: string;
 }) {
-  const edit = model.mode === 'edit';
   const team = model.team;
   const form = model.form;
   const previewSport = form?.sports.find((sport) => sport.id === form.sportId)?.name ?? team.sports[0] ?? '';
@@ -1158,6 +958,7 @@ export function TeamFormPageView({
     if (target instanceof HTMLElement) scheduleFieldReveal(target);
   }
   const formError = form?.error;
+  const limitErrors = teamTextLimitErrors(team);
   const missingRequired = !team.name.trim() ? 'name' : !form?.sportId ? 'sport' : !form?.regionId ? 'region' : null;
   type RequiredField = NonNullable<typeof missingRequired>;
   const [submittedMissingRequired, setSubmittedMissingRequired] = useState<RequiredField | null>(() => formError ? missingRequired : null);
@@ -1198,23 +999,20 @@ export function TeamFormPageView({
     }
     revealAndFocus(errorRef.current);
   }, [formError, submittedMissingRequired]);
-  const [logoPickerOpen, setLogoPickerOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const moreId = useId();
   const coverField = <TeamCoverImageField coverImageUrl={team.coverImageUrl} uploadImage={form?.uploadImage} onChange={(url) => form?.onFieldChange('coverImageUrl', url)} />;
-  const descriptionField = <CreateField label="팀 소개" value={team.description} placeholder="예: 주 1회 꾸준히 함께 경기할 멤버를 찾아요." multiline rows={4} inputClassName="tm-team-description-input" onChange={(value) => form?.onFieldChange('description', value)} />;
+  const descriptionField = <CreateField label="팀 소개" value={team.description} placeholder="예: 주 1회 꾸준히 함께 경기할 멤버를 찾아요." multiline rows={4} inputClassName="tm-team-description-input" lengthLimit={TEAM_INTRODUCTION_MAX_LENGTH} error={limitErrors.description} onChange={(value) => form?.onFieldChange('description', value)} />;
   const detailFields = (
     <>
-      <div className="tm-create-two-col"><TeamLevelSelect value={team.level} editing={edit} onChange={(value) => form?.onFieldChange('level', value)} /><TeamCapacityField value={team.capacity} editing={edit} min={form?.minCapacity} onChange={(value) => form?.onFieldChange('capacity', value)} /></div>
+      <div className="tm-create-two-col"><TeamLevelSelect value={team.level} editing onChange={(value) => form?.onFieldChange('level', value)} /><TeamCapacityField value={team.capacity} editing min={form?.minCapacity} onChange={(value) => form?.onFieldChange('capacity', value)} /></div>
       <GenderRuleSelector value={team.genderRule} onChange={(value) => form?.onFieldChange('genderRule', value)} />
       <TeamMembershipFeeField value={team.membershipFee} onChange={(value) => form?.onFieldChange('membershipFee', value)} />
+      <TeamHomePlaceField team={team} form={form} />
       <TeamActivityFields team={team} form={form} />
     </>
   );
-  // title은 mode(edit/create)로만 갈리고 mode는 어느 pathname이 이 컴포넌트를 렌더했는지로
-  // 완전히 결정된다(/teams/new → create, /teams/:id/edit → edit) — fetch 의존이 아니라
-  // route-chrome 테이블에 두 pathname 각각의 정적 title로 등록돼 있다(fragments/teams.ts).
-  // backHref(cancelHref)는 `?from=my` 쿼리에 따라 달라질 수 있지만 ShellOverride엔 backHref
+  // 이 폼은 팀 정보 수정 전용이다(만들기는 teams-create-wizard.tsx). 상단 title 은 fetch 의존이 아니라
+  // route-chrome 테이블에 /teams/:id/edit 의 정적 title 로 등록돼 있다(fragments/teams.ts).
+  // backHref(cancelHref)는 들어온 화면에 따라 달라질 수 있지만 ShellOverride엔 backHref
   // 필드가 없어(shell-override.ts) 셸의 back 버튼은 테이블 값을 그대로 쓴다 — 콘텐츠 안의
   // 데스크톱 back 링크(바로 아래)만 cancelHref를 그대로 반영한다(fragments/teams.ts 주석 참고).
   return (
@@ -1224,44 +1022,14 @@ export function TeamFormPageView({
         <AppBackLink className="tm-desktop-back" fallbackHref={cancelHref}>
           <ChevronLeftIcon size={22} strokeWidth={2.2} aria-hidden="true" />
         </AppBackLink>
-        <h1 className="tm-text-heading">{edit ? '팀 수정' : '팀 만들기'}</h1>
+        <h1 className="tm-text-heading">팀 수정</h1>
       </div>
       <div className="tm-team-form-grid tm-content-enter">
         <div ref={formFieldsRef} className="tm-create-shell tm-team-form-main" onFocusCapture={revealFocusedField}>
-          {edit ? (
-            <Card pad={16}>
-              <div className="tm-my-toggle-row">
-                <div>
-                  <div className="tm-text-body-lg">멤버 목록 공개</div>
-                  <div className="tm-text-caption" style={{ marginTop: 4 }}>
-                    켜면 팀에 속하지 않은 사람도 멤버 목록을 볼 수 있어요. 끄면 팀 내부 멤버에게만 보여요.
-                  </div>
-                </div>
-                <button
-                  role="switch"
-                  aria-checked={Boolean(form?.membersVisibilityEnabled)}
-                  aria-label="멤버 목록 공개"
-                  className={`tm-toggle ${form?.membersVisibilityEnabled ? 'tm-toggle-on' : ''}`}
-                  onClick={() => form?.onMembersVisibilityChange?.(!form.membersVisibilityEnabled)}
-                  type="button"
-                />
-              </div>
-            </Card>
-          ) : null}
-          {!edit ? (
-            <>
-              <h2 className="tm-text-heading">새 팀을 만들어요</h2>
-              <div className="tm-text-caption" style={{ marginTop: 4 }}>이름·종목·활동 지역만 정하면 바로 시작해요.</div>
-            </>
-          ) : null}
           {form?.error ? <div ref={errorRef} tabIndex={-1} role={displayedMissingRequired ? undefined : 'alert'}><Card pad={16} style={{ marginTop: 16, background: 'var(--red50)' }}><div className="tm-text-label">저장할 수 없어요</div><div className="tm-text-caption" style={{ marginTop: 4 }}>{form.error}</div></Card></div> : null}
-          <CreateField label="팀 이름" value={team.name} placeholder="예: 성수 풋살 크루" error={form?.nameError ?? (displayedMissingRequired === 'name' ? formError ?? undefined : undefined)} onChange={(value) => form?.onFieldChange('name', value)} />
-          {edit || logoPickerOpen ? (
-            <TeamLogoField teamId={teamId} logoUrl={team.logoUrl} teamName={team.name} uploadImage={form?.uploadImage} onChange={(url) => form?.onFieldChange('logoUrl', url)} />
-          ) : (
-            <TeamLogoSummaryRow teamId={teamId} logoUrl={team.logoUrl} teamName={team.name} onChange={() => setLogoPickerOpen(true)} />
-          )}
-          {edit ? coverField : null}
+          <CreateField label="팀 이름" value={team.name} placeholder="예: 성수 풋살 크루" lengthLimit={TEAM_NAME_MAX_LENGTH} error={limitErrors.name ?? form?.nameError ?? (displayedMissingRequired === 'name' ? formError ?? undefined : undefined)} onChange={(value) => form?.onFieldChange('name', value)} />
+          <TeamLogoField teamId={teamId} logoUrl={team.logoUrl} teamName={team.name} uploadImage={form?.uploadImage} onChange={(url) => form?.onFieldChange('logoUrl', url)} />
+          {coverField}
           <div className="tm-create-field">
             <div className="tm-text-label">종목</div>
             {/* Fix (3): 하드코딩 fallback 제거.
@@ -1302,57 +1070,64 @@ export function TeamFormPageView({
             value={form?.regionId ?? ''}
             regions={form?.regions ?? []}
             onChange={form?.onRegionChange}
-            caption={
-              edit
-                ? '팀 추천과 지역 검색에 쓰여요. 세부 장소나 예외 일정은 아래 활동 메모에 적어 주세요.'
-                : form?.regionPrefilled
-                  ? '내 활동 지역으로 채웠어요. 바꿀 수 있어요.'
-                  : '팀 추천과 지역 검색에 쓰여요.'
-            }
+            caption="팀 추천과 지역 검색에 쓰여요. 세부 장소나 예외 일정은 아래 활동 메모에 적어 주세요."
             error={displayedMissingRequired === 'region' ? formError ?? undefined : undefined}
             errorId={`${requiredErrorId}-region`}
           />
-          {edit ? (
-            <>
-              {descriptionField}
-              <TeamJoinPolicyField form={form} />
-              {detailFields}
-              {model.dissolveHref ? <TeamManageDissolveEntry dissolveHref={model.dissolveHref} /> : null}
-            </>
-          ) : (
-            <>
-              {/* 선택 항목이 필수 항목을 첫 화면 밖으로 밀지 않게 접어 둔다(F22). */}
-              <button
-                type="button"
-                className="tm-card tm-pressable tm-team-form-more"
-                aria-expanded={moreOpen}
-                aria-controls={moreId}
-                onClick={() => setMoreOpen((current) => !current)}
-              >
-                <span style={{ flex: 1, minWidth: 0 }}>
-                  <span className="tm-text-label" style={{ display: 'block' }}>
-                    더 꾸미기 <span className="tm-text-caption" style={{ fontWeight: 400 }}>(선택)</span>
-                  </span>
-                  <span className="tm-text-caption" style={{ display: 'block', marginTop: 2 }}>상단 이미지 · 팀 소개 · 레벨 · 정원 · 성별 · 활동 일정</span>
-                </span>
-                <ChevronDown size={20} aria-hidden="true" className="tm-team-form-more-chevron" data-open={moreOpen ? 'true' : undefined} />
-              </button>
-              <div id={moreId} hidden={!moreOpen}>
-                {coverField}
-                {descriptionField}
-                {detailFields}
+          {descriptionField}
+          <TeamJoinPolicyField form={form} />
+          {detailFields}
+          {/* 공개 범위는 팀 정보를 다 고친 뒤 마지막에 정한다(2026-12-18 사용자 확정) — 해체 메뉴 바로 위. */}
+          <Card pad={16} style={{ marginTop: 16 }}>
+            <div className="tm-text-body-lg">공개 범위</div>
+            <div className="tm-text-caption" style={{ marginTop: 4 }}>
+              팀에 속하지 않은 사람에게 보여 줄 내용을 정해요. 팀원은 항상 모두 볼 수 있어요.
+            </div>
+            <div className="tm-team-visibility-rows">
+              <div className="tm-my-toggle-row">
+                <div>
+                  <div className="tm-text-label">기록 공개</div>
+                  <div className="tm-text-caption" style={{ marginTop: 4 }}>
+                    끄면 팀 전적 화면과 팀 선수 순위, 선수 개인 기록의 이 팀 경기를 팀원만 볼 수 있어요. 대회·리그 결과는 꺼도 그대로 보여요.
+                  </div>
+                </div>
+                <button
+                  role="switch"
+                  aria-checked={form?.recordsVisibilityEnabled !== false}
+                  aria-label="기록 공개"
+                  className={`tm-toggle ${form?.recordsVisibilityEnabled !== false ? 'tm-toggle-on' : ''}`}
+                  onClick={() => form?.onRecordsVisibilityChange?.(form.recordsVisibilityEnabled === false)}
+                  type="button"
+                />
               </div>
-            </>
-          )}
+              <div className="tm-my-toggle-row">
+                <div>
+                  <div className="tm-text-label">멤버 목록 공개</div>
+                  <div className="tm-text-caption" style={{ marginTop: 4 }}>
+                    켜면 팀에 속하지 않은 사람도 멤버 목록을 볼 수 있어요. 끄면 팀 내부 멤버에게만 보여요.
+                  </div>
+                </div>
+                <button
+                  role="switch"
+                  aria-checked={Boolean(form?.membersVisibilityEnabled)}
+                  aria-label="멤버 목록 공개"
+                  className={`tm-toggle ${form?.membersVisibilityEnabled ? 'tm-toggle-on' : ''}`}
+                  onClick={() => form?.onMembersVisibilityChange?.(!form.membersVisibilityEnabled)}
+                  type="button"
+                />
+              </div>
+            </div>
+          </Card>
+          {model.dissolveHref ? <TeamManageDissolveEntry dissolveHref={model.dissolveHref} /> : null}
         </div>
         {/* Desktop-only sticky rail: live team-card preview + CTA (mobile uses the fixed CTA below). */}
         <aside className="tm-team-form-rail tm-show-desktop" aria-label="팀 미리보기">
-          <TeamFormPreview team={team} teamId={teamId} sportName={previewSport} regionName={previewRegion} editing={edit} />
-          <button className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block" type="button" disabled={form?.submitting} onClick={submitForm}>{form?.submitting ? '저장 중' : edit ? '저장' : '팀 만들기'}</button>
-          <Link className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" href={cancelHref}>{edit ? '취소' : '이전'}</Link>
+          <TeamFormPreview team={team} teamId={teamId} sportName={previewSport} regionName={previewRegion} editing />
+          <button className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block" type="button" disabled={form?.submitting} onClick={submitForm}>{form?.submitting ? '저장 중' : '저장'}</button>
+          <Link className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" href={cancelHref}>취소</Link>
         </aside>
       </div>
-      <div ref={fixedCtaRef} className="tm-fixed-cta tm-team-form-cta tm-hide-desktop"><div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 8 }}><Link className="tm-btn tm-btn-lg tm-btn-neutral" href={cancelHref}>{edit ? '취소' : '이전'}</Link><button className="tm-btn tm-btn-lg tm-btn-primary" type="button" disabled={form?.submitting} onClick={submitForm}>{form?.submitting ? '저장 중' : edit ? '저장' : '팀 만들기'}</button></div></div>
+      <div ref={fixedCtaRef} className="tm-fixed-cta tm-team-form-cta tm-hide-desktop"><div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 8 }}><Link className="tm-btn tm-btn-lg tm-btn-neutral" href={cancelHref}>취소</Link><button className="tm-btn tm-btn-lg tm-btn-primary" type="button" disabled={form?.submitting} onClick={submitForm}>{form?.submitting ? '저장 중' : '저장'}</button></div></div>
     </>
   );
 }
@@ -1366,9 +1141,9 @@ function TeamJoinPolicyField({ form }: { form?: TeamFormViewModel['form'] }) {
     },
     {
       value: 'closed' as const,
-      label: '가입 닫힘',
+      label: '모집 마감',
       // 서버는 닫힌 팀의 승인을 막는다(거절은 된다) — '이미 낸 신청도 처리할 수 있다'고 쓰면 틀린 말이 된다.
-      description: '가입 닫힘 · 새 가입 신청을 받지 않아요. 기다리는 신청은 다시 열어야 승인할 수 있어요.',
+      description: '모집 마감 · 새 가입 신청을 받지 않아요. 기다리는 신청은 다시 열어야 승인할 수 있어요.',
     },
   ];
 
@@ -1486,7 +1261,7 @@ function TeamActivityFields({
           </label>
           <ActivityChipGroup label="활동 시간대" values={team.activityTimeSlots} options={ACTIVITY_TIME_SLOT_OPTIONS} onToggle={(value) => updateMulti('activityTimeSlots', value)} />
           <ActivityChipGroup label="활동 유형" values={team.activityTypes} options={ACTIVITY_TYPE_OPTIONS} onToggle={(value) => updateMulti('activityTypes', value)} />
-          <CreateField label="활동 메모" value={team.activityMemo} placeholder="예: 우천 시 실내 구장으로 변경" onChange={(value) => form?.onFieldChange('activityMemo', value)} />
+          <CreateField label="활동 메모" value={team.activityMemo} placeholder="예: 우천 시 실내 구장으로 변경" lengthLimit={TEAM_ACTIVITY_MEMO_MAX_LENGTH} error={teamTextLimitErrors(team).activityMemo} onChange={(value) => form?.onFieldChange('activityMemo', value)} />
           <div className="tm-auth-soft-card" style={{ padding: 12 }}>
             <div className="tm-text-label">미리보기</div>
             <div className="tm-text-caption" style={{ marginTop: 4 }}>{summary || '활동 일정 미정'}</div>
@@ -1550,23 +1325,6 @@ function formatActivityDays(days: string[]) {
 function labelFromOptions(options: ReadonlyArray<{ value: string; label: string }>, values: string[]) {
   const labels = new Map(options.map((option) => [option.value, option.label]));
   return values.map((value) => labels.get(value)).filter(Boolean);
-}
-
-/** 만들기 첫 화면의 로고 한 줄 — 무작위 기본 로고로 시작하고, 바꿀 때만 고르는 칸을 연다(B-1). */
-function TeamLogoSummaryRow({ teamId, logoUrl, teamName, onChange }: { teamId?: string; logoUrl: string | null; teamName: string; onChange: () => void }) {
-  return (
-    <div className="tm-create-field">
-      <div className="tm-text-label">팀 로고</div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12 }}>
-        <TeamAvatar teamId={teamId} name={teamName} logoUrl={logoUrl} size="lg" />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="tm-text-body" style={{ color: 'var(--text-strong)' }}>기본 로고로 시작해요</div>
-          <div className="tm-text-caption" style={{ marginTop: 2 }}>나중에 내 이미지로 바꿀 수 있어요.</div>
-        </div>
-        <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" style={{ minHeight: 44 }} onClick={onChange}>바꾸기</button>
-      </div>
-    </div>
-  );
 }
 
 /**
@@ -1665,7 +1423,7 @@ function TeamLogoField({
  * bound to the form draft so input is reflected instantly. aria-hidden because it
  * is a redundant visual mirror of the form fields; the CTA beside it stays focusable.
  */
-function TeamCoverImageField({
+export function TeamCoverImageField({
   coverImageUrl,
   uploadImage,
   onChange,
@@ -1749,7 +1507,7 @@ function TeamCoverImageField({
   );
 }
 
-function TeamFormPreview({
+export function TeamFormPreview({
   team,
   teamId,
   sportName,
@@ -1811,6 +1569,11 @@ export function TeamMembersPageView({ model, backHref = '/teams', searchQuery, o
 }) {
   const canManageMembers = isTeamOperatorRole(model.viewerRole);
   const visibleTabs = model.tabs.filter((tab) => tab.key === 'members' || canManageMembers);
+  // 가입 신청이 기다릴 때만, 그 탭을 보고 있지 않을 때만 할 일 줄을 띄운다.
+  const requestsTab = canManageMembers && model.summary.pending > 0 && model.activeTab !== 'requests'
+    ? visibleTabs.find((tab) => tab.key === 'requests')
+    : undefined;
+  const pendingTodo = requestsTab ? { onSelect: requestsTab.onSelect } : null;
   return (
     <>
       {/* Desktop back header */}
@@ -1821,36 +1584,49 @@ export function TeamMembersPageView({ model, backHref = '/teams', searchQuery, o
         <h1 className="tm-text-heading">{model.teamName} · {canManageMembers ? '멤버 관리' : '멤버 목록'}</h1>
       </div>
       <div className="tm-team-list tm-team-members-list tm-content-enter">
+        {/* A안(2026-12-05 사용자 확정) — 목록 우선. 숫자 카드 3장은 360 에서 세로로 쌓여 첫 화면 절반을 차지했고 같은 숫자가
+            아래 탭에도 있었다. 팀 이름 아래 한 줄 요약으로 줄이고, 가입 신청은 기다릴 때만 할 일 줄로 띄운다. */}
         <h2 className="tm-text-heading tm-hide-desktop">{model.teamName}</h2>
-        <div className="tm-team-stat-grid" style={{ gridTemplateColumns: canManageMembers ? '1fr 1fr 1fr' : '1fr 1fr' }}>
-          <Card pad={12}><KPIStat label="전체" value={model.summary.total} unit="명" /></Card>
-          <Card pad={12}><KPIStat label="팀장·매니저" value={model.summary.managers} unit="명" /></Card>
-          {canManageMembers ? <Card pad={12}><KPIStat label="가입 신청 대기" value={model.summary.pending} unit="명" /></Card> : null}
+        <div className="tm-team-members-head">
+          <p className="tm-text-caption tm-team-members-summary">
+            {`멤버 ${model.summary.total}명 · 팀장·매니저 ${model.summary.managers}명`}
+          </p>
+          {canManageMembers && model.inviteHref ? (
+            <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={model.inviteHref} style={{ flex: 'none', minHeight: 44, gap: 4 }}>
+              <Plus size={16} aria-hidden="true" />멤버 초대
+            </Link>
+          ) : null}
         </div>
         {model.selfNotice ? <div style={{ marginTop: 16 }}>{model.selfNotice}</div> : null}
         <ActionErrorNotice message={model.actionError} />
-        {/* 가입 신청 승인은 바로 반영되므로 "모든 변경은 확인 창" 은 더 이상 맞지 않는다(G12 승인 즉시). */}
-        {canManageMembers ? (
-          <p className="tm-text-caption tm-member-rule-line">
-            <Info size={14} aria-hidden="true" style={{ flex: 'none' }} />
-            역할 변경·거절·내보내기는 확인 창을 거쳐요. 승인은 바로 반영돼요.
-          </p>
+        {pendingTodo ? (
+          <div className="tm-on-tint tm-member-approve-all tm-member-pending-todo">
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="tm-text-label" style={{ color: 'var(--text-strong)' }}>{`가입 신청 ${model.summary.pending}명이 기다려요`}</div>
+              <div className="tm-text-caption" style={{ marginTop: 2 }}>승인하면 바로 팀 멤버가 돼요.</div>
+            </div>
+            <button className="tm-btn tm-btn-md tm-btn-primary" type="button" style={{ flex: 'none' }} onClick={pendingTodo.onSelect}>
+              보기
+            </button>
+          </div>
         ) : null}
         {visibleTabs.length > 1 ? (
-          <div className="tm-team-form-chip-row" role="group" aria-label="멤버 탭 선택" style={{ marginTop: 16 }}>
-            {visibleTabs.map((tab) => (
-              <button key={tab.key} className={`tm-chip ${model.activeTab === tab.key ? 'tm-chip-active' : ''}`} type="button" aria-pressed={model.activeTab === tab.key} onClick={tab.onSelect}>
-                {tab.label} <span className="tab-num">{tab.count}</span>
-              </button>
-            ))}
+          <div className="tm-team-members-tabs">
+            <SegmentedTabs
+              items={visibleTabs.map((tab) => ({ id: tab.key, label: <span>{tab.label} <span className="tab-num">{tab.count}</span></span> }))}
+              activeId={model.activeTab}
+              onSelect={(id) => visibleTabs.find((tab) => tab.key === id)?.onSelect()}
+              ariaLabel="멤버 탭 선택"
+              role="tablist"
+            />
           </div>
         ) : null}
         {!canManageMembers || model.activeTab === 'members' ? (
           <TeamMembersSection members={model.members} loading={model.membersLoading} searchQuery={searchQuery} onSearchQueryChange={onSearchQueryChange} />
+        ) : model.activeTab === 'absent' ? (
+          model.absence
         ) : model.activeTab === 'requests' ? (
           <JoinRequestSection model={model} />
-        ) : model.invitations ? (
-          <InvitationSection invitations={model.invitations} />
         ) : null}
         {model.soloOwner && model.activeTab === 'members' ? <SoloOwnerCard {...model.soloOwner} /> : null}
       </div>
@@ -1936,165 +1712,6 @@ function ActionErrorNotice({ message }: { message?: string | null }) {
   );
 }
 
-function InvitationSection({ invitations }: { invitations: NonNullable<TeamMembersViewModel['invitations']> }) {
-  const { gatherHref, form, items, pastItems, listLoading, listError, onRetry } = invitations;
-
-  return (
-    <section className="tm-member-section">
-      {gatherHref ? (
-        <Link className="tm-card tm-pressable tm-team-shortcut" href={gatherHref} style={{ marginBottom: 20 }}>
-          <span className="tm-text-label">초대 링크·여러 명 초대</span>
-          <span className="tm-text-caption">단톡방에 링크를 올리거나 여러 명을 한 번에 불러요.</span>
-        </Link>
-      ) : null}
-      <div className="tm-text-label">이메일로 초대</div>
-      <div className="tm-text-caption" style={{ marginTop: 3 }}>이메일 주소로 팀원을 직접 초대할 수 있어요.</div>
-
-      {/* 초대 폼 */}
-      <Card pad={16} style={{ marginTop: 12 }}>
-        <form
-          className="tm-invitation-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            form.onSubmit();
-          }}
-        >
-          <div className="tm-invitation-form-row">
-            <label htmlFor="invite-email" className="tm-text-label tm-invitation-form-label">
-              이메일
-            </label>
-            <input
-              id="invite-email"
-              className="tm-input"
-              type="email"
-              value={form.email}
-              placeholder="example@email.com"
-              autoComplete="email"
-              onChange={(event) => form.onEmailChange(event.target.value)}
-              disabled={form.submitting}
-              aria-describedby={form.error ? 'invite-email-error' : undefined}
-              aria-invalid={form.error ? true : undefined}
-              style={{ minHeight: 44 }}
-            />
-          </div>
-          <div className="tm-invitation-form-row">
-            <label htmlFor="invite-message" className="tm-text-label tm-invitation-form-label">
-              메시지
-              <span className="tm-text-caption" style={{ fontWeight: 400, marginLeft: 4 }}>(선택)</span>
-            </label>
-            <textarea
-              id="invite-message"
-              className="tm-input"
-              value={form.message}
-              placeholder="함께 하고 싶은 이유를 적어 보세요."
-              rows={3}
-              maxLength={INVITE_MESSAGE_MAX_LENGTH}
-              onChange={(event) => form.onMessageChange(event.target.value)}
-              disabled={form.submitting}
-              style={{ resize: 'none', lineHeight: 1.5 }}
-            />
-          </div>
-          {form.error ? (
-            <div id="invite-email-error" className="tm-text-caption" role="alert" style={{ color: 'var(--red700)' }}>
-              {form.error}
-            </div>
-          ) : null}
-          {form.successMessage ? (
-            <div className="tm-text-caption" role="status" style={{ color: 'var(--green700)' }}>
-              {form.successMessage}
-            </div>
-          ) : null}
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <button
-              className="tm-btn tm-btn-md tm-btn-primary"
-              type="submit"
-              disabled={form.submitting}
-              style={{ minHeight: 44, minWidth: 100 }}
-            >
-              {form.submitting ? '보내는 중…' : '초대 보내기'}
-            </button>
-          </div>
-        </form>
-      </Card>
-
-      {/* 보낸 초대 목록 */}
-      <div className="tm-text-label" style={{ marginTop: 20 }}>보낸 초대</div>
-      <div className="tm-text-caption" style={{ marginTop: 3, marginBottom: 12 }}>아직 수락되지 않은 초대예요.</div>
-      {listLoading ? (
-        <div style={{ display: 'grid', gap: 12 }} aria-busy="true" aria-label="초대 목록 불러오는 중">
-          {[0, 1].map((i) => (
-            <div key={i} className="tm-review-skeleton" style={{ height: 64, borderRadius: 'var(--radius-field)' }} aria-hidden="true" />
-          ))}
-        </div>
-      ) : listError ? (
-        <EmptyState
-          title="초대 목록을 불러오지 못했어요"
-          sub="잠시 후 다시 시도해 주세요."
-          cta="다시 시도"
-          onCta={onRetry}
-        />
-      ) : items.length === 0 ? (
-        <EmptyState illustration={{ name: 'chat-empty' }} title="보낸 초대가 없어요" sub="이메일로 팀원을 초대하면 여기에 표시돼요." />
-      ) : (
-        <div style={{ display: 'grid', gap: 12 }}>
-          {items.map((item) => (
-            <div key={item.invitationId} className="tm-invitation-card">
-              <div className="tm-invitation-card-head">
-                <UserAvatar size={40} className="tm-member-initial" />
-                <div className="tm-invitation-meta">
-                  <span className="tm-invitation-meta-name">{item.displayName}</span>
-                  <span className="tm-invitation-meta-date">{formatTournamentDateTimeShort(item.createdAt) ?? '날짜 미정'} 초대</span>
-                </div>
-                {/* 비색상 지표: 텍스트 '초대 중' 병기 */}
-                <span className="tm-invitation-status tm-invitation-status-pending" aria-label="초대 상태: 초대 중">
-                  초대 중
-                </span>
-              </div>
-              {item.message ? (
-                <div className="tm-invitation-message">{item.message}</div>
-              ) : null}
-              <div className="tm-invitation-actions">
-                <button
-                  className="tm-btn tm-btn-sm tm-btn-danger"
-                  type="button"
-                  disabled={item.cancelPending}
-                  onClick={item.onCancel}
-                  aria-label={`${item.displayName}님 초대 취소`}
-                  style={{ minHeight: 44 }}
-                >
-                  {item.cancelPending ? '취소 중…' : '초대 취소'}
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* 지난 초대 — 목록에서 사라진 초대가 왜 없어졌는지(수락·거절·취소) 최근 30일만 남긴다 */}
-      {!listLoading && !listError && pastItems.length > 0 ? (
-        <>
-          <div className="tm-text-label" style={{ marginTop: 20 }}>지난 초대</div>
-          <div className="tm-text-caption" style={{ marginTop: 3, marginBottom: 12 }}>최근 30일에 끝난 초대예요.</div>
-          <ul aria-label="지난 초대" style={{ display: 'grid', gap: 12, listStyle: 'none', margin: 0, padding: 0 }}>
-            {pastItems.map((item) => (
-              <li key={item.invitationId} className="tm-invitation-card">
-                <div className="tm-invitation-card-head">
-                  <UserAvatar size={40} className="tm-member-initial" />
-                  <div className="tm-invitation-meta">
-                    <span className="tm-invitation-meta-name">{item.displayName}</span>
-                    <span className="tm-invitation-meta-date">{formatTournamentDateTimeShort(item.closedAt) ?? '날짜 미정'}</span>
-                  </div>
-                  <span className="tm-badge tm-badge-grey">{item.statusLabel}</span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-    </section>
-  );
-}
-
 function TeamSearchBar({ model }: { model: TeamListViewModel }) {
   return (
     <div className="tm-list-searchbar tm-team-searchbar">
@@ -2141,7 +1758,7 @@ function TeamSearchBar({ model }: { model: TeamListViewModel }) {
           </div>
         ) : null}
       </form>
-      <Link className="tm-list-filter-button" href={model.filterHref ?? '/teams?filter=1'} aria-label="필터">
+      <Link className="tm-list-filter-button" href={model.filterHref ?? '/teams?filter=1'} aria-label="필터" {...gaClick('filter_open')}>
         <FilterIcon size={21} strokeWidth={2} />
         {model.filterCount > 0 ? <span className="tm-list-filter-count tab-num">{model.filterCount}</span> : null}
       </Link>
@@ -2165,27 +1782,31 @@ function TeamFilterSheet({ model }: { model: TeamListViewModel }) {
             <div className="tm-text-subhead">필터</div>
             <div className="tm-text-caption" style={{ marginTop: 2 }}>정렬과 팀 조건을 조정해 보세요.</div>
           </div>
-          <Link className="tm-btn tm-btn-sm tm-btn-ghost" href={sheet.resetHref} style={{ color: 'var(--text-caption)' }}>초기화</Link>
+          <Link className="tm-btn tm-btn-sm tm-btn-ghost" href={sheet.resetHref} style={{ color: 'var(--text-caption)' }} {...gaClick('filter_reset')}>초기화</Link>
         </div>
-        {[
-          ['지역', sheet.regionOptions],
-          ['정렬', sheet.sortOptions],
-          ['성별 조건', sheet.genderOptions],
-          ['레벨', sheet.levelOptions],
-        ].map(([title, options]) => (
+        {([
+          ['팀원 모집', sheet.recruitingOptions, 'recruit'],
+          ['구하는 포지션', sheet.positionOptions, 'position'],
+          ['마감', sheet.deadlineOptions, 'deadline'],
+          ['지역', sheet.regionOptions, 'region'],
+          ['정렬', sheet.sortOptions, 'sort'],
+          ['성별 조건', sheet.genderOptions, 'gender'],
+          ['레벨', sheet.levelOptions, 'level'],
+        ] as const).filter(([title, options]) => options.length > 0 || (title === '구하는 포지션' && sheet.positionHint)).map(([title, options, kind]) => (
           <div key={title as string} className="tm-filter-section">
             <div className="tm-text-label">{title as string}</div>
             <div className="tm-filter-chip-wrap">
               {(options as Array<{ label: string; value: string; href: string; active?: boolean }>).map((option) => (
-                <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined}>{option.label}</Link>
+                <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined} {...gaClick('filter_chip', { option: kind })}>{option.label}</Link>
               ))}
             </div>
+            {title === '구하는 포지션' && sheet.positionHint ? <p className="tm-text-caption tm-recruit-filter-hint">{sheet.positionHint}</p> : null}
             {title === '지역' && sheet.regionNotice ? <RegionNotice notice={sheet.regionNotice} /> : null}
           </div>
         ))}
         <div className="tm-filter-actions">
           <Link className="tm-btn tm-btn-lg tm-btn-neutral" href={sheet.closeHref}>닫기</Link>
-          <Link className="tm-btn tm-btn-lg tm-btn-primary" href={sheet.applyHref}>적용하기</Link>
+          <Link className="tm-btn tm-btn-lg tm-btn-primary" href={sheet.applyHref} {...gaClick('filter_apply')}>적용하기</Link>
         </div>
       </BottomSheet>
     </>
@@ -2195,38 +1816,40 @@ function TeamFilterSheet({ model }: { model: TeamListViewModel }) {
 function RegionNotice({ notice }: { notice: NonNullable<NonNullable<TeamListViewModel['filterSheet']>['regionNotice']> }) {
   return (
     <p className="tm-text-caption tm-filter-region-notice">
-      {notice.text} · <Link className="tm-filter-region-notice-link" href={notice.link.href}>{notice.link.label}</Link>
+      {notice.text} · <Link className="tm-filter-region-notice-link" href={notice.link.href} data-sheet-exit="true">{notice.link.label}</Link>
     </p>
   );
 }
 
 /**
  * 고르는 화면의 카드라 네 줄로 고정한다 — 이름 / 종목 · 지역 · 성별 / 인원 · 수준 · 최근 3개월 경기 / 활동 일정.
- * 활동 일정(없으면 소개)은 비어 있어도 한 줄 자리를 비워 두어 모든 카드의 높이를 같게 맞춘다
+ * 활동 일정(없으면 소개)이 없으면 그 줄은 빼고, 카드 높이는 min-height 로 같게 맞춘 채 내용을 세로 가운데에 둔다
  * (설명이 있는 카드만 커서 줄마다 높이가 들쭉날쭉하던 문제 — alpha 390 에서 102px/124px 가 섞였다).
  * 팀장 이름은 비교 축이 아니라 팀 상세에서 본다.
  */
-function TeamCard({ team, fromHref }: { readonly team: TeamModel; readonly fromHref?: string }) {
+function TeamCard({ team, position }: { readonly team: TeamModel; readonly position: number }) {
   // 활동 일정과 소개 중 한 줄만. 둘 다 없으면 빈 줄로 둔다(자리는 유지).
   const extraLine = team.next.trim() || team.intro.trim();
   const subLine = [team.sport, team.region, teamCardGenderLabel(team.genderRule)].filter(Boolean).join(' · ');
 
+  // 상태 칩은 이름 옆이 아니라 카드 오른쪽 위 모서리에 둔다(작게·옅게) — 카드마다 칩 자리가 같다.
+  // '가입 가능' 은 목록에서 정보가 되지 않아 내지 않는다(alpha 실측 2026-09-07: 50팀 중 50팀이 같은 값).
+  // 예외(모집 마감·정원 마감)와 모집 중만 알린다. 모집 중은 열린 팀에만 붙는다(정원·가입 마감 팀은 서버가 모집을 내린다).
+  // 색만으로 알리지 않게 글자를 함께 쓴다.
+  const cornerBadge = team.status !== 'open'
+    ? { label: team.statusLabel, recruiting: false }
+    : team.recruiting ? { label: '모집 중', recruiting: true } : null;
+
   return (
-    <Link className="tm-team-card tm-team-card-compact tm-pressable" href={withFromPath(`/teams/${team.id}`, fromHref)}>
-      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+    <Link className="tm-team-card tm-team-card-compact tm-team-card-centered tm-pressable" href={`/teams/${team.id}`} {...gaClick('list_card', { section: 'list', position })}>
+      {cornerBadge ? (
+        <span className={`tm-team-card-corner-badge${cornerBadge.recruiting ? ' tm-team-card-corner-badge-recruiting' : ''}`}>{cornerBadge.label}</span>
+      ) : null}
+      <div className="tm-team-card-row" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
         <TeamAvatar teamId={team.id} name={team.name} logoUrl={team.logoUrl} size="lg" />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <div className="tm-text-body-lg line-clamp-1" style={{ minWidth: 0 }}>{team.name}</div>
-            {/* '가입 가능' 은 목록에서 정보가 되지 않는다 — alpha 실측(2026-09-07)에서
-                50팀 중 50팀이 같은 값이었고, 머리말에도 "50팀 · 가입 가능 50" 이 이미 있다.
-                예외(가입 닫힘·정원 마감)만 이름 옆 배지로 알린다. 점은 5px — 7px 는 글자(12px)에 비해 커 보였다. */}
-            {team.status !== 'open' ? (
-              <span className="tm-badge tm-badge-grey tm-team-card-status-badge" style={{ flexShrink: 0 }}>
-                <svg width="5" height="5" viewBox="0 0 5 5" aria-hidden="true" style={{ flexShrink: 0 }}><circle cx="2.5" cy="2.5" r="2.5" fill="currentColor" /></svg>
-                {team.statusLabel}
-              </span>
-            ) : null}
+            <div className={`tm-text-body-lg line-clamp-1 ${cornerBadge ? 'tm-team-card-name-with-badge' : ''}`} style={{ minWidth: 0 }}>{team.name}</div>
           </div>
           <div className="tm-text-caption" style={{ marginTop: 2 }}>{subLine}</div>
           <div className="tm-text-caption tm-team-card-meta" style={{ marginTop: 6 }}>
@@ -2244,7 +1867,9 @@ function TeamCard({ team, fromHref }: { readonly team: TeamModel; readonly fromH
               </span>
             ) : null}
           </div>
-          <div className="tm-text-caption tm-team-card-activity tm-team-card-activity-slot line-clamp-1" style={{ marginTop: 6 }}>{extraLine}</div>
+          {/* 활동 일정·소개가 없으면 줄 자체를 두지 않는다 — 빈 줄 자리가 남으면 정보가 위로 쏠리고 로고만 처져 보인다.
+              카드 높이는 .tm-team-card-compact 의 min-height 가 지키고, 내용은 카드 세로 가운데에 놓인다. */}
+          {extraLine ? <div className="tm-text-caption tm-team-card-activity line-clamp-1" style={{ marginTop: 6 }}>{extraLine}</div> : null}
         </div>
       </div>
     </Link>
@@ -2270,37 +1895,6 @@ function formatCapacity(team: Pick<TeamModel, 'capacity'>) {
    제목 x=40, 부제 x=197 로 같은 줄 양 끝), 공유 컴포넌트는 둘을 한 래퍼에 담아 세로로
    쌓는다. 값(17px/700)은 원래 같았지만 다음 변경 때 갈라질 자리였다 —
    DESIGN.md §2.1 "섹션 제목은 반드시 SectionTitle 프리미티브를 쓴다". */
-
-function formatTeamSports(items: string[]) {
-  return items.length ? items.join(' · ') : '종목 미정';
-}
-
-function InfoRow({
-  label,
-  value,
-  muted,
-  preserveLineBreaks,
-}: {
-  label: string;
-  value: string;
-  muted?: boolean;
-  preserveLineBreaks?: boolean;
-}) {
-  return (
-    <div className="tm-team-info-row">
-      <div className="tm-text-caption" style={{ color: 'var(--text-caption)', fontWeight: 600 }}>{label}</div>
-      <div
-        className="tm-text-body"
-        style={{
-          color: muted ? 'var(--text-muted)' : 'var(--text-strong)',
-          whiteSpace: preserveLineBreaks ? 'pre-line' : undefined,
-        }}
-      >
-        {value}
-      </div>
-    </div>
-  );
-}
 
 function InfoChips({ label, items }: { label: string; items: string[] }) {
   return (
@@ -2355,13 +1949,13 @@ function GenderRuleSelector({ value, onChange }: { value: string; onChange?: (va
   );
 }
 
-function TeamMembershipFeeField({ value, onChange }: { value?: number | null; onChange?: (value: number | null) => void }) {
+export function TeamMembershipFeeField({ value, optional, onChange }: { value?: number | null; optional?: boolean; onChange?: (value: number | null) => void }) {
   // '있음'인데 금액을 아직 안 적은 상태(null)를 칩이 기억해야 해서 따로 든다. 수정 화면은 값이 늦게 오므로 값도 함께 본다.
   const [pickedPaid, setPaid] = useState(false);
   const paid = pickedPaid || (value ?? 0) > 0;
   return (
     <div className="tm-create-field">
-      <div className="tm-text-label">회비</div>
+      <div className="tm-text-label">회비{optional ? <> <span className="tm-text-caption" style={{ fontWeight: 400 }}>(선택)</span></> : null}</div>
       <div className="tm-team-form-chip-row" role="group" aria-label="회비 선택">
         <button className={`tm-chip ${!paid && value === 0 ? 'tm-chip-active' : ''}`} type="button" aria-pressed={!paid && value === 0} onClick={() => { setPaid(false); onChange?.(0); }}>없음</button>
         <button className={`tm-chip ${paid ? 'tm-chip-active' : ''}`} type="button" aria-pressed={paid} onClick={() => { setPaid(true); onChange?.(null); }}>있음</button>
@@ -2370,7 +1964,7 @@ function TeamMembershipFeeField({ value, onChange }: { value?: number | null; on
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
           <span className="tm-text-body">월</span>
           <input
-            className="tm-create-input"
+            className="tm-create-input tm-field-text"
             inputMode="numeric"
             aria-label="월 회비(원)"
             placeholder="10,000"
@@ -2405,7 +1999,7 @@ function TeamLevelSelect({ value, editing, onChange }: { value: string; editing:
   );
 }
 
-function TeamCapacityField({ value, editing, min, onChange }: { value: number; editing: boolean; min?: number; onChange?: (value: number) => void }) {
+export function TeamCapacityField({ value, editing, min, optional, onChange }: { value: number; editing: boolean; min?: number; optional?: boolean; onChange?: (value: number) => void }) {
   // null은 기존 폼의 0으로 표현한다. 숫자일 때만 서버의 최소/현재 인원/최대 제약을 적용한다.
   const floor = Math.max(2, min ?? 2);
   const options = Array.from({ length: Math.max(0, 50 - floor + 1) }, (_, index) => index + floor);
@@ -2413,7 +2007,7 @@ function TeamCapacityField({ value, editing, min, onChange }: { value: number; e
 
   return (
     <div className="tm-create-field">
-      <div className="tm-text-label">정원</div>
+      <div className="tm-text-label">정원{optional ? <> <span className="tm-text-caption" style={{ fontWeight: 400 }}>(선택)</span></> : null}</div>
       <div className="tm-create-stepper">
         <button className="tm-create-stepper-button" type="button" aria-label="정원 한 명 줄이기" disabled={normalized <= floor || floor > 50} onClick={() => onChange?.(Math.max(floor, normalized - 1))}>−</button>
         <select className="tm-create-input tm-create-select-control" aria-label="정원" value={normalized} onChange={(event) => onChange?.(Number(event.target.value))}>
@@ -2432,10 +2026,12 @@ function TeamCapacityField({ value, editing, min, onChange }: { value: number; e
   );
 }
 
-function CreateField({ label, value, placeholder, suffix, multiline, rows, inputClassName, type = 'text', error, onChange }: { label: string; value: string; placeholder?: string; suffix?: string; multiline?: boolean; rows?: number; inputClassName?: string; type?: string; error?: string; onChange?: (value: string) => void }) {
+function CreateField({ label, value, placeholder, suffix, multiline, rows, inputClassName, type = 'text', error, lengthLimit, onChange }: { label: string; value: string; placeholder?: string; suffix?: string; multiline?: boolean; rows?: number; inputClassName?: string; type?: string; error?: string; lengthLimit?: number; onChange?: (value: string) => void }) {
   const errorId = useId();
+  const length = lengthLimit !== undefined ? submittedTextLength(value) : 0;
+  const overLimit = lengthLimit !== undefined && length > lengthLimit;
   const described = error ? { 'aria-invalid': true, 'aria-describedby': errorId } : {};
-  // 오류 문구는 label 밖에 둔다 — 안에 두면 입력칸 이름에 문구까지 섞여 읽힌다.
+  // 오류 문구·글자 수는 label 밖에 둔다 — 안에 두면 입력칸 이름에 문구까지 섞여 읽힌다.
   return (
     <>
       <label className="tm-create-field">
@@ -2445,6 +2041,7 @@ function CreateField({ label, value, placeholder, suffix, multiline, rows, input
           {suffix ? <span className="tm-text-caption">{suffix}</span> : null}
         </div>
       </label>
+      {lengthLimit !== undefined ? <div className="tm-text-caption" style={{ marginTop: 4, textAlign: 'right', color: overLimit ? 'var(--orange700)' : undefined }}>{length}/{lengthLimit}</div> : null}
       <FieldErrorText id={errorId} message={error} />
     </>
   );

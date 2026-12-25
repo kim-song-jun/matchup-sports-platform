@@ -36,6 +36,7 @@ export function toTeam(team: V1Team): TeamModel {
     tags: [levelTag, genderRule].filter(Boolean),
     level: levelTag === TEAM_LEVEL_UNSET_LABEL ? '' : levelTag,
     recentMatchCount: team.recentMatchCount,
+    recruiting: Boolean(team.recruitment),
     genderRule,
     // 소개가 없으면 **빈 값으로 둔다.** 예전엔 `{지역}에서 활동하는 {종목} 팀이에요.` 를
     // 만들어 넣었는데, 바로 윗줄(`풋살 · 서울 전체 · 4/24명`)과 같은 말이라 정보가 되지
@@ -97,7 +98,7 @@ export function buildTeamSportChips(
   fallback: TeamListViewModel,
   params: URLSearchParams,
   selectedSportId?: string,
-  masterSports?: Array<{ id: string; name: string }>,
+  masterSports?: Array<{ id: string; name: string; code?: string }>,
   showCounts = true,
   facets?: Pick<ListFacets, 'sports'>,
 ) {
@@ -107,8 +108,8 @@ export function buildTeamSportChips(
   // 그 값은 종목이 아니라 '가입 가능 / 내 주변 / 초보-중수 / 주 1회' 다 — 종목 필터 자리에
   // 종목이 아닌 라벨이 들어가 크롤러가 틀린 내용을 읽는다. 실제 팀 목록에서 종목명을 세어
   // 상위 4개를 쓰고, ID 를 모르므로 **링크는 아예 붙이지 않는다**(걸리지 않는 URL 을 만들지 않는다).
-  const fixedSports: Array<{ id?: string; name: string }> = masterSports?.length
-    ? masterSports.slice(0, 4).map((sport) => ({ id: sport.id, name: sport.name }))
+  const fixedSports: Array<{ id?: string; name: string; code?: string }> = masterSports?.length
+    ? masterSports.slice(0, 4).map((sport) => ({ id: sport.id, name: sport.name, code: sport.code }))
     : topSportNames(items).map((name) => ({ name }));
   const facetCounts = facets ? new Map(facets.sports.map(({ sportId, count }) => [sportId, count] as const)) : null;
   const totalFacetCount = facetCounts ? [...facetCounts.values()].reduce((sum, count) => sum + count, 0) : undefined;
@@ -123,7 +124,7 @@ export function buildTeamSportChips(
   const totalCount = facetCounts ? totalFacetCount : showCounts ? items.length : undefined;
 
   return [
-    { label: fallback.chips[0]?.label.replace(/\s+\d+$/, '') ?? '전체', ...(totalCount === undefined ? {} : { count: totalCount }), active: !selectedSportId, href: buildTeamHref(params, { sportId: null }) },
+    { label: fallback.chips[0]?.label.replace(/\s+\d+$/, '') ?? '전체', ...(totalCount === undefined ? {} : { count: totalCount }), active: !selectedSportId, href: buildTeamHref(params, { sportId: null }), sportKey: 'all' },
     ...fixedSports.map((sport) => {
       const count = countForSport(sport);
       return {
@@ -131,6 +132,7 @@ export function buildTeamSportChips(
         ...(count === undefined ? {} : { count }),
         active: sport.id !== undefined && selectedSportId === sport.id,
         ...(sport.id === undefined ? {} : { href: buildTeamHref(params, { sportId: sport.id }) }),
+        ...(sport.code === undefined ? {} : { sportKey: sport.code }),
       };
     }),
   ];
@@ -154,4 +156,17 @@ export function buildTeamHref(params: URLSearchParams, overrides: Record<string,
   });
   const queryString = next.toString();
   return queryString ? `/teams?${queryString}` : '/teams';
+}
+
+/**
+ * 만든 지 3개월(달력 기준)이 안 된 팀인가 — 팀 상세 '신생팀' 배지. 기준은 서버의 '최근 3개월'(`recentThreeMonthsSince`)과
+ * 같은 달력 3개월이다. 날짜가 없거나 읽을 수 없으면 배지를 달지 않는다.
+ */
+export function isNewTeam(createdAt: string | null | undefined, now: Date = new Date()): boolean {
+  if (!createdAt) return false;
+  const created = new Date(createdAt);
+  if (Number.isNaN(created.getTime())) return false;
+  const since = new Date(now.getTime());
+  since.setUTCMonth(since.getUTCMonth() - 3);
+  return created.getTime() >= since.getTime();
 }

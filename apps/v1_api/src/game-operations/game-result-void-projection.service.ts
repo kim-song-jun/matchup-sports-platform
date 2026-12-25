@@ -141,7 +141,7 @@ export class GameResultVoidProjectionService {
       where: { id: normalized.teamMatchId },
       select: { deletedAt: true },
     });
-    if (normalized.leagueId && match?.deletedAt && normalized.currentOfficialRevisionId === revisionId) {
+    if (match?.deletedAt && normalized.currentOfficialRevisionId === revisionId) {
       const applied = await tx.v1ProjectionWatermark.findFirst({ where: {
         projection: 'PUBLIC_OFFICIAL_RESULT', entityType: 'GAME', entityId: normalized.gameId,
         revisionId, sourceHash: normalized.sourceHash, status: 'APPLIED',

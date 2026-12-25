@@ -3,7 +3,6 @@ import { ConnectedStageView } from '@/components/tournaments/stages/connected-st
 
 import { useState, useEffect, useId, useRef } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
 import { ChevronRight, Trophy } from 'lucide-react';
 import { MatchVideos } from '@/components/tournaments/match-videos';
 import { Card, EmptyState, ErrorState } from '@/components/v1-ui/primitives';
@@ -13,8 +12,6 @@ import { v1Get } from '@/lib/api-client';
 import { TournamentFlowNav } from '@/components/tournaments/tournament-flow-nav';
 import { formatTournamentDateRangeShort, formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { isLeagueCompetition } from '@/lib/competition-kind';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
-import { withFromPath } from '@/lib/session-storage';
 import { competitionFixtureName } from '@/lib/tournament-round-label';
 import { bracketStageLabel } from '@/lib/bracket-stage-label';
 import { bracketTrackLabel, effectiveBracketTrack, orderedBracketTracks } from '@/lib/bracket-track';
@@ -448,6 +445,7 @@ const ROUND_LABEL_MAP: Record<string, string> = {
   round12: '12강', '12강': '12강',
   quarter: '8강', '8강': '8강',
   semi: '4강', '4강': '4강',
+  fifth_place: '5·6위전', '5·6위전': '5·6위전',
   third_place: '3·4위전', '3·4위전': '3·4위전',
 };
 
@@ -463,19 +461,17 @@ function KnockoutResultsTable({
   kindOf,
   labelOf,
   tournamentId,
-  fromHref,
 }: {
   fixtures: V1TournamentFixture[];
   kindOf: (fixture: V1TournamentFixture) => KnockoutKind | null;
   labelOf: (fixture: V1TournamentFixture) => string;
   tournamentId: string;
-  fromHref?: string;
 }) {
   if (fixtures.length === 0) return null;
 
   const semiByMatchup = new Map<string, V1TournamentFixture[]>();
   const finalFixtures: V1TournamentFixture[] = [];
-  const thirdFixtures: V1TournamentFixture[] = [];
+  const placementFixtures: V1TournamentFixture[] = [];
   const earlierFixtures: V1TournamentFixture[] = [];
 
   for (const f of fixtures) {
@@ -494,8 +490,9 @@ function KnockoutResultsTable({
       case 'quarter':
         earlierFixtures.push(f);
         break;
+      case 'fifth_place':
       case 'third_place':
-        thirdFixtures.push(f);
+        placementFixtures.push(f);
         break;
       case 'final':
         finalFixtures.push(f);
@@ -610,7 +607,7 @@ function KnockoutResultsTable({
     }
     return (
       <Link
-        href={withFromPath(`/tournaments/${tournamentId}/matches/${fixtureId}`, fromHref)}
+        href={`/tournaments/${tournamentId}/matches/${fixtureId}`}
         style={wrapperStyle}
         aria-label={`${home ?? '팀 정보 없음'} ${scoreLabel} ${away ?? '팀 정보 없음'}, 경기 상세 보기`}
       >
@@ -646,7 +643,7 @@ function KnockoutResultsTable({
       })}
 
       {/* ── 3·4위전 카드 ── */}
-      {thirdFixtures.map((f) => {
+      {placementFixtures.map((f) => {
         if (!f.result) return null;
         const { homeScore, awayScore, hasPenalty, homePenaltyScore, awayPenaltyScore } = f.result;
         const winner = getWinnerSide(f.result);
@@ -830,7 +827,7 @@ function VideoGallerySection({
   fixtures: V1TournamentFixture[];
   groups: V1TournamentDetail['groups'];
 }) {
-  const roundOrder: Record<string, number> = { final: 0, '결승': 0, third_place: 1, '3·4위전': 1, semi: 2, '4강': 2, group: 3, '조별리그': 3 };
+  const roundOrder: Record<string, number> = { final: 0, '결승': 0, third_place: 1, '3·4위전': 1, fifth_place: 1.5, '5·6위전': 1.5, semi: 2, '4강': 2, group: 3, '조별리그': 3 };
   const withVideos = fixtures
     .filter((f) => f.status === 'completed' && f.videos.length > 0)
     .sort((a, b) =>
@@ -891,10 +888,10 @@ function VideoGallerySection({
  * 폴백으로만 남긴다.
  */
 /** 결선 카드의 종류. 이 화면이 실제로 그릴 수 있는 세 가지뿐이다. */
-export type KnockoutKind = 'final' | 'semi' | 'quarter' | 'round16' | 'round12' | 'third_place';
+export type KnockoutKind = 'final' | 'semi' | 'quarter' | 'round16' | 'round12' | 'third_place' | 'fifth_place';
 
 /** 결선 섹션 정렬 순서(결승 → 3·4위전 → 4강 → 이전 라운드). */
-const KNOCKOUT_KIND_ORDER: Record<KnockoutKind, number> = { final: 0, third_place: 1, semi: 2, quarter: 3, round12: 4, round16: 5 };
+const KNOCKOUT_KIND_ORDER: Record<KnockoutKind, number> = { final: 0, third_place: 1, fifth_place: 1.5, semi: 2, quarter: 3, round12: 4, round16: 5 };
 
 /** 편성에 붙지 못한(groupId 없음/편성 삭제됨) 경기용 폴백 — 알려진 라벨만 인정한다. */
 const KNOCKOUT_KIND_BY_LABEL: Record<string, KnockoutKind> = {
@@ -903,6 +900,7 @@ const KNOCKOUT_KIND_BY_LABEL: Record<string, KnockoutKind> = {
   quarter: 'quarter', '8강': 'quarter',
   final: 'final', '결승': 'final',
   semi: 'semi', '4강': 'semi',
+  fifth_place: 'fifth_place', '5·6위전': 'fifth_place',
   third_place: 'third_place', '3·4위전': 'third_place',
 };
 
@@ -1000,11 +998,9 @@ function GroupFixtureStatusChip({ fixture }: { fixture: V1TournamentFixture }) {
 function GroupFixtureRow({
   tournamentId,
   fixture,
-  fromHref,
 }: {
   tournamentId: string;
   fixture: V1TournamentFixture;
-  fromHref?: string;
 }) {
   const result = fixture.result;
   const winner = result ? getWinnerSide(result) : null;
@@ -1018,7 +1014,7 @@ function GroupFixtureRow({
 
   return (
     <Link
-      href={withFromPath(`/tournaments/${tournamentId}/matches/${fixture.id}`, fromHref)}
+      href={`/tournaments/${tournamentId}/matches/${fixture.id}`}
       className="tm-res-match-row"
       style={{ minHeight: 44, textDecoration: 'none', color: 'inherit' }}
       aria-label={`${home} ${scoreLabel} ${away}, 경기 상세 보기`}
@@ -1052,7 +1048,7 @@ function GroupFixtureRow({
   );
 }
 
-export function GroupStageFixtures({ tournament, fromHref }: { tournament: V1TournamentDetail; fromHref?: string }) {
+export function GroupStageFixtures({ tournament }: { tournament: V1TournamentDetail }) {
   const panelId = useId();
   const [expanded, setExpanded] = useState(false);
 
@@ -1091,28 +1087,30 @@ export function GroupStageFixtures({ tournament, fromHref }: { tournament: V1Tou
           ▾
         </span>
       </button>
-      {expanded && (
-        <div id={panelId} style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {sections.length === 0 ? (
+      {/* 접혀 있어도 경기 목록은 서버 HTML 에 그려 두고 숨긴다 — 경기 상세로 가는 링크가 첫 HTML 에 실린다.
+          `hidden` 은 접근성 트리와 탭 순서에서도 빠지므로 접힘 상태의 화면은 그대로다. */}
+      <div id={panelId} hidden={!expanded} style={{ marginTop: 8, display: expanded ? 'flex' : 'none', flexDirection: 'column', gap: 12 }}>
+        {sections.length === 0 ? (
+          expanded ? (
             <EmptyState
               illustration={{ name: 'journey-done' }}
               title="조별리그 경기가 아직 등록되지 않았어요."
               sub="운영진이 조별 대진을 확정하면 이곳에서 경기를 확인할 수 있어요."
             />
-          ) : (
-            sections.map((section) => (
-              <div key={section.key}>
-                <div className="tm-res-group-label">{section.name} · {section.fixtures.length}경기</div>
-                <div className="tm-res-matches-block">
-                  {section.fixtures.map((fixture) => (
-                    <GroupFixtureRow key={fixture.id} tournamentId={tournament.id} fixture={fixture} fromHref={fromHref} />
-                  ))}
-                </div>
+          ) : null
+        ) : (
+          sections.map((section) => (
+            <div key={section.key}>
+              <div className="tm-res-group-label">{section.name} · {section.fixtures.length}경기</div>
+              <div className="tm-res-matches-block">
+                {section.fixtures.map((fixture) => (
+                  <GroupFixtureRow key={fixture.id} tournamentId={tournament.id} fixture={fixture} />
+                ))}
               </div>
-            ))
-          )}
-        </div>
-      )}
+            </div>
+          ))
+        )}
+      </div>
     </section>
   );
 }
@@ -1124,11 +1122,7 @@ export function ResultsPageContent({ tournament }: { tournament: V1TournamentDet
 function LegacyResultsPageContent({ tournament }: { tournament: V1TournamentDetail }) {
   // 결과(순위·결선·조별)와 경기 영상을 세그먼트 탭으로 분리
   const [activeTab, setActiveTab] = useState<'results' | 'videos'>('results');
-  // 대회 상세로 돌아가는 링크는 이 화면이 받은 from 을 그대로 잇는다.
-  const searchParams = useSearchParams();
-  const detailHref = withFromPath(`/tournaments/${tournament.id}`, searchParams.get('from'));
-  // 경기 상세로 들어가는 링크는 이 화면(받은 from 포함) 자신을 다음 출처로 넘긴다.
-  const resultsSelfHref = useCurrentHref();
+  const detailHref = `/tournaments/${tournament.id}`;
   const videosTotal = tournament.fixtures.reduce(
     (sum, f) => sum + (f.status === 'completed' ? f.videos.length : 0), 0,
   );
@@ -1313,12 +1307,12 @@ function LegacyResultsPageContent({ tournament }: { tournament: V1TournamentDeta
                   {splitFinalResults.map(result => <section key={result.track} aria-label={`${result.label} 경기`} className="min-w-0">
                     <h4 className="tm-hub-section-title" style={{ marginBottom: 12 }}>{result.label}</h4>
                     <KnockoutResultsTable fixtures={knockoutFixtures.filter(fixture => result.fixtures.some(item => item.id === fixture.id))} kindOf={knockoutKind}
-                      labelOf={fixtureLabel} tournamentId={tournament.id} fromHref={resultsSelfHref ?? undefined} />
+                      labelOf={fixtureLabel} tournamentId={tournament.id} />
                   </section>)}
-                </div> : <KnockoutResultsTable fixtures={knockoutFixtures} kindOf={knockoutKind} labelOf={fixtureLabel} tournamentId={tournament.id} fromHref={resultsSelfHref ?? undefined} />}
+                </div> : <KnockoutResultsTable fixtures={knockoutFixtures} kindOf={knockoutKind} labelOf={fixtureLabel} tournamentId={tournament.id} />}
               </>
             )}
-            <GroupStageFixtures tournament={tournament} fromHref={resultsSelfHref ?? undefined} />
+            <GroupStageFixtures tournament={tournament} />
           </div>
         </div>
       ))}

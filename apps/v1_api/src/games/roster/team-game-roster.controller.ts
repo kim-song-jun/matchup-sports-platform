@@ -27,13 +27,13 @@ export class TeamGameRosterController {
   }
 
   @Get('unavailability')
-  @ApiOperation({ summary: 'activeAt(없으면 지금)에 결장 중인 활동 팀원의 기간 — 취소 제외 (팀 활성 멤버·플랫폼 운영자)' })
+  @ApiOperation({ summary: 'activeAt(없으면 지금)에 결장 중인 활동 팀원의 기간, scope=upcoming 이면 아직 끝나지 않은 기간 전부 — 취소 제외 (팀 활성 멤버·플랫폼 운영자)' })
   activeUnavailability(
     @CurrentUser() user: V1AuthUser,
     @Param('teamId') teamId: string,
     @Query() query: TeamUnavailabilityQueryDto,
   ) {
-    return this.unavailability.listActive(user, teamId, query.activeAt);
+    return this.unavailability.listActive(user, teamId, query);
   }
 
   @Get('game-rosters')

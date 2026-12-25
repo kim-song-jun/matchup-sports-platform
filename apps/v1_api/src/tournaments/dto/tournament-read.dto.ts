@@ -50,6 +50,9 @@ export type PublicTournamentStatus = (typeof PUBLIC_TOURNAMENT_STATUSES)[number]
  * 대회 draft 는 여전히 안 샌다 — 반대로, 서비스의 그 묶음을 풀면 이 배열이 그대로 구멍이
  * 된다. 둘 중 서비스 쪽이 진짜 게이트다.
  */
+export const TOURNAMENT_PROMO_SURFACES = ['home', 'list'] as const;
+export type TournamentPromoSurface = (typeof TOURNAMENT_PROMO_SURFACES)[number];
+
 export const COMPETITION_LIST_STATUSES = [...PUBLIC_TOURNAMENT_STATUSES, 'draft'] as const;
 export type CompetitionListStatus = (typeof COMPETITION_LIST_STATUSES)[number];
 
@@ -103,6 +106,16 @@ export class TournamentListQueryDto {
   sportId?: string;
 
   /**
+   * 이 팀이 **참가 확정(`confirmed`)** 된 대회·리그만. 팀 상세의 "참가 중인 경기 > 대회" 탭이 쓴다.
+   * 공개 리그 목록의 `teamId`(`ListLeagueMatchesQueryDto`)와 같은 기준이라 공개 범위가 넓어지지 않는다 —
+   * 접수 전·접수 중 정규 리그는 참가팀을 감추므로 뺀다. 신청 중·대기·취소는 담지 않는다.
+   * 끝난 대회(종료·취소, 또는 마지막 날이 오늘(KST) 이전)도 뺀다 — `isCompetitionOver` 와 같은 기준(2026-12-07).
+   */
+  @IsOptional()
+  @IsUUID()
+  teamId?: string;
+
+  /**
    * 담을 종류. **기본값은 `tournament`** — 지금까지의 동작을 그대로 유지한다.
    *
    * 기본값을 `all` 로 두지 않은 이유: 이 파라미터만 들어가고 화면이 아직 두 종류를 그리지
@@ -124,11 +137,26 @@ export class TournamentListQueryDto {
   @MaxLength(100)
   preferRegionId?: string;
 
+  /** 대회·리그 이름 또는 장소 부분 일치(대소문자 무시). 매치·팀·리그 목록의 `query` 와 같은 길이 제한이다. 공개 범위·상태 조건 위에 더해 거른다. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  @Matches(/^[^\u0000]*$/u, { message: 'query 에 NUL 문자를 넣을 수 없어요.' })
+  query?: string;
+
   @IsOptional()
   // 성별 미지정(`null`)은 필터로 고르지 않는다(2026-11-06). 값이 비어 있는 옛 대회·리그는 성별 필터를 걸지 않을 때만 나온다.
   // 대회·리그 모두에 걸린다(2026-11-06) — 리그도 만들 때 성별을 고른다.
   @IsIn(['mixed', 'male', 'female'])
   genderCategory?: 'mixed' | 'male' | 'female';
+
+  /**
+   * 관리자가 홍보를 켠 것만(`home` = 홈 "오늘의 추천", `list` = 대회 목록 캐러셀). 공개 범위·상태 조건 위에 더해 거른다.
+   * 순서는 목록 순서 그대로라 홍보 우선순위 정렬은 화면이 한다.
+   */
+  @IsOptional()
+  @IsIn(TOURNAMENT_PROMO_SURFACES)
+  promo?: TournamentPromoSurface;
 
   @IsOptional()
   @IsString()

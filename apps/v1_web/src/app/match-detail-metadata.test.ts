@@ -32,9 +32,9 @@ describe('매치·팀매치 상세 메타 설명', () => {
   });
 
   it.each([
-    ['팀매치', teamMatchMetadata, 'tm-1'],
-    ['개인 매치', matchMetadata, 'm-1'],
-  ])('%s: 제목·설명에 든 전화번호는 description·og·twitter 모두에서 가려지고 시각은 남는다', async (_kind, generate, id) => {
+    ['팀매치', teamMatchMetadata, 'tm-1', '참가 문의는 ***-****-**** 로 주세요. 토요일 19:00 킥오프예요.'],
+    ['개인 매치', matchMetadata, 'm-1', '케이풋살파크 · 풋살 — 참가 문의는 ***-****-**** 로 주세요. 토요일 19:00 킥오프예요.'],
+  ])('%s: 제목·설명에 든 전화번호는 description·og·twitter 모두에서 가려지고 시각은 남는다', async (_kind, generate, id, description) => {
     fetchPublicV1.mockResolvedValue({
       ...detail,
       title: '010-1234-5678 팀장 주최 친선전',
@@ -43,13 +43,30 @@ describe('매치·팀매치 상세 메타 설명', () => {
 
     const meta = await generate({ params: Promise.resolve({ id }) });
 
-    const description = '참가 문의는 ***-****-**** 로 주세요. 토요일 19:00 킥오프예요.';
     expect(meta.description).toBe(description);
     expect(meta.openGraph?.description).toBe(description);
     expect(meta.twitter?.description).toBe(description);
     expect(meta.title).toBe('***-****-**** 팀장 주최 친선전');
-    expect(meta.openGraph?.title).toBe('***-****-**** 팀장 주최 친선전 | Teameet');
-    expect(meta.twitter?.title).toBe('***-****-**** 팀장 주최 친선전 | Teameet');
+    expect(meta.openGraph?.title).toBe('***-****-**** 팀장 주최 친선전 | 팀밋');
+    expect(meta.twitter?.title).toBe('***-****-**** 팀장 주최 친선전 | 팀밋');
     expect(JSON.stringify(meta)).not.toMatch(/010-1234-5678|1234-5678/);
+  });
+
+  it('개인 매치: 일시(KST)·장소·종목·인원·상태가 설명 앞에 오고 제목은 그대로다', async () => {
+    fetchPublicV1.mockResolvedValue({
+      ...detail,
+      startsAt: '2026-12-21T10:00:00.000Z',
+      capacity: 10,
+      participantCount: 6,
+      status: 'recruiting',
+      deadlineAt: null,
+    });
+
+    const meta = await matchMetadata({ params: Promise.resolve({ id: 'm-1' }) });
+
+    expect(meta.title).toBe('주말 친선전');
+    expect(meta.description).toMatch(/^12월 21일 \(월\) 19:00 · 케이풋살파크 · 풋살 · 모집 6\/10명 · 모집 중/);
+    expect(meta.openGraph?.description).toBe(meta.description);
+    expect(meta.twitter?.description).toBe(meta.description);
   });
 });

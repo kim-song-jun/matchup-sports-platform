@@ -23,9 +23,9 @@ import { DesktopScrollTop } from './desktop-scroll-top';
 import { scrollToTopOnTabRetap } from './scroll-restoration';
 import { BrandMark } from './brand-logo';
 import { AppBackLink } from './app-back-link';
-import { FromLink } from './from-link';
 import { NotificationBellLink } from './notification-bell';
 import { PullToRefresh } from './pull-to-refresh';
+import { gaClick } from '@/lib/click-analytics';
 
 export type V1NavTab = 'home' | 'matches' | 'tournaments' | 'teams' | 'my';
 
@@ -64,6 +64,8 @@ type AppChromeProps = {
   showNotifications?: boolean;
   hasNewNotification?: boolean;
   topbarActions?: ReactNode;
+  /** 데스크톱 페이지 헤더(`desktopHead`) 오른쪽 끝 — 모바일 머리줄의 `topbarActions` 가 데스크톱에서 숨는 자리를 잇는다. */
+  desktopHeadAction?: ReactNode;
   bottomNav?: boolean;
   topBar?: boolean;
   /**
@@ -118,6 +120,7 @@ function AppChromeInner({
   showNotifications = true,
   hasNewNotification = false,
   topbarActions,
+  desktopHeadAction,
   bottomNav = true,
   topBar = true,
   desktopHead = false,
@@ -172,7 +175,7 @@ function AppChromeInner({
             {topbarActions ?? (
               <>
                 {showSearch ? (
-                  <Link className="tm-btn tm-btn-icon tm-btn-ghost" href="/search" aria-label="검색" prefetch={false}>
+                  <Link className="tm-btn tm-btn-icon tm-btn-ghost" href="/search" aria-label="검색" prefetch={false} {...gaClick('nav_search')}>
                     <SearchIcon size={21} strokeWidth={2} />
                   </Link>
                 ) : null}
@@ -208,6 +211,7 @@ function AppChromeInner({
             ) : (
               <h1 className="tm-text-heading">{title}</h1>
             )}
+            {desktopHeadAction ? <div className="tm-desktop-page-head-action">{desktopHeadAction}</div> : null}
           </div>
         ) : null}
         {children}
@@ -240,11 +244,11 @@ function DesktopFooter() {
             prefetch를 꺼도 클릭 시 정상적으로 그때 받아오므로 기능 손실은 없다. */}
         <nav className="tm-desktop-footer-links" aria-label="푸터 링크">
           <Link href="/notices" prefetch={false}>공지사항</Link>
-          <FromLink href="/terms?document=terms" prefetch={false}>서비스 이용약관</FromLink>
-          <FromLink href="/terms?document=privacy" prefetch={false}>개인정보처리방침</FromLink>
-          <FromLink href="/terms?document=location" prefetch={false}>위치기반서비스 이용약관</FromLink>
-          <FromLink href="/terms?document=tournament-policy" prefetch={false}>대회 운영정책</FromLink>
-          <FromLink href="/terms?document=support" prefetch={false}>고객센터</FromLink>
+          <Link href="/terms?document=terms" prefetch={false}>서비스 이용약관</Link>
+          <Link href="/terms?document=privacy" prefetch={false}>개인정보처리방침</Link>
+          <Link href="/terms?document=location" prefetch={false}>위치기반서비스 이용약관</Link>
+          <Link href="/terms?document=tournament-policy" prefetch={false}>대회 운영정책</Link>
+          <Link href="/terms?document=support" prefetch={false}>고객센터</Link>
         </nav>
         <p className="tm-desktop-footer-copy">© 2026 Teameet</p>
       </div>
@@ -304,7 +308,7 @@ function BottomNav({ activeTab }: { activeTab?: V1NavTab }) {
           // (모바일 폭에서도 DesktopNav는 CSS로만 숨겨질 뿐 DOM에는 남아 있다). Next
           // 라우터 캐시는 URL 기준 공유라 DesktopNav 쪽 프리페치만으로 이 탭 클릭도
           // 그대로 빨라진다.
-          <Link key={id} className="tm-bottom-tab" href={href} aria-current={active ? 'page' : undefined} data-active={active} prefetch={false} onClick={scrollToTopOnTabRetap}>
+          <Link key={id} className="tm-bottom-tab" href={href} aria-current={active ? 'page' : undefined} data-active={active} prefetch={false} onClick={scrollToTopOnTabRetap} {...gaClick('nav_tab', { option: id })}>
             <Icon size={23} strokeWidth={active ? 2.2 : 1.7} />
             <span>{label}</span>
           </Link>
@@ -374,6 +378,7 @@ function DesktopNav({
               aria-current={active ? 'page' : undefined}
               data-active={active}
               onClick={scrollToTopOnTabRetap}
+              {...gaClick('nav_tab', { option: id })}
             >
               {label}
             </Link>
@@ -381,7 +386,7 @@ function DesktopNav({
         })}
       </div>
       <div className="tm-desktop-nav-actions">
-        <Link className="tm-desktop-nav-action" href="/search" aria-label="검색">
+        <Link className="tm-desktop-nav-action" href="/search" aria-label="검색" {...gaClick('nav_search')}>
           <SearchIcon size={20} strokeWidth={2} />
         </Link>
         <NotificationBellLink

@@ -1,12 +1,14 @@
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render as rtlRender, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { trackEvent } from '@/lib/analytics';
 import { v1Get } from '@/lib/api-client';
 import { useShellOverrideForRoute } from '@/components/v1-ui/shell-override';
 import type { V1TournamentDetail } from '@/types/api';
 import { TournamentDetailPageClient } from './tournament-detail-client';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import { queryImageBySrc } from '@/test/next-image';
 
 function render(ui: ReactElement) {
@@ -27,8 +29,7 @@ const tournamentApiMocks = vi.hoisted(() => ({
   useV1MyTeams: vi.fn(() => ({ data: undefined, isPending: true })),
 }));
 
-// 기본값은 빈 파라미터라 기존 테스트 동작은 그대로다 — `?from=` 테스트만 갈아끼운다.
-const searchParamsRef = vi.hoisted(() => ({ current: new URLSearchParams() }));
+const emptySearchParams = vi.hoisted(() => new URLSearchParams());
 
 vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-v1-api')>()),
@@ -61,7 +62,7 @@ vi.mock('next/navigation', () => ({
     push: vi.fn(),
     replace: vi.fn(),
   }),
-  useSearchParams: () => searchParamsRef.current,
+  useSearchParams: () => emptySearchParams,
 }));
 
 function makeTournament(overrides: Partial<V1TournamentDetail> = {}): V1TournamentDetail {
@@ -199,8 +200,8 @@ describe('TournamentDetailPageClient GA events', () => {
     render(<TournamentDetailPageClient tournamentId="tournament-1" />);
     expect(await screen.findByText('이 리그는 팀 단위로 신청해요')).toBeInTheDocument();
     expect(screen.queryByText('2시간 내 입금 확인')).not.toBeInTheDocument();
-    expect(screen.getAllByText(/^리그 일정 및 경기 방식/).length).toBeGreaterThan(0);
-    expect(screen.getByRole('region', { name: '리그 문의' })).toHaveTextContent('리그 문의는 회원가입');
+    expect(screen.getAllByText('일정·방식은 현장 사정으로 바뀔 수 있어요.').length).toBeGreaterThan(0);
+    expect(screen.getByRole('region', { name: '리그 문의' })).toBeInTheDocument();
     const flow = screen.getByRole('region', { name: '리그 진행 방식' });
     expect(flow).toHaveTextContent('시즌 종료');
     expect(flow).not.toHaveTextContent('상금');
@@ -392,7 +393,7 @@ describe('TournamentDetailPageClient — 참가 전 유의사항과 환불 정�
 // alpha 실측(2026-09-24): 데스크톱 "대회 목록으로" 헤더 링크가 항상 href="/tournaments"로
 // 고정돼 있었다 — 홈/활동기록 등 어디서 들어왔든 뒤로가기가 전체 대회 목록으로만
 // 나갔다(MD-QA #15 후속).
-describe('TournamentDetailPageClient — 뒤로가기 출처(?from=)', () => {
+describe('TournamentDetailPageClient — 뒤로가기 목적지', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     tournamentApiMocks.useV1MyRegistrations.mockReturnValue({ data: [] });
@@ -412,12 +413,10 @@ describe('TournamentDetailPageClient — 뒤로가기 출처(?from=)', () => {
     });
   });
 
-  afterEach(() => {
-    searchParamsRef.current = new URLSearchParams();
-  });
+  afterEach(() => __resetNavigationHistoryForTests());
 
-  it('?from=이 있으면 그 화면으로 돌아간다', async () => {
-    searchParamsRef.current = new URLSearchParams('from=%2Fhome');
+  it('다른 화면에서 들어오면 그 화면으로 돌아간다', async () => {
+    enterFrom('/home', '/tournaments/tournament-1');
 
     render(<TournamentDetailPageClient tournamentId="tournament-1" />);
 
@@ -425,29 +424,18 @@ describe('TournamentDetailPageClient — 뒤로가기 출처(?from=)', () => {
     expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/home');
   });
 
-  it('?from=이 없으면 전체 대회 목록으로 돌아간다', async () => {
+  it('공유 링크로 바로 열면 전체 대회 목록으로 돌아간다', async () => {
+    openColdTab('/tournaments/tournament-1');
+
     render(<TournamentDetailPageClient tournamentId="tournament-1" />);
 
     await screen.findByRole('heading', { level: 1, name: '테스트 대회' });
     expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/tournaments');
   });
 
-  // 상세 → 대진·결과 → 뒤로 → 상세 → 뒤로가 처음 출처(홈)까지 이어져야 한다.
-  it('받은 출처가 있으면 대진·결과 링크에 그 출처까지 담은 상세 URL 을 싣는다', async () => {
-    searchParamsRef.current = new URLSearchParams('from=%2Fhome');
+  it('다른 화면에서 들어와도 대진·결과·내 신청 링크에는 출처 꼬리가 붙지 않는다', async () => {
+    enterFrom('/home', '/tournaments/tournament-1');
 
-    render(<TournamentDetailPageClient tournamentId="tournament-1" />);
-
-    await screen.findByRole('heading', { level: 1, name: '테스트 대회' });
-    const childLinks = screen
-      .getAllByRole('link')
-      .map((link) => link.getAttribute('href') ?? '')
-      .filter((href) => /^\/tournaments\/tournament-1\/(bracket|results|my)/.test(href));
-    expect(childLinks.length).toBeGreaterThan(0);
-    childLinks.forEach((href) => expect(href).toContain(`?from=${encodeURIComponent('/tournaments/tournament-1?from=%2Fhome')}`));
-  });
-
-  it('출처 없이 들어오면 대진·결과 링크는 기존 그대로다', async () => {
     render(<TournamentDetailPageClient tournamentId="tournament-1" />);
 
     await screen.findByRole('heading', { level: 1, name: '테스트 대회' });
@@ -463,7 +451,6 @@ describe('TournamentDetailPageClient — 뒤로가기 출처(?from=)', () => {
 describe('TournamentDetailPageClient — 우리 팀 참가 카드(Task 180 R-1 A)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    searchParamsRef.current = new URLSearchParams();
     window.localStorage.setItem('teameet.v1.userId', 'captain');
     tournamentApiMocks.useV1Tournament.mockReturnValue({ data: makeTournament(), isPending: false, isError: false, error: null, refetch: vi.fn() });
     tournamentApiMocks.useV1Reviews.mockReturnValue({ data: undefined, isError: false, isPending: false, isFetching: false, refetch: vi.fn() });
@@ -485,7 +472,7 @@ describe('TournamentDetailPageClient — 우리 팀 참가 카드(Task 180 R-1 A
     expect(title.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('link', { name: '마포 FC 참가 선수 관리' })).toHaveAttribute(
       'href',
-      `/tournaments/tournament-1/registrations/reg-1/roster?from=${encodeURIComponent('/tournaments/tournament-1')}`,
+      '/tournaments/tournament-1/registrations/reg-1/roster',
     );
   });
 
@@ -633,19 +620,19 @@ describe('TournamentDetailPageClient — 리그 방식 일정', () => {
 
 describe('TournamentDetailPageClient — 대회 종류별 진행 안내', () => {
   const tournamentLeagueSteps = [
-    ['풀리그', '참가한 모든 팀이 서로 맞붙어요. 몇 번씩 맞붙는지는 대진표에서 확인할 수 있어요.'],
+    ['풀리그', '모든 팀이 서로 맞붙어요.'],
     ['순위 집계', '승점으로 순위를 가리고, 동점이면 대회가 정한 순서(맞대결·득실차 등)로 가려요.'],
     ['시상', '최종 순위에 따라 상금과 순위를 시상해요.'],
   ] as const;
   const seasonLeagueSteps = [
-    ['풀리그', '참가한 모든 팀이 서로 맞붙어요. 몇 번씩 맞붙는지는 대진표에서 확인할 수 있어요.'],
-    ['순위 집계', '승점으로 순위를 가리고, 동점이면 리그 공통 규정(골득실 → 다득점 → 승자승 → 최소 실점) 순서로 가려요.'],
-    ['시즌 종료', '확정된 경기 결과와 최종 순위를 확인해요. 시상이 있는 경우 리그 안내를 확인해 주세요.'],
+    ['풀리그', '모든 팀이 서로 맞붙어요.'],
+    ['순위 집계', '승점순, 같으면 골득실 → 다득점 → 승자승 → 최소 실점이에요.'],
+    ['시즌 종료', '확정 결과로 최종 순위를 정해요.'],
   ] as const;
   const groupSteps = [
     ['조별 리그', '같은 조 팀끼리 돌아가며 맞붙어 조 안에서 순위를 가려요.'],
     ['결선 진출', '각 조 상위 팀이 결선 토너먼트에 올라가요.'],
-    ['결선 토너먼트', '편성된 16강·12강·8강·4강 중 해당하는 단계를 거쳐 결승에서 우승팀을 가려요. 부전승 팀은 경기 없이 다음 단계로 올라가요.'],
+    ['결선 토너먼트', '단계를 거쳐 결승에서 우승팀을 가려요. 부전승 팀은 바로 다음 단계로 가요.'],
   ] as const;
   const knockoutSteps = [
     ['대진 편성', '참가 팀을 토너먼트 대진표에 배치해요.'],
@@ -655,7 +642,6 @@ describe('TournamentDetailPageClient — 대회 종류별 진행 안내', () => 
 
   beforeEach(() => {
     vi.clearAllMocks();
-    searchParamsRef.current = new URLSearchParams();
     window.localStorage.clear();
     tournamentApiMocks.useV1MyRegistrations.mockReturnValue({ data: [] });
     tournamentApiMocks.useV1MyTeams.mockReturnValue({ data: undefined, isPending: true });
@@ -756,9 +742,46 @@ describe('대회 상세 이미지 표시', () => {
     expect(queryImageBySrc(view.container, '/uploads/detail.webp')).not.toBeInTheDocument();
     expect(view.container.querySelector('.aspect-video')).not.toBeInTheDocument();
   });
-  it('업로드가 없으면 기본 종목 그래픽을 표시한다', () => {
-    tournamentApiMocks.useV1Tournament.mockReturnValue({ data: makeTournament({ showDetailImage: true }), isPending: false, isError: false });
+  it.each(['open', 'completed'] as const)('%s 상세는 업로드가 없으면 종목 공통 그림 칸을 만들지 않고 제목 블록이 첫 줄이에요', (status) => {
+    tournamentApiMocks.useV1Tournament.mockReturnValue({ data: makeTournament({ status, showDetailImage: true }), isPending: false, isError: false });
     const view = render(<TournamentDetailPageClient tournamentId="tournament-1" />);
-    expect(view.container.querySelector('.tm-campaign-media-fallback')).toBeInTheDocument();
+    expect(view.container.querySelector('.tm-campaign-media-fallback')).not.toBeInTheDocument();
+    expect(view.container.querySelector('.aspect-video')).not.toBeInTheDocument();
+    expect(view.container.querySelector('img[alt$="대표 이미지"]')).not.toBeInTheDocument();
+    const section = screen.getByRole('region', { name: '대회 기본 정보' });
+    expect(within(section.firstElementChild as HTMLElement).getByRole('heading', { level: 1, name: '테스트 대회' })).toBeInTheDocument();
+  });
+  it('저장된 사진이 깨져 못 불러오면 종목 그림으로 바꾸지 않고 사진 칸째 사라진다', () => {
+    tournamentApiMocks.useV1Tournament.mockReturnValue({ data: makeTournament({ coverImageUrl: '/uploads/broken.webp', showDetailImage: true }), isPending: false, isError: false });
+    const view = render(<TournamentDetailPageClient tournamentId="tournament-1" />);
+    const photo = queryImageBySrc(view.container, '/uploads/broken.webp');
+    expect(photo).toBeInTheDocument();
+    fireEvent.error(photo as HTMLImageElement);
+    expect(queryImageBySrc(view.container, '/uploads/broken.webp')).not.toBeInTheDocument();
+    expect(view.container.querySelector('.tm-campaign-media-fallback')).not.toBeInTheDocument();
+    expect(view.container.querySelector('.aspect-video')).not.toBeInTheDocument();
+  });
+  it.each([
+    { status: 'in_progress', expected: '0px' },
+    { status: 'open', expected: 'var(--spacing-3)' },
+  ] as const)('$status · 사진이 깨지면 제목 위 여백도 사진이 없을 때($expected)와 같아져요', ({ status, expected }) => {
+    tournamentApiMocks.useV1Tournament.mockReturnValue({ data: makeTournament({ status, coverImageUrl: '/uploads/broken.webp', showDetailImage: true }), isPending: false, isError: false });
+    const view = render(<TournamentDetailPageClient tournamentId="tournament-1" />);
+    const section = screen.getByRole('region', { name: '대회 기본 정보' });
+    expect(section.style.marginTop).toBe('20px');
+    fireEvent.error(queryImageBySrc(view.container, '/uploads/broken.webp') as HTMLImageElement);
+    expect(section.style.marginTop).toBe(expected);
+  });
+  // 제목 블록은 위 요소에서 20px 아래에서 시작한다. 진입 줄은 아래 여백(12px)+본문 상단 여백(8px)이 이미 그만큼이라 더하지 않는다.
+  it.each([
+    { status: 'in_progress', cover: null, expected: '0px', entryRow: true },
+    { status: 'open', cover: null, expected: 'var(--spacing-3)', entryRow: false },
+    { status: 'in_progress', cover: '/uploads/detail.webp', expected: '20px', entryRow: true },
+    { status: 'open', cover: '/uploads/detail.webp', expected: '20px', entryRow: false },
+  ] as const)('$status · 사진 $cover 일 때 제목 블록 위 여백은 $expected', ({ status, cover, expected, entryRow }) => {
+    tournamentApiMocks.useV1Tournament.mockReturnValue({ data: makeTournament({ status, coverImageUrl: cover, showDetailImage: true }), isPending: false, isError: false });
+    const view = render(<TournamentDetailPageClient tournamentId="tournament-1" />);
+    expect(Boolean(view.container.querySelector('.tm-tournament-detail-entry'))).toBe(entryRow);
+    expect(screen.getByRole('region', { name: '대회 기본 정보' }).style.marginTop).toBe(expected);
   });
 });

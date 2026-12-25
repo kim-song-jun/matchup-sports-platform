@@ -22,6 +22,8 @@ export const SMS_EVENT_TYPE = {
    * 보냈다"(남용 신호에 가깝다)라, 같은 타입으로 남기면 알람·관측에서 둘이 섞인다.
    */
   SEND_QUOTA_EXCEEDED: 'VERIFICATION_SEND_QUOTA_EXCEEDED',
+  /** 인증번호 문자의 하루(KST) 상한 도달 — 받는 번호 또는 요청 IP 기준. 모든 문자 발송 경로에 걸린다. */
+  DAILY_LIMIT_EXCEEDED: 'SMS_DAILY_LIMIT_EXCEEDED',
 } as const;
 
 export type SmsEventType = (typeof SMS_EVENT_TYPE)[keyof typeof SMS_EVENT_TYPE];

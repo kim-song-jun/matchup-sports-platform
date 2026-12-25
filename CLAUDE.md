@@ -110,9 +110,9 @@
     뒤처진 ref를 현행으로 착각하면 이미 고쳐진 것을 다시 고치거나 살아 있는 기능을 dead code로
     오진한다(실사례 2건).
   - **머지 후 (sync back)**: PR이 `origin/dev`에 머지되면 **그 즉시** 메인 작업트리
-    (`/Users/sungjun/Dev/projects/matchup-sports-platform`)의 로컬 `dev`를 따라잡힌다. 머지 하나당 한 번:
+    (첫 번째 worktree)의 로컬 `dev`를 따라잡힌다. 머지 하나당 한 번:
     ```bash
-    cd /Users/sungjun/Dev/projects/matchup-sports-platform
+    cd "$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
     git fetch origin dev -q && git merge --ff-only origin/dev
     ```
     미루면 조용히 벌어진다(실측: 131커밋 → 263커밋 뒤처진 상태로 발견). 사용자는 이 트리에서 직접
@@ -212,7 +212,7 @@ scripts/                  → release/(배포·버전 계약) · qa/(가드레�
 docs/                     → docs/README.md 가 폴더별 목적과 정본 문서 표를 가진다
 .github/                  → workflows/ · tasks/
 .claude/ .codex/          → 에이전트 정의(Claude / Codex)
-infra/load/               → k6 부하 테스트 하네스
+infra/monitoring/         → 운영 지표 수집·알림
 ```
 
 ## 기술 스택 (v1 실사용 기준)
@@ -233,7 +233,7 @@ infra/load/               → k6 부하 테스트 하네스
 | v1_web | 3013 (`apps/v1_web/package.json` dev 스크립트) | 3013 (`127.0.0.1` 바인딩, nginx 뒷단) |
 | v1_api | 8121 (`API_PORT \|\| 8121`, `apps/v1_api/src/main.ts`) | 8121 (`127.0.0.1` 바인딩, nginx 뒷단) |
 | game-operations worker | — | `WORKER_PORT` 기본 8122 |
-| v1_postgres | 컨테이너 내부 5432만(호스트 노출 없음) | 컨테이너 내부 |
+| v1_postgres | 컨테이너 내부 5432만(호스트 노출 없음) | alpha 만 컨테이너 내부(`docker-compose.alpha.yml`). 운영 DB 는 RDS |
 
 - 웹은 `/api/:path*`·`/uploads/:path*`를 API로 rewrite한다(`apps/v1_web/next.config.ts`,
   dev `http://localhost:8121` / prod `http://v1_api:8121`).
@@ -261,7 +261,6 @@ pnpm test:e2e:v1                       # Playwright — e2e/v1.config.ts (v1 스
   "낡은 테스트"로 읽지 않는다.
 - 통합 테스트 fixture: `apps/v1_api/test/fixtures/`, 헬퍼: `apps/v1_api/test/helpers/`.
 - 프론트 네트워크 모킹: MSW(`apps/v1_web/src/test/msw/`), lifecycle은 `apps/v1_web/vitest.setup.ts`.
-- 부하 테스트: `infra/load/`(k6).
 - `.env*`는 읽거나 출력하지 않는다. 파괴적 시드·리셋은 사용자가 명시할 때만.
 
 ## 아키텍처
@@ -434,6 +433,7 @@ pnpm test:e2e:v1                       # Playwright — e2e/v1.config.ts (v1 스
    **`generated no new comments`(clean) 나올 때까지 반복.**
    `429 rate_limit`이나 모델 세션 생성 실패는 분석 결과가 아니다. 재설정 시각 전 반복 요청하거나
    모델·계정·요금제·머지 규칙을 바꾸지 말고 외부 차단을 기록한다. 이전 head 리뷰나 별도 독립 리뷰를 최신 Copilot clean으로 표시하지 않는다.
+   사용자가 그 PR 에 대해 대체를 승인하면(2026-12-20 사용자 확정: 한도로 막힌 동안 「직접 리뷰하고 머지」) 최신 head 전체 diff 를 별도 리뷰 에이전트(읽기 전용 detached worktree)로 독립 리뷰해 real 지적만 고치고, 「Copilot 대신 직접 리뷰 — Copilot clean 아님」을 PR 코멘트로 남긴 뒤 머지할 수 있다.
 3. **300-파일 한도**: 변경 파일 300개 초과 시 Copilot 리뷰 거부. 커밋된 스크린샷 PNG가 원인이면
    **트리에서 `git rm`** — 갤러리 코멘트는 **SHA 고정 raw URL**
    (`raw.githubusercontent.com/<owner>/<repo>/<SHA>/...`)이라 그대로 렌더된다.
@@ -446,8 +446,6 @@ pnpm test:e2e:v1                       # Playwright — e2e/v1.config.ts (v1 스
    - 브라우저 검증·QA는 **항상 `ego-browser` 스킬(ego-lite)** 로 한다(2026-11-10 사용자 지시 — 전역 지침).
      Playwright MCP·내장 브라우저·Claude in Chrome 등 다른 browser-use 도구는 쓰지 않고, 서브에이전트·
      워크플로 에이전트에게 QA를 맡길 때도 프롬프트에 ego-lite 사용을 명시한다.
-     `.codex/qa-rules.md`의 "Headed Playwright MCP only" 절은 이 규칙과 충돌하는 옛 지침이므로
-     이 규칙이 우선하며, 해당 절은 후속 정리 대상이다.
      MD-QA 보드(`teameet.jmandu.kr/projects/1`) 조회·댓글도 같은 ego-lite 세션으로 한다.
      alpha에 실제 로그인해 사용자 흐름을 클릭으로 밟고 단계별 스크린샷·판정을 남긴다.
      API 실측은 보조 근거이고 PASS 판정은 화면으로 한다.

@@ -5,7 +5,11 @@ import { TeamMatchRecordEntry } from './team-match-shared-record';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { useCursorPagination, useCursorPaginationSnapshot } from '@/hooks/use-cursor-pagination';
+import { useListRegionPreference } from '@/hooks/use-list-region-preference';
+import { useListRegionHold } from '@/hooks/use-list-region-hold';
+import { listViewKey } from '@/lib/list-view-key';
 import {
   useV1ApplyTeamMatch,
   useV1ApproveTeamMatchApplication,
@@ -32,10 +36,10 @@ import { chatRoomHref } from '@/lib/chat-route';
 import { V1_LEVELS, levelRangeMatches, toLevelCodes, toggleLevelCode } from '@/lib/v1-levels';
 import type { V1TeamMatch, V1TeamMatchApiStatus, V1TeamMatchViewerState } from '@/types/api';
 import type { CursorListSeed } from '@/lib/public-list-seed';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { TEAM_MATCH_CANCELLED_LABEL, teamMatchApplicationStatusLabel } from '@/lib/v1-status-labels';
 import { gameRosterScreenPath } from '@/lib/game-roster-routes';
-import { getCurrentRedirectPath, getLoginPathForRedirect, sanitizeRedirectPath, withFromPath } from '@/lib/session-storage';
+import { getCurrentRedirectPath, getLoginPathForRedirect } from '@/lib/session-storage';
 // 호스트팀뿐 아니라 승인된 상대팀 매니저도 자기 사이드 라인업을 관리할 수 있다 — 이 판단은
 // team-match-lineup.service.ts의 loadContext()와 완전히 동일한 규칙이라 그 규칙을 그대로
 // 재현해둔 순수 함수를 라인업 모듈에서 재사용한다(새로 만들지 않음).
@@ -61,6 +65,7 @@ import type { TeamMatchDetailViewModel, TeamMatchListViewModel, TeamMatchModel }
 import {
   getTeamMatchDetailViewModel,
   getTeamMatchListViewModel,
+  getTeamMatchDetailErrorViewModel,
   getTeamMatchStateViewModel,
 } from './team-matches.view-model';
 import {
@@ -84,6 +89,10 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
   const selectedGenderRule = toGenderRuleFilter(searchParams.get('genderRule'));
   const selectedLevels = toLevelCodes(searchParams.get('levelCodes') ?? searchParams.get('levels'));
   const selectedKind = toTeamMatchKind(searchParams.get('kind'));
+  // 활동 지역 우선 — 각 상태 묶음 안에서 내 지역 팀 매치가 먼저다(걸러 내지 않고 묶음 순서·정렬은 그대로). 이 목록에는 지역 필터가 없다.
+  const regionPreference = useListRegionPreference({ listId: 'team-matches', applicable: true, noun: '팀 매치', viewKey: listViewKey(searchParams) });
+  const preferRegionId = regionPreference.preferRegionId;
+  const prefer = useMemo(() => (preferRegionId ? { preferRegionId } : undefined), [preferRegionId]);
   // 요약 줄의 '모집 중 N'을 누르면 지금 신청할 수 있는 매치만 본다(서버 recruitingOnly).
   const recruitingOnly = searchParams.get('recruitingOnly') === '1';
   const filterOpen = searchParams.get('filter') === '1';
@@ -133,12 +142,15 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
   // 서버는 20건씩 커서 페이지네이션인데(team-matches.service.ts) 예전엔 이 화면이 단발
   // useQuery로 첫 페이지만 받아 21번째부터는 볼 방법이 없었다(감사 결함 — matches-client.tsx의
   // 같은 수정과 동일 패턴, tournaments/tournaments-list-client.tsx 의 "더 보기" 누적 방식을 따른다).
-  const teamMatchFiltersKey = teamMatchFilters ? JSON.stringify(teamMatchFilters) : '';
+  // 보이는 목록을 읽는 조회의 필터 = 사용자가 고른 필터 + 내 지역 기준. 기준이 바뀌면(로그인·프로필이 도착하면) 새 기준의 1페이지부터 다시 쌓는다 —
+  // 커서는 그 순서의 토큰이다. 건수(facets)는 순서와 무관해 teamMatchFilters 그대로 쓴다.
+  const listFilters = useMemo(() => (teamMatchFilters || prefer ? { ...teamMatchFilters, ...prefer } : undefined), [teamMatchFilters, prefer]);
+  const teamMatchFiltersKey = listFilters ? JSON.stringify(listFilters) : '';
   // 필터 되감기·상세 복귀 복원은 매치·대회 목록과 같은 훅이다(useCursorPagination).
   const { cursor, accumulated, setPagination, snapshotKey } = useCursorPagination<V1TeamMatch>(
     v1Keys.teamMatchesAll(),
     teamMatchFiltersKey,
-    (savedCursor) => v1Keys.teamMatches(savedCursor ? { ...teamMatchFilters, cursor: savedCursor } : teamMatchFilters),
+    (savedCursor) => v1Keys.teamMatches(savedCursor ? { ...listFilters, cursor: savedCursor } : listFilters),
   );
   const loadedPageCursorsKey = useMemo(() => [...snapshotKey, 'loaded-page-cursors'] as const, [snapshotKey]);
   useEffect(() => {
@@ -146,14 +158,23 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
       queryClient.setQueryData(loadedPageCursorsKey, []);
     }
   }, [accumulated.length, cursor, loadedPageCursorsKey, queryClient]);
-  const allQueryFilters = useMemo(() => (!teamMatchFilters && cursor ? { cursor } : undefined), [teamMatchFilters, cursor]);
-  const filteredQueryFilters = useMemo(
-    () => (teamMatchFilters ? (cursor ? { ...teamMatchFilters, cursor } : teamMatchFilters) : undefined),
-    [teamMatchFilters, cursor],
+  const allQueryFilters = useMemo(
+    () => (teamMatchFilters || !(cursor || prefer) ? undefined : { ...prefer, ...(cursor ? { cursor } : {}) }),
+    [teamMatchFilters, cursor, prefer],
   );
-  // matches-client.tsx 와 같다 — seed 는 cursor 없는 무필터 키에만 맞는다.
+  const filteredQueryFilters = useMemo(
+    () => (teamMatchFilters ? { ...teamMatchFilters, ...prefer, ...(cursor ? { cursor } : {}) } : undefined),
+    [teamMatchFilters, cursor, prefer],
+  );
+  // matches-client.tsx 와 같다 — seed 는 cursor 없는 무필터 키에만 맞는다. 내 지역 순서를 읽는 동안에도 seed 를 placeholder 로 보여 주다가
+  // 새 순서가 도착하면 바꿔 끼운다(빈 화면 없음).
   const allQuery = useV1TeamMatches(allQueryFilters, {
-    seed: allQueryFilters ? undefined : seed?.page,
+    seed: !teamMatchFilters && cursor ? undefined : seed?.page,
+    // Only the plain first page is the seed's own request (facets aside); a region order or a cursor is another one.
+    seedFetchedAt: allQueryFilters === undefined ? seed?.fetchedAt : undefined,
+    regionShown: regionPreference.hold.revealed,
+    defaultOrder: regionPreference.hold.defaultOrder,
+    refetchInterval: 15_000,
     refetchOnWindowFocus: 'always',
   });
   // 상단 숫자(전체·오늘·모집 중)와 종목 칩은 서버가 센 전체 건수다 — 불러온 20개만 세면 "전체 20"처럼 작게 보였다.
@@ -166,15 +187,21 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
   }, [teamMatchFilters]);
   const filteredQuery = useV1TeamMatches(
     filteredQueryFilters,
-    { enabled: Boolean(teamMatchFilters), refetchOnWindowFocus: 'always' },
+    { enabled: Boolean(teamMatchFilters), defaultOrder: regionPreference.hold.defaultOrder, refetchInterval: 15_000, refetchOnWindowFocus: 'always' },
   );
   // 무필터 첫 화면은 서버 seed(includeFacets)가 같은 숫자를 이미 갖고 있다.
-  const facetPage = useV1TeamMatches(facetFilters, { seed: teamMatchFilters ? undefined : seed?.page, refetchInterval: false, refetchOnWindowFocus: 'always' }).data;
+  // Only the counts are read here, and the seed carries the same unfiltered counts.
+  const facetPage = useV1TeamMatches(facetFilters, {
+    seed: teamMatchFilters ? undefined : seed?.page,
+    seedFetchedAt: teamMatchFilters ? undefined : seed?.fetchedAt,
+    refetchOnWindowFocus: 'always',
+  }).data;
   const facets = facetPage?.facets;
   const totalCount = facetPage?.pageInfo?.totalCount;
   const recentSearches = useV1RecentSearches();
   const recordSearch = useV1RecordSearch();
   const query = teamMatchFilters ? filteredQuery : allQuery;
+  const regionHold = useListRegionHold(regionPreference.hold, query.isPending || query.isPlaceholderData, Boolean(query.data));
 
   useCursorPaginationSnapshot(snapshotKey, { cursor, accumulated }, query);
 
@@ -191,7 +218,7 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
       if (queryKey[1] !== 'team-matches' || !isTeamMatchFilterRecord(queryKey[2])) return false;
       const pageFilters = { ...queryKey[2] };
       delete pageFilters.cursor;
-      return sameTeamMatchFilters(pageFilters, teamMatchFilters ?? {});
+      return sameTeamMatchFilters(pageFilters, listFilters ?? {});
     };
     const matchingQueries = queryClient.getQueryCache().findAll({ queryKey: v1Keys.teamMatchesAll() }).filter((cachedQuery) => matchesFilters(cachedQuery.queryKey));
     const pageByCursor = new Map<string | undefined, (typeof matchingQueries)[number]>();
@@ -308,7 +335,7 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
   // 다음 페이지 요청만 "불러오는 중"이다 — 15초 배경 폴링(isFetching)은 버튼과 무관하다.
   const loadMorePending = Boolean(cursor) && (query.isPlaceholderData || (cursorPageUnavailable && query.isFetching));
   // seed(placeholder)가 떠 있는 동안에는 첫 페이지 검증 전이라 seed 의 낡은 커서를 따라가지 않게 잠근다.
-  const loadMoreLocked = query.isPlaceholderData;
+  const loadMoreLocked = query.isPlaceholderData || regionHold.state === 'on';
   const handleLoadMore = () => {
     if (loadMorePending || loadMoreLocked) return;
     if (loadMoreError) {
@@ -340,7 +367,7 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
   };
   // 로딩 중(items === undefined)에는 mock matches를 렌더하지 않는다.
   // base.matches는 존재하지 않는 ID(team-match-1~4)를 가리켜, 로딩 중에 클릭하면 404로 이어진다.
-  // #5: isLoading=true를 넘겨 TeamMatchListPageView가 EmptyState 대신 PageSkeleton을 렌더하게 한다.
+  // #5: isLoading=true를 넘겨 TeamMatchListPageView가 EmptyState 대신 행 스켈레톤을 렌더하게 한다.
   const model: TeamMatchListViewModel = items
     ? {
         ...base,
@@ -359,6 +386,8 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
         }),
         matches: visibleItems.map((item, index) => toTeamMatch(item, base.matches[index] ?? base.matches[0])),
         summary,
+        regionPriorityNotice: regionPreference.notice,
+        regionHold,
         hasNext,
         onLoadMore: handleLoadMore,
         loadMorePending,
@@ -382,6 +411,7 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
         }),
         matches: [],
         summary,
+        regionPriorityNotice: regionPreference.notice,
         // #5: 로딩 중임을 명시 — 빈/로딩 구분. isPending 인 이유는 matches-client.tsx 같은 자리.
         isLoading: query.isPending,
       };
@@ -420,11 +450,9 @@ export function TeamMatchDetailPageClient({ teamMatchId, seed }: { teamMatchId: 
     refetchOnWindowFocus: 'always',
   });
   const recordParams = useSearchParams();
-  // topBar:false라 셸 뒤로가기가 없다 — 페이지가 직접 그리는 모바일·데스크톱 링크
-  // (team-matches-page.tsx)가 이 값을 쓴다. public-profile-client.tsx와 같은 `?from=` 패턴.
-  const fromPath = sanitizeRedirectPath(recordParams.get('from'));
-  // 하위 화면(수정·참석명단·결과)에서 돌아와도 처음 출처가 남도록, 받은 출처가 있을 때만 자기 URL 을 싣는다.
-  const chainFrom = fromPath ? withFromPath(`/team-matches/${teamMatchId}`, fromPath) : null;
+  // topBar:false라 셸 뒤로가기가 없다 — 페이지가 직접 그리는 모바일 링크(team-matches-page.tsx)가
+  // 이 탭에서 들어온 화면(origin)으로 돌아가는 데 쓴다.
+  const fromPath = useBackOrigin();
   const rawViewerState = query.data ? getViewerState(query.data) : 'none';
   const canManageHostTeam = query.data?.viewer?.manageableHostTeam === true;
   // 플랫폼이 생성한 모집은 HOME/AWAY 배정 뒤에도 운영 주체가 플랫폼이다.
@@ -500,14 +528,14 @@ export function TeamMatchDetailPageClient({ teamMatchId, seed }: { teamMatchId: 
     if (!query.data || !chatAvailable || autoResolvedChatRef.current === teamMatchId) return;
     autoResolvedChatRef.current = teamMatchId;
     resolveChatRoom.mutate(
-      { targetType: 'team_match', targetId: teamMatchId },
+      { targetType: 'team_match', targetId: teamMatchId, automatic: true },
       // 이 자동 resolve는 조용히 실패해도 된다(다시 열면 재시도되고, 배너까지 띄우면
       // 페이지 진입만으로 매번 에러가 뜬다) — 그래도 삼키지 않고 로그는 남긴다.
       { onError: (e) => console.warn('team match chat auto-resolve failed', e) },
     );
   }, [query.data, resolveChatRoom, teamMatchId, chatAvailable]);
 
-  if (query.isError) return <TeamMatchStatePageView model={{ ...getTeamMatchStateViewModel('error'), retry: () => void query.refetch(), backHref: fromPath ?? undefined }} />;
+  if (query.isError) return <TeamMatchStatePageView model={{ ...getTeamMatchDetailErrorViewModel(query.error, () => void query.refetch()), backHref: fromPath ?? undefined }} />;
 
   // 데이터가 오기 전에는 하드코딩 목업(`fallback`)을 화면 전체로 렌더하지 않는다 —
   // 목업 제목·주소·참가자가 실제 값처럼 보여 사용자가 잘못 읽던 결함이었다.
@@ -526,11 +554,11 @@ export function TeamMatchDetailPageClient({ teamMatchId, seed }: { teamMatchId: 
   const apiStatus = query.data.status as V1TeamMatchApiStatus;
   const requestedCount = applications.data?.items.filter((item) => item.status === 'requested').length ?? 0;
   const approvedOpponent = query.data.approvedOpponentTeam ?? null;
-  const lineupAction = isCancelled ? undefined : buildLineupAction(teamMatchId, ownTeamId, query.data.gameId ?? null, isLeagueFixture, chainFrom);
-  const resultAction = seeding ? undefined : buildResultAction(teamMatchId, displayStatus, canManageHostTeam, canManageOpponentTeam, isLeagueFixture, chainFrom);
+  const lineupAction = isCancelled ? undefined : buildLineupAction(teamMatchId, ownTeamId, query.data.gameId ?? null, isLeagueFixture);
+  const resultAction = seeding ? undefined : buildResultAction(teamMatchId, displayStatus, canManageHostTeam, canManageOpponentTeam, isLeagueFixture);
   const reviewAction = buildReviewAction(teamMatchId, displayStatus, isParticipantMember);
   const scheduleLabel = seeding ? null : modelScheduleLabel(query.data);
-  const manageHref = canManageMatchListing ? withFromPath(`/team-matches/${teamMatchId}/edit`, chainFrom) : undefined;
+  const manageHref = canManageMatchListing ? `/team-matches/${teamMatchId}/edit` : undefined;
   const lineupState = attendanceLineup.data?.state;
   const lineupSubmitted = lineupAction?.kind === 'attendance' && attendanceLineup.isSuccess ? lineupState === 'SUBMITTED' || lineupState === 'LOCKED' : null;
   // 진행 체크리스트는 자기 편을 아는 참가팀 팀장·매니저에게만 — 일반 팀원은 하단 바의 후기 입구로 충분하다.
@@ -621,20 +649,22 @@ export function TeamMatchDetailPageClient({ teamMatchId, seed }: { teamMatchId: 
           setActionError(null);
           approveApplication.mutate(
             { applicationId },
-            { onError: (e) => setActionError(extractErrorMessage(e, '승인 처리에 실패했어요. 다시 시도해 주세요.')) },
+            // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알리니 카드에 같은 뜻을 겹쳐 그리지 않는다(null).
+            { onError: (e) => setActionError(extractErrorMessageUnlessGated(e, '승인 처리에 실패했어요. 다시 시도해 주세요.')) },
           );
         },
         (applicationId) => {
           setActionError(null);
           rejectApplication.mutate(
             { applicationId },
-            { onError: (e) => setActionError(extractErrorMessage(e, '거절 처리에 실패했어요. 다시 시도해 주세요.')) },
+            { onError: (e) => setActionError(extractErrorMessageUnlessGated(e, '거절 처리에 실패했어요. 다시 시도해 주세요.')) },
           );
         },
         approveApplication.isPending || rejectApplication.isPending,
       ),
     },
     mode: toDetailMode(viewerState, displayStatus),
+    reportable: !seeding && !canManageHostTeam,
     detailBackHref: fromPath ?? '/team-matches',
     applyLabel: seeding
       ? '불러오는 중'
@@ -700,6 +730,7 @@ export function TeamMatchDetailPageClient({ teamMatchId, seed }: { teamMatchId: 
       : null,
     // 진행 체크리스트와 같은 편 판정 — 호스트 팀도 관리하면 호스트 편이다.
     viewerOnApplicantSide: !canManageHostTeam && (canManageOpponentTeam || viewerState === 'approved'),
+    viewerIsParticipant: seeding ? undefined : isParticipantMember || canManageHostTeam || canManageOpponentTeam || viewerState === 'approved',
     applyTeamPicker,
     resultAction,
     operateAction: !seeding &&
@@ -732,7 +763,7 @@ export function TeamMatchDetailPageClient({ teamMatchId, seed }: { teamMatchId: 
             { targetType: 'team_match', targetId: teamMatchId },
             {
               onSuccess: (room) => router.push(chatRoomHref(room.roomId, room.route)),
-              onError: (e) => setChatError(extractErrorMessage(e, '채팅방을 열지 못했어요. 다시 시도해 주세요.')),
+              onError: (e) => setChatError(extractErrorMessageUnlessGated(e, '채팅방을 열지 못했어요. 다시 시도해 주세요.')),
             },
           );
         }
@@ -743,7 +774,7 @@ export function TeamMatchDetailPageClient({ teamMatchId, seed }: { teamMatchId: 
     applyConfirm: applyAction && applyAction === withdrawApplication ? TEAM_MATCH_WITHDRAW_CONFIRM : undefined,
   };
 
-  return <TeamMatchDetailPageView model={model} recordEntry={query.data.gameId ? <TeamMatchRecordEntry teamMatchId={teamMatchId} detailOnly={recordParams.get('view') === 'detail'} fromHref={fromPath} /> : undefined} />;
+  return <TeamMatchDetailPageView model={model} recordEntry={query.data.gameId ? <TeamMatchRecordEntry teamMatchId={teamMatchId} detailOnly={recordParams.get('view') === 'detail'} /> : undefined} />;
 }
 
 
@@ -1114,15 +1145,14 @@ function buildLineupAction(
   ownTeamId: string | null,
   gameId: string | null,
   isLeagueFixture: boolean,
-  chainFrom: string | null,
 ): TeamMatchDetailViewModel['lineupAction'] {
   if (ownTeamId === null) return undefined;
   if (!isLeagueFixture) {
-    return { kind: 'attendance', href: withFromPath(`/team-matches/${teamMatchId}/lineup`, chainFrom) };
+    return { kind: 'attendance', href: `/team-matches/${teamMatchId}/lineup` };
   }
   // 리그 대진의 참석명단 저장은 서버가 409(ROSTER_MANAGED_BY_ADJUSTMENTS)로 막는다.
   if (gameId === null) return undefined;
-  return { kind: 'match-roster', href: withFromPath(gameRosterScreenPath(ownTeamId, gameId), chainFrom) };
+  return { kind: 'match-roster', href: gameRosterScreenPath(ownTeamId, gameId) };
 }
 
 // Task 17: entry point into /team-matches/:id/result(/approval). 친선 팀매치에서만
@@ -1145,25 +1175,24 @@ function buildResultAction(
   canManageHostTeam: boolean,
   canManageOpponentTeam: boolean,
   isLeagueFixture: boolean,
-  chainFrom: string | null = null,
 ): TeamMatchDetailViewModel['resultAction'] {
   if (status !== 'matched' && status !== 'completed') return null;
   if (isLeagueFixture) {
     if (!canManageHostTeam && !canManageOpponentTeam) return null;
     // 양쪽 진입점이 같은 읽기 전용 화면으로 합류하므로(/result/approval 도 마찬가지)
     // 상대팀을 approval 경로로 돌리는 건 의미 없는 우회다.
-    return { label: '경기 결과 보기', href: withFromPath(`/team-matches/${teamMatchId}/result`, chainFrom) };
+    return { label: '경기 결과 보기', href: `/team-matches/${teamMatchId}/result` };
   }
   if (canManageHostTeam) {
     return {
       label: status === 'completed' ? '경기 결과 보기' : '경기 기록 보기',
-      href: withFromPath(`/team-matches/${teamMatchId}/result`, chainFrom),
+      href: `/team-matches/${teamMatchId}/result`,
     };
   }
   if (canManageOpponentTeam) {
     return {
       label: status === 'completed' ? '경기 결과 보기' : '경기 기록 보기',
-      href: withFromPath(`/team-matches/${teamMatchId}/result/approval`, chainFrom),
+      href: `/team-matches/${teamMatchId}/result/approval`,
     };
   }
   return null;
@@ -1258,7 +1287,7 @@ function getApplyAction({
   // 종목도 이 경기 종목으로 채운다: 다른 종목 팀은 SPORT_MISMATCH 라 돌아와도 고를 수 없다.
   if (hasNoTeam) {
     const createPath = sportId ? `/teams/new?sportId=${encodeURIComponent(sportId)}` : '/teams/new';
-    return async () => { redirectTo(withFromPath(createPath, getCurrentRedirectPath())); };
+    return async () => { redirectTo(createPath); };
   }
   return undefined;
 }

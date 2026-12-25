@@ -13,6 +13,8 @@ import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { optimizedCssUrl, responsiveBackgroundImageVars } from '@/lib/assets';
 import { SportIllustration } from '@/components/v1-ui/sport-illustration';
 import { MatchTypeSegment } from '@/components/v1-ui/match-type-segment';
+import { ListRegionNotice } from '@/components/v1-ui/list-region-notice';
+import { ListRegionHold } from '@/components/v1-ui/list-region-hold';
 import { ListSummaryCounts } from '@/components/v1-ui/list-summary-counts';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { CreateField, FieldErrorText, GenderRuleSelector, MissingFieldsBanner } from '@/components/v1-ui/create-form-fields';
@@ -23,15 +25,18 @@ import type {
   MatchListViewModel,
   MatchStateViewModel,
 } from './matches.types';
+import { ReportMenu } from '@/components/report/report-menu';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
-import { withFromPath } from '@/lib/session-storage';
 import { PlaceCard } from '@/components/v1-ui/place-card';
 import { PlacePicker } from '@/components/v1-ui/place-picker';
+import { RequiredFieldsNote, RequiredMark } from '@/components/v1-ui/required-mark';
+import { MATCH_TEXT_LIMITS } from '@/lib/create-form-limits';
 import { PLACE_NAME_MAX_LENGTH } from '@/lib/place';
 import type { V1MatchApiStatus, V1PlaceView } from '@/types/api';
 import { extractErrorMessage } from '@/lib/error-message';
 import { matchGenderRuleLabel } from '@/lib/v1-status-labels';
+import { gaClick } from '@/lib/click-analytics';
+import { isMatchFieldRequired, type MatchFieldKey } from './matches.validation';
 
 /*
  * 사진이 그려지는 자리의 가장 넓은 CSS 폭(px). optimizedCssUrl 이 2배 밀도 폭으로 올려 받는다.
@@ -105,16 +110,12 @@ export function MatchListPageView({ model }: { model: MatchListViewModel }) {
   // 밀어넣는다(§1b, home-page.tsx의 동일 패턴 참조).
   // 필터 시트가 열려 있으면 FAB 이 시트 하단 버튼·칩을 가리므로 올리지 않는다.
   useShellOverride({ floatingSlot: model.filterSheet?.open ? undefined : <MatchCreateFloatingButton /> });
-  // 상세의 뒤로가기가 검색어·필터가 걸린 이 목록 URL 로 돌아오게 카드마다 출처로 싣는다.
-  // 쿼리 없는 목록은 상세 뒤로가기의 fallback 이 이미 같은 곳이라 싣지 않는다(공개 첫 HTML 의 카드 링크를 깨끗하게 유지).
-  const currentHref = useCurrentHref();
-  const listFromHref = currentHref?.includes('?') ? currentHref : null;
   return (
     <>
       {/* Desktop-only page header with inline "매치 만들기" CTA */}
       <div className="tm-match-desktop-header tm-show-desktop">
         <h1 className="tm-text-heading tm-match-desktop-header-title">매치</h1>
-        <Link className="tm-match-desktop-create-btn" href="/matches/new/sport" aria-label="새 매치 만들기">
+        <Link className="tm-match-desktop-create-btn" href="/matches/new/sport" aria-label="새 매치 만들기" {...gaClick('match_create_start')}>
           <PlusIcon size={18} strokeWidth={2.5} aria-hidden="true" />
           매치 만들기
         </Link>
@@ -132,19 +133,14 @@ export function MatchListPageView({ model }: { model: MatchListViewModel }) {
           {/* summary.urgent = status==='open'(모집중) 매치 수 — '마감'은 의미 반대였음(WS11 Rank6) */}
           <ListSummaryCounts summary={model.summary} />
         </div>
+        <ListRegionNotice notice={model.regionPriorityNotice} />
         {/* team-matches-page.tsx #5와 동일 — 로딩 중(isLoading)엔 PageSkeleton, 완료 후
             비어 있으면 EmptyState. 이 분기 없이는 필터를 바꿔 새 쿼리가 도는 동안에도
             "조건에 맞는 매치가 없어요"가 잠깐 뜬다(실제로는 아직 응답을 못 받은 상태). */}
         {model.isLoading ? (
           <PageSkeleton />
         ) : model.matches.length ? (
-          <>
-            <MatchFeatureRail matches={model.matches.filter((match) => match.image).slice(0, 6)} fromHref={listFromHref} />
-            <div className="tm-match-card-stack">
-              {model.matches.map((match) => <MatchRowItem key={match.id} match={match} fromHref={listFromHref} />)}
-            </div>
-            <MatchNearbyRail matches={model.nearbyMatches ?? []} fromHref={listFromHref} />
-          </>
+          <MatchListCards model={model} />
         ) : (
           /* EmptyState must be a sibling of .tm-match-card-stack, not nested inside it —
              the stack becomes a 2-up/3-up CSS grid on desktop (matches.css), and a single
@@ -155,9 +151,10 @@ export function MatchListPageView({ model }: { model: MatchListViewModel }) {
             fill
             illustration={{ name: 'matches-empty' }}
             title="조건에 맞는 매치가 없어요"
-            sub="다른 종목을 선택하거나 전체 매치로 돌아가면 모집 중인 매치를 볼 수 있어요."
+            sub="다른 종목이나 지역을 골라 보세요."
             cta={model.filterCount > 0 || model.sports.some((sport) => sport.active && sport.label !== '전체') ? '전체 매치 보기' : undefined}
             ctaHref="/matches"
+            ctaTracking={gaClick('empty_cta')}
           />
         )}
         {/* 서버는 20건씩 커서로 자르는데(matches.service.ts) 예전엔 여기서 더 볼 방법이
@@ -172,6 +169,7 @@ export function MatchListPageView({ model }: { model: MatchListViewModel }) {
               className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block tm-load-more"
               disabled={model.loadMorePending || model.loadMoreLocked}
               onClick={model.onLoadMore}
+              {...gaClick('load_more')}
             >
               {model.loadMorePending ? '불러오는 중…' : model.loadMoreError ? '다시 불러오기' : '더 보기'}
             </button>
@@ -190,12 +188,12 @@ export function MatchStatePageView({ model }: { model: MatchStateViewModel }) {
   // 재사용은 override 메커니즘엔 영향 없음). title은 에러 상태에 따라 달라지는 런타임 값이라
   // override로 밀어넣는다.
   useShellOverride({ title: model.title });
-  // /matches/:id에서 ?from=으로 들어왔다면 그 출처로, 없으면 전체 목록으로(MD-QA #15 후속).
+  // /matches/:id에서 들어왔다면 그 화면(origin)으로, 없으면 전체 목록으로(MD-QA #15 후속).
   const backHref = model.backHref ?? '/matches';
   return (
     <>
-      {/* 데스크톱: 기존 자체 헤더(뒤로가기+제목) 유지. AppBackLink는 `?from=`을 직접 읽으므로
-          fallback은 출처 없을 때의 고정 목적지만 준다. */}
+      {/* 데스크톱: 기존 자체 헤더(뒤로가기+제목) 유지. AppBackLink가 들어온 화면(origin)으로 가고
+          fallback은 들어온 화면이 없을 때의 고정 목적지다. */}
       <div className="tm-desktop-page-head tm-show-desktop">
         <AppBackLink className="tm-desktop-back" fallbackHref="/matches">
           <ChevronLeftIcon size={20} strokeWidth={2.2} aria-hidden="true" />
@@ -224,7 +222,7 @@ export function MatchStatePageView({ model }: { model: MatchStateViewModel }) {
         )}
         {model.state === 'joined' ? (
           <div className="tm-match-card-stack" style={{ marginTop: 20 }}>
-            {model.matches.map((match) => <MatchRowItem key={match.id} match={match} />)}
+            {model.matches.map((match, index) => <MatchRowItem key={match.id} match={match} position={index + 1} />)}
           </div>
         ) : null}
       </div>
@@ -233,9 +231,36 @@ export function MatchStatePageView({ model }: { model: MatchStateViewModel }) {
 }
 
 
+/** 순서를 따르는 카드 전부(눈에 띄는 매치 · 목록 · 인접 매치) — 지역 순서가 정해지기 전에는 함께 가린다. */
+function MatchListCards({ model }: { model: MatchListViewModel }) {
+  const cards = (
+    <>
+      <MatchFeatureRail matches={model.matches.filter((match) => match.image).slice(0, 6)} />
+      <div className="tm-match-card-stack">
+        {model.matches.map((match, index) => <MatchRowItem key={match.id} match={match} position={index + 1} />)}
+      </div>
+      <MatchNearbyRail matches={model.nearbyMatches ?? []} />
+    </>
+  );
+  if (!model.regionHold) return cards;
+  return (
+    <ListRegionHold hold={model.regionHold} skeleton={<MatchRowsSkeleton count={model.matches.length} />}>
+      {cards}
+    </ListRegionHold>
+  );
+}
+
+function MatchRowsSkeleton({ count }: { count: number }) {
+  return (
+    <div className="tm-match-card-stack">
+      {Array.from({ length: count }, (_, index) => <div key={index} className="tm-skeleton tm-match-row-skeleton" />)}
+    </div>
+  );
+}
+
 function MatchCreateFloatingButton() {
   return (
-    <Link className="tm-floating-fab" href="/matches/new/sport" aria-label="매치 만들기">
+    <Link className="tm-floating-fab" href="/matches/new/sport" aria-label="매치 만들기" {...gaClick('match_create_start')}>
       <PlusIcon size={25} strokeWidth={2.2} />
     </Link>
   );
@@ -290,8 +315,11 @@ export function MatchDetailPageSkeleton() {
 export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDetailViewModel; lifecyclePanel?: React.ReactNode }) {
   const { match, mode } = model;
   const [heroMessage, setHeroMessage] = useState('');
+  const fixedCtaRef = useRef<HTMLDivElement>(null);
+  useCreateCtaSpace(fixedCtaRef);
   const locked = mode === 'pending' || mode === 'approved' || mode === 'closed' || match.status === 'full';
   const canRunAction = Boolean(model.onApply);
+  const applyTracking = model.startsApply ? gaClick('match_apply_start') : undefined;
   const cta = model.applyLabel ?? (mode === 'mine' ? '매치 관리' : mode === 'approved' ? '승인 완료' : mode === 'pending' ? '신청 취소' : mode === 'closed' || match.status === 'full' ? '신청 마감' : '참가 신청');
   const ctaTone = mode === 'pending' ? 'tm-btn-warning' : mode === 'approved' ? 'tm-btn-success' : locked ? 'tm-btn-neutral' : 'tm-btn-primary';
   // [P2] 마감 시각이 지나 닫힌 매치(lifecycleStatus==='closed')만 정확히 구분한다 — 정원이
@@ -328,6 +356,11 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
     : match.lifecycleStatus === 'completion_pending'
       ? <StateCard tone="orange" title={mode === 'mine' ? '종료 확인이 필요해요' : '경기 종료를 확인하고 있어요'} body={mode === 'mine' ? '참여 여부를 확인한 뒤 매치를 완료해 주세요.' : '호스트가 참여 여부를 확인하면 완료 상태로 바뀌어요.'} />
       : null;
+  const endedNoticeCard = model.endedNotice ? <StateCard tone="orange" title={model.endedNotice.title} body={model.endedNotice.body} /> : null;
+  // 신청 버튼 바로 위 — 본문이 아니라 버튼 옆에 둬야 거절 알림으로 들어온 사람이 스크롤 없이 이유를 보고 누른다.
+  const rejectedNoticeCard = model.rejectedNotice
+    ? <StateCard tone="orange" title={model.rejectedNotice.title} body={model.rejectedNotice.body} style={{ marginTop: 0, marginBottom: 12 }} />
+    : null;
   const isPostStartLifecycle = match.lifecycleStatus === 'in_progress' || match.lifecycleStatus === 'completion_pending';
   const approvedStateCard = model.noShow
     ? <StateCard tone="grey" title="불참으로 기록됐어요" body="호스트가 불참으로 확인한 경기예요. 개인 경기 기록과 후기 대상에서 빠져요." />
@@ -362,8 +395,8 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
 
   return (
     <>
-      {/* Desktop: back link + match title (mobile topbar is hidden on desktop). AppBackLink
-          reads `?from=` itself, so the fallback is only the no-from default. */}
+      {/* Desktop: back link + match title (mobile topbar is hidden on desktop). AppBackLink goes to
+          the screen this one was entered from; the fallback is the default when there is none. */}
       <div className="tm-desktop-page-head tm-show-desktop">
         <AppBackLink className="tm-desktop-back" fallbackHref="/matches">
           <ChevronLeftIcon size={20} strokeWidth={2.2} aria-hidden="true" />
@@ -372,17 +405,9 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
       </div>
 
       <article className="tm-match-detail tm-content-enter">
-        {/* 사진이 없으면 그래픽을 위, 카피를 아래로 쌓는다(영상 pCc9GspeYfg 02 의 4칸 모듈).
-            예전에는 사진 히어로와 같은 면에 그래픽을 우하단 구석으로 얹어 아이콘 버튼·오버레이
-            텍스트와 자리를 다퉜다 — alpha 에서 실제로 겹쳐 한 번 옮긴 자리다. */}
-        <div className={`tm-match-detail-hero${match.image ? ' tm-responsive-bg' : ' tm-match-detail-hero-stack'}`} style={match.image ? responsiveBackgroundImageVars(match.image, MATCH_DETAIL_HERO_NARROW_PX, MATCH_DETAIL_HERO_WIDE_PX) : undefined}>
-          {match.image ? null : (
-            <div className="tm-match-hero-graphic">
-              {/* 이 자리는 176px(≥1024 208px)이라 agy-3d-graphic 기준의 "큰 자리"다 —
-                  오브젝트 셋(삼각 구도) 판을 쓴다. 목록 썸네일(76px)은 둘짜리 기본 판을 쓴다. */}
-              <SportIllustration sport={match.sport} sizes="(min-width: 1024px) 208px, 176px" variant="hero" />
-            </div>
-          )}
+        {/* 사진이 없으면 그림 칸 없이 배지·제목부터 시작한다(종목은 배지가 말한다).
+            뒤로가기·공유는 얹힐 면이 없어 카피 위 첫 줄에 둔다. */}
+        <div className={`tm-match-detail-hero${match.image ? ' tm-responsive-bg' : ' tm-match-detail-hero-plain'}`} style={match.image ? responsiveBackgroundImageVars(match.image, MATCH_DETAIL_HERO_NARROW_PX, MATCH_DETAIL_HERO_WIDE_PX) : undefined}>
           <div className="tm-match-detail-overlay">
             <div className="tm-match-hero-actions" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               {/* Mobile back button — hidden on desktop (desktop back is in the page head above) */}
@@ -390,7 +415,8 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
                 <ChevronLeftIcon size={22} strokeWidth={2.2} />
               </Link>
               <div style={{ display: 'flex', gap: 4, marginLeft: 'auto' }}>
-                <button className="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" type="button" aria-label="공유" onClick={() => runHeroAction(model.onShare, '링크를 복사했어요')}><ShareIcon size={20} /></button>
+                <button className="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" type="button" aria-label="공유" onClick={() => runHeroAction(model.onShare, '링크를 복사했어요')} {...gaClick('detail_share')}><ShareIcon size={20} /></button>
+                {model.reportable ? <ReportMenu target={{ type: 'match', id: match.id }} triggerClassName="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" /> : null}
               </div>
             </div>
             <div>
@@ -445,6 +471,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
                 0원으로 단정하지 않는다, team-matches의 '비용 미정' 관례와 같은 이유). */}
             {match.costNote ? <InfoRow label="참가비" value={match.costNote} /> : null}
             {lifecycleCard}
+            {endedNoticeCard}
             {mode === 'pending' && !isPostStartLifecycle ? (
               <>
                 <StateCard tone="orange" title="승인 대기" body="호스트가 신청을 확인하고 있어요." />
@@ -494,9 +521,10 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
                 <span className="tm-text-label">{model.statusLabel ?? (model.completed ? '참여 완료' : match.actionLabel)}</span>
               </div>
             )}
+            {rejectedNoticeCard}
             <div className="tm-match-detail-desktop-cta-actions">
               {showChat ? (
-                <Button loading={model.chatPending} disabled={!model.onChat} onClick={model.onChat} size="lg" type="button" variant="neutral">
+                <Button loading={model.chatPending} disabled={!model.onChat} onClick={model.onChat} size="lg" type="button" variant="neutral" {...gaClick('detail_chat')}>
                   {model.chatLabel ?? '채팅'}
                 </Button>
               ) : null}
@@ -513,6 +541,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
                   size="lg"
                   type="button"
                   variant={ctaTone === 'tm-btn-primary' ? 'primary' : ctaTone === 'tm-btn-warning' ? 'warning' : ctaTone === 'tm-btn-success' ? 'success' : 'neutral'}
+                  {...applyTracking}
                 >
                   {cta}
                 </Button>
@@ -535,6 +564,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
           <InfoRow label="성별 조건" value={match.gender} />
           {match.costNote ? <InfoRow label="참가비" value={match.costNote} /> : null}
           {lifecycleCard}
+          {endedNoticeCard}
           {mode === 'pending' && !isPostStartLifecycle ? (
             <>
               <StateCard tone="orange" title="승인 대기" body="호스트가 신청을 확인하고 있어요." />
@@ -573,7 +603,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
       </article>
 
       {/* Mobile-only fixed CTA — hidden on desktop (CSS: .tm-match-detail + .tm-fixed-cta) */}
-      <div className="tm-fixed-cta tm-match-detail-fixed-cta tm-hide-desktop">
+      <div ref={fixedCtaRef} className="tm-fixed-cta tm-match-detail-fixed-cta tm-hide-desktop">
         {isDeadlinePassedClosed ? null : (
           <div className="tm-match-detail-fixed-cta-state">
             <span className="tm-text-caption">{mode === 'mine' ? '내가 만든 매치' : '신청 상태'}</span>
@@ -584,9 +614,10 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
             )}
           </div>
         )}
+        {rejectedNoticeCard}
         <div className={showChat || mode === 'mine' ? 'tm-match-detail-fixed-cta-actions tm-match-detail-fixed-cta-actions-split' : 'tm-match-detail-fixed-cta-actions'}>
           {showChat ? (
-            <Button loading={model.chatPending} disabled={!model.onChat} onClick={model.onChat} size="lg" type="button" variant="neutral">
+            <Button loading={model.chatPending} disabled={!model.onChat} onClick={model.onChat} size="lg" type="button" variant="neutral" {...gaClick('detail_chat')}>
               {model.chatLabel ?? '채팅'}
             </Button>
           ) : null}
@@ -600,6 +631,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
               size="lg"
               type="button"
               variant={ctaTone === 'tm-btn-primary' ? 'primary' : ctaTone === 'tm-btn-warning' ? 'warning' : ctaTone === 'tm-btn-success' ? 'success' : 'neutral'}
+              {...applyTracking}
             >
               {cta}
             </Button>
@@ -746,7 +778,7 @@ function MatchSearchBar({ query, filterCount, search, filterHref = '/matches?fil
           </div>
         ) : null}
       </form>
-      <Link className="tm-list-filter-button" href={filterHref} aria-label="필터">
+      <Link className="tm-list-filter-button" href={filterHref} aria-label="필터" {...gaClick('filter_open')}>
         <FilterIcon size={21} strokeWidth={2} />
         {filterCount > 0 ? <span className="tm-list-filter-count tab-num">{filterCount}</span> : null}
       </Link>
@@ -767,13 +799,13 @@ function MatchFilterSheet({ model }: { model: MatchListViewModel }) {
             <div className="tm-text-subhead">필터</div>
             <div className="tm-text-caption" style={{ marginTop: 2 }}>원하는 조건으로 매치를 걸러볼 수 있어요</div>
           </div>
-          <Link className="tm-btn tm-btn-sm tm-btn-ghost" href={sheet.resetHref} style={{ color: 'var(--text-caption)' }}>초기화</Link>
+          <Link className="tm-btn tm-btn-sm tm-btn-ghost" href={sheet.resetHref} style={{ color: 'var(--text-caption)' }} {...gaClick('filter_reset')}>초기화</Link>
         </div>
         <div className="tm-filter-section">
           <div className="tm-text-label">지역</div>
           <div className="tm-filter-chip-wrap">
             {sheet.regionOptions.map((option) => (
-              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? true : undefined}>{option.label}</Link>
+              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? true : undefined} {...gaClick('filter_chip', { option: 'region' })}>{option.label}</Link>
             ))}
           </div>
         </div>
@@ -781,7 +813,7 @@ function MatchFilterSheet({ model }: { model: MatchListViewModel }) {
           <div className="tm-text-label">정렬</div>
           <div className="tm-filter-chip-wrap">
             {sheet.sortOptions.map((option) => (
-              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? true : undefined}>{option.label}</Link>
+              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? true : undefined} {...gaClick('filter_chip', { option: 'sort' })}>{option.label}</Link>
             ))}
           </div>
         </div>
@@ -789,7 +821,7 @@ function MatchFilterSheet({ model }: { model: MatchListViewModel }) {
           <div className="tm-text-label">성별 조건</div>
           <div className="tm-filter-chip-wrap">
             {sheet.genderOptions.map((option) => (
-              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? true : undefined}>{option.label}</Link>
+              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? true : undefined} {...gaClick('filter_chip', { option: 'gender' })}>{option.label}</Link>
             ))}
           </div>
         </div>
@@ -797,13 +829,13 @@ function MatchFilterSheet({ model }: { model: MatchListViewModel }) {
           <div className="tm-text-label">레벨</div>
           <div className="tm-filter-chip-wrap">
             {sheet.levelOptions.map((option) => (
-              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? true : undefined}>{option.label}</Link>
+              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? true : undefined} {...gaClick('filter_chip', { option: 'level' })}>{option.label}</Link>
             ))}
           </div>
         </div>
         <div className="tm-filter-actions">
           <Link className="tm-btn tm-btn-lg tm-btn-neutral" href={sheet.closeHref}>닫기</Link>
-          <Link className="tm-btn tm-btn-lg tm-btn-primary" href={sheet.applyHref}>적용하기</Link>
+          <Link className="tm-btn tm-btn-lg tm-btn-primary" href={sheet.applyHref} {...gaClick('filter_apply')}>적용하기</Link>
         </div>
       </BottomSheet>
     </>
@@ -818,7 +850,7 @@ function SportSelector({ sports }: { sports: MatchListViewModel['sports'] }) {
         const content = <>{sport.label} <span className="tab-num">{sport.count}</span></>;
 
         return sport.href ? (
-          <Link key={sport.label} className={className} href={sport.href} aria-current={sport.active ? 'page' : undefined}>
+          <Link key={sport.label} className={className} href={sport.href} aria-current={sport.active ? 'page' : undefined} {...gaClick('sport_chip', { option: sport.key })}>
             {content}
           </Link>
         ) : (
@@ -859,10 +891,10 @@ function matchStateBadge(match: MatchCardModel): { label: string; className: str
  * 배너 카드는 미디어가 카드의 절반(146/286px)을 써서 390 폭에서 2.95장밖에 안 보였다.
  * 목록은 이해시키는 화면이 아니라 비교시키는 화면이라 개수가 먼저다(browse-density 스킬).
  */
-function MatchRowItem({ match, fromHref }: { match: MatchCardModel; fromHref?: string | null }) {
+function MatchRowItem({ match, position }: { match: MatchCardModel; position: number }) {
   const stateBadge = matchStateBadge(match);
   return (
-    <Link className={`tm-match-row tm-card-interactive tm-pressable${stateBadge?.subdued ? ' tm-card-closed' : ''}`} href={withFromPath(`/matches/${match.id}`, fromHref)}>
+    <Link className={`tm-match-row tm-card-interactive tm-pressable${stateBadge?.subdued ? ' tm-card-closed' : ''}`} href={`/matches/${match.id}`} {...gaClick('list_card', { position, section: 'list' })}>
       <div className={`tm-match-row-thumb${match.image ? '' : ' tm-match-media-sport'}`} style={match.image ? { backgroundImage: optimizedCssUrl(match.image, MATCH_ROW_THUMB_PX) } : undefined}>
         {match.image ? null : <SportIllustration sport={match.sport} sizes="76px" />}
       </div>
@@ -949,7 +981,7 @@ function revealFocusedRailCard(event: FocusEvent<HTMLDivElement>) {
  * 배너 카드를 없애지 않고 "몇 개만 눈에 띄는 자리"로 옮긴 것이라, 목록 본문은
  * 행 하나로 통일되면서도 공들인 매치는 그대로 두드러진다.
  */
-function MatchFeatureRail({ matches, fromHref }: { matches: MatchCardModel[]; fromHref: string | null }) {
+function MatchFeatureRail({ matches }: { matches: MatchCardModel[] }) {
   if (matches.length === 0) return null;
   return (
     <section className="tm-match-rail-section" aria-labelledby="match-rail-heading">
@@ -957,7 +989,7 @@ function MatchFeatureRail({ matches, fromHref }: { matches: MatchCardModel[]; fr
           카드 제목과 같은 크기라 위계가 서지 않았다 — DESIGN.md §2.1 의 섹션 제목 값. */}
       <h2 className="tm-text-body-lg tm-match-rail-heading" id="match-rail-heading">눈에 띄는 매치</h2>
       <div className="tm-match-rail-h" onFocus={revealFocusedRailCard}>
-        {matches.map((match) => <MatchCardItem key={`rail-${match.id}`} match={match} fromHref={fromHref} />)}
+        {matches.map((match, index) => <MatchCardItem key={`rail-${match.id}`} match={match} position={index + 1} section="feature" />)}
       </div>
     </section>
   );
@@ -973,23 +1005,23 @@ function MatchFeatureRail({ matches, fromHref }: { matches: MatchCardModel[]; fr
  *
  * 채울 게 없으면 아무것도 그리지 않는다. 빈 레일이나 자리표시를 남기지 않는다.
  */
-function MatchNearbyRail({ matches, fromHref }: { matches: MatchCardModel[]; fromHref: string | null }) {
+function MatchNearbyRail({ matches }: { matches: MatchCardModel[] }) {
   if (matches.length === 0) return null;
   return (
     <section className="tm-match-nearby-section" aria-labelledby="match-nearby-heading">
       <h2 className="tm-text-body-lg tm-match-rail-heading" id="match-nearby-heading">이런 매치는 어때요?</h2>
       <p className="tm-text-caption tm-match-nearby-sub">검색 조건 밖이지만 지금 모집 중인 매치예요</p>
       <div className="tm-match-rail-h" onFocus={revealFocusedRailCard}>
-        {matches.map((match) => <MatchCardItem key={`nearby-${match.id}`} match={match} fromHref={fromHref} />)}
+        {matches.map((match, index) => <MatchCardItem key={`nearby-${match.id}`} match={match} position={index + 1} section="nearby" />)}
       </div>
     </section>
   );
 }
 
-function MatchCardItem({ match, fromHref }: { match: MatchCardModel; fromHref: string | null }) {
+function MatchCardItem({ match, position, section }: { match: MatchCardModel; position: number; section: 'feature' | 'nearby' }) {
   const stateBadge = matchStateBadge(match);
   return (
-    <Link className={`tm-match-list-card tm-card-interactive tm-pressable${stateBadge?.subdued ? ' tm-card-closed' : ''}`} href={withFromPath(`/matches/${match.id}`, fromHref)}>
+    <Link className={`tm-match-list-card tm-card-interactive tm-pressable${stateBadge?.subdued ? ' tm-card-closed' : ''}`} href={`/matches/${match.id}`} {...gaClick('list_card', { position, section })}>
       <div className={`tm-match-list-media${match.image ? '' : ' tm-match-media-sport'}`} style={match.image ? { backgroundImage: optimizedCssUrl(match.image, MATCH_LIST_MEDIA_PX) } : undefined}>
         {match.image ? null : <SportIllustration sport={match.sport} sizes="132px" />}
         <span className="tm-badge tm-badge-blue">{match.sport}</span>
@@ -1064,23 +1096,26 @@ function CapacityRow({ current, capacity, settled = false }: { current: number; 
   );
 }
 
-function StateCard({ tone, title, body }: { tone: 'orange' | 'green' | 'grey'; title: string; body: string }) {
+function StateCard({ tone, title, body, style }: { tone: 'orange' | 'green' | 'grey'; title: string; body?: string; style?: React.CSSProperties }) {
   const tint = tone === 'green' ? 'var(--tint-green)' : tone === 'grey' ? 'var(--tint-grey)' : 'var(--tint-orange)';
   const accent = tone === 'green' ? 'var(--green700)' : tone === 'grey' ? 'var(--text-muted)' : 'var(--orange700)';
   return (
     // 세 톤 다 지면에 색을 깐다(--tint-grey/green/orange). 그 위 본문이
     // --text-caption(grey600)이라 tint-grey 에서 4.09:1 로 AA 미달이었다(alpha 실측).
     // 톤이 하나가 아니라 셋이므로 컴포넌트 한 곳에 붙여 함께 닫는다.
-    <Card pad={16} className="tm-on-tint" style={{ marginTop: 16, background: tint }}>
+    <Card pad={16} className="tm-on-tint" style={{ marginTop: 16, background: tint, ...style }}>
       {/* [P0/P1 아이콘+컬러] 아이콘을 타이틀과 함께 표시해 색상만으로 상태를 구분하지 않음 (WCAG 1.4.1) */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <StatusIcon tone={tone} />
         <div className="tm-text-label" style={{ color: accent }}>{title}</div>
       </div>
-      <div className="tm-text-caption" style={{ marginTop: 4 }}>{body}</div>
+      {body ? <div className="tm-text-caption" style={{ marginTop: 4, overflowWrap: 'anywhere' }}>{body}</div> : null}
     </Card>
   );
 }
+
+/** Fields with a default value (capacity, levels, gender, host toggle) show neither mark — only blank-able ones do. */
+const requirementOf = (field: MatchFieldKey): 'required' | 'optional' => (isMatchFieldRequired(field) ? 'required' : 'optional');
 
 function CreateProgress({ step, edit, completeSteps = [] }: { step: number; edit: boolean; completeSteps?: number[] }) {
   return (
@@ -1136,8 +1171,9 @@ function InfoStep({ model }: { model: MatchCreateViewModel }) {
       {/* [P3] 캡션(우상단 "매치 정보")과 h1 이 같은 문구였다 — 1·4단계처럼 h1 은 질문형,
           캡션은 단계 이름으로 역할을 가른다. */}
       <h1 className="tm-text-heading">어떤 매치인가요?</h1>
-      <CreateField id="field-title" error={model.form?.fieldErrors?.title} label="제목" value={draft.title} placeholder="예: 주말 저녁 풋살 멤버 모집" onChange={(value) => model.form?.onFieldChange('title', value)} />
-      <CreateField label="설명" value={draft.description} placeholder="예: 초보도 편하게 참여할 수 있는 친선 매치예요." multiline onChange={(value) => model.form?.onFieldChange('description', value)} />
+      <div style={{ marginTop: 8 }}><RequiredFieldsNote /></div>
+      <CreateField id="field-title" requirement={requirementOf('title')} error={model.form?.fieldErrors?.title} label="제목" value={draft.title} lengthLimit={MATCH_TEXT_LIMITS.title} placeholder="예: 주말 저녁 풋살 멤버 모집" onChange={(value) => model.form?.onFieldChange('title', value)} />
+      <CreateField id="field-description" requirement={requirementOf('description')} error={model.form?.fieldErrors?.description} label="설명" value={draft.description} lengthLimit={MATCH_TEXT_LIMITS.description} placeholder="예: 초보도 편하게 참여할 수 있는 친선 매치예요." multiline onChange={(value) => model.form?.onFieldChange('description', value)} />
       <ImageUploadField image={draft.image} onChange={(value) => model.form?.onFieldChange('image', value)} onUpload={model.form?.uploadImage} />
       <CapacityField value={draft.capacity} min={draft.hostParticipates ? 2 : 1} onChange={(value) => model.form?.onFieldChange('capacity', value)} />
       <Card pad={16} style={{ marginTop: 12 }}>
@@ -1168,8 +1204,8 @@ function InfoStep({ model }: { model: MatchCreateViewModel }) {
       </Card>
       <LevelRangeField levels={model.levels} minLevel={draft.minLevel} maxLevel={draft.maxLevel} onChange={(field, value) => model.form?.onFieldChange(field, value)} />
       <GenderRuleSelector value={draft.gender} onChange={(value) => model.form?.onFieldChange('gender', value)} />
-      <CreateField label="참가비" value={draft.costNote} placeholder="예: 10,000원/1인, 무료" onChange={(value) => model.form?.onFieldChange('costNote', value)} />
-      <CreateField label="규칙" value={draft.rules} placeholder="예: 풋살화 착용, 지각 시 미리 연락" multiline onChange={(value) => model.form?.onFieldChange('rules', value)} />
+      <CreateField id="field-costNote" requirement={requirementOf('costNote')} error={model.form?.fieldErrors?.costNote} label="참가비" value={draft.costNote} lengthLimit={MATCH_TEXT_LIMITS.costNote} placeholder="예: 10,000원/1인, 무료" onChange={(value) => model.form?.onFieldChange('costNote', value)} />
+      <CreateField id="field-rules" requirement={requirementOf('rules')} error={model.form?.fieldErrors?.rules} label="규칙" value={draft.rules} lengthLimit={MATCH_TEXT_LIMITS.rulesText} placeholder="예: 풋살화 착용, 지각 시 미리 연락" multiline onChange={(value) => model.form?.onFieldChange('rules', value)} />
     </div>
   );
 }
@@ -1205,7 +1241,7 @@ function ImageUploadField({ image, onChange, onUpload }: { image: string; onChan
   return (
     <Card pad={0} style={{ marginTop: 16, overflow: 'hidden' }}>
       <div className="tm-create-image-preview" style={{ backgroundImage: optimizedCssUrl(image, MATCH_CREATE_PREVIEW_PX) }}>
-        <span className="tm-badge tm-badge-grey">대표 이미지</span>
+        <span className="tm-badge tm-badge-grey">대표 이미지 (선택)</span>
       </div>
       <div style={{ padding: 16 }}>
         <label className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" style={uploading ? { opacity: 0.6 } : undefined}>
@@ -1298,6 +1334,7 @@ function PlaceTimeStep({ model }: { model: MatchCreateViewModel }) {
       {/* [P3] 위 InfoStep 과 동일 — 캡션은 '장소와 시간'(단계 이름)으로 그대로 두고
           h1 만 질문형으로 바꾼다. */}
       <h1 className="tm-text-heading">언제, 어디서 하나요?</h1>
+      <div style={{ marginTop: 8 }}><RequiredFieldsNote /></div>
       <PlaceTimeFields model={model} />
     </div>
   );
@@ -1314,20 +1351,21 @@ function PlaceTimeFields({ model }: { model: MatchCreateViewModel }) {
         maxLength={PLACE_NAME_MAX_LENGTH.match}
         id="field-place"
         label="장소"
+        required={isMatchFieldRequired('place')}
         value={draft.place}
         onChange={(place) => model.form?.onFieldChange('place', place)}
         error={errors?.place}
         recentVenues={recentVenues}
       />
-      <CreateField id="field-date" error={errors?.date} label="날짜" value={draft.date} type="date" onChange={(value) => model.form?.onFieldChange('date', value)} />
+      <CreateField id="field-date" requirement={requirementOf('date')} error={errors?.date} label="날짜" value={draft.date} type="date" onChange={(value) => model.form?.onFieldChange('date', value)} />
       <div className="tm-create-two-col">
-        <CreateField id="field-startTime" error={errors?.startTime} label="시작 시간" value={draft.startTime} type="time" onChange={(value) => model.form?.onFieldChange('startTime', value)} />
-        <CreateField id="field-endTime" error={errors?.endTime} label="종료 시간" value={draft.endTime} type="time" onChange={(value) => model.form?.onFieldChange('endTime', value)} />
+        <CreateField id="field-startTime" requirement={requirementOf('startTime')} error={errors?.startTime} label="시작 시간" value={draft.startTime} type="time" onChange={(value) => model.form?.onFieldChange('startTime', value)} />
+        <CreateField id="field-endTime" requirement={requirementOf('endTime')} error={errors?.endTime} label="종료 시간" value={draft.endTime} type="time" onChange={(value) => model.form?.onFieldChange('endTime', value)} />
       </div>
-      <CreateField id="field-endDate" error={errors?.endDate} label="종료 날짜" value={draft.endDate ?? ''} type="date" description="비워두면 시작 날짜와 같아요. 자정을 넘는 경기는 다음 날을 선택해 주세요." onChange={(value) => model.form?.onFieldChange('endDate', value)} />
+      <CreateField id="field-endDate" requirement={requirementOf('endDate')} error={errors?.endDate} label="종료 날짜" value={draft.endDate ?? ''} type="date" description="비워두면 시작 날짜와 같아요. 자정을 넘는 경기는 다음 날을 선택해 주세요." onChange={(value) => model.form?.onFieldChange('endDate', value)} />
       <div className="tm-create-two-col">
-        <CreateField id="field-deadlineDate" error={errors?.deadlineDate} label="신청 마감일" value={draft.deadlineDate} type="date" onChange={(value) => model.form?.onFieldChange('deadlineDate', value)} />
-        <CreateField id="field-deadlineTime" error={errors?.deadlineTime} label="신청 마감시간" value={draft.deadlineTime} type="time" onChange={(value) => model.form?.onFieldChange('deadlineTime', value)} />
+        <CreateField id="field-deadlineDate" requirement={requirementOf('deadlineDate')} error={errors?.deadlineDate} label="신청 마감일" value={draft.deadlineDate} type="date" onChange={(value) => model.form?.onFieldChange('deadlineDate', value)} />
+        <CreateField id="field-deadlineTime" requirement={requirementOf('deadlineTime')} error={errors?.deadlineTime} label="신청 마감시간" value={draft.deadlineTime} type="time" onChange={(value) => model.form?.onFieldChange('deadlineTime', value)} />
       </div>
       <div className="tm-text-caption" style={{ marginTop: 8 }}>둘 다 비워두면 경기 시작 전까지 신청을 받아요.</div>
     </>
@@ -1350,16 +1388,22 @@ function DetailPlace({ place, fallbackName, isOnline }: { place: V1PlaceView | n
 }
 
 function RegionSelect({ value, regions, onChange, error }: { value: string; regions: Array<{ id: string; name: string }>; onChange?: (regionId: string) => void; error?: string }) {
+  const required = isMatchFieldRequired('regionId');
+  // A <label> wrapper is inline, so .tm-create-field's margin-top is ignored and the field hugs the note above;
+  // keep the same block/flex-row structure as CreateField so spacing and the required mark match the other fields.
   return (
-    <label className="tm-create-field">
-      <div className="tm-text-label">지역</div>
-      <select id="field-regionId" aria-label="지역" className="tm-create-input tm-create-select-control" value={value} onChange={(event) => onChange?.(event.target.value)}>
+    <div className="tm-create-field">
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
+        <label htmlFor="field-regionId" className="tm-text-label">지역</label>
+        {required ? <RequiredMark /> : null}
+      </div>
+      <select id="field-regionId" aria-required={required || undefined} className="tm-create-input tm-create-select-control" value={value} onChange={(event) => onChange?.(event.target.value)}>
         <option value="">시/군/구 선택</option>
         {regions.map((region) => <option key={region.id} value={region.id}>{region.name}</option>)}
       </select>
       <div className="tm-text-caption" style={{ marginTop: 8 }}>지역은 검색·추천에 쓰여요. 장소는 아래에서 검색해 골라 주세요.</div>
       <FieldErrorText message={error} />
-    </label>
+    </div>
   );
 }
 

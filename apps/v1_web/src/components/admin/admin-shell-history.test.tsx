@@ -61,10 +61,17 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
+  useV1AdminGlobalSearch: () => ({ data: undefined, isFetching: false }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
   useV1AdminInquiriesPendingCount: () => ({ data: { count: 0 } }),
   useV1AdminTeamMatchPendingApplicationCount: () => ({ data: { count: 0 } }),
-  useV1AdminGlobalSearch: () => ({ data: undefined, isFetching: false }),
+}));
+
+vi.mock('@/hooks/use-admin-push-campaigns', () => ({
+  useAdminPushCampaignSummary: () => ({ data: { awaitingMyApproval: 0 } }),
 }));
 
 function resetModules() {

@@ -18,7 +18,7 @@ export async function replaceVoidedLeagueFixture(
     include: { field: true },
   });
   const place = match && toPlaceView(match);
-  if (!match?.competitionConfigVersionId || !match.regionId || !match.startAt || !match.hostTeamId || !match.approvedApplicantTeamId || !place) {
+  if (!match?.competitionConfigVersionId || !match.regionId || !match.hostTeamId || !match.approvedApplicantTeamId || !place) {
     throw new ConflictException({ code: 'FIXTURE_RESET_NOT_ALLOWED', message: '경기의 팀·장소·규칙을 확인해 주세요.' });
   }
   const teams = await readLeagueTeamRosters(tx, leagueId, [match.hostTeamId, match.approvedApplicantTeamId]);

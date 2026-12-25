@@ -47,7 +47,7 @@ function futureAt(days: number, hour: number, minute = 0): string {
   return date.toISOString();
 }
 
-describe('Task 12 schedule CRUD/cancel/reminders lane — TeamSchedulesService', () => {
+describe('Task 12 schedule CRUD/cancel lane — TeamSchedulesService', () => {
   let service: TeamSchedulesService;
   let moduleRef: TestingModule | undefined;
 
@@ -267,6 +267,7 @@ describe('Task 12 schedule CRUD/cancel/reminders lane — TeamSchedulesService',
         service.update(authUser(ids.ownerA), ids.teamA, scheduleId, { expectedVersion: 0, capacity: 1 }, 'p1-10-decrease-key'),
       );
       expectHttpCode(error, 409, 'SCHEDULE_CAPACITY_BELOW_GOING_COUNT');
+      expect((error as HttpException).getResponse()).toMatchObject({ details: { capacity: 1, goingCount: 2 } });
 
       const row = await prisma.v1TeamSchedule.findUniqueOrThrow({ where: { id: scheduleId } });
       expect(row.capacity).toBe(2);
@@ -397,114 +398,6 @@ describe('Task 12 schedule CRUD/cancel/reminders lane — TeamSchedulesService',
 
     const visible = await service.detail(null, ids.teamA, (publicVisible as { id: string }).id);
     expect(visible).toMatchObject({ id: (publicVisible as { id: string }).id, visibility: 'PUBLIC' });
-  });
-
-  it('duplicate reminder trigger under a fresh Idempotency-Key never creates a second outbox row', async () => {
-    const created = await service.create(
-      authUser(ids.ownerA),
-      ids.teamA,
-      { ...baseDto(), rsvpDeadlineAt: '2026-09-09T00:00:00.000Z' },
-      'reminder-create-key',
-    );
-    const scheduleId = (created as { id: string }).id;
-
-    const first = await service.triggerReminder(
-      authUser(ids.ownerA),
-      ids.teamA,
-      scheduleId,
-      { kind: 'rsvp_deadline' },
-      'reminder-key-1',
-    );
-    const second = await service.triggerReminder(
-      authUser(ids.ownerA),
-      ids.teamA,
-      scheduleId,
-      { kind: 'rsvp_deadline' },
-      'reminder-key-2',
-    );
-
-    expect((first as { jobId: string }).jobId).toBe((second as { jobId: string }).jobId);
-    // P1-2 fix: the business key now embeds the schedule's rsvpDeadlineAt value, so a genuinely
-    // rescheduled deadline gets its own outbox row instead of colliding with a stale key.
-    const outboxRows = await prisma.$queryRaw<Array<{ count: bigint; type: string; payload: unknown }>>`
-      SELECT COUNT(*) AS count, MIN(type::text) AS type, MIN(payload::text) AS payload
-      FROM v1_outbox_events WHERE business_key = ${`schedule:${scheduleId}:reminder:rsvp_deadline:2026-09-09T00:00:00.000Z`}
-    `;
-    expect(Number(outboxRows[0].count)).toBe(1);
-    // FG-8 fix: the original assertions only checked jobId equality and row count — neither
-    // observes the outbox row's own `type` column, so swapping the
-    // rsvp_deadline/guest_recruitment_close -> outbox-type mapping in triggerReminder() would
-    // still pass every assertion here. Assert the actual persisted type and payload.
-    expect(outboxRows[0].type).toBe('SCHEDULE_RSVP_DEADLINE_REMINDER');
-    // P1-2 fix: payload now also carries `expectedRsvpDeadlineAt` — the worker handler
-    // (schedule-reminder.service.ts) reads it back to no-op a stale row if the schedule's
-    // rsvpDeadlineAt has since changed again past this row's own generation.
-    expect(JSON.parse(outboxRows[0].payload as string)).toEqual({
-      scheduleId,
-      kind: 'rsvp_deadline',
-      expectedRsvpDeadlineAt: '2026-09-09T00:00:00.000Z',
-    });
-  });
-
-  // FG-8 fix: the sibling "no recruitment attached" test below proves the 404 branch, but nothing
-  // in this file previously drove a SUCCESSFUL guest_recruitment_close trigger and inspected its
-  // outbox row — the rsvp_deadline positive-path test above and this one are what actually catch
-  // a swapped `rsvp_deadline -> SCHEDULE_GUEST_RECRUITMENT_CLOSE_REMINDER` /
-  // `guest_recruitment_close -> SCHEDULE_RSVP_DEADLINE_REMINDER` mapping regression.
-  it('triggers a guest_recruitment_close reminder and persists the correct outbox type/payload', async () => {
-    const created = await service.create(authUser(ids.ownerA), ids.teamA, baseDto(), 'reminder-guest-close-create-key');
-    const scheduleId = (created as { id: string }).id;
-    await prisma.v1ScheduleGuestRecruitment.create({
-      data: {
-        scheduleId,
-        slots: 2,
-        closesAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1_000),
-        state: 'OPEN',
-      },
-    });
-
-    const result = await service.triggerReminder(
-      authUser(ids.ownerA),
-      ids.teamA,
-      scheduleId,
-      { kind: 'guest_recruitment_close' },
-      'reminder-guest-close-key',
-    );
-    expect((result as { kind: string }).kind).toBe('guest_recruitment_close');
-
-    // P1-2 fix: the business key now embeds the recruitment's own `version` (freshly created here,
-    // so it is the schema default 0) instead of being permanently the same key for this schedule —
-    // a reopened/edited recruitment (whose version has since bumped) gets its own outbox row.
-    const businessKey = `schedule:${scheduleId}:reminder:guest_recruitment_close:0`;
-    const outboxRows = await prisma.$queryRaw<Array<{ count: bigint; type: string; payload: unknown }>>`
-      SELECT COUNT(*) AS count, MIN(type::text) AS type, MIN(payload::text) AS payload
-      FROM v1_outbox_events WHERE business_key = ${businessKey}
-    `;
-    expect(Number(outboxRows[0].count)).toBe(1);
-    expect(outboxRows[0].type).toBe('SCHEDULE_GUEST_RECRUITMENT_CLOSE_REMINDER');
-    // P1-2 fix: payload now also carries `expectedRecruitmentVersion` — the worker handler reads
-    // it back to no-op a stale row if the recruitment has since been mutated past this generation.
-    expect(JSON.parse(outboxRows[0].payload as string)).toEqual({
-      scheduleId,
-      kind: 'guest_recruitment_close',
-      expectedRecruitmentVersion: 0,
-    });
-  });
-
-  it('rejects a reminder trigger for guest_recruitment_close when no recruitment is attached', async () => {
-    const created = await service.create(authUser(ids.ownerA), ids.teamA, baseDto(), 'reminder-no-recruitment-key');
-    const scheduleId = (created as { id: string }).id;
-
-    const error = await captureFailure(() =>
-      service.triggerReminder(
-        authUser(ids.ownerA),
-        ids.teamA,
-        scheduleId,
-        { kind: 'guest_recruitment_close' },
-        'reminder-missing-recruitment-key',
-      ),
-    );
-    expectHttpCode(error, 404, 'GUEST_RECRUITMENT_NOT_FOUND');
   });
 
   // 매치 ↔ 팀일정 연동(레인 schedule): teamMatchId 필드 자체가 CreateScheduleDto에서 제거됐으므로
@@ -672,40 +565,6 @@ describe('Task 12 schedule CRUD/cancel/reminders lane — TeamSchedulesService',
 
     const records = await prisma.v1IdempotencyRecord.findMany({
       where: { action: 'SCHEDULE_CANCEL', resourceType: 'V1_TEAM_SCHEDULE', resourceId: scheduleId, idempotencyKey: key },
-    });
-    expect(records).toHaveLength(1);
-    expect(records[0].expiresAt.getTime()).toBeGreaterThan(Date.now());
-  });
-
-  it('W9 regression: an expired reminder-trigger idempotency record is replaced (not P2002) on legitimate key reuse', async () => {
-    const created = await service.create(
-      authUser(ids.ownerA),
-      ids.teamA,
-      { ...baseDto(), rsvpDeadlineAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1_000).toISOString() },
-      'w9-reminder-create-key',
-    );
-    const scheduleId = (created as { id: string }).id;
-    const key = 'w9-reminder-expiry-key';
-
-    await prisma.v1IdempotencyRecord.create({
-      data: {
-        actorUserId: ids.ownerA,
-        action: 'SCHEDULE_REMINDER_TRIGGER',
-        resourceType: 'V1_TEAM_SCHEDULE',
-        resourceId: scheduleId,
-        idempotencyKey: key,
-        payloadHash: 'stale-hash-from-a-previous-generation',
-        responseStatus: 200,
-        responseBody: {},
-        expiresAt: new Date(Date.now() - 1_000),
-      },
-    });
-
-    const result = await service.triggerReminder(authUser(ids.ownerA), ids.teamA, scheduleId, { kind: 'rsvp_deadline' }, key);
-    expect(result).toMatchObject({ kind: 'rsvp_deadline', replayed: false });
-
-    const records = await prisma.v1IdempotencyRecord.findMany({
-      where: { action: 'SCHEDULE_REMINDER_TRIGGER', resourceType: 'V1_TEAM_SCHEDULE', resourceId: scheduleId, idempotencyKey: key },
     });
     expect(records).toHaveLength(1);
     expect(records[0].expiresAt.getTime()).toBeGreaterThan(Date.now());

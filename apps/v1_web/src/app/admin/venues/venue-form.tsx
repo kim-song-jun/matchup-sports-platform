@@ -1,0 +1,180 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { AdminButton, AdminToasts, useAdminToast } from '@/components/admin';
+import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
+import { useCreateVenue, useUpdateVenue } from '@/hooks/use-v1-rental';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
+import { AMENITY_OPTIONS, type RentalCourtInput, type RentalVenue } from '@/types/rental';
+
+const INPUT = 'h-10 w-full rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] text-[var(--text-strong)]';
+const CARD = 'rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5';
+
+const emptyCourt = (n: number): RentalCourtInput => ({
+  name: `${String.fromCharCode(64 + n)}코트`, sizeLabel: '', format: '5vs5', indoor: false, floor: 'artificial_turf',
+  slotMinutes: 120, priceWon: 100_000, bookingMode: 'approval', discountEnabled: true,
+});
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">
+      {label}
+      {children}
+    </label>
+  );
+}
+
+/** 구장 등록·수정. 코트는 등록할 때 같이 보내고, 수정할 때는 코트 칸을 보여 주지 않는다(코트·여는 시간은 대관 테스트 화면에서 다룬다). */
+export function VenueForm({ venue }: { venue?: RentalVenue }) {
+  const router = useRouter();
+  const canWrite = useAdminCanWrite();
+  const { toasts, showToast, dismiss } = useAdminToast();
+  const create = useCreateVenue();
+  const update = useUpdateVenue();
+  const [name, setName] = useState(venue?.name ?? '');
+  const [phone, setPhone] = useState(venue?.phone ?? '');
+  const [address, setAddress] = useState(venue?.address ?? '');
+  const [parkingSpaces, setParkingSpaces] = useState(venue?.parkingSpaces?.toString() ?? '');
+  const [parkingFee, setParkingFee] = useState(venue?.parkingFee ?? '');
+  const [amenities, setAmenities] = useState<string[]>(venue?.amenities ?? []);
+  const [rules, setRules] = useState((venue?.usageRules ?? []).join('\n'));
+  const [d24, setD24] = useState(String(venue?.discount24hPercent ?? 0));
+  const [d6, setD6] = useState(String(venue?.discount6hPercent ?? 0));
+  const [minPrice, setMinPrice] = useState(venue?.minPriceWon?.toString() ?? '');
+  const [ownerUserId, setOwnerUserId] = useState(venue?.owner?.id ?? '');
+  const [courts, setCourts] = useState<RentalCourtInput[]>(venue ? [] : [emptyCourt(1)]);
+  // 등록은 됐는데 공개가 막힌 경우 — 다시 누르면 새로 만들지 않고 이 구장을 고친다.
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const existingId = venue?.id ?? createdId;
+  const pending = create.isPending || update.isPending;
+
+  const patchCourt = (i: number, patch: Partial<RentalCourtInput>) => setCourts((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+
+  async function save(publish: boolean) {
+    const body = {
+      name, phone: phone || null, address,
+      parkingSpaces: parkingSpaces === '' ? null : Number(parkingSpaces), parkingFee: parkingFee || null,
+      amenities, usageRules: rules.split('\n').map((r) => r.trim()).filter(Boolean),
+      discount24hPercent: Number(d24) || 0, discount6hPercent: Number(d6) || 0,
+      minPriceWon: minPrice === '' ? null : Number(minPrice), ownerUserId: ownerUserId.trim() || null,
+    };
+    try {
+      if (existingId) {
+        await update.mutateAsync({ id: existingId, body: { ...body, ...(publish ? { status: 'published' as const } : {}) } });
+        if (venue) showToast(publish ? '구장을 공개했어요.' : '저장했어요.');
+        else router.replace(`/admin/venues/${existingId}`);
+      } else {
+        const { venue: created } = await create.mutateAsync({ ...body, courts });
+        setCreatedId(created.id);
+        if (publish) {
+          try {
+            await update.mutateAsync({ id: created.id, body: { status: 'published' } });
+          } catch (error) {
+            showToast(`구장은 저장했어요. ${extractOperatorErrorMessage(error, '공개하지 못했어요.')}`, 'error');
+            return;
+          }
+        }
+        router.replace(`/admin/venues/${created.id}`);
+      }
+    } catch (error) {
+      showToast(extractOperatorErrorMessage(error, '저장하지 못했어요.'), 'error');
+    }
+  }
+
+  return (
+    <div className="flex max-w-3xl flex-col gap-4">
+      <section className={CARD}>
+        <h2 className="mb-3 font-bold text-[var(--text-strong)]">기본 정보</h2>
+        <div className="grid gap-3 md:grid-cols-2">
+          <Field label="구장 이름"><input className={INPUT} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+          <Field label="전화번호"><input className={INPUT} value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
+          <div className="md:col-span-2"><Field label="주소"><input className={INPUT} value={address} onChange={(e) => setAddress(e.target.value)} /></Field></div>
+        </div>
+      </section>
+
+      {!existingId && (
+        <section className={CARD}>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="font-bold text-[var(--text-strong)]">코트</h2>
+            <AdminButton size="sm" variant="accent" onClick={() => setCourts((cs) => [...cs, emptyCourt(cs.length + 1)])}>코트 추가</AdminButton>
+          </div>
+          <div className="flex flex-col gap-3">
+            {courts.map((court, i) => (
+              <div key={i} className="grid gap-3 rounded-xl bg-[var(--surface-soft)] p-3 md:grid-cols-4">
+                <Field label="이름"><input className={INPUT} value={court.name} onChange={(e) => patchCourt(i, { name: e.target.value })} /></Field>
+                <Field label="크기"><input className={INPUT} placeholder="40×20m" value={court.sizeLabel} onChange={(e) => patchCourt(i, { sizeLabel: e.target.value })} /></Field>
+                <Field label="인원">
+                  <select className={INPUT} value={court.format} onChange={(e) => patchCourt(i, { format: e.target.value as RentalCourtInput['format'] })}>
+                    <option value="5vs5">5vs5</option><option value="6vs6">6vs6</option>
+                  </select>
+                </Field>
+                <Field label="1회 대관료(원)"><input className={INPUT} inputMode="numeric" value={court.priceWon} onChange={(e) => patchCourt(i, { priceWon: Number(e.target.value.replace(/\D/g, '')) })} /></Field>
+                <Field label="이용 시간(분)"><input className={INPUT} inputMode="numeric" value={court.slotMinutes} onChange={(e) => patchCourt(i, { slotMinutes: Number(e.target.value.replace(/\D/g, '')) })} /></Field>
+                <Field label="바닥">
+                  <select className={INPUT} value={court.floor} onChange={(e) => patchCourt(i, { floor: e.target.value as RentalCourtInput['floor'] })}>
+                    <option value="artificial_turf">인조잔디</option><option value="urethane">우레탄</option>
+                  </select>
+                </Field>
+                <Field label="신청 방식">
+                  <select className={INPUT} value={court.bookingMode} onChange={(e) => patchCourt(i, { bookingMode: e.target.value as RentalCourtInput['bookingMode'] })}>
+                    <option value="approval">구장 확인 후 확정</option><option value="instant">바로 예약</option>
+                  </select>
+                </Field>
+                <div className="flex items-end gap-3 pb-2 text-[length:var(--font-size-label)]">
+                  <label className="flex items-center gap-1.5"><input type="checkbox" checked={court.indoor} onChange={(e) => patchCourt(i, { indoor: e.target.checked })} />실내</label>
+                  {courts.length > 1 && <button type="button" className="text-[var(--red600)]" onClick={() => setCourts((cs) => cs.filter((_, j) => j !== i))}>삭제</button>}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section className={CARD}>
+        <h2 className="mb-3 font-bold text-[var(--text-strong)]">주차와 시설</h2>
+        <div className="grid gap-3 md:grid-cols-2">
+          <Field label="주차 가능 대수"><input className={INPUT} inputMode="numeric" value={parkingSpaces} onChange={(e) => setParkingSpaces(e.target.value.replace(/\D/g, ''))} /></Field>
+          <Field label="주차 요금"><input className={INPUT} value={parkingFee} onChange={(e) => setParkingFee(e.target.value)} /></Field>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {AMENITY_OPTIONS.map((a) => {
+            const on = amenities.includes(a);
+            return (
+              <button key={a} type="button" aria-pressed={on} onClick={() => setAmenities((cur) => (on ? cur.filter((x) => x !== a) : [...cur, a]))}
+                className={`h-9 rounded-full px-3 text-[length:var(--font-size-caption)] font-semibold ${on ? 'bg-[var(--blue500)] text-white' : 'bg-[var(--surface-soft)] text-[var(--text-body)]'}`}>
+                {a}
+              </button>
+            );
+          })}
+        </div>
+        <div className="mt-3"><Field label="이용 수칙 (한 줄에 하나)"><textarea className={`${INPUT} h-24 py-2`} value={rules} onChange={(e) => setRules(e.target.value)} /></Field></div>
+      </section>
+
+      <section className={CARD}>
+        <h2 className="mb-3 font-bold text-[var(--text-strong)]">임박 할인</h2>
+        <div className="grid gap-3 md:grid-cols-3">
+          <Field label="24시간 이내(%)"><input className={INPUT} inputMode="numeric" value={d24} onChange={(e) => setD24(e.target.value.replace(/\D/g, ''))} /></Field>
+          <Field label="6시간 이내(%)"><input className={INPUT} inputMode="numeric" value={d6} onChange={(e) => setD6(e.target.value.replace(/\D/g, ''))} /></Field>
+          <Field label="최저가(원)"><input className={INPUT} inputMode="numeric" value={minPrice} onChange={(e) => setMinPrice(e.target.value.replace(/\D/g, ''))} /></Field>
+        </div>
+      </section>
+
+      <section className={CARD}>
+        <h2 className="mb-3 font-bold text-[var(--text-strong)]">구장주 계정</h2>
+        <Field label="구장주로 연결할 회원 ID"><input className={INPUT} value={ownerUserId} onChange={(e) => setOwnerUserId(e.target.value)} /></Field>
+        {venue?.owner && <p className="mt-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">지금 연결: {venue.owner.name ?? venue.owner.email ?? venue.owner.id}</p>}
+      </section>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <AdminButton variant="secondary" disabled={!canWrite || pending} onClick={() => void save(false)}>{existingId ? '저장' : '준비 중으로 저장'}</AdminButton>
+        {venue?.status !== 'published' && <AdminButton variant="primary" disabled={!canWrite || pending} onClick={() => void save(true)}>구장 공개하기</AdminButton>}
+        {venue?.status === 'published' && (
+          <AdminButton variant="subtle" disabled={!canWrite || pending} onClick={() => void update.mutateAsync({ id: venue.id, body: { status: 'draft' } }).then(() => showToast('준비 중으로 돌렸어요.')).catch((e) => showToast(extractOperatorErrorMessage(e, '바꾸지 못했어요.'), 'error'))}>공개 멈추기</AdminButton>
+        )}
+        {!canWrite && <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">조회만 가능한 계정이에요.</span>}
+      </div>
+      <AdminToasts toasts={toasts} onDismiss={dismiss} />
+    </div>
+  );
+}

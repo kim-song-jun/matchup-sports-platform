@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { normalizeLeagueDetailHref } from '@/lib/fixture-detail-route';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { useV1LeagueMatch, useV1LeagueMatchStandings, useV1ResolveChatRoom, useV1TeamMatch } from '@/hooks/use-v1-api';
 import { usePublicLeagueFixtureRecord } from '@/components/public-game-records/use-public-game-records';
@@ -13,12 +13,11 @@ import { PlaceCard } from '@/components/v1-ui/place-card';
 import { Card, ErrorState } from '@/components/v1-ui/primitives';
 import { isSamePlace } from '@/lib/same-place';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
+import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { MatchTeamRosterCard } from '@/components/game-roster/match-team-roster-card';
 import { useMyMatchRosterTeam } from '@/components/game-roster/use-my-match-roster-team';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { gameRosterScreenPath } from '@/lib/game-roster-routes';
-import { sanitizeRedirectPath, withFromPath } from '@/lib/session-storage';
 import { V1ApiError } from '@/lib/api-client';
 import { formatTournamentDateTimeLong, formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { fixtureResultLabel } from '@/lib/league-fixture-meta';
@@ -31,6 +30,7 @@ import {
   withPublicRecordGameState,
 } from '@/lib/competition-status';
 import { StatusChip } from '@/components/v1-ui/status-chip';
+import { ScoreboardEntryButton } from '@/components/scoreboard/scoreboard-entry';
 import type { V1TeamMatch, V1TeamMatchViewerState } from '@/types/api';
 import type { V1LeagueFixture, V1LeagueStandingsResponse, V1PublicLeagueDetail, V1LeagueStandingRow } from '@/types/league-match';
 
@@ -71,9 +71,8 @@ function teamMatchNameForFixture(match: V1TeamMatch | undefined, teamId: string 
   return null;
 }
 
-function TeamSide({ teamId, name, logoUrl, record, align, from }: {
+function TeamSide({ teamId, name, logoUrl, record, align }: {
   teamId: string | null;
-  from?: string;
   name: string;
   logoUrl: string | null;
   record: string | null;
@@ -90,7 +89,7 @@ function TeamSide({ teamId, name, logoUrl, record, align, from }: {
   // (standings 화면 TeamNameLink와 같은 규칙).
   if (teamId === null) return body;
   return (
-    <Link href={withFromPath(`/teams/${teamId}`, from)} className="tm-pressable flex min-h-[44px] flex-1" aria-label={`${name} 팀 상세로 이동`}>
+    <Link href={`/teams/${teamId}`} className="tm-pressable flex min-h-[44px] flex-1" aria-label={`${name} 팀 상세로 이동`}>
       {body}
     </Link>
   );
@@ -120,16 +119,14 @@ export default function LeagueFixtureDetailClient({
   seedTeamMatch?: V1TeamMatch | null;
 }) {
   // 활동 기록·팀 전적처럼 리그 화면이 아닌 곳에서 들어왔으면 그 화면으로 돌아간다.
-  const sourcePath = sanitizeRedirectPath(useSearchParams().get('from'));
-  const fromPath = sourcePath ? normalizeLeagueDetailHref(sourcePath) : null;
-  // 선수·팀 상세로 넘길 출처에는 현재 query와 이벤트 앵커까지 보존한다.
-  const selfHref = useCurrentHref() ?? undefined;
+  const origin = useBackOrigin();
+  const fromPath = origin ? normalizeLeagueDetailHref(origin) : null;
   const leagueHref = `/tournaments/${leagueId}`;
-  // 같은 리그의 필터/query/hash는 복귀 주소다. 다른 출처는 기존 상위 체인으로 잇는다.
+  // 같은 리그의 필터/query/hash에서 들어왔으면 그 주소로, 다른 화면에서 들어왔으면 리그 상세로 돌아간다.
   const parentHref = fromPath?.split(/[?#]/, 1)[0] === leagueHref
     ? fromPath
-    : withFromPath(leagueHref, fromPath);
-  const standingsHref = withFromPath(`/tournaments/${leagueId}/bracket?tab=standings`, fromPath);
+    : leagueHref;
+  const standingsHref = `/tournaments/${leagueId}/bracket?tab=standings`;
   const router = useRouter();
   const seriesQuery = useV1LeagueMatch(leagueId, { seed: seedLeague });
   const standingsQuery = useV1LeagueMatchStandings(leagueId, { seed: seedStandings });
@@ -229,11 +226,12 @@ export default function LeagueFixtureDetailClient({
   const round = roundLabel(series.fixtures, fixture);
   const homeRow = fixture.homeTeamId !== null ? rowByTeam.get(fixture.homeTeamId) : undefined;
   const awayRow = fixture.awayTeamId !== null ? rowByTeam.get(fixture.awayTeamId) : undefined;
+  // 접수 전·접수 중 리그는 배정된 팀도 id 가 비어 온다 — '미정'이 아니다. 팀원은 팀매치 응답에 이름이 있다.
   const homeName = fixture.homeTeamId === null
-    ? '홈팀 미정'
+    ? fixture.homeAssigned ? teamMatchQuery.data?.hostTeam?.name ?? '비공개 팀' : '홈팀 미정'
     : homeRow?.teamName ?? teamMatchNameForFixture(teamMatchQuery.data, fixture.homeTeamId) ?? '홈팀 정보 없음';
   const awayName = fixture.awayTeamId === null
-    ? '상대팀 미정'
+    ? fixture.awayAssigned ? teamMatchQuery.data?.approvedOpponentTeam?.name ?? '비공개 팀' : '상대팀 미정'
     : awayRow?.teamName ?? teamMatchNameForFixture(teamMatchQuery.data, fixture.awayTeamId) ?? '상대팀 정보 없음';
 
   const viewerState = getViewerState(teamMatchQuery.data);
@@ -284,7 +282,8 @@ export default function LeagueFixtureDetailClient({
       { targetType: 'team_match', targetId: fixtureId },
       {
         onSuccess: (data) => router.push(data.route || `/chat/${data.roomId}`),
-        onError: (error) => setChatError(extractErrorMessage(error, '채팅방을 열지 못했어요. 다시 시도해 주세요.')),
+        // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 준다.
+        onError: (error) => setChatError(extractErrorMessageUnlessGated(error, '채팅방을 열지 못했어요. 다시 시도해 주세요.') ?? ''),
       },
     );
   };
@@ -302,6 +301,11 @@ export default function LeagueFixtureDetailClient({
         </Link>
         {/* 기록 본문(MatchDetailContent)이 뜨면 그 헤더가 주차를 이미 보여준다 — 중복 표기 방지. */}
         {round && !recordQuery.data ? <span className="text-sm text-[var(--text-muted)]">{round}</span> : null}
+        {!recordQuery.data && fixture.status !== 'cancelled' ? (
+          <div className="ml-auto shrink-0">
+            <ScoreboardEntryButton tournamentId={leagueId} variant="compact" />
+          </div>
+        ) : null}
       </div>
 
       {recordQuery.data ? (
@@ -312,7 +316,17 @@ export default function LeagueFixtureDetailClient({
               MatchDetailContent 는 자체 좌우 패딩(20px)을 가진다 — 이 컨테이너의 px-4 와
               겹쳐 본문만 안으로 밀리지 않게 음수 마진으로 상쇄한다. */}
           <div className="-mx-4">
-            <MatchDetailContent data={recordQuery.data} from={selfHref} afterHeader={rosterCard} showInlineStatus={false} placeBadge={placeBadge} />
+            <MatchDetailContent
+              data={recordQuery.data}
+              headerAction={
+                recordQuery.data.status !== 'cancelled' ? (
+                  <ScoreboardEntryButton tournamentId={leagueId} defaultField={recordQuery.data.fieldName ?? null} variant="compact" />
+                ) : undefined
+              }
+              afterHeader={rosterCard}
+              showInlineStatus={false}
+              placeBadge={placeBadge}
+            />
           </div>
           {/* 기록 연결 승인함 (attest UI C안): 다른 참가자의 연결 신청을 확인·승인하는
               반대쪽 절반. 신청 알림의 착지 화면이기도 하다 — 요청이 있을 때만 보인다. */}
@@ -329,7 +343,7 @@ export default function LeagueFixtureDetailClient({
                   side.teamId === null || !recordLine(side.row) ? null : (
                     <li key={side.teamId}>
                       <Link
-                        href={withFromPath(`/teams/${side.teamId}`, selfHref)}
+                        href={`/teams/${side.teamId}`}
                         className="tm-pressable tm-list-row-interactive flex min-h-[44px] items-center justify-between gap-2 rounded-lg px-2 text-sm"
                       >
                         <span className="inline-flex items-center gap-2">
@@ -359,7 +373,7 @@ export default function LeagueFixtureDetailClient({
 <>
         <Card pad={20}>
           <div className="flex items-start justify-between gap-3">
-            <TeamSide teamId={fixture.homeTeamId} name={homeName} logoUrl={homeRow?.teamLogoUrl ?? null} record={recordLine(homeRow)} align="left" from={selfHref} />
+            <TeamSide teamId={fixture.homeTeamId} name={homeName} logoUrl={homeRow?.teamLogoUrl ?? null} record={recordLine(homeRow)} align="left" />
             <div className="flex min-w-[96px] flex-col items-center gap-1 pt-1">
               {result.hasScore ? (
                 <span className="text-2xl font-bold text-[var(--text-strong)]">{result.text}</span>
@@ -371,7 +385,7 @@ export default function LeagueFixtureDetailClient({
               )}
               {result.isForfeit ? <span className="tm-badge tm-badge-sm tm-badge-orange">몰수</span> : null}
             </div>
-            <TeamSide teamId={fixture.awayTeamId} name={awayName} logoUrl={awayRow?.teamLogoUrl ?? null} record={recordLine(awayRow)} align="right" from={selfHref} />
+            <TeamSide teamId={fixture.awayTeamId} name={awayName} logoUrl={awayRow?.teamLogoUrl ?? null} record={recordLine(awayRow)} align="right" />
           </div>
           <div className="mt-4 space-y-1 border-t border-[var(--border)] pt-3 text-sm text-[var(--text-muted)]">
             <p>{formatTournamentDateTimeLong(fixture.startAt) ?? '일정 미정'}</p>
@@ -433,14 +447,14 @@ export default function LeagueFixtureDetailClient({
             {/* 리그 경기는 친선 참석명단이 아니라 경기 명단(참가 명단 기준 조정)으로 간다(Task 179). */}
             {rosterTeam.status === 'resolved' ? (
               <Link
-                href={withFromPath(gameRosterScreenPath(rosterTeam.teamId, rosterTeam.gameId), selfHref)}
+                href={gameRosterScreenPath(rosterTeam.teamId, rosterTeam.gameId)}
                 className="tm-btn tm-btn-lg tm-btn-neutral"
               >
                 경기 명단
               </Link>
             ) : null}
             {(fixture.status === 'completed' || result.hasScore) && (
-              <Link href={withFromPath(`/team-matches/${fixtureId}/result`, selfHref)} className="tm-btn tm-btn-lg tm-btn-neutral">
+              <Link href={`/team-matches/${fixtureId}/result`} className="tm-btn tm-btn-lg tm-btn-neutral">
                 경기 결과 보기
               </Link>
             )}

@@ -176,6 +176,19 @@ describe('TournamentCard — 화면 체류 중 신청 마감', () => {
   });
 });
 
+describe('TournamentCard — 클릭 라벨', () => {
+  it('목록 카드는 섹션과 순번을 싣고, 미리보기 카드(interactive=false)는 싣지 않는다', () => {
+    const { container, rerender } = render(<TournamentCard item={buildItem()} position={3} />);
+    const card = container.querySelector('[role="listitem"]');
+    expect(card).toHaveAttribute('data-ga', 'list_card');
+    expect(card).toHaveAttribute('data-ga-section', 'list');
+    expect(card).toHaveAttribute('data-ga-position', '3');
+
+    rerender(<TournamentCard item={buildItem()} position={3} interactive={false} />);
+    expect(container.querySelector('[data-ga]')).toBeNull();
+  });
+});
+
 describe('TournamentCard — 커버 이미지 fallback', () => {
   it('renders a sport-glyph SVG fallback (no <img>) when coverImageUrl is missing', () => {
     const { container } = render(<TournamentCard item={buildItem({ coverImageUrl: null })} />);
@@ -261,18 +274,7 @@ describe('TournamentCard — 무제한 리그는 정원 진행바를 그리지 �
     return item;
   };
 
-  it.each([
-    '/tournaments?kind=league',
-    '/tournaments?kind=league&sport=futsal&status=open&page=2',
-  ])('리그 카드는 이전 상세로 이동하고 목록 복귀 경로 %s를 보존한다', (fromPath) => {
-    const item = leagueItem();
-    render(<TournamentCard item={item} fromPath={fromPath} />);
-    const detailUrl = new URL(screen.getByRole('link').getAttribute('href')!, 'https://alpha.teameet.co.kr');
-    expect(detailUrl.pathname).toBe(`/tournaments/${item.id}`);
-    expect(detailUrl.searchParams.get('from')).toBe(fromPath);
-  });
-
-  it('목록 복귀 경로가 없어도 리그 카드는 이전 상세로 간다', () => {
+  it('리그 카드는 쿼리 없는 이전 상세로 간다', () => {
     const item = leagueItem();
     render(<TournamentCard item={item} />);
     expect(screen.getByRole('link')).toHaveAttribute('href', `/tournaments/${item.id}`);

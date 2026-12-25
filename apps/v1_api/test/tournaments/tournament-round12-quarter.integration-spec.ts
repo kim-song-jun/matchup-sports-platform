@@ -10,9 +10,11 @@ import { GamesService } from '../../src/games/games.service';
 import { competitionConfigFixture, seedCompetitionConfigFixture } from '../fixtures/competition-config.fixture';
 import { TournamentStaffAccessService } from '../../src/tournaments/staff/tournament-staff-access.service';
 
+import { noopNotifications } from '../helpers/noop-notifications';
+
 const prisma = new PrismaService();
 const service = new TournamentBracketService(prisma, new AdminContextService(prisma),
-  new GamesService(prisma, new OperationAuditWriterService(), new GameTakeoverService(), new TournamentStaffAccessService(prisma)));
+  new GamesService(prisma, new OperationAuditWriterService(), new GameTakeoverService(), new TournamentStaffAccessService(prisma)), noopNotifications);
 const user = { id: competitionConfigFixture.adminUserId, email: 'task11-admin@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 
 describe('12강·8강 실제 저장 계약', () => {
@@ -85,7 +87,7 @@ describe('경기별 진출 연결 실제 저장 계약', () => {
       await prisma.v1Tournament.update({ where: { id: tournamentId }, data: { status: 'in_progress' } });
     }
   });
-  it('12→8→4→결승과 3위전 패자를 저장·재조회하고 잘못된 단계/중복 연결/시작 후 변경을 거절한다', async () => {
+  it('12→8→4→결승과 3위전 패자를 저장·재조회하고 중복 연결/순환 연결/시작 후 변경을 거절한다', async () => {
     const tournamentId = competitionConfigFixture.tournamentId;
     const groups = await prisma.v1TournamentGroup.findMany({ where: { tournamentId } });
     const round12 = groups.find((group) => group.phase === 'round12')!;
@@ -110,7 +112,8 @@ describe('경기별 진출 연결 실제 저장 계약', () => {
     const bracket = await service.getBracket(user, tournamentId);
     expect(bracket.fixtures.find((fixture) => fixture.id === q.id)?.bracketSources).toEqual([{ fixtureId: r.id, side: 'AWAY', outcome: 'WINNER' }]);
     expect(bracket.fixtures.find((fixture) => fixture.id === t.id)?.bracketSources).toEqual([{ fixtureId: s.id, side: 'HOME', outcome: 'LOSER' }]);
-    await expect(service.updateBracketSources(user, f.id, { awaySourceFixtureId: r.id })).rejects.toMatchObject({ response: { code: 'BRACKET_SOURCE_PHASE_INVALID' } });
+    await expect(service.updateBracketSources(user, f.id, { awaySourceFixtureId: r.id })).rejects.toMatchObject({ response: { code: 'BRACKET_SOURCE_ALREADY_LINKED' } });
+    await expect(service.updateBracketSources(user, s.id, { awaySourceFixtureId: f.id })).rejects.toMatchObject({ response: { code: 'BRACKET_SOURCE_CYCLE' } });
     await expect(service.updateBracketSources(user, s.id, { awaySourceFixtureId: q.id })).rejects.toMatchObject({ response: { code: 'BRACKET_SOURCE_INVALID' } });
     await expect(service.updateBracketSources(user, q.id, { homeSourceFixtureId: r.id })).rejects.toMatchObject({ response: { code: 'BRACKET_SOURCE_INVALID' } });
     await expect(service.updateFixture(user, s.id, { homeRegistrationId: competitionConfigFixture.registrationIds[1] })).rejects.toMatchObject({ response: { code: 'BRACKET_SOURCE_SLOT_LINKED' } });

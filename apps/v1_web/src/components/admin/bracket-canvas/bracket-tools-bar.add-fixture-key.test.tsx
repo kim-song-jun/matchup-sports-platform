@@ -14,7 +14,8 @@ import { useBracketViewControls } from './use-bracket-view-controls';
 // 도구 줄·대화상자·훅·api-client 는 진짜이고 네트워크만 MSW 다 — 대화상자가 열 때마다 새로 마운트되는 실제 배선과
 // 응답 모양(본문 없는 4xx·5xx, 연결 끊김)이 키 수명 판정에 어떻게 닿는지 본다.
 vi.mock('next/navigation', () => ({ usePathname: () => '/admin/tournaments/t-1/bracket', useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }) }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminBracket: () => ({ data: bracketData, isPending: false, isError: false, error: null, refetch: vi.fn() }),
   useV1PublishTournamentBracket: () => ({ mutate: vi.fn(), isPending: false }),
   useV1UnpublishTournamentBracket: () => ({ mutate: vi.fn(), isPending: false }),
@@ -80,9 +81,10 @@ function renderWorkspace(tournamentId = 't-1') {
 
 // 본문 없는 오류 응답은 처음 한 번 에러 리포팅 경로를 타서 기본 1초를 넘길 수 있다.
 const settle = (assertion: () => void) => waitFor(assertion, { timeout: 5000 });
-const openDialog = () => {
+const openDialog = async () => {
   fireEvent.click(screen.getByRole('button', { name: '경기' }));
   fireEvent.click(screen.getByRole('menuitem', { name: /경기 추가/ }));
+  await screen.findByRole('dialog', {}, { timeout: 5000 });
 };
 const dialogAdd = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '경기 추가' }));
 const keys = () => bodies.map((body) => body.clientCommandId);
@@ -91,13 +93,13 @@ describe('「경기 추가」 요청 키 — 실제 전송 경로', () => {
   it('응답을 잃은 뒤 대화상자를 닫았다 다시 열어 같은 내용으로 추가해도 같은 키로 보낸다', async () => {
     replies.push('network');
     const showToast = renderWorkspace();
-    openDialog();
+    await openDialog();
     dialogAdd();
     await settle(() => expect(showToast).toHaveBeenCalledWith(expect.any(String), 'error'));
 
     fireEvent.click(screen.getByRole('button', { name: '모달 닫기' }));
     await settle(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    openDialog();
+    await openDialog();
     dialogAdd();
     await settle(() => expect(showToast).toHaveBeenCalledWith(expect.stringContaining('경기를 추가했어요'), 'success'));
 
@@ -107,11 +109,11 @@ describe('「경기 추가」 요청 키 — 실제 전송 경로', () => {
 
   it('대조군: 성공한 뒤 다시 열어 추가하면 새 키를 쓴다', async () => {
     const showToast = renderWorkspace();
-    openDialog();
+    await openDialog();
     dialogAdd();
     await settle(() => expect(showToast).toHaveBeenCalledWith(expect.stringContaining('경기를 추가했어요'), 'success'));
     await settle(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    openDialog();
+    await openDialog();
     dialogAdd();
     await settle(() => expect(bodies).toHaveLength(2));
     await settle(() => expect(showToast).toHaveBeenCalledTimes(2));
@@ -126,7 +128,7 @@ describe('「경기 추가」 요청 키 — 실제 전송 경로', () => {
   ] as const)('%s 실패 뒤 다시 누르면 같은 키 재사용 = %s', async (_name, keepsKey, reply) => {
     replies.push(reply);
     const showToast = renderWorkspace();
-    openDialog();
+    await openDialog();
     dialogAdd();
     await settle(() => expect(showToast).toHaveBeenCalledWith(expect.any(String), 'error'));
     await settle(() => expect(within(screen.getByRole('dialog')).getByRole('button', { name: '경기 추가' })).toBeEnabled());
@@ -141,13 +143,13 @@ describe('「경기 추가」 요청 키 — 실제 전송 경로', () => {
   it('응답을 잃은 뒤 도구 줄이 언마운트됐다 다시 마운트돼도 같은 키로 재전송한다', async () => {
     replies.push('network');
     const first = renderWorkspace();
-    openDialog();
+    await openDialog();
     dialogAdd();
     await settle(() => expect(first).toHaveBeenCalledWith(expect.any(String), 'error'));
     first.unmount();
 
     const second = renderWorkspace();
-    openDialog();
+    await openDialog();
     dialogAdd();
     await settle(() => expect(second).toHaveBeenCalledWith(expect.stringContaining('경기를 추가했어요'), 'success'));
 
@@ -157,13 +159,13 @@ describe('「경기 추가」 요청 키 — 실제 전송 경로', () => {
 
   it('성공하면 키가 비워져, 다시 마운트한 뒤의 추가는 새 키를 쓴다', async () => {
     const first = renderWorkspace();
-    openDialog();
+    await openDialog();
     dialogAdd();
     await settle(() => expect(first).toHaveBeenCalledWith(expect.stringContaining('경기를 추가했어요'), 'success'));
     first.unmount();
 
     const second = renderWorkspace();
-    openDialog();
+    await openDialog();
     dialogAdd();
     await settle(() => expect(second).toHaveBeenCalledWith(expect.stringContaining('경기를 추가했어요'), 'success'));
 
@@ -174,13 +176,13 @@ describe('「경기 추가」 요청 키 — 실제 전송 경로', () => {
   it('다른 대회는 실패한 대회의 키를 물려받지 않는다', async () => {
     replies.push('network');
     const first = renderWorkspace('t-1');
-    openDialog();
+    await openDialog();
     dialogAdd();
     await settle(() => expect(first).toHaveBeenCalledWith(expect.any(String), 'error'));
     first.unmount();
 
     const other = renderWorkspace('t-2');
-    openDialog();
+    await openDialog();
     dialogAdd();
     await settle(() => expect(other).toHaveBeenCalledWith(expect.stringContaining('경기를 추가했어요'), 'success'));
 

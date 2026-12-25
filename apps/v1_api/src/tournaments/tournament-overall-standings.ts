@@ -50,24 +50,6 @@ export async function recalculateAndUpsertOverallStandings(
   if (params.groups.some(group => group.stageKey)) return recalculateStageOverallStandingsInTx(tx, params.tournamentId, params.config, recalculatedAt);
   const { registrationIds, fixtures } = overallStandingsInput(params.groups);
 
-  // F4: 더 이상 어느 조에도 속하지 않는 registration(조 배정 해제·조 삭제)의 기존
-  // 통합 순위 행을 지운다 — upsert만으로는 계산 대상에서 빠진 팀의 행이 영원히
-  // 남아 공개 API에 유령 팀이 계속 노출된다.
-  //
-  // `registrationIds`가 빈 배열이면(조가 하나도 없음) `notIn: []`을 그대로 쓰지
-  // 않고 별도 분기로 처리한다 — Prisma의 `notIn: []` 동작을 계산 대상 존재를
-  // 전제로 신뢰할 수 없어(전부 지워야 하는 이 경우를 검증 없이 맡기면 의도와
-  // 다르게 동작할 위험이 있다), 의도를 명시적으로 코드에 남긴다.
-  if (registrationIds.length > 0) {
-    await tx.v1TournamentOverallStanding.deleteMany({
-      where: { tournamentId: params.tournamentId, registrationId: { notIn: registrationIds } },
-    });
-  } else {
-    await tx.v1TournamentOverallStanding.deleteMany({
-      where: { tournamentId: params.tournamentId },
-    });
-  }
-
   const standings = calculateCompetitionStandings({
     tournamentId: params.tournamentId,
     configVersionId: params.configVersionId,
@@ -77,31 +59,28 @@ export async function recalculateAndUpsertOverallStandings(
     fairPlayByRegistration: params.fairPlayByRegistration,
   });
 
-  for (const standing of standings) {
-    const values = {
-      points: standing.points,
-      wins: standing.wins,
-      draws: standing.draws,
-      losses: standing.losses,
-      goalsFor: standing.goalsFor,
-      goalsAgainst: standing.goalsAgainst,
-      fairPlayPoints: standing.fairPlayPoints,
-      position: standing.position,
-      recalculatedAt,
-    };
-    await tx.v1TournamentOverallStanding.upsert({
-      where: {
-        tournamentId_registrationId: {
-          tournamentId: params.tournamentId,
-          registrationId: standing.registrationId,
-        },
-      },
-      create: {
+  // F4: 조 배정 해제·조 삭제로 더 이상 어느 조에도 속하지 않는 팀(유령 행)과 기존 행을
+  // 먼저 비운 뒤 계산 결과만 일괄 삽입한다 — `standings.length === 0` 이어도 대회 전체를 지워
+  // 잔여 행이 남지 않는다.
+  await tx.v1TournamentOverallStanding.deleteMany({
+    where: { tournamentId: params.tournamentId },
+  });
+
+  if (standings.length > 0) {
+    await tx.v1TournamentOverallStanding.createMany({
+      data: standings.map((standing) => ({
         tournamentId: params.tournamentId,
         registrationId: standing.registrationId,
-        ...values,
-      },
-      update: values,
+        points: standing.points,
+        wins: standing.wins,
+        draws: standing.draws,
+        losses: standing.losses,
+        goalsFor: standing.goalsFor,
+        goalsAgainst: standing.goalsAgainst,
+        fairPlayPoints: standing.fairPlayPoints,
+        position: standing.position,
+        recalculatedAt,
+      })),
     });
   }
 

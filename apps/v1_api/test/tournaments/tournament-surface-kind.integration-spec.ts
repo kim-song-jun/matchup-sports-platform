@@ -3,6 +3,8 @@ import { AdminService } from '../../src/admin/admin.service';
 import { TournamentsReadService } from '../../src/tournaments/tournaments-read.service';
 import { TournamentsAdminService } from '../../src/tournaments/tournaments-admin.service';
 import { TournamentStaffAccessService } from '../../src/tournaments/staff/tournament-staff-access.service';
+import type { TournamentStaffService } from '../../src/tournaments/staff/tournament-staff.service';
+import { TournamentOperationsStaffService } from '../../src/tournament-operations/staff/tournament-operations-staff.service';
 import { AdminContextService } from '../../src/common/admin-context.service';
 import { PublicTournamentRecordsService } from '../../src/games/public-records/public-tournament-records.service';
 import { seedCompetitionConfigVersions } from '../../src/tournaments/competition-config/competition-config-backfill';
@@ -65,6 +67,12 @@ const ids = {
   draftLeague: '9a000000-0000-4000-8000-000000000023',
   /** 준비 중(draft) 대회 — **계속 감춰야 한다**(사용자 명시). 위와 짝이 되는 대조군. */
   draftTournament: '9a000000-0000-4000-8000-000000000024',
+  /** 비공개(`isPublic = false`) 대회·리그와 보류 리그 — 공개 상세가 404 를 내야 하는 행이다. */
+  privateTournament: '9a000000-0000-4000-8000-000000000025',
+  privateLeague: '9a000000-0000-4000-8000-000000000026',
+  heldLeague: '9a000000-0000-4000-8000-000000000027',
+  /** 위 대회·리그 전부에 배정된 스태프 — `GET /me/tournament-staff` 시험용. */
+  staffUserId: '9a000000-0000-4000-8000-000000000003',
   tournamentFixture: '9a000000-0000-4000-8000-000000000030',
   leagueFixture: '9a000000-0000-4000-8000-000000000031',
 } as const;
@@ -76,6 +84,7 @@ describe('대회 표면은 정규 리그 시즌을 보여주지 않는다 (real 
   let admin: TournamentsAdminService;
   let adminSvc: AdminService;
   let records: PublicTournamentRecordsService;
+  let myStaff: TournamentOperationsStaffService;
 
   beforeAll(async () => {
     if (!process.env.DATABASE_URL) {
@@ -166,6 +175,17 @@ describe('대회 표면은 정규 리그 시즌을 보여주지 않는다 (real 
       endsOn: new Date('2026-02-01T00:00:00.000Z'),
     });
 
+    // 공개 상세가 404 를 내야 하는 세 행 — 대회·리그 둘 다 비공개와 보류가 같은 답이어야 한다.
+    await prisma.v1Tournament.create({
+      data: { id: ids.privateTournament, sportId: ids.sportId, title: '표면 테스트 비공개 대회', status: 'in_progress', kind: 'regular_tournament', isPublic: false },
+    });
+    await prisma.v1Tournament.create({
+      data: { id: ids.privateLeague, sportId: ids.sportId, title: '표면 테스트 비공개 리그', status: 'in_progress', kind: 'regular_league', isPublic: false },
+    });
+    await prisma.v1Tournament.create({
+      data: { id: ids.heldLeague, sportId: ids.sportId, title: '표면 테스트 보류 리그', status: 'on_hold', heldFromStatus: 'in_progress', kind: 'regular_league' },
+    });
+
     // R1 이전 행 재현 — DEFAULT 가 채우지 못한 상태를 명시적으로 만든다.
     await prisma.v1Tournament.create({
       data: {
@@ -217,7 +237,20 @@ describe('대회 표면은 정규 리그 시즌을 보여주지 않는다 (real 
       await prisma.v1GameVisibilityPolicy.create({ data: { gameId: game.id, mode: 'LIVE' } });
     }
 
+    await prisma.v1User.create({
+      data: { id: ids.staffUserId, email: 'surface-kind-staff@example.test', accountStatus: 'active', onboardingStatus: 'completed' },
+    });
+    for (const tournamentId of [
+      ids.tournament, ids.league, ids.legacyNullKind, ids.draftLeague, ids.draftTournament,
+      ids.privateTournament, ids.privateLeague, ids.heldLeague,
+    ]) {
+      await prisma.v1TournamentStaffAssignment.create({
+        data: { tournamentId, userId: ids.staffUserId, grantedByUserId: ids.adminUserId, role: 'TOURNAMENT_DIRECTOR' },
+      });
+    }
+
     read = new TournamentsReadService(prisma, new TournamentStaffAccessService(prisma));
+    myStaff = new TournamentOperationsStaffService(prisma, new TournamentStaffAccessService(prisma), {} as TournamentStaffService);
     admin = new TournamentsAdminService(
       prisma,
       new AdminContextService(prisma),
@@ -407,6 +440,43 @@ describe('대회 표면은 정규 리그 시즌을 보여주지 않는다 (real 
     await expect(read.get(ids.league)).resolves.toEqual(
       expect.objectContaining({ id: ids.league, kind: 'regular_league' }),
     );
+  });
+
+  /**
+   * **운영자 화면이 공개 상세를 부르지 않아도 되도록 `GET /me/tournament-staff` 가 미리 알려 주는 값.**
+   * 값이 공개 상세의 답과 어긋나면 운영 화면이 열리는 화면을 감추거나 404 인 화면을 가리킨다 —
+   * 그래서 기대값을 적어 두는 데서 그치지 않고 **대회마다 `get()` 의 404 여부와 직접 대조**한다.
+   */
+  it('내 담당 대회의 tournamentPublic — 공개 대회·리그와 예정 리그는 true, 준비 중 대회·비공개·보류는 false', async () => {
+    const mine = await myStaff.myAssignments(ids.staffUserId);
+    const flags = Object.fromEntries(mine.items.map((item) => [item.tournamentId, item.tournamentPublic]));
+
+    expect(flags).toEqual({
+      [ids.tournament]: true,
+      [ids.legacyNullKind]: true,
+      [ids.league]: true,
+      [ids.draftLeague]: true,
+      [ids.draftTournament]: false,
+      [ids.privateTournament]: false,
+      [ids.privateLeague]: false,
+      [ids.heldLeague]: false,
+    });
+  });
+
+  it('tournamentPublic 은 대회마다 공개 상세가 열리는지와 같다', async () => {
+    const mine = await myStaff.myAssignments(ids.staffUserId);
+    expect(mine.items).toHaveLength(8);
+
+    for (const item of mine.items) {
+      const opens = await read.get(item.tournamentId).then(
+        () => true,
+        (error: { status?: number }) => {
+          if (error.status === 404) return false;
+          throw error;
+        },
+      );
+      expect(item.tournamentPublic).toBe(opens);
+    }
   });
 
   /**

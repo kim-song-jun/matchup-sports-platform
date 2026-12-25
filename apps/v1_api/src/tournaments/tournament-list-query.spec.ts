@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { listTournamentIds } from './tournament-list-query';
+import { countTournamentList, listTournamentIds } from './tournament-list-query';
 
 const token = (value: unknown[]) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
@@ -27,6 +27,78 @@ describe('listTournamentIds cursor validation', () => {
     ['leap day', '2028-02-29 23:59:59'],
   ])('lets a real timestamp (%s) through to the query', async (_label, sortAt) => {
     expect(await run(token(['v2', 1, sortAt, 'x']))).toEqual({ rows: [], queried: 1 });
+  });
+});
+
+describe('teamId filter (team detail "참가 중인 경기")', () => {
+  const build = async (query: Record<string, unknown>) => {
+    const statements: Prisma.Sql[] = [];
+    const queryRaw = jest.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      statements.push(Prisma.sql(strings, ...values));
+      return [];
+    });
+    await listTournamentIds({ $queryRaw: queryRaw } as never, query as never, { limit: 5 });
+    const statement = statements[0];
+    if (statement === undefined) throw new Error('The actual public list query was not built');
+    return statement;
+  };
+
+  it('keeps only competitions this team is confirmed in, bound as a value', async () => {
+    const teamId = '11111111-1111-4111-8111-111111111111';
+    const statement = await build({ teamId });
+    expect(statement.text).toMatch(
+      /EXISTS \(SELECT 1 FROM v1_tournament_registrations tr WHERE tr\.tournament_id = t\.id AND tr\.team_id = \$\d+ AND tr\.status::text = 'confirmed'\)/,
+    );
+    expect(statement.values).toContain(teamId);
+    // The public surface gates still apply on top of it.
+    expect(statement.text).toContain('t.is_public = true');
+    expect(statement.text).toContain('t.deleted_at IS NULL');
+  });
+
+  it('drops only cancelled competitions — a finished one stays and sorts into the last group', async () => {
+    const statement = await build({ teamId: '11111111-1111-4111-8111-111111111111' });
+    expect(statement.text).toContain("t.status::text <> 'cancelled'");
+    // Neither the completed status nor the date cut-off narrows the list any more.
+    expect(statement.text).not.toContain("NOT IN ('completed', 'cancelled')");
+    expect(statement.text).not.toMatch(/COALESCE\(t\.scheduled_end_at, t\.scheduled_at\) IS NULL OR/);
+    // The group rank still puts a finished row (group 4) after every other group.
+    expect(statement.text).toContain("WHEN 'completed' THEN 4");
+  });
+
+  it('adds no registration condition without teamId', async () => {
+    const statement = await build({});
+    expect(statement.text).not.toContain("t.status::text <> 'cancelled'");
+    expect(statement.text).not.toContain('tr.team_id');
+  });
+});
+
+describe('promo filter (home "오늘의 추천", list carousel)', () => {
+  const build = async (query: Record<string, unknown>) => {
+    const statements: Prisma.Sql[] = [];
+    const queryRaw = jest.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      statements.push(Prisma.sql(strings, ...values));
+      return [];
+    });
+    await listTournamentIds({ $queryRaw: queryRaw } as never, query as never, { limit: 5 });
+    const statement = statements[0];
+    if (statement === undefined) throw new Error('The actual public list query was not built');
+    return statement.text;
+  };
+
+  it.each([
+    ['home', 't.promo_home_enabled = true', 't.promo_list_enabled'],
+    ['list', 't.promo_list_enabled = true', 't.promo_home_enabled'],
+  ])('promo=%s narrows only its own flag on top of the public gates', async (promo, own, other) => {
+    const text = await build({ promo, status: 'open' });
+    expect(text).toContain(own);
+    expect(text).not.toContain(other);
+    expect(text).toContain('t.is_public = true');
+    expect(text).toContain('t.deleted_at IS NULL');
+  });
+
+  it('adds no promo condition without promo', async () => {
+    const text = await build({ status: 'open' });
+    expect(text).not.toContain('promo_');
   });
 });
 
@@ -212,5 +284,49 @@ describe('activity-region preference (preferRegionId)', () => {
     ['non-existent timestamp', ['v3', 1, 0, '2026-02-30 10:00:00', 'a']],
   ])('rejects a malformed preference cursor (%s)', async (_label, parts) => {
     expect(await capture({ preferRegionId: 'region-seoul' }, token(parts))).toMatchObject({ rows: [], queried: 0 });
+  });
+});
+
+describe('name search (query)', () => {
+  const run = async (query: Record<string, unknown>) => {
+    const statements: Prisma.Sql[] = [];
+    const queryRaw = jest.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      statements.push(Prisma.sql(strings, ...values));
+      return [];
+    });
+    await listTournamentIds({ $queryRaw: queryRaw } as never, query as never, { limit: 5 });
+    await countTournamentList({ $queryRaw: queryRaw } as never, query as never);
+    const [list, count] = statements;
+    if (list === undefined || count === undefined) throw new Error('The actual public list query was not built');
+    return { list, count };
+  };
+
+  it('matches title or venue through one bound pattern, on top of the public gates', async () => {
+    const { list, count } = await run({ query: 'KUFF' });
+    for (const statement of [list, count]) {
+      expect(statement.text).toMatch(/\(t\.title ILIKE \$\d+ OR t\.venue ILIKE \$\d+\)/);
+      expect(statement.values.filter((value) => value === '%KUFF%')).toHaveLength(2);
+      expect(statement.text).toContain('t.is_public = true');
+      expect(statement.text).toContain('t.deleted_at IS NULL');
+    }
+  });
+
+  it('trims the term and adds no condition for a blank one', async () => {
+    expect((await run({ query: '  KUFF  ' })).list.values).toContain('%KUFF%');
+    const blank = (await run({ query: '   ' })).list;
+    expect(blank.text).not.toContain('ILIKE');
+    expect(blank.values.some((value) => typeof value === 'string' && value.startsWith('%'))).toBe(false);
+  });
+
+  it.each([
+    ['100%', '%100\\%%'],
+    ['A_B', '%A\\_B%'],
+    ['C\\D', '%C\\\\D%'],
+  ])('escapes the LIKE metacharacters in %s so they match literally', async (term, pattern) => {
+    expect((await run({ query: term })).list.values).toContain(pattern);
+  });
+
+  it('adds no name condition without query', async () => {
+    expect((await run({})).list.text).not.toContain('ILIKE');
   });
 });

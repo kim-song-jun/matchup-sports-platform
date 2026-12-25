@@ -73,6 +73,25 @@ export interface PublicGameClock {
  *  두 상태를 그대로 재사용한다(operate-console.tsx, 이슈 #375 / 종료 흐름 개편). */
 export type PublicPeriodBreak = 'halftime' | 'regulation_ended';
 
+/** 이미 끝난 피리어드가 실제로 진행된 경기 시간(일시 중지 제외). 설정 길이와 다를 수 있다(일찍 끝냈거나 늘어난 경우). */
+export interface PublicEndedPeriod {
+  readonly periodNumber: number;
+  readonly elapsedMs: number;
+}
+
+/**
+ * 진행 중인 경기의 팀 파울(스코어 카드의 채워지는 바). 선수별 파울은 공개되지 않고, 경기가 끝나면 응답에서 사라진다 —
+ * 기록으로 남기지 않는 값이다.
+ */
+export interface PublicTeamFouls {
+  /** 이 개수가 어느 피리어드의 것인지(팀 파울은 피리어드마다 0부터 다시 센다). */
+  readonly periodNumber: number;
+  /** 이 개수에 이르면 "세컨 페널티킥" — 대회·리그별 기준이고 지금 저장된 값이다. */
+  readonly threshold: number;
+  readonly home: number;
+  readonly away: number;
+}
+
 /**
  * 참가팀 공개 정책 통일(fix/v1-publish) — teamId/teamName은 대회가 모집
  * 중(status==='open')이고 조회자가 운영자·스태프가 아니면 둘 다 null이다.
@@ -154,6 +173,7 @@ export interface PublicScheduleEntry {
   readonly periodMinutes?: readonly number[] | null;
   readonly scorers: readonly PublicScheduleScorer[];
   readonly cards: readonly PublicScheduleCard[];
+  readonly teamFouls?: PublicTeamFouls | null;
   /** 몰수·중단 종결 표기. 경기 상세와 같은 규칙으로 서버가 채운다(정상 종료·공개 전이면 null). */
   readonly outcome: PublicMatchOutcome | null;
   readonly hasVideo: boolean;
@@ -218,6 +238,7 @@ export interface PublicTournamentScheduleResponse {
   readonly tournamentId: string;
   readonly tournamentTitle: string;
   readonly bracketPublished: boolean;
+  readonly serverNowMs?: number;
   readonly items: readonly PublicScheduleEntry[];
   readonly unscheduled: readonly PublicScheduleEntry[];
   readonly standings: readonly PublicStandingRow[];
@@ -362,6 +383,13 @@ export interface PublicMatchDetail {
    * null·누락이면 종목을 모르는 것이라 줄을 그리지 않는다(옛 응답·설정 없음).
    */
   readonly substitutionMode?: 'limited' | 'rolling' | null;
+  /**
+   * 끝난 피리어드의 실제 진행 시간(진행 중 경기에서만, 아니면 null·옛 응답엔 없음). 퇴장 패널티가 전·후반 경계를 이어 셀 때
+   * 설정 길이(`periodMinutes`) 대신 쓴다 — 전반을 일찍 끝내면 둘이 다르다.
+   */
+  readonly endedPeriods?: readonly PublicEndedPeriod[] | null;
+  /** 진행 중 경기의 팀 파울(진행 중 경기에서만, 아니면 null·옛 응답엔 없음). */
+  readonly teamFouls?: PublicTeamFouls | null;
   readonly lineup: PublicLineup | null;
   readonly events: readonly PublicMatchEvent[];
   readonly mvp: PublicMatchMvp | null;
@@ -473,6 +501,13 @@ export interface PublicTeamRecordsSummary extends TeamRecordSummaryTotals {
   readonly byType: Readonly<Record<TeamRecordCategory, TeamRecordSummaryTotals>>;
 }
 
+/** 시즌 하나의 공개·공식 경기 수. `PublicTeamRecordsResponse.seasonCounts` 한 줄. */
+export interface TeamRecordSeasonCount {
+  readonly season: string;
+  readonly played: number;
+  readonly byType: Readonly<Record<TeamRecordCategory, number>>;
+}
+
 /** `GET /teams/:id/records` response. */
 export interface PublicTeamRecordsResponse {
   readonly teamId: string;
@@ -485,8 +520,51 @@ export interface PublicTeamRecordsResponse {
    * 않기 위한 단일 소스(`public-team-records.service.ts`의 `fetchAvailableSeasons`).
    */
   readonly availableSeasons: readonly string[];
+  /**
+   * `availableSeasons`와 같은 순서·같은 시즌에 공개·공식 경기 수를 붙인 것. 기록 탭의 시즌 목록이 줄마다
+   * "14경기"를 보여 준다. `played`는 요약의 경기 수와 같은 기준(결과 비공개 경기는 빠진다)이고,
+   * `byType`은 구분(대회·리그·친선)별 수라 시트에서 구분을 바꿔도 다시 조회하지 않는다.
+   */
+  readonly seasonCounts: readonly TeamRecordSeasonCount[];
   readonly items: readonly PublicTeamRecordItem[];
   readonly nextCursor: string | null;
+}
+
+/** `GET /teams/:id/player-records` 한 줄 — 팀 기록 탭의 명예의 전당·전체 순위 한 사람. */
+export interface TeamPlayerRecordRow {
+  readonly userId: string;
+  readonly nickname: string | null;
+  /** 탈퇴 회원이거나 사진이 없으면 null. 옛 서버에는 없어 optional. */
+  readonly profileImageUrl?: string | null;
+  /** 공개 프로필 주소. 서버가 열어도 되는지까지 판단한 값이다. */
+  readonly profileHref: string | null;
+  readonly appearances: number;
+  readonly goals: number;
+  readonly assists: number;
+  readonly yellowCards: number;
+  readonly redCards: number;
+}
+
+/** `GET /teams/:id/player-records` response. 기록 공개에 동의하지 않은 선수는 `players` 에서 빠지고 수만 센다. */
+export interface TeamPlayerRecordsResponse {
+  readonly teamId: string;
+  readonly players: readonly TeamPlayerRecordRow[];
+  readonly hiddenPlayerCount: number;
+  /** 참석 기록. 공개 동의하지 않은 사람은 빠지고 `hiddenAttendeeCount` 로만 센다. 옛 서버에는 없어 optional. */
+  readonly attendance?: readonly {
+    readonly userId: string;
+    readonly nickname: string | null;
+    readonly profileImageUrl?: string | null;
+    readonly profileHref: string;
+    readonly count: number;
+  }[];
+  readonly hiddenAttendeeCount?: number;
+  /** 보는 사람이 활동 팀원일 때만. '내 순위'에 쓴다. */
+  readonly member?: {
+    readonly viewerUserId: string;
+    readonly viewerRecordHidden: boolean;
+    readonly viewerAttendanceHidden?: boolean;
+  } | null;
 }
 
 export interface PublicUserRecordItem {
@@ -531,6 +609,11 @@ export interface PublicUserRecordItem {
   /** 공식 결과가 몰수(FORFEIT)인 경기. 중단(ABANDONED)은 false. */
   readonly isForfeit: boolean;
   readonly officialAt: string;
+  /**
+   * 팀이 기록 공개를 껐거나 경기 공개 정책이 막아서 **남에게는 안 보이는** 경기(2026-12-21). **본인 조회에만** 실린다 —
+   * 남의 응답에는 필드 자체가 없다. 옛 서버 응답에도 없다.
+   */
+  readonly hiddenFromOthersByTeam?: boolean;
 }
 
 /**
@@ -547,6 +630,16 @@ export interface UserRecordSummaryTotals {
   readonly mvpCount: number;
 }
 
+/** `summary.byTeam` 한 줄 — 한 팀으로 뛴 기록의 합계(시즌 필터까지만 반영, 팀·구분 필터와 무관). */
+export interface PublicUserTeamRecord extends UserRecordSummaryTotals {
+  readonly teamId: string;
+  readonly teamName: string | null;
+  /** 기록 주인이 지금도 그 팀의 활동 멤버인가 — 아니면 화면이 「이전 팀」으로 부른다. */
+  readonly currentMember: boolean;
+  readonly appearancesByType: Readonly<Record<TeamRecordCategory, number>>;
+  readonly lastPlayedAt: string;
+}
+
 export interface PublicUserRecordsSummary extends UserRecordSummaryTotals {
   readonly matchMvpCount: number;
   readonly tournamentAwardCount: number;
@@ -556,6 +649,8 @@ export interface PublicUserRecordsSummary extends UserRecordSummaryTotals {
    * **필터(`?type=`)와 무관하게 항상 전체 기준**이다.
    */
   readonly byType: Readonly<Record<TeamRecordCategory, UserRecordSummaryTotals>>;
+  /** 팀별 합계(2026-12-21). 새 서버에만 있다 — 옛 응답에는 없을 수 있어 optional 이다. */
+  readonly byTeam?: readonly PublicUserTeamRecord[];
 }
 
 export interface PublicUserTournamentAward {
@@ -603,6 +698,10 @@ export interface PublicUserRecordsResponse {
   readonly viewerIsOwner: boolean;
   readonly consentGranted?: boolean;
   readonly summary: PublicUserRecordsSummary;
+  /** 공개 경기가 있었던 시즌(최신 먼저). 시즌·구분 필터와 무관한 전체 기준이다(2026-12-21, 새 서버만). */
+  readonly availableSeasons?: readonly string[];
+  /** 시즌별 경기 수 — 0경기 시즌 포함, `teamId`를 주면 그 팀 기준. `PublicTeamRecordsResponse.seasonCounts`와 같은 모양. */
+  readonly seasonCounts?: readonly TeamRecordSeasonCount[];
   readonly tournamentAwards: readonly PublicUserTournamentAward[];
   readonly items: readonly PublicUserRecordItem[];
   readonly nextCursor: string | null;

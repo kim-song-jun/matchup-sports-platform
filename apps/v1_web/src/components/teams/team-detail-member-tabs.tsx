@@ -1,0 +1,285 @@
+'use client';
+
+import Link from 'next/link';
+import type { KeyboardEvent, ReactNode } from 'react';
+import type { TouchEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { MessageCircle } from 'lucide-react';
+import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
+import { ErrorState } from '@/components/v1-ui/primitives';
+import { ChevronRightIcon } from '@/components/v1-ui/icons';
+import { gaClick } from '@/lib/click-analytics';
+import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { usePublicTeamRecords } from '@/components/public-game-records/use-public-game-records';
+import { TeamRecordsContent } from '@/components/public-game-records/team-records-content';
+import type { TeamRecordSeasonCount, TeamRecordTypeFilter } from '@/components/public-game-records/types';
+import { TeamParticipationSkeleton } from './team-participation-skeleton';
+import { TeamHallOfFame } from './team-player-records';
+import { TeamRecordsFilterBar, type TeamRecordFilterValue } from './team-records-filter';
+import { TEAM_RECORDS_HIDDEN_CODE, TeamRecordsLocked } from './team-records-locked';
+
+/**
+ * 팀 상세의 탭 [홈 · 기록 · 정보](2026-12-18 사용자 확정). 팀원도 가입 전인 사람도 같은 탭을 보고 처음엔 모두 홈을 연다.
+ * 팀장·매니저에게만 [경기 관리]가 하나 더 있다(2026-12-24 사용자 확정) — 다른 사람이 그 주소로 들어오면 홈이다.
+ * 고른 탭은 `?tab=` 으로 주소에 남겨, 경기 상세에 다녀와도 같은 탭으로 돌아온다. 예전 일정 탭 주소(`?tab=schedule`)는
+ * 달력이 있는 홈으로, 회비 탭 주소(`?tab=fee`)는 가입 조건이 있는 정보로 읽는다.
+ */
+export const TEAM_DETAIL_TABS = [
+  { key: 'home', label: '홈' },
+  { key: 'records', label: '기록' },
+  { key: 'info', label: '정보' },
+  { key: 'manage', label: '경기 관리' },
+] as const;
+
+export type TeamDetailTabKey = (typeof TEAM_DETAIL_TABS)[number]['key'];
+
+const visibleTabs = (canManage: boolean) => TEAM_DETAIL_TABS.filter((tab) => canManage || tab.key !== 'manage');
+
+const DEFAULT_TAB: TeamDetailTabKey = 'home';
+
+/** 없어진 탭 이름 → 그 내용이 옮겨 간 탭. */
+const LEGACY_TAB_ALIASES: Readonly<Record<string, TeamDetailTabKey>> = { schedule: 'home', fee: 'info' };
+
+export function tabFromQuery(value: string | null): TeamDetailTabKey {
+  if (value !== null && value in LEGACY_TAB_ALIASES) return LEGACY_TAB_ALIASES[value];
+  return TEAM_DETAIL_TABS.some((tab) => tab.key === value) ? (value as TeamDetailTabKey) : DEFAULT_TAB;
+}
+
+/** 지금 탭과 바꾸는 함수. 주소는 replace 로만 바꾼다 — 탭을 누를 때마다 뒤로가기 기록이 쌓이면 안 된다. */
+export function useTeamDetailTab(canManage: boolean) {
+  const searchParams = useSearchParams();
+  const urlTab = tabFromQuery(searchParams.get('tab'));
+  const [tab, setTab] = useState<TeamDetailTabKey>(urlTab);
+  useEffect(() => setTab(urlTab), [urlTab]);
+  const changeTab = useCallback((next: TeamDetailTabKey) => {
+    setTab(next);
+    const url = new URL(window.location.href);
+    if (next === DEFAULT_TAB) url.searchParams.delete('tab');
+    else url.searchParams.set('tab', next);
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  }, []);
+  // 권한은 화면을 연 뒤에야 확인된다 — 고른 탭은 그대로 두고 보여 줄 탭만 가른다.
+  return [tab === 'manage' && !canManage ? DEFAULT_TAB : tab, changeTab] as const;
+}
+
+/** 탭이 쓰는 id 묶음 — 탭 버튼과 패널을 서로 가리키게 한다. 모바일·데스크톱이 각자 하나씩 만든다. */
+export function useTeamDetailTabIds() {
+  const baseId = useId();
+  return {
+    tab: (key: TeamDetailTabKey) => `${baseId}-tab-${key}`,
+    panel: (key: TeamDetailTabKey) => `${baseId}-panel-${key}`,
+  };
+}
+
+/** 밑줄 탭 막대. 스크롤하면 상단바 바로 아래에 붙는다. 좌우 화살표로도 옮긴다. */
+export function TeamDetailTabBar({
+  active,
+  onChange,
+  ids,
+  canManage = false,
+}: {
+  active: TeamDetailTabKey;
+  onChange: (tab: TeamDetailTabKey) => void;
+  ids: ReturnType<typeof useTeamDetailTabIds>;
+  canManage?: boolean;
+}) {
+  const tabs = visibleTabs(canManage);
+  const refs = useRef(new Map<TeamDetailTabKey, HTMLButtonElement>());
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+    event.preventDefault();
+    const index = tabs.findIndex((tab) => tab.key === active);
+    const step = event.key === 'ArrowRight' ? 1 : tabs.length - 1;
+    const next = tabs[(index + step) % tabs.length].key;
+    onChange(next);
+    refs.current.get(next)?.focus();
+  };
+  return (
+    <div className="tm-team-detail-tabs" role="tablist" aria-label="팀 메뉴">
+      {tabs.map((tab) => {
+        const selected = tab.key === active;
+        return (
+          <button
+            key={tab.key}
+            ref={(node) => {
+              if (node) refs.current.set(tab.key, node);
+              else refs.current.delete(tab.key);
+            }}
+            id={ids.tab(tab.key)}
+            type="button"
+            role="tab"
+            className="tm-team-detail-tab tm-tap-44"
+            aria-selected={selected}
+            aria-controls={ids.panel(tab.key)}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => onChange(tab.key)}
+            onKeyDown={onKeyDown}
+            {...gaClick('detail_tab', { option: tab.key })}
+          >
+            {tab.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** 이만큼(px) 넘게 가로로 밀어야 탭이 옮겨진다. */
+const SWIPE_MIN_DISTANCE_PX = 50;
+/** 가로 이동이 세로 이동의 이 배수 이상이어야 한다 — 위아래로 스크롤하다 비스듬히 밀린 것은 탭 이동이 아니다. */
+const SWIPE_HORIZONTAL_RATIO = 1.5;
+
+/** 손가락이 닿은 곳이 옆으로 밀리는 칸(가로 스크롤 목록 등) 안인지 — 그 안의 밀기는 그 칸의 몫이다. */
+function startsInHorizontalScroller(target: EventTarget | null, boundary: HTMLElement): boolean {
+  let node = target instanceof HTMLElement ? target : null;
+  while (node && node !== boundary) {
+    if (node.dataset.noTabSwipe !== undefined) return true;
+    if (node.scrollWidth > node.clientWidth + 1) {
+      const overflowX = window.getComputedStyle(node).overflowX;
+      if (overflowX === 'auto' || overflowX === 'scroll') return true;
+    }
+    node = node.parentElement;
+  }
+  return false;
+}
+
+/**
+ * 탭 본문. 모바일에서는 본문을 좌우로 밀어 옆 탭으로 넘어간다(2026-12-18 사용자 확정) — 가로로 50px 넘게, 세로의 1.5배 이상 밀 때만.
+ * 가로 스크롤 목록 위에서 시작한 밀기는 탭을 옮기지 않는다.
+ */
+export function TeamDetailTabPanel({
+  tab,
+  ids,
+  onChange,
+  canManage = false,
+  children,
+}: {
+  tab: TeamDetailTabKey;
+  ids: ReturnType<typeof useTeamDetailTabIds>;
+  onChange?: (next: TeamDetailTabKey) => void;
+  canManage?: boolean;
+  children: ReactNode;
+}) {
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    const touch = event.touches[0];
+    start.current =
+      event.touches.length === 1 && touch && !startsInHorizontalScroller(event.target, event.currentTarget)
+        ? { x: touch.clientX, y: touch.clientY }
+        : null;
+  };
+  const onTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
+    const from = start.current;
+    start.current = null;
+    const touch = event.changedTouches[0];
+    if (!from || !touch || !onChange) return;
+    const dx = touch.clientX - from.x;
+    const dy = touch.clientY - from.y;
+    if (Math.abs(dx) < SWIPE_MIN_DISTANCE_PX || Math.abs(dx) < Math.abs(dy) * SWIPE_HORIZONTAL_RATIO) return;
+    const tabs = visibleTabs(canManage);
+    const next = tabs[tabs.findIndex((item) => item.key === tab) + (dx < 0 ? 1 : -1)];
+    if (next) onChange(next.key);
+  };
+  return (
+    <div
+      key={tab}
+      id={ids.panel(tab)}
+      role="tabpanel"
+      aria-labelledby={ids.tab(tab)}
+      className="tm-team-detail-tab-panel"
+      onTouchStart={onChange ? onTouchStart : undefined}
+      onTouchEnd={onChange ? onTouchEnd : undefined}
+      onTouchCancel={() => {
+        start.current = null;
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** 기록 탭에서 바로 보이는 경기 수. 나머지는 '전체 보기'로 팀 전적 화면에서 본다. */
+export const TEAM_RECORDS_TAB_PREVIEW_LIMIT = 5;
+
+/** 팀 전적 화면 주소 — 기록 탭에서 고른 종류·시즌을 그대로 넘긴다(전적 화면의 `type`·`season` 쿼리와 같은 이름). */
+function teamRecordsHref(teamId: string, type: TeamRecordTypeFilter, season: string | undefined) {
+  const params = new URLSearchParams();
+  if (type !== 'all') params.set('type', type);
+  if (season) params.set('season', season);
+  const query = params.toString();
+  return `/teams/${encodeURIComponent(teamId)}/records${query ? `?${query}` : ''}`;
+}
+
+/**
+ * 기록 탭(2026-12-19 사용자 확정) — 필터 한 줄 → 요약 → 명예의 전당(득점왕·도움왕·철강왕) → 경기 기록 5개 → 전체 보기.
+ * 예전 [팀 기록 | 선수 기록] 전환은 없앴다. 구분·시즌은 필터 버튼의 시트에서 고르고 이 탭 안에서만 바꾼다(팀 상세 주소에는
+ * 탭만 둔다). 명예의 전당도 같은 필터를 따른다. 나머지 경기는 '전체 보기'로 팀 전적 화면에서 본다.
+ */
+export function TeamRecordsTab({ teamId, locked = false }: { teamId: string; locked?: boolean }) {
+  // 팀이 기록 공개를 껐고 보는 사람이 팀원이 아니면 조회 자체를 하지 않는다(서버도 같은 이유로 막는다).
+  if (locked) return <TeamRecordsLocked />;
+  return <TeamRecordsTabBody teamId={teamId} />;
+}
+
+function TeamRecordsTabBody({ teamId }: { teamId: string }) {
+  const [filter, setFilter] = useState<TeamRecordFilterValue>({ type: 'all', season: undefined });
+  const { data, isPending, isError, error, refetch, hasNextPage } =
+    usePublicTeamRecords(teamId, filter.season, filter.type === 'all' ? undefined : filter.type);
+  const firstPage = data?.pages[0];
+  // 시즌 목록은 팀 전적 응답에서 오는데 필터를 바꾸면 그 조회가 새로 시작된다. 마지막으로 받은 목록을 들고 있어
+  // 다시 불러오는 동안에도(또는 실패해도) 필터 시트의 시즌 목록이 비지 않게 한다. 목록은 필터와 무관한 팀 전체 기준이다.
+  const [seasons, setSeasons] = useState<{ list: readonly string[]; counts?: readonly TeamRecordSeasonCount[] }>({ list: [] });
+  const latestSeasons = firstPage?.availableSeasons;
+  const latestCounts = firstPage?.seasonCounts;
+  useEffect(() => {
+    if (latestSeasons) setSeasons({ list: latestSeasons, counts: latestCounts });
+  }, [latestSeasons, latestCounts]);
+
+  // 화면은 팀원이 아니라고 봤는데 서버가 막은 경우(세션 만료·늦은 갱신)에도 같은 안내를 보인다.
+  if (isError && extractErrorCode(error) === TEAM_RECORDS_HIDDEN_CODE) return <TeamRecordsLocked />;
+
+  let content: ReactNode;
+  if (isPending) content = <TeamParticipationSkeleton label="팀 기록 불러오는 중" />;
+  else if (isError || !firstPage) {
+    content = <ErrorState message={extractErrorMessage(error, '팀 기록을 불러오지 못했어요.')} onRetry={() => void refetch()} />;
+  } else {
+    content = (
+      <TeamRecordsContent
+        data={{ ...firstPage, items: data.pages.flatMap((page) => page.items) }}
+        hasNextPage={hasNextPage}
+        previewLimit={TEAM_RECORDS_TAB_PREVIEW_LIMIT}
+        viewAllHref={teamRecordsHref(teamId, filter.type, filter.season)}
+        activeType={filter.type}
+        afterSummary={<TeamHallOfFame teamId={teamId} filter={filter} />}
+      />
+    );
+  }
+
+  return (
+    <div className="tm-team-detail-records">
+      {/* 필터는 조회 중에도 그대로 둔다 — 고른 값을 바꾸는 동안 버튼이 사라졌다 나타나지 않게. */}
+      <div className="tm-team-records-filter-row">
+        <TeamRecordsFilterBar value={filter} onChange={setFilter} seasons={seasons.list} seasonCounts={seasons.counts} />
+      </div>
+      {content}
+    </div>
+  );
+}
+
+/** 팀 채팅 — 회원 화면의 하단 긴 버튼 대신 오른쪽 아래 동그란 버튼(2026-11-27 사용자 확정). */
+export function TeamChatFab({ onClick, pending, disabled }: { onClick: () => void; pending?: boolean; disabled?: boolean }) {
+  return (
+    <button
+      className="tm-floating-fab tm-team-chat-fab tm-hide-desktop"
+      type="button"
+      aria-label={pending ? '팀 채팅 여는 중' : '팀 채팅'}
+      aria-busy={pending || undefined}
+      disabled={disabled || pending}
+      onClick={onClick}
+      {...gaClick('detail_chat')}
+    >
+      <MessageCircle size={26} strokeWidth={2.2} aria-hidden="true" />
+    </button>
+  );
+}

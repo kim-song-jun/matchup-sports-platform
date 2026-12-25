@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { normalizeLeagueDetailHref } from '@/lib/fixture-detail-route';
-import { useSearchParams } from 'next/navigation';
 import { Trophy, Medal } from 'lucide-react';
 import { useMemo } from 'react';
 import { Card, EmptyState, ErrorState } from '@/components/v1-ui/primitives';
@@ -11,8 +10,7 @@ import { useV1LeagueMatch, useV1LeagueMatchPlayerRecords, useV1LeagueMatchStandi
 import { extractErrorMessage } from '@/lib/error-message';
 import { leagueStateChip } from '@/lib/competition-status';
 import { StatusChip } from '@/components/v1-ui/status-chip';
-import { sanitizeRedirectPath, withFromPath } from '@/lib/session-storage';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
+import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { competitionRanks } from '@/lib/competition-ranks';
 // tournaments/[id]/awards/awards-page-client.tsx 의 구조(포디움 히어로 → 개인 어워드 →
 // 하단 네비)와 카피 관례("○○, 우승을 축하드려요! 🎉")를 그대로 따른다 — 그 파일은 읽기만
@@ -79,8 +77,6 @@ function NotCompletedNotice({ parentHref, state }: { parentHref: string; state: 
  * 그리지 않는다 — 아래 최종 순위 섹션이 그 정보를 대신 담는다.
  */
 function ChampionsHero({ champions }: { champions: V1LeagueChampionTeam[] }) {
-  // 팀 상세에서 뒤로가면 이 시상 화면(받은 출처 포함)으로 돌아온다.
-  const from = useCurrentHref();
   if (champions.length === 0) return null;
   const isCoChampion = champions.length > 1;
   return (
@@ -103,7 +99,7 @@ function ChampionsHero({ champions }: { champions: V1LeagueChampionTeam[] }) {
             // 여기서 길이 끊겼다.
             <Link
               key={team.teamId}
-              href={withFromPath(`/teams/${team.teamId}`, from)}
+              href={`/teams/${team.teamId}`}
               className="tm-pressable flex flex-col items-center gap-2"
             >
               <TeamAvatar teamId={team.teamId} name={team.teamName} logoUrl={team.teamLogoUrl} size="lg" />
@@ -136,7 +132,6 @@ function FinalStandingsSection({
   championTeamIds: Set<string>;
   hasConfirmedPromotion: boolean;
 }) {
-  const from = useCurrentHref();
   if (standings.length === 0) {
     return (
       <section className="mb-5">
@@ -159,7 +154,7 @@ function FinalStandingsSection({
           {standings.map((row) => (
             <li key={row.teamId} className="text-sm">
               <Link
-                href={withFromPath(`/teams/${row.teamId}`, from)}
+                href={`/teams/${row.teamId}`}
                 className="tm-pressable tm-list-row-interactive flex min-h-[44px] items-center gap-2 px-3 py-2"
               >
               <span className="w-5 shrink-0 text-[var(--text-muted)]">{row.position}</span>
@@ -253,13 +248,13 @@ function AwardsPageSkeleton() {
 }
 
 export function LeagueAwardsPageClient({ leagueId }: { leagueId: string }) {
-  const sourcePath = sanitizeRedirectPath(useSearchParams().get('from'));
-  const fromPath = sourcePath ? normalizeLeagueDetailHref(sourcePath) : null;
+  const origin = useBackOrigin();
+  const fromPath = origin ? normalizeLeagueDetailHref(origin) : null;
   const detailHref = `/tournaments/${leagueId}`;
-  // 같은 리그에서 받은 출처의 필터/query/hash는 페이지 복귀에서도 그대로 유지한다.
+  // 같은 리그에서 들어왔으면 그 화면의 필터/query/hash를 복귀 주소로 유지한다.
   const parentHref = fromPath?.split(/[?#]/, 1)[0] === detailHref
     ? fromPath
-    : withFromPath(detailHref, fromPath);
+    : detailHref;
   const seriesQuery = useV1LeagueMatch(leagueId);
   const standingsQuery = useV1LeagueMatchStandings(leagueId);
   const recordsQuery = useV1LeagueMatchPlayerRecords(leagueId);

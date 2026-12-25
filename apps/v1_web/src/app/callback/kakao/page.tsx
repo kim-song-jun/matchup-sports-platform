@@ -1,6 +1,9 @@
+import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { KakaoCallbackClient } from '@/components/auth/kakao-callback-client';
 import { AuthFrame } from '@/components/auth/auth-page';
+
+export const metadata: Metadata = { title: '카카오 로그인 확인' };
 
 export default function KakaoCallbackPage() {
   return (

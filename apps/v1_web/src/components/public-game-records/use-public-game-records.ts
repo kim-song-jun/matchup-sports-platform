@@ -5,40 +5,17 @@ import { useV1DataSource } from '@/components/providers/v1-data-source';
 import { useInfiniteQuery, useQuery, type Query, type UseQueryResult } from '@tanstack/react-query';
 import { V1ApiError, v1Get } from '@/lib/api-client';
 import { PUBLIC_LIVE_POLL_INTERVAL_MS, publicLivePollDelay } from '@/lib/public-live-polling';
+import { publicGameRecordsKeys } from './public-game-records-keys';
 import type {
   PublicMatchDetail,
   PublicTeamRecordsResponse,
   PublicTournamentScheduleResponse,
   PublicTournamentScheduleSeed,
   PublicUserRecordsResponse,
+  TeamPlayerRecordsResponse,
   TeamRecordCategory,
   PublicTournamentPlayerRecordsResponse,
 } from './types';
-
-/**
- * Task 24 -- query keys for the public-records lane. Kept local to this
- * component directory (not `@/lib/query-keys.ts`, which is not a declared
- * Task 24 output) since these are unauthenticated, identity-independent
- * reads that never need the global cache-clear-on-login sweep.
- */
-export const publicGameRecordsKeys = {
-  all: ['v1', 'public-game-records'] as const,
-  schedule: (tournamentId: string, filters: { round?: string; groupId?: string }) =>
-    [...publicGameRecordsKeys.all, 'schedule', tournamentId, filters] as const,
-  match: (tournamentId: string, fixtureId: string) =>
-    [...publicGameRecordsKeys.all, 'match', tournamentId, fixtureId] as const,
-  teamRecords: (teamId: string, season: string | undefined, type: TeamRecordCategory | null) =>
-    [...publicGameRecordsKeys.all, 'team-records', teamId, season ?? null, type] as const,
-  userRecords: (userId: string, season: string | undefined, type: TeamRecordCategory | null) =>
-    [...publicGameRecordsKeys.all, 'user-records', userId, season ?? null, type] as const,
-  playerRecords: (tournamentId: string) =>
-    [...publicGameRecordsKeys.all, 'player-records', tournamentId] as const,
-  /** 리그 하나의 모든 경기 기록 — `leagueFixtureRecord` 의 prefix. */
-  leagueFixtureRecords: (leagueId: string) =>
-    [...publicGameRecordsKeys.all, 'league-fixture-record', leagueId] as const,
-  leagueFixtureRecord: (leagueId: string, teamMatchId: string) =>
-    [...publicGameRecordsKeys.leagueFixtureRecords(leagueId), teamMatchId] as const,
-};
 
 export interface ScheduleFilters {
   readonly round?: string;
@@ -214,22 +191,56 @@ export function usePublicTeamRecords(
   });
 }
 
+/** `GET /teams/:id/player-records` -- 팀 기록 탭의 명예의 전당·전체 순위(기록 공개 팀이면 누구나, 끄면 팀원만). 구분·시즌이 키에 들어가 필터마다 캐시가 갈린다. */
+export function useTeamPlayerRecords(teamId: string, season?: string, type?: TeamRecordCategory) {
+  const { v1Get } = useV1DataSource();
+  return useQuery({
+    queryKey: publicGameRecordsKeys.teamPlayerRecords(teamId, season, type ?? null),
+    // 팀 전적과 같은 이유 — 결과 정정·공개 범위 변경이 다른 화면에서 일어날 수 있다.
+    staleTime: 0,
+    queryFn: () =>
+      v1Get<TeamPlayerRecordsResponse>(`/teams/${teamId}/player-records`, {
+        ...(season ? { season } : {}),
+        ...(type ? { type } : {}),
+      }),
+    enabled: Boolean(teamId),
+    retry: false,
+  });
+}
+
 /** `GET /users/:id/records` -- cursor-paginated consent-gated career record + summary. */
-export function usePublicUserRecords(userId: string, season?: string, type?: TeamRecordCategory) {
+export function usePublicUserRecords(userId: string, season?: string, type?: TeamRecordCategory, teamId?: string) {
   const { v1Get } = useV1DataSource();
   return useInfiniteQuery({
-    // `type` 이 키에 들어가야 탭을 바꿀 때 캐시가 갈린다 — 빠지면 다른 탭의 페이지가
+    // `type`·`teamId` 가 키에 들어가야 필터를 바꿀 때 캐시가 갈린다 — 빠지면 다른 필터의 페이지가
     // 그대로 재사용된다(팀 전적 키와 같은 이유·같은 모양).
-    queryKey: publicGameRecordsKeys.userRecords(userId, season, type ?? null),
+    queryKey: publicGameRecordsKeys.userRecords(userId, season, type ?? null, teamId),
     queryFn: ({ pageParam }: { pageParam: string | null }) =>
       v1Get<PublicUserRecordsResponse>(`/users/${userId}/records`, {
         ...(season ? { season } : {}),
         ...(type ? { type } : {}),
+        ...(teamId ? { teamId } : {}),
         ...(pageParam ? { cursor: pageParam } : {}),
       }),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: Boolean(userId),
+    retry: false,
+  });
+}
+
+/**
+ * 필터 없이 한 건만 받는 `GET /users/:id/records` — 응답의 `summary.byTeam`(팀별 합계)·`seasonCounts`(시즌 목록)는 목록 길이와 무관하다.
+ * 활동 기록 필터가 팀·시즌 선택지를 필터와 무관하게 그리는 데, 내 팀 카드가 `내 기록 N경기 · N골 · N도움` 줄을 그리는 데 쓴다.
+ * 결과 정정·공개 설정 변경이 다른 화면에서 일어날 수 있어 마운트마다 다시 읽는다(`staleTime: 0`).
+ */
+export function usePublicUserRecordsOverview(userId: string, options: { enabled?: boolean } = {}) {
+  const { v1Get } = useV1DataSource();
+  return useQuery({
+    queryKey: publicGameRecordsKeys.userRecordsOverview(userId),
+    staleTime: 0,
+    queryFn: () => v1Get<PublicUserRecordsResponse>(`/users/${userId}/records`, { limit: 1 }),
+    enabled: Boolean(userId) && (options.enabled ?? true),
     retry: false,
   });
 }

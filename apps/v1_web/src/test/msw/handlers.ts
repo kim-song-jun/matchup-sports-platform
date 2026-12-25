@@ -1,14 +1,17 @@
 import { adminEntityOperationsHandlers } from './admin-entity-operations-handlers';
 import { scheduleTimeHandlers } from './schedule-time-handlers';
-import { adminPushHistoryMswHandlers } from './admin-push-history-handlers';
+import { adminPushCampaignMswHandlers } from './admin-push-campaign-handlers';
+import { adminMetricsMswHandlers } from './admin-metrics-handlers';
 import { memberBracketPreviewMswHandlers } from './member-bracket-preview-handlers';
 import { namedFinalsMsw } from './named-finals-handlers';
+import { v1PrivacyNoticeMswHandlers } from './privacy-notice-handlers';
 import { http, HttpResponse } from 'msw';
 import isISO8601 from 'validator/lib/isISO8601';
 import isEmail from 'validator/lib/isEmail';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { randomUuid } from '@/lib/uuid';
-import type { V1TournamentField, V1PlaceView } from '@/types/api';
+import type { CursorPage, V1ChatMessage, V1ChatMessageReceipt, V1ChatRoom, V1ChatSharePickableKind, V1TournamentField, V1PlaceView } from '@/types/api';
+import { chatShareCardFixture, chatShareRoomSnapshot } from './chat-share-cards';
 import type { SharedRecord } from '@/hooks/use-team-match-record';
 import type { GameLineup } from '@/types/game-operations';
 import {
@@ -43,7 +46,6 @@ import type {
   V1TeamScheduleDetail,
   V1TournamentOperationsBoardItem,
   V1TournamentStaffAssignment,
-  V1TriggerScheduleReminderDto,
   V1UpdateGuestRecruitmentDto,
   V1UpdateScheduleDto,
 } from '@/types/api';
@@ -121,6 +123,51 @@ function ok<T>(data: T) {
     data,
     timestamp: '2026-05-18T00:00:00.000Z',
   });
+}
+
+const CHAT_LEAVE_BLOCK_MESSAGES = {
+  TEAM_CHAT_LEAVE_NOT_ALLOWED: '팀 채팅은 팀에서 나갈 때 함께 나가져요. 알림만 끌 수 있어요.',
+  TEAM_CONTACT_ACTIVE: '진행 중인 팀 컨택 대화는 나갈 수 없어요. 컨택이 끝나면 나갈 수 있고, 그동안은 알림만 끌 수 있어요.',
+};
+
+/** Same rule as the server: a team chat follows team membership, and a contact room stays until its contact ends. */
+function chatLeaveBlock(room: V1ChatRoom): keyof typeof CHAT_LEAVE_BLOCK_MESSAGES | null {
+  if (room.roomType === 'team') return 'TEAM_CHAT_LEAVE_NOT_ALLOWED';
+  if (room.teamContact && !['declined', 'withdrawn', 'expired'].includes(room.teamContact.status)) return 'TEAM_CONTACT_ACTIVE';
+  return null;
+}
+
+/**
+ * One page of a room's messages like ChatService.messages: newest first, `cursor` + `direction=before` continues
+ * after that message, default 30 and at most 100 per page, `pageInfo.nextCursor` is the page's oldest message.
+ * `direction=after` + `cursor` + `receiptsFrom` adds `receipts`: the viewer's messages from `receiptsFrom` through the
+ * cursor with their `unreadCount`, newest first.
+ */
+export function chatMessagesPage(newestFirst: V1ChatMessage[], params: URLSearchParams): CursorPage<V1ChatMessage> & { receipts?: V1ChatMessageReceipt[] } {
+  const limit = Math.min(Math.max(Number(params.get('limit') ?? 30), 1), 100);
+  const cursor = params.get('cursor');
+  if (params.get('direction') === 'after') {
+    // Oldest first after the cursor; the cursor is then the newest message of the page.
+    const end = cursor ? newestFirst.findIndex((item) => item.messageId === cursor) : newestFirst.length;
+    const from = Math.max(end - limit, 0);
+    const items = newestFirst.slice(from, end).reverse();
+    const hasNext = from > 0;
+    const nextCursor = hasNext ? items.at(-1)?.messageId ?? null : null;
+    const receiptsFrom = params.get('receiptsFrom');
+    if (!cursor || receiptsFrom === null) return { items, nextCursor, pageInfo: { hasNext, nextCursor } };
+    // Like the API: [] when either bound is not a message of the room, at most 100.
+    const oldest = newestFirst.findIndex((item) => item.messageId === receiptsFrom);
+    const receipts = oldest < 0 || end < 0 ? [] : newestFirst.slice(end, oldest + 1)
+      .filter((item) => item.mine && item.messageType !== 'system')
+      .slice(0, 100)
+      .map((item) => ({ messageId: item.messageId, unreadCount: item.unreadCount ?? 0 }));
+    return { items, nextCursor, pageInfo: { hasNext, nextCursor }, receipts };
+  }
+  const start = cursor ? newestFirst.findIndex((item) => item.messageId === cursor) + 1 : 0;
+  const items = newestFirst.slice(start, start + limit);
+  const hasNext = start + limit < newestFirst.length;
+  const nextCursor = hasNext ? items.at(-1)?.messageId ?? null : null;
+  return { items, nextCursor, pageInfo: { hasNext, nextCursor } };
 }
 
 const authAccountPhoneFixture = '01012345678';
@@ -369,6 +416,9 @@ async function findAccountByRecoveryPhone(request: Request) {
   });
 }
 
+/** 푸시 열람은 처음 한 번만 남는다 — 서버처럼 두 번째 호출은 첫 시각을 돌려준다. */
+const notificationPushOpenedAt = new Map<string, string>();
+
 function notFound(message: string) {
   return HttpResponse.json(
     {
@@ -499,6 +549,7 @@ function teamDetail(teamId: string) {
     status: 'active',
     visibility: 'public',
     membersVisibilityEnabled: false,
+    recordsVisibilityEnabled: true,
     canViewMembers: false,
     version: '2026-05-18T00:00:00.000Z',
     sport: team.sport ?? { sportId: 'sport-badminton', name: team.sportName },
@@ -524,6 +575,10 @@ function teamDetail(teamId: string) {
     },
     membersPreview: [],
     managerCount: 0,
+    // 상세도 목록과 같은 기준의 최근 3개월 경기 수를 늘 싣는다(없으면 0).
+    recentMatchCount: team.recentMatchCount ?? 0,
+    // 만든 지 오래된 팀 — 신생팀 배지가 붙지 않는 기본값.
+    createdAt: '2025-01-01T00:00:00.000Z',
     trust: {
       trustState: team.trustState === 'none' ? 'sample' : team.trustState,
       score: null,
@@ -555,7 +610,7 @@ let v1ScheduleFixture = {
   timezone: 'Asia/Seoul',
   capacity: 16 as number | null,
   rsvpDeadlineAt: '2026-05-23T15:00:00.000Z' as string | null,
-  visibility: 'TEAM' as 'TEAM' | 'MEMBERS' | 'PUBLIC',
+  visibility: 'TEAM' as 'TEAM' | 'MEMBERS' | 'PUBLIC' | 'PRIVATE',
   state: 'SCHEDULED' as 'SCHEDULED' | 'CANCELLED' | 'COMPLETED',
   version: 1,
   teamMatchId: null as string | null,
@@ -565,10 +620,10 @@ let v1ScheduleFixture = {
   cancelledAt: null as string | null,
 };
 
-let v1ScheduleAttendanceCounts = { going: 10, maybe: 2, notGoing: 1, waitlisted: 0 };
+let v1ScheduleAttendanceCounts = { going: 10, notGoing: 1, waitlisted: 0 };
 
 let v1MyAttendance: {
-  status: 'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED' | null;
+  status: 'GOING' | 'NOT_GOING' | 'WAITLISTED' | null;
   version: number;
   waitlistPosition: number | null;
 } = { status: 'GOING', version: 1, waitlistPosition: null };
@@ -628,7 +683,7 @@ function scheduleSummary() {
 const v1ScheduleAttendeesFixture: V1TeamScheduleDetail['attendees'] = [
   { userId: 'user-owner', nickname: '팀장원', profileImageUrl: null, status: 'GOING', waitlistPosition: null },
   { userId: 'user-manager', nickname: '매니저준', profileImageUrl: null, status: 'GOING', waitlistPosition: null },
-  { userId: 'user-member', nickname: '멤버현', profileImageUrl: null, status: 'MAYBE', waitlistPosition: null },
+  { userId: 'user-member', nickname: '멤버현', profileImageUrl: null, status: 'NOT_GOING', waitlistPosition: null },
   { userId: 'user-host', nickname: '호스트민', profileImageUrl: null, status: 'NO_RESPONSE', waitlistPosition: null },
 ];
 
@@ -809,13 +864,20 @@ const v1CompetitionFixturePlaces: Array<{ fixtureId: string; tournamentId: strin
   place: { name: '서울 풋살파크', address: '서울' as string | null, latitude: null, longitude: null, provider: null, providerPlaceId: null } }];
 
 export const v1MswHandlers = [
+  http.put(`${api}/admin/tournaments/:tournamentId/bracket/workbook/group-ranks`, () => HttpResponse.json({
+    status: 'error', code: 'BRACKET_WORKBOOK_REQUIRES_REAL_API', message: '조별 진출권 저장은 실제 API 연결에서 사용할 수 있어요.',
+  }, { status: 503 })),
+  ...['bracket/workbook', 'stages/workbook/preview'].map(path => http.post(`${api}/admin/tournaments/:tournamentId/${path}`, () => HttpResponse.json({
+    status: 'error', code: 'BRACKET_WORKBOOK_REQUIRES_REAL_API', message: '대진 생성과 단계 검증은 실제 API 연결에서 사용할 수 있어요.',
+  }, { status: 503 }))),
   http.get(`${api}/admin/tournaments/:tournamentId/bracket/reset-preview`, () => HttpResponse.json({
     status: 'error', code: 'BRACKET_RESET_REQUIRES_REAL_API', message: '대진 초기화는 실제 API 연결에서만 사용할 수 있어요.',
   }, { status: 503 })),
   http.post(`${api}/admin/tournaments/:tournamentId/bracket/reset`, () => HttpResponse.json({
     status: 'error', code: 'BRACKET_RESET_REQUIRES_REAL_API', message: '대진 초기화는 실제 API 연결에서만 사용할 수 있어요.',
   }, { status: 503 })),
-  ...adminPushHistoryMswHandlers,
+  ...adminPushCampaignMswHandlers,
+  ...adminMetricsMswHandlers,
   ...namedFinalsMsw.handlers,
   ...scheduleTimeHandlers,
   http.get(`${api}/admin/tournaments/:tournamentId/bracket/template/capabilities`, () => ok({ flexibleEnabled: false, schemaVersion: 2, sixTeamEligible: false })),
@@ -833,6 +895,8 @@ export const v1MswHandlers = [
     socialSignupPrefill: null,
     socialSignupNickname: null,
     socialSignupCanDefer: false,
+    analyticsUserId: null,
+    memberAccess: false,
     user: { id: v1UserFixture.id, email: v1UserFixture.email, phone: null, accountStatus: 'active',
       onboardingStatus: v1UserFixture.onboardingStatus, authProvider: 'email', authProviders: ['email'],
       hasPassword: true, canLinkLoginMethods: true, canLinkAfterSignup: true },
@@ -851,6 +915,7 @@ export const v1MswHandlers = [
   ...v1VerificationEmailMswHandlers,
   ...v1AuthLoginMethodMswHandlers,
   ...v1AuthStepUpMswHandlers,
+  ...v1PrivacyNoticeMswHandlers,
   http.post(`${api}/auth/register`, async ({ request }) => {
     const body = await request.json();
     const issue = getRegisterIssue(body);
@@ -987,6 +1052,8 @@ export const v1MswHandlers = [
     return ok(pageWithCounts(request, teams, teamsIgnoringSport));
   }),
   http.get(`${api}/teams/name-availability`, () => ok({ available: true })),
+  // 팀원 모집 중 팀 목록 — 기본은 비어 있다(모집 화면 테스트가 덮어쓴다). '/teams/:teamId' 보다 앞에 둔다.
+  http.get(`${api}/teams/recruiting`, () => ok({ items: [], pageInfo: { nextCursor: null, hasNext: false, totalCount: 0 } })),
   http.get(`${api}/teams/:teamId`, ({ params }) => ok(teamDetail(String(params.teamId)))),
   http.get(`${api}/teams/:teamId/competition-entries`, ({ params }) =>
     ok({ ...v1TeamCompetitionEntriesFixture, teamId: String(params.teamId) })),
@@ -1075,7 +1142,12 @@ export const v1MswHandlers = [
       : storedTeamMatches;
     return ok(pageWithCounts(request, teamMatches, applyToggles(ignoringSportByLevel, flags, false), toggleFacets(byLevel, flags, false)));
   }),
-  http.get(`${api}/chat/rooms`, () => ok(v1ChatRoomsFixture)),
+  // The shared fixture has no ended match rooms, so its ended section is empty and the active section is the whole list.
+  http.get(`${api}/chat/rooms`, ({ request }) => {
+    const section = new URL(request.url).searchParams.get('section');
+    if (section === 'ended') return ok({ items: [], nextCursor: null, pageInfo: { nextCursor: null, hasNext: false } });
+    return ok(section === 'active' ? { ...v1ChatRoomsFixture, endedCount: 0 } : v1ChatRoomsFixture);
+  }),
   http.get(`${api}/chat/rooms/:roomId`, ({ params }) => {
     const room = v1ChatRoomsFixture.items.find((item) => item.roomId === params.roomId) ?? v1ChatRoomsFixture.items[0];
     return ok({
@@ -1088,6 +1160,8 @@ export const v1MswHandlers = [
       composer: room.linkedTargetCancelled
         ? { canSend: false, blockedReason: 'MATCH_CANCELLED' as const }
         : { canSend: true, blockedReason: null },
+      canLeave: chatLeaveBlock(room) === null,
+      leaveBlockedReason: chatLeaveBlock(room),
       me: {
         participantId: 'chat-participant-1',
         status: 'active',
@@ -1095,15 +1169,19 @@ export const v1MswHandlers = [
         mutedUntil: room.mutedUntil ?? null,
         lastReadMessageId: null,
       },
-      participants: [
-        { userId: 'user-1', displayName: '나', role: 'member' },
-        { userId: 'user-2', displayName: '상대', role: 'member' },
-      ],
     });
   }),
-  http.get(`${api}/chat/rooms/:roomId/messages`, ({ params }) => ok(v1ChatMessagesByRoomFixture[String(params.roomId)] ?? v1ChatMessagesFixture)),
+  http.get(`${api}/chat/rooms/:roomId/messages`, ({ params, request }) =>
+    ok(chatMessagesPage((v1ChatMessagesByRoomFixture[String(params.roomId)] ?? v1ChatMessagesFixture).items, new URL(request.url).searchParams))),
   http.post(`${api}/chat/rooms/:roomId/messages`, async ({ params, request }) => {
-    const body = await request.json() as { content?: string; imageUrl?: string; share?: { kind: 'team_schedule' | 'match'; targetId: string }; fileId?: string };
+    const body = await request.json() as { content?: string; imageUrl?: string; share?: { kind: V1ChatSharePickableKind; targetId: string }; fileId?: string };
+    const clientMessageId = request.headers.get('x-client-message-id');
+    const roomMessages = v1ChatMessagesByRoomFixture[String(params.roomId)] ?? v1ChatMessagesFixture;
+    // Like the server: a resend of a stored attempt answers with that message instead of adding another.
+    const stored = clientMessageId ? roomMessages.items.find((item) => item.clientMessageId === clientMessageId) : undefined;
+    if (stored) {
+      return ok({ messageId: stored.messageId, roomId: params.roomId, senderUserId: stored.sender.userId, sender: stored.sender, messageType: stored.messageType, content: stored.content, imageUrl: stored.imageUrl, shareCard: stored.shareCard, file: stored.file, status: stored.status, sentAt: stored.sentAt, clientMessageId });
+    }
     const sentAt = new Date().toISOString();
     // 사진 메시지(Task 181)는 서버처럼 body '사진' + imageUrl 로 싣는다.
     const message = {
@@ -1114,30 +1192,21 @@ export const v1MswHandlers = [
       // 파일(Task 181 ③)은 서버처럼 이름·크기만 싣는다(목 서버는 업로드 내용을 모르니 고정값).
       file: body.fileId ? { name: '첨부 파일', size: 0, mimeType: 'application/octet-stream' } : null,
       imageUrl: body.imageUrl ?? null,
-      // 일정·매치 공유(Task 181 ②)는 서버처럼 스냅숏 카드를 싣는다(목 서버는 제목을 모르니 고정 문구).
-      shareCard: body.share
-        ? {
-            kind: body.share.kind,
-            targetId: body.share.targetId,
-            title: '공유한 항목',
-            startAt: null,
-            place: null,
-            sub: null,
-            route: body.share.kind === 'match' ? `/matches/${body.share.targetId}` : `/team-matches/${body.share.targetId}`,
-          }
-        : null,
+      // Like the server: reads return the overlaid card, the send response carries the room-level snapshot (live and viewer null).
+      shareCard: body.share ? chatShareCardFixture(body.share.kind, 'open', { targetId: body.share.targetId, title: '공유한 항목' }) : null,
       status: 'sent',
       sentAt,
       mine: true,
+      clientMessageId,
     };
-    const roomMessages = v1ChatMessagesByRoomFixture[String(params.roomId)] ?? v1ChatMessagesFixture;
     roomMessages.items.unshift(message);
     const room = v1ChatRoomsFixture.items.find((item) => item.roomId === params.roomId);
     if (room) {
+      room.lastMessageAt = sentAt;
       room.lastMessage = { messageId: message.messageId, contentPreview: `나: ${message.content}`, sentAt };
       room.unreadCount = 0;
     }
-    return ok({ messageId: message.messageId, roomId: params.roomId, messageType: message.messageType, content: message.content, imageUrl: message.imageUrl, shareCard: message.shareCard, file: message.file, status: 'sent', sentAt });
+    return ok({ messageId: message.messageId, roomId: params.roomId, senderUserId: message.sender.userId, sender: message.sender, messageType: message.messageType, content: message.content, imageUrl: message.imageUrl, shareCard: message.shareCard ? chatShareRoomSnapshot(message.shareCard) : null, file: message.file, status: 'sent', sentAt, clientMessageId });
   }),
   // 채팅 파일 업로드(Task 181 ③) — 공개 URL 없이 fileId 만 돌려준다.
   http.post(`${api}/uploads/files`, () => ok({ fileId: 'chat-file-1', name: '첨부 파일', size: 0, mimeType: 'application/octet-stream' })),
@@ -1159,8 +1228,16 @@ export const v1MswHandlers = [
     });
   }),
   http.post(`${api}/chat/rooms/:roomId/leave`, ({ params }) => {
-    v1ChatRoomsFixture.items = v1ChatRoomsFixture.items.filter((item) => item.roomId !== params.roomId);
-    return ok({ roomId: params.roomId, status: 'left' });
+    const index = v1ChatRoomsFixture.items.findIndex((item) => item.roomId === params.roomId);
+    const room = v1ChatRoomsFixture.items[index];
+    const blocked = room ? chatLeaveBlock(room) : null;
+    if (blocked) {
+      return HttpResponse.json({
+        status: 'error', statusCode: 409, code: blocked, message: CHAT_LEAVE_BLOCK_MESSAGES[blocked], timestamp: '2026-12-21T00:00:00.000Z',
+      }, { status: 409 });
+    }
+    if (index >= 0) v1ChatRoomsFixture.items.splice(index, 1);
+    return ok({ roomId: params.roomId, status: 'left', leftAt: '2026-12-21T00:00:00.000Z' });
   }),
   http.get(`${api}/notifications`, () => ok(v1NotificationsFixture)),
   http.get(`${api}/reviews`, ({ request }) => {
@@ -1188,6 +1265,18 @@ export const v1MswHandlers = [
     }
     return ok({ notificationId: params.notificationId, status: 'read', readAt });
   }),
+  http.post(`${api}/notifications/:notificationId/opened`, ({ params }) => {
+    const notification = v1NotificationsFixture.items.find((item) => item.notificationId === params.notificationId);
+    if (!notification) return notFound('알림을 찾을 수 없어요.');
+    const openedAt = notificationPushOpenedAt.get(notification.notificationId) ?? new Date().toISOString();
+    notificationPushOpenedAt.set(notification.notificationId, openedAt);
+    if (notification.status !== 'read') {
+      notification.status = 'read';
+      notification.readAt = openedAt;
+      v1NotificationsFixture.unreadCount = v1NotificationsFixture.items.filter((item) => item.status !== 'read').length;
+    }
+    return ok({ notificationId: notification.notificationId, type: notification.type, pushOpenedAt: openedAt, readAt: notification.readAt ?? openedAt });
+  }),
   http.post(`${api}/notifications/read-all`, () => {
     const readAt = new Date().toISOString();
     const updatedCount = v1NotificationsFixture.items.filter((item) => item.status !== 'read').length;
@@ -1201,6 +1290,17 @@ export const v1MswHandlers = [
   http.get(`${api}/notification-preferences`, () => ok(v1SettingsFixture.notifications)),
   http.get(`${api}/me/profile`, () => ok(v1ProfileFixture)),
   http.get(`${api}/me/settings`, () => ok(v1SettingsFixture)),
+  http.put(`${api}/me/marketing-consent`, async ({ request }) => {
+    const { enabled } = (await request.json()) as { enabled: boolean };
+    const processedAt = '2026-12-19T05:35:00.000Z';
+    return ok({
+      marketingEnabled: enabled,
+      consentedAt: enabled ? processedAt : null,
+      source: enabled ? 'settings' : null,
+      nextReconfirmDueAt: enabled ? '2028-12-18T15:00:00.000Z' : null,
+      processedAt,
+    });
+  }),
   http.get(`${api}/admin/overview`, () => ok(v1AdminOverviewFixture)),
   http.get(`${api}/admin/action-logs`, () => ok(v1AdminLogsFixture)),
   http.get(api + '/admin/popups', ({ request }) => {
@@ -1464,7 +1564,8 @@ export const v1MswHandlers = [
 
   // ── Team schedules (Task 12/13) ───────────────────────────────────────────
   http.get(`${api}/teams/:teamId/schedules`, ({ params }) => {
-    const items = params.teamId === v1ScheduleFixture.teamId ? [scheduleSummary()] : [];
+    // 서버처럼 각 줄에 내 참석 응답을 싣는다(`/me/schedule` 과 같은 값).
+    const items = params.teamId === v1ScheduleFixture.teamId ? [{ ...scheduleSummary(), myAttendanceStatus: v1MyAttendance.status }] : [];
     return ok({ items, nextCursor: null });
   }),
   http.get(`${api}/teams/:teamId/schedules/:scheduleId`, () => ok(scheduleDetail())),
@@ -1509,7 +1610,7 @@ export const v1MswHandlers = [
     const endDate = new Date(endAt);
     if (!(endDate.getTime() > startDate.getTime())) {
       return HttpResponse.json(
-        { status: 'error', statusCode: 422, code: 'SCHEDULE_INVALID_TIME_RANGE', message: 'Schedule end time must be after start time' },
+        { status: 'error', statusCode: 422, code: 'SCHEDULE_INVALID_TIME_RANGE', message: '종료 시각은 시작 시각보다 늦어야 해요.' },
         { status: 422 },
       );
     }
@@ -1569,7 +1670,7 @@ export const v1MswHandlers = [
     if (expectedVersion !== v1ScheduleFixture.version) {
       return HttpResponse.json(
         {
-          status: 'error', statusCode: 409, code: 'VERSION_CONFLICT', message: 'Schedule version is stale',
+          status: 'error', statusCode: 409, code: 'VERSION_CONFLICT', message: '다른 곳에서 먼저 일정이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
           details: { expectedVersion, currentVersion: v1ScheduleFixture.version },
         },
         { status: 409 },
@@ -1577,7 +1678,7 @@ export const v1MswHandlers = [
     }
     if (v1ScheduleFixture.state !== 'SCHEDULED') {
       return HttpResponse.json(
-        { status: 'error', statusCode: 409, code: 'SCHEDULE_TERMINAL', message: 'Schedule is already terminal' },
+        { status: 'error', statusCode: 409, code: 'SCHEDULE_TERMINAL', message: '이미 종료된 일정이에요. 새로고침한 뒤 확인해 주세요.' },
         { status: 409 },
       );
     }
@@ -1585,7 +1686,7 @@ export const v1MswHandlers = [
     const endDate = new Date(endAt ?? v1ScheduleFixture.endAt);
     if (!(endDate.getTime() > startDate.getTime())) {
       return HttpResponse.json(
-        { status: 'error', statusCode: 422, code: 'SCHEDULE_INVALID_TIME_RANGE', message: 'Schedule end time must be after start time' },
+        { status: 'error', statusCode: 422, code: 'SCHEDULE_INVALID_TIME_RANGE', message: '종료 시각은 시작 시각보다 늦어야 해요.' },
         { status: 422 },
       );
     }
@@ -1613,24 +1714,18 @@ export const v1MswHandlers = [
     v1ScheduleFixture.version += 1;
     return ok({ state: 'completed' as const, version: v1ScheduleFixture.version, completedAt, replayed: false });
   }),
-  http.post(`${api}/teams/:teamId/schedules/:scheduleId/reminders`, async ({ request }) => {
-    const body = await request.json() as V1TriggerScheduleReminderDto;
-    return ok({ jobId: `reminder-job-${Date.now()}`, kind: body.kind, status: 'queued', replayed: false });
-  }),
   http.put(`${api}/teams/:teamId/schedules/:scheduleId/attendance/me`, async ({ request }) => {
     const body = await request.json() as V1SetScheduleAttendanceDto;
     const previous = v1MyAttendance.status;
     if (previous === 'GOING') v1ScheduleAttendanceCounts.going = Math.max(0, v1ScheduleAttendanceCounts.going - 1);
-    if (previous === 'MAYBE') v1ScheduleAttendanceCounts.maybe = Math.max(0, v1ScheduleAttendanceCounts.maybe - 1);
     if (previous === 'NOT_GOING') v1ScheduleAttendanceCounts.notGoing = Math.max(0, v1ScheduleAttendanceCounts.notGoing - 1);
     if (previous === 'WAITLISTED') v1ScheduleAttendanceCounts.waitlisted = Math.max(0, v1ScheduleAttendanceCounts.waitlisted - 1);
     const capacity = v1ScheduleFixture.capacity;
-    // 서버는 GOING이 정원을 채우면 WAITLISTED로 파생시킨다 — 클라이언트는 GOING/MAYBE/NOT_GOING만
+    // 서버는 GOING이 정원을 채우면 WAITLISTED로 파생시킨다 — 클라이언트는 GOING/NOT_GOING만
     // 보낼 수 있다(V1ClientSettableAttendanceStatus), WAITLISTED 승격은 이 목만 유일한 경로.
     const isFull = body.status === 'GOING' && capacity !== null && v1ScheduleAttendanceCounts.going >= capacity;
     const nextStatus = isFull ? 'WAITLISTED' : body.status;
     if (nextStatus === 'GOING') v1ScheduleAttendanceCounts.going += 1;
-    if (nextStatus === 'MAYBE') v1ScheduleAttendanceCounts.maybe += 1;
     if (nextStatus === 'NOT_GOING') v1ScheduleAttendanceCounts.notGoing += 1;
     if (nextStatus === 'WAITLISTED') v1ScheduleAttendanceCounts.waitlisted += 1;
     v1MyAttendance = {
@@ -1645,57 +1740,6 @@ export const v1MswHandlers = [
       counts: { ...v1ScheduleAttendanceCounts },
       replayed: false,
     });
-  }),
-  http.post(`${api}/teams/:teamId/schedules/:scheduleId/guest-recruitment`, async ({ params, request }) => {
-    const body = await request.json() as V1CreateGuestRecruitmentDto;
-    v1GuestRecruitmentFixture = {
-      id: 'guest-rec-1',
-      scheduleId: String(params.scheduleId),
-      slots: body.slots,
-      closesAt: body.closesAt,
-      note: body.note ?? null,
-      visibility: body.visibility ?? 'MEMBERS',
-      state: 'OPEN',
-      version: 1,
-      applicantCount: 0,
-      approvedCount: 0,
-    };
-    v1GuestApplications = [];
-    return ok({ ...v1GuestRecruitmentFixture, replayed: false });
-  }),
-  http.patch(`${api}/teams/:teamId/schedules/:scheduleId/guest-recruitment`, async ({ request }) => {
-    const body = await request.json() as V1UpdateGuestRecruitmentDto;
-    if (!v1GuestRecruitmentFixture) return notFound('Guest recruitment was not found');
-    if (body.slots !== undefined) v1GuestRecruitmentFixture.slots = body.slots;
-    if (body.closesAt !== undefined) v1GuestRecruitmentFixture.closesAt = body.closesAt;
-    if (body.note !== undefined) v1GuestRecruitmentFixture.note = body.note;
-    if (body.visibility !== undefined) v1GuestRecruitmentFixture.visibility = body.visibility;
-    if (body.state !== undefined) v1GuestRecruitmentFixture.state = body.state === 'open' ? 'OPEN' : 'CLOSED';
-    v1GuestRecruitmentFixture.version += 1;
-    return ok({ ...v1GuestRecruitmentFixture, replayed: false });
-  }),
-  http.post(`${api}/teams/:teamId/schedules/:scheduleId/guest-recruitment/applications`, async ({ request }) => {
-    const body = await request.json() as V1CreateGuestApplicationDto;
-    const existing = v1GuestApplications.find((item) => item.displayName === body.displayName);
-    if (existing) {
-      return ok({
-        applicationId: existing.applicationId,
-        state: existing.state,
-        displayName: existing.displayName,
-        note: existing.note,
-        alreadyApplied: true,
-        replayed: false,
-      });
-    }
-    const application = {
-      applicationId: `guest-app-${v1GuestApplications.length + 1}`,
-      state: 'PENDING' as const,
-      displayName: body.displayName,
-      note: body.note ?? null,
-    };
-    v1GuestApplications.push(application);
-    if (v1GuestRecruitmentFixture) v1GuestRecruitmentFixture.applicantCount += 1;
-    return ok({ ...application, alreadyApplied: false, replayed: false });
   }),
   http.get(`${api}/me/schedule`, () => ok({
     items: [

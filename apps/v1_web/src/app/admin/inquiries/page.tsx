@@ -1,20 +1,25 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Suspense } from 'react';
 import { X } from 'lucide-react';
 import {
+  AdminButton,
   AdminDataTable,
+  AdminDetailFilterRow,
   AdminEmpty,
-  AdminFilterBar,
+  AdminLinkButton,
+  AdminListFilterBar,
   AdminPageHeader,
-  AdminStatusPill,
+  AdminSelect,
+  AdminInquiryStatusPill,
   AdminToasts,
   useAdminToast,
 } from '@/components/admin';
-import { useV1AdminInquiries } from '@/hooks/use-v1-api';
+import { useV1AdminInquiries } from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDateTimeShort } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { INQUIRY_REPORT_REASON_OPTIONS, inquiryReportReasonLabel } from '@/lib/v1-status-labels';
 import type {
   AdminListFilters,
@@ -96,6 +101,7 @@ export default function AdminInquiriesPage() {
 }
 
 function AdminInquiriesPageContent() {
+  const router = useRouter();
   const {
     search, setSearch, debouncedSearch, activeStatus, setActiveStatus,
     activeCategory, setActiveCategory, activeReportReason, setActiveReportReason,
@@ -120,7 +126,7 @@ function AdminInquiriesPageContent() {
 
   const rows = firstPage?.items ?? [];
   const pageInfo = firstPage?.pageInfo;
-  const errorMessage = isError ? extractErrorMessage(error, '문의 목록을 불러오지 못했어요.') : undefined;
+  const errorMessage = isError ? extractOperatorErrorMessage(error, '문의 목록을 불러오지 못했어요.') : undefined;
   const statusOptions = STATUS_OPTIONS.map((option) => ({
     ...option,
     count: option.value ? firstPage?.summary.byStatus[option.value] : firstPage?.summary.total,
@@ -140,22 +146,64 @@ function AdminInquiriesPageContent() {
     count: option.value ? reportReasonCounts?.[option.value] : reportReasonTotal,
   }));
 
+  // 넓은 화면은 칩 줄 옆에, 폰은 「상세 필터」 패널 안에 — 같은 두 셀렉트를 폭만 달리해 그린다.
+  const categorySelect = (fullWidth: boolean) => (
+    <AdminSelect
+      hideLabel
+      fullWidth={fullWidth}
+      ariaLabel="문의 분류 필터"
+      value={activeCategory}
+      onChange={setActiveCategory}
+      options={categoryOptions.map((option) => ({
+        value: option.value,
+        label: `${option.label} ${typeof option.count === 'number' ? option.count.toLocaleString('ko-KR') : '—'}`,
+      }))}
+    />
+  );
+  const reasonSelect = (fullWidth: boolean) => (
+    <AdminSelect
+      hideLabel
+      fullWidth={fullWidth}
+      ariaLabel="신고 사유 필터"
+      value={activeReportReason}
+      onChange={setActiveReportReason}
+      options={reportReasonOptions.map((option) => ({
+        value: option.value,
+        label: `${option.label} ${typeof option.count === 'number' ? option.count.toLocaleString('ko-KR') : '—'}`,
+      }))}
+    />
+  );
+  const showReason = activeCategory === 'report';
+
+  const detailTags = [
+    ...(activeCategory
+      ? [{
+          key: 'category',
+          label: `분류: ${CATEGORY_OPTIONS.find((option) => option.value === activeCategory)?.label ?? activeCategory}`,
+          onRemove: () => setActiveCategory(''),
+        }]
+      : []),
+    ...(showReason && activeReportReason
+      ? [{
+          key: 'reportReason',
+          label: `신고 사유: ${REPORT_REASON_OPTIONS.find((option) => option.value === activeReportReason)?.label ?? activeReportReason}`,
+          onRemove: () => setActiveReportReason(''),
+        }]
+      : []),
+  ];
+
   return (
     <>
       <AdminPageHeader
         eyebrow="콘텐츠"
         title="문의 관리"
-        description="사용자 문의를 확인하고 답변 상태를 관리해요."
         action={
           // /admin/reports/teams 는 이 링크가 유일한 진입점이다 — 사이드바·허브 어디에도
           // 없어 URL 직접 입력으로만 도달 가능한 고아 화면이었다(전수 감사 확인). 신고
           // 문의를 다루는 이 화면이 신고 랭킹의 자연스러운 부모다.
-          <Link
-            href="/admin/reports/teams"
-            className="inline-flex h-[44px] items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-4 text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-          >
+          <AdminLinkButton href="/admin/reports/teams" variant="secondary">
             신고 누적 팀 랭킹
-          </Link>
+          </AdminLinkButton>
         }
       />
 
@@ -166,23 +214,24 @@ function AdminInquiriesPageContent() {
             좁히면 "왜 결과가 없지?"가 된다. 걸려 있는 동안은 항상 표시하고 해제 수단을 준다. */}
         {activeReportedTeamId ? (
           <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--tint-blue-border)] bg-[var(--tint-blue)] px-4 py-3">
-            <p className="text-sm text-[var(--blue700)]">
+            <p className="text-[length:var(--font-size-body-sm)] text-[var(--blue700)]">
               이 팀의 신고만 보는 중이에요{' '}
               <span className="font-mono text-2xs text-[var(--blue700)]">({activeReportedTeamId})</span>
             </p>
-            <button
-              type="button"
+            <AdminButton
+              variant="ghost"
+              size="sm"
               onClick={() => setActiveReportedTeamId('')}
               aria-label="팀 필터 해제"
-              className="inline-flex h-[44px] shrink-0 items-center gap-1 rounded-lg px-3 text-sm font-semibold text-[var(--blue700)] transition-colors hover:bg-white/60 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              icon={<X size={15} aria-hidden="true" />}
+              className="text-[var(--blue700)] hover:bg-white/60"
             >
-              <X size={16} aria-hidden="true" />
               필터 해제
-            </button>
+            </AdminButton>
           </div>
         ) : null}
 
-        <AdminFilterBar
+        <AdminListFilterBar
           searchLabel="문의 검색"
           searchPlaceholder="제목, 내용, 사용자 검색"
           searchValue={search}
@@ -190,36 +239,23 @@ function AdminInquiriesPageContent() {
           statusOptions={statusOptions}
           activeStatus={activeStatus}
           onStatusChange={setActiveStatus}
-          rightSlot={
+          detailLabel="문의 상세 필터"
+          inline={<>{categorySelect(false)}{showReason ? reasonSelect(false) : null}</>}
+          panel={
             <>
-              <select
-                value={activeCategory}
-                onChange={(event) => setActiveCategory(event.target.value)}
-                aria-label="문의 분류 필터"
-                className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-sm text-[var(--text-body)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-              >
-                {categoryOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label} {typeof option.count === 'number' ? option.count.toLocaleString('ko-KR') : '—'}
-                  </option>
-                ))}
-              </select>
-              {activeCategory === 'report' ? (
-                <select
-                  value={activeReportReason}
-                  onChange={(event) => setActiveReportReason(event.target.value)}
-                  aria-label="신고 사유 필터"
-                  className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-sm text-[var(--text-body)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-                >
-                  {reportReasonOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label} {typeof option.count === 'number' ? option.count.toLocaleString('ko-KR') : '—'}
-                    </option>
-                  ))}
-                </select>
-              ) : null}
+              <AdminDetailFilterRow label="분류">{categorySelect(true)}</AdminDetailFilterRow>
+              {showReason ? <AdminDetailFilterRow label="신고 사유">{reasonSelect(true)}</AdminDetailFilterRow> : null}
             </>
           }
+          tags={detailTags}
+          hasAnyFilter={Boolean(search.trim() || activeStatus || activeCategory || activeReportedTeamId)}
+          onReset={() => {
+            setSearch('');
+            setActiveStatus('');
+            setActiveCategory('');
+            setActiveReportReason('');
+            setActiveReportedTeamId('');
+          }}
         />
 
         {/* 문의는 제목·분류·상태를 한눈에 훑고 처리 대상을 고르는 목록이다. 카드 그리드로는
@@ -245,7 +281,32 @@ function AdminInquiriesPageContent() {
               : undefined
           }
           tableMaxWidth="max-w-none"
+          stickyActions={false}
+          onRowClick={(row) => router.push(`/admin/inquiries/${encodeURIComponent(row.inquiryId)}`)}
+          rowClickLabel={(row) => `${row.title} 상세 보기`}
           rowTone={(row) => (row.status === 'received' ? 'warning' : undefined)}
+          renderMobileCard={(row) => (
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <AdminInquiryStatusPill status={row.status} label={STATUS_LABEL[row.status]} />
+                  <span className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                    {CATEGORY_LABEL[row.category]}
+                    {row.reportReason ? ` · ${inquiryReportReasonLabel(row.reportReason)}` : ''}
+                  </span>
+                </div>
+                <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+                  {formatAdminDateTimeShort(row.createdAt)}
+                </span>
+              </div>
+              <p className="truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
+                {row.title}
+              </p>
+              <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)] tabular-nums">
+                {requesterLabel(row)} · 답변 {row.replyCount}건
+              </p>
+            </div>
+          )}
           columns={[
             {
               key: 'createdAt',
@@ -259,7 +320,7 @@ function AdminInquiriesPageContent() {
               key: 'status',
               header: '상태',
               width: 'w-[104px]',
-              render: (row) => <AdminStatusPill status={row.status} label={STATUS_LABEL[row.status]} />,
+              render: (row) => <AdminInquiryStatusPill status={row.status} label={STATUS_LABEL[row.status]} />,
             },
             {
               key: 'category',
@@ -282,6 +343,7 @@ function AdminInquiriesPageContent() {
               render: (row) => (
                 <Link
                   href={`/admin/inquiries/${row.inquiryId}`}
+                  onClick={(event) => event.stopPropagation()}
                   className="block max-w-[420px] truncate font-medium text-[var(--text-strong)] hover:text-[var(--blue700)] hover:underline transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
                   title={row.title}
                 >
@@ -307,14 +369,6 @@ function AdminInquiriesPageContent() {
               render: (row) => <span className="tabular-nums text-[var(--text-muted)]">{row.replyCount}</span>,
             },
           ]}
-          renderActions={(row) => (
-            <Link
-              href={`/admin/inquiries/${row.inquiryId}`}
-              className="inline-flex h-[44px] items-center justify-center rounded-lg bg-[var(--surface-soft)] px-3 text-sm font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--border)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-            >
-              조회
-            </Link>
-          )}
         />
       </div>
 

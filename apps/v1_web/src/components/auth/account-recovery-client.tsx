@@ -4,14 +4,15 @@ import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Card } from '@/components/v1-ui/primitives';
 import { Button } from '@/components/v1-ui/button';
+import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { EmailVerificationCard } from '@/components/auth/email-verification/email-verification-card';
 import { PhoneVerificationCard } from '@/components/auth/phone-verification/phone-verification-card';
 import {
-  useV1AuthMe,
   useV1FindAccountByPhone,
   useV1FindAccountByEmail,
   useV1ResetPasswordByEmail,
 } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { ACCOUNT_WITHDRAWAL_PENDING_CODE } from '@/lib/auth-error-codes';
 import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
 import { sanitizeRedirectPath } from '@/lib/session-storage';
@@ -29,6 +30,8 @@ import { RecycledNumberHelp } from './recycled-number-help';
 import { formatPhone, normalizeSeparatedDigits } from './signup-profile-validation';
 import { usePasswordFeedback } from './use-password-feedback';
 import styles from './account-recovery.module.css';
+
+const SETTINGS_PATH = '/my/settings';
 
 type Mode = 'find-id' | 'reset-password';
 
@@ -94,9 +97,8 @@ function FoundAccountCard({ account, emailLoginHref, loginHref, onResetPassword,
   );
 }
 
-export function AccountRecoveryClient({ initialMode, backHref = '/login/email', redirectPath }: {
+export function AccountRecoveryClient({ initialMode, redirectPath }: {
   initialMode?: Mode;
-  backHref?: string;
   redirectPath?: string | null;
 }) {
   const fieldId = useId();
@@ -104,8 +106,9 @@ export function AccountRecoveryClient({ initialMode, backHref = '/login/email', 
   const redirect = sanitizeRedirectPath(redirectPath);
   const loginHref = redirect ? `/login?redirect=${encodeURIComponent(redirect)}` : '/login';
   const emailLoginHref = redirect ? `/login/email?redirect=${encodeURIComponent(redirect)}` : '/login/email';
-  const recoveryBackHref = backHref === '/login/email' ? emailLoginHref : backHref;
-  const returnToSettings = backHref === '/my/settings';
+  // 계정 설정에서 들어왔으면 로그인한 계정의 비밀번호 변경이고, 그 밖에서는 로그아웃 상태의 계정 찾기다.
+  const origin = useBackOrigin();
+  const returnToSettings = origin === SETTINGS_PATH;
   const currentAccount = useV1AuthMe({ enabled: returnToSettings });
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState<Mode>(initialMode ?? 'find-id');
@@ -358,12 +361,12 @@ export function AccountRecoveryClient({ initialMode, backHref = '/login/email', 
     identity: phoneFlow
       ? { title: '휴대폰 번호를 입력해 주세요', sub: '인증번호를 보내 본인인지 확인할게요.' }
       : { title: '가입한 이메일을 입력해 주세요', sub: '이메일로 인증번호를 보내드려요.' },
-    verify: { title: '인증번호를 확인해 주세요', sub: phoneFlow ? '입력한 휴대폰으로 인증번호를 받아 주세요.' : '입력한 이메일로 인증번호를 받아 주세요.' },
+    verify: { title: '인증번호를 확인해 주세요' },
     result: mode === 'find-id'
       ? { title: '가입한 방법을 찾았어요', sub: '확인한 로그인 방법으로 계속해 주세요.' }
       : { title: '로그인 방법을 확인해 주세요' },
     mailbox: { title: '가입한 이메일을 입력해 주세요', sub: '이메일로 인증번호를 보내 드려요. 이 번호로 찾은 계정의 이메일이어야 해요.' },
-    'mailbox-verify': { title: '인증번호를 입력해 주세요', sub: '입력한 이메일로 인증번호를 받아 주세요.' },
+    'mailbox-verify': { title: '인증번호를 입력해 주세요' },
     password: { title: '새 비밀번호를 정해 주세요', sub: '8자 이상으로 입력해 주세요.' },
     complete: { title: '비밀번호를 바꿨어요', sub: returnToSettings ? '현재 계정의 비밀번호를 바꿨어요.' : '새 비밀번호로 로그인해 주세요.' },
   };
@@ -401,10 +404,10 @@ export function AccountRecoveryClient({ initialMode, backHref = '/login/email', 
   return (
     <AuthFrame
       topTitle={returnToSettings ? '비밀번호 변경' : '계정 찾기'}
-      backHref={firstStep ? recoveryBackHref : undefined}
+      backHref={firstStep ? origin ?? emailLoginHref : undefined}
       onBack={firstStep ? undefined : previousStep}
       backLabel={firstStep ? undefined : '이전 단계'}
-      appBack={returnToSettings}
+      appBack={Boolean(origin)}
       fixedAction={fixedAction}
       stage={AUTH_NOTICE_STAGE}
     >
@@ -435,7 +438,7 @@ export function AccountRecoveryClient({ initialMode, backHref = '/login/email', 
           {step === 'identity' && phoneFlow ? (
             <label className="tm-auth-field" htmlFor={`${fieldId}-phone`}>
               <span className="tm-text-label">휴대폰 번호</span>
-              <input id={`${fieldId}-phone`} className="tm-input tm-auth-input" disabled={!ready} inputMode="numeric" placeholder="010-0000-0000" value={formatPhone(phoneDigits)} onChange={(event) => {
+              <input id={`${fieldId}-phone`} autoComplete="tel-national" className="tm-input tm-auth-input" disabled={!ready} inputMode="numeric" placeholder="010-0000-0000" type="tel" value={formatPhone(phoneDigits)} onChange={(event) => {
                 resetProgress();
                 setPhoneDigits(normalizeSeparatedDigits(event.target.value));
               }} />
@@ -539,7 +542,7 @@ export function AccountRecoveryClient({ initialMode, backHref = '/login/email', 
           ) : null}
 
           {step === 'complete' && resetDone ? (
-            <Link className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block" href={returnToSettings ? backHref : emailLoginHref}>
+            <Link className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block" href={returnToSettings ? SETTINGS_PATH : emailLoginHref}>
               {returnToSettings ? '계정 설정으로 돌아가기' : '로그인하러 가기'}
             </Link>
           ) : null}

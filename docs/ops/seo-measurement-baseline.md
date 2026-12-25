@@ -52,6 +52,7 @@
 
 - `/tournaments/<id>/schedule`: 실제 대회와 없는 id 가 같은 응답을 낸다 — 200, 제목 「스포츠 대회 | Teameet」, 본문 0자, canonical `/tournaments`, 검색 제외 표시 없음(색인 허용). 사이트맵과 대회 상세 HTML 어디에도 이 주소로 가는 링크는 없다. 설정 이동(308, `/tournaments/<id>/bracket` 으로 영구 이동)으로 바꾸는 중이다(Task 20261135). 이 문서가 먼저 머지되므로 위 내용은 바꾸기 전의 측정값이다.
 - http→https 이동 응답의 `Location` 에 `:443` 이 붙는다(예: `https://teameet.co.kr:443/landing`). 응답 헤더가 `Server: awselb/2.0` 이라 nginx 가 아니라 앞단 로드밸런서의 80→443 규칙이 만든 것이고, 브라우저·검색엔진이 기본 포트로 정규화하므로 동작에 영향이 없다. 바꾸려면 nginx 가 아니라 로드밸런서 규칙을 봐야 한다.
+  - 2026-11-29 재확인: 앞단이 CloudFront 라 http→https 이동은 CloudFront 가 `301`(`Server: CloudFront`)로 내고, `Location` 에 `:443` 이 붙지 않는다(`https://teameet.co.kr/landing`).
 
 ## 2026-10-15 실제 검색 재확인과 후속 수정
 
@@ -337,6 +338,8 @@ rm -f /tmp/nx.log
 **확인하지 못한 것**: GPTBot 이 robots 의 와일드카드(`*`)를 어떻게 읽는지와 바뀐 robots 를 언제부터 따르는지, 옛 주소를 몇 주 동안 읽을지, 이 요청이 모두 진짜 OpenAI 인지(사용자 에이전트 글자로 센 값이고 접속 IP 는 대조하지 않았다), 읽기 쏠림이 ChatGPT 검색·학습 노출에 준 영향이다.
 
 **남는 것**: dev 의 #2376 을 운영에 올리면 새 꼬리 주소는 멈추지만, 로봇이 이미 아는 주소를 읽는 양은 줄지 않고 읽기의 나머지 약 29%(팀·대회 상세 쪽, 카드·상세 안 링크의 `from=` 으로 보인다 — 추정)도 그대로다. 또 dev 쪽 `/terms` 는 요청마다 서버가 약관을 그리도록 바뀌어(#2375) 옛 주소 방문 한 건이 지금보다 비싸진다(alpha 에서 한 번 잰 응답 시간 76~136ms). 고칠 방법 후보와 결정은 Task 20261135 의 「5차 답 뒤 실행」에 있고 사용자 결정 대기다.
+
+**2026-11-29 — GPTBot 은 엣지 WAF 차단(56번 대상)에 더해 robots.txt `Disallow: /` 로도 막는다.** OAI-SearchBot(검색 색인)·ChatGPT-User(실시간 열람)는 허용을 유지하고 Googlebot·Bingbot·Daumoa·Yeti·다른 AI 로봇의 규칙은 그대로다. 위 「운영 `robots.txt` 는 GPTBot 을 따로 막지 않고」는 이 변경이 운영에 나가기 전 상태다.
 
 ### 5-3. AI 가 우리를 인용하나 (직접 물어보기)
 

@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import { HomePageClient } from './home-client';
 
@@ -61,6 +61,8 @@ const homeMock = vi.fn<() => { data?: unknown; isError: boolean; refetch: () => 
   refetch: vi.fn(),
 }));
 
+const SETTLED_LIST = vi.hoisted(() => ({ data: { items: [] }, isPending: false, isLoading: false, isError: false }));
+
 const tournamentsMock = vi.fn<() => TournamentsResult>(() => ({
   data: undefined,
   isPending: true,
@@ -76,8 +78,19 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
     useV1Home: () => homeMock(),
     useV1ChatRooms: () => ({ data: { items: [] }, isPending: false, isError: false }),
     useV1PendingTournamentReviews: () => ({ data: undefined }),
-    useV1AuthMe: () => authMe,
     useV1AllTournaments: () => tournamentsMock(),
+    // 리그·팀매치 조회도 "아직 모름"(isPending)이면 섹션이 남는다 — 추천이 없는 날을 재현하려면 둘 다 끝나 있어야 한다.
+    useV1Tournaments: () => SETTLED_LIST,
+    useV1TeamMatches: () => SETTLED_LIST,
+    // 옆 "진행 중인 정규 리그" 칸 — 끝나지 않은 채 두면 그 칸의 aria-busy 가 아래 단언에 걸린다.
+    useV1LeagueMatches: () => SETTLED_LIST,
+  };
+});
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/hooks/use-v1-app-shell')>();
+  return {
+    ...actual,
+    useV1AuthMe: () => authMe,
   };
 });
 
@@ -87,8 +100,15 @@ vi.mock('@/hooks/use-v1-push-registration', () => ({
     unsubscribe: vi.fn(),
     permission: 'default',
     isSubscribed: false,
+    isSubscriptionKnown: true,
   }),
 }));
+
+// 홈은 완성된 모양을 이 기기에 기억한다 — 앞 테스트의 기억이 다음 테스트의 첫 화면을 바꾸지 않게 지운다.
+beforeEach(() => {
+  window.localStorage.clear();
+  document.documentElement.removeAttribute('data-home-match');
+});
 
 function renderHome() {
   return render(

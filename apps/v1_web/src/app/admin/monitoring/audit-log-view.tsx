@@ -6,7 +6,8 @@ import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
-import { useV1AdminActionLogs, useV1AdminStatusChangeLogs } from '@/hooks/use-v1-api';
+import { useV1AdminActionLogs } from '@/hooks/admin/use-v1-admin-console';
+import { useV1AdminStatusChangeLogs } from '@/hooks/admin/use-v1-admin-moderation';
 import type { AdminListFilters, V1AdminLog, V1AdminStatusChangeLog } from '@/types/api';
 import { adminActionLabel, adminTargetTypeLabel } from '@/lib/admin-labels';
 import { formatAdminDateTimeShort } from '@/lib/date-utils';
@@ -15,6 +16,7 @@ import {
   AdminEmpty,
   AdminFilterBar,
   AdminStatusPill,
+  AdminUnderlineTabs,
 } from '@/components/admin';
 import { useAdminListQuery } from '@/hooks/use-admin-list-query';
 
@@ -37,7 +39,7 @@ interface FilterOption {
   label: string;
 }
 
-type TabKey = 'action' | 'status';
+type TabKey = 'action' | 'status' | 'game';
 
 interface Tab {
   key: TabKey;
@@ -65,6 +67,7 @@ const TARGET_TYPE_OPTIONS: FilterOption[] = [
 
 const TABS: Tab[] = [
   { key: 'action', label: '운영 활동' },
+  { key: 'game', label: '경기 시작 취소' },
   { key: 'status', label: '상태 변경' },
 ];
 
@@ -129,7 +132,7 @@ function LogDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--scrim-dark-32)] backdrop-blur-[2px]"
       onClick={onBackdropClick}
     >
       <div
@@ -188,9 +191,9 @@ function ActionLogDetailModal({ log, onClose }: { log: V1AdminLog | null; onClos
         <DetailRow label="시각" value={formatAdminDateTimeShort(log.createdAt)} />
         <DetailRow label="대상" value={adminTargetTypeLabel(log.targetType)} />
         <DetailRow label="대상 ID" value={<span className="font-mono">{log.targetId ?? '—'}</span>} />
-        <DetailRow label="실행자" value={<span className="font-mono">{log.adminUserId ?? '—'}</span>} />
+        <DetailRow label="실행자" value={<span className="font-mono">{log.adminUserId ?? log.actorUserId ?? '—'}</span>} />
         <DetailRow label="액션" value={<span className="font-mono">{log.actionType}</span>} />
-        <DetailRow label="사유" value={log.reason ?? '—'} />
+        <DetailRow label={log.actionType === 'GAME_REVERT_START' ? '경기명' : '사유'} value={log.reason ?? '—'} />
       </dl>
       <StateBlock label="변경 전" value={log.beforeState} />
       <StateBlock label="변경 후" value={log.afterState} />
@@ -236,7 +239,7 @@ function StatusLogDetailModal({
 }
 
 // ── Action log panel ──────────────────────────────────────────────────────
-function ActionLogPanel({ targetType }: { targetType: TargetTypeFilter }) {
+function ActionLogPanel({ targetType, gameStartReverts = false }: { targetType: TargetTypeFilter; gameStartReverts?: boolean }) {
   // 커서 누적("더 보기") 대신 페이지 단위 교체다. 로그는 "어디쯤 보고 있는지"와 총량을
   // 알아야 조사가 되는데, 누적 목록은 그 감각을 주지 못한다.
   // 페이지 상태·리셋·pagination 조립은 공용 훅 소관 — 두 패널이 각자 재구현하던 로직.
@@ -253,7 +256,7 @@ function ActionLogPanel({ targetType }: { targetType: TargetTypeFilter }) {
     limit: PAGE_SIZE,
   };
 
-  const { data, isPending, isFetching, isError, refetch } = useV1AdminActionLogs(filters);
+  const { data, isPending, isFetching, isError, refetch } = useV1AdminActionLogs(filters, gameStartReverts);
   const rows = data?.items ?? [];
   const pageInfo = data?.pageInfo;
 
@@ -269,6 +272,24 @@ function ActionLogPanel({ targetType }: { targetType: TargetTypeFilter }) {
         rows={rows}
         keyExtractor={(r) => r.actionLogId}
         tableMaxWidth="max-w-none"
+        fitContainer
+        stickyActions={false}
+        renderMobileCard={(row) => (
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <AdminStatusPill status={row.targetType} label={adminTargetTypeLabel(row.targetType)} />
+              <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+                {formatAdminDateTimeShort(row.createdAt)}
+              </span>
+            </div>
+            <p className="truncate text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
+              {adminActionLabel(row.actionType)}
+            </p>
+            {row.reason ? (
+              <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">{row.reason}</p>
+            ) : null}
+          </div>
+        )}
         columns={[
           {
             key: 'createdAt',
@@ -303,11 +324,11 @@ function ActionLogPanel({ targetType }: { targetType: TargetTypeFilter }) {
             key: 'adminUserId',
             header: '실행자',
             width: 'w-[120px]',
-            render: (row) => <IdCell id={row.adminUserId} />,
+            render: (row) => <IdCell id={row.adminUserId ?? row.actorUserId} href={adminAuditActorHref(row.actorUserId)} />,
           },
           {
             key: 'reason',
-            header: '사유',
+            header: gameStartReverts ? '경기명' : '사유',
             render: (row) => <ReasonCell reason={row.reason} />,
           },
         ]}
@@ -359,6 +380,26 @@ function StatusLogPanel({ targetType }: { targetType: TargetTypeFilter }) {
         rows={rows}
         keyExtractor={(r) => r.statusChangeLogId}
         tableMaxWidth="max-w-none"
+        fitContainer
+        stickyActions={false}
+        renderMobileCard={(row) => (
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <AdminStatusPill status={row.targetType} label={adminTargetTypeLabel(row.targetType)} />
+              <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+                {formatAdminDateTimeShort(row.createdAt)}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+              <AdminStatusPill status={row.fromStatus} />
+              <span className="text-[var(--text-muted)] text-[length:var(--font-size-micro)]" aria-hidden="true">→</span>
+              <AdminStatusPill status={row.toStatus} />
+            </div>
+            {row.reason ? (
+              <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">{row.reason}</p>
+            ) : null}
+          </div>
+        )}
         rowTone={(row) =>
           row.toStatus === 'cancelled' || row.toStatus === 'blocked' || row.toStatus === 'deleted'
             ? 'danger'
@@ -454,40 +495,19 @@ export function AuditLogView() {
 
   return (
     <>
-      {/* ── Tab segmented control ─────────────────────────────────── */}
-      <div
-        role="tablist"
-        aria-label="감사 로그 종류"
-        className="tm-on-tint flex items-center gap-1 mb-4 bg-[var(--surface-soft)] p-1 rounded-xl w-fit"
-      >
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              id={`audit-tab-${tab.key}`}
-              role="tab"
-              aria-selected={isActive}
-              aria-controls={`audit-panel-${tab.key}`}
-              type="button"
-              onClick={() => handleTabChange(tab.key)}
-              className={[
-                'px-4 min-h-[44px] rounded-lg text-[length:var(--font-size-label)] font-medium transition-colors',
-                'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                isActive
-                  ? 'bg-[var(--card-surface)] text-[var(--text-strong)] shadow-sm'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-body)]',
-              ].join(' ')}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      {/* ── Tab underline bar (Option A AdminUnderlineTabs) ─────────────── */}
+      <AdminUnderlineTabs<TabKey>
+        idPrefix="audit"
+        ariaLabel="감사 로그 종류"
+        items={TABS}
+        activeKey={activeTab}
+        onChange={handleTabChange}
+        className="mb-3.5"
+      />
 
       {/* ── Target type filter chips — 수제 칩을 공용 AdminFilterBar 로 교체.
           마크업이 AdminFilterBar 의 statusOptions 렌더와 구조적으로 동일했다. ── */}
-      <div className="mb-5">
+      {activeTab !== 'game' && <div className="mb-5">
         <AdminFilterBar
           hideSearch
           searchValue=""
@@ -497,7 +517,7 @@ export function AuditLogView() {
           activeStatus={targetType}
           onStatusChange={(value) => setTargetType(value as TargetTypeFilter)}
         />
-      </div>
+      </div>}
 
       {/* ── Tab panels ───────────────────────────────────────────── */}
       {TABS.map((tab) => (
@@ -508,7 +528,7 @@ export function AuditLogView() {
           aria-labelledby={`audit-tab-${tab.key}`}
           hidden={activeTab !== tab.key}
         >
-          {tab.key === 'action' ? (
+          {tab.key === 'game' ? (activeTab === 'game' && <ActionLogPanel targetType="" gameStartReverts />) : tab.key === 'action' ? (
             <ActionLogPanel targetType={targetType} />
           ) : (
             <StatusLogPanel targetType={targetType} />

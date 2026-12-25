@@ -366,7 +366,7 @@ export const FAQ_ITEMS: readonly FaqItem[] = [
     category: 'support',
     question: '문의는 어디로 하나요?',
     answer: [
-      '로그인했다면 1:1 문의를 쓰면 되고, 답변은 마이페이지의 문의 화면에서 확인할 수 있어요.',
+      '로그인했다면 1:1 문의를 쓰면 되고, 답변은 마이 > 설정 > 문의하기에서 확인할 수 있어요.',
       '로그인이 안 될 때는 이메일로, 대회 개설·제휴는 문의 페이지의 문의 폼으로 보내 주세요.',
     ],
     links: [{ href: '/contact', label: '문의 창구 보기' }],

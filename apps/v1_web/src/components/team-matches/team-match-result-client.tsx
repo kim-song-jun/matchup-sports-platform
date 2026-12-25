@@ -16,9 +16,11 @@ import {
   useV1TeamMatch,
   useV1TeamMatchLineup,
 } from '@/hooks/use-v1-api';
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { displayRevisionReason } from '@/lib/revision-reason';
+import { SECOND_YELLOW_RED_LABEL } from '@/lib/second-yellow-red';
 import { randomUuid } from '@/lib/uuid';
+import { SendOffRow } from '@/components/tournament-result-review/send-off-row';
 import { formatTournamentDateLong } from '@/lib/date-utils';
 import type {
   V1GameResultParticipantInput,
@@ -30,6 +32,9 @@ import {
   CARD_TYPE_LABEL,
   LEAGUE_RESULT_REVISION_STATE_LABEL,
   RESULT_REVISION_STATE_LABEL,
+  cardDraftKeys,
+  cardDraftProblems,
+  editCardDrafts,
   hashResultPayload,
   hydrateResultFormFromRevision,
   toResultRosterRows,
@@ -68,7 +73,9 @@ const RESULT_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   LEAGUE_NOT_FOUND: '이 리그의 대진이 아니에요.',
 };
 
-function resultErrorMessage(err: unknown): string {
+/** 화면 안 오류 배너 문구. 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알리니 null — 배너를 그리지 않는다. */
+function resultErrorMessage(err: unknown): string | null {
+  if (isGloballyHandledError(err)) return null;
   const code = extractErrorCode(err);
   if (code && RESULT_ERROR_MESSAGES[code]) return RESULT_ERROR_MESSAGES[code];
   return extractErrorMessage(err, '처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
@@ -312,7 +319,7 @@ function ResultDraftSummary({
           <div style={{ display: 'grid', gap: 4, marginTop: 8 }}>
             {cardDrafts.map((card) => (
               <div key={card.key} className="tm-text-caption">
-                {nameFor(card.participantId)} · {CARD_TYPE_LABEL[card.type]}
+                {nameFor(card.participantId)} · {card.accumulated ? SECOND_YELLOW_RED_LABEL : CARD_TYPE_LABEL[card.type]}
               </div>
             ))}
           </div>
@@ -473,6 +480,8 @@ export function TeamMatchResultPageClient({ teamMatchId }: { teamMatchId: string
   // 계약(actualParticipants)에 그대로 실어 보낸다 — 백엔드 변경은 없다.
   const [homeGoals, setHomeGoals] = useState<GoalDraft[]>([]);
   const [cardDrafts, setCardDrafts] = useState<CardDraft[]>([]);
+  /** 정정 요청으로 다시 연 결과에 이미 있던 카드. */
+  const [openedCardKeys, setOpenedCardKeys] = useState<ReadonlySet<string>>(new Set());
   const [awayGoals, setAwayGoals] = useState(0);
   const [mvpParticipantId, setMvpParticipantId] = useState('');
   const [reason, setReason] = useState('');
@@ -517,6 +526,7 @@ export function TeamMatchResultPageClient({ teamMatchId }: { teamMatchId: string
     setAwayGoals(hydrated.awayGoals);
     setAwayGoalsInput(String(hydrated.awayGoals));
     setCardDrafts(hydrated.cardDrafts);
+    setOpenedCardKeys(cardDraftKeys(hydrated.cardDrafts));
     setMvpParticipantId(hydrated.mvpParticipantId);
     setReason(hydrated.reason);
     setSubstituteIds(hydrated.substituteIds);
@@ -584,11 +594,11 @@ export function TeamMatchResultPageClient({ teamMatchId }: { teamMatchId: string
   }
 
   function updateCard(key: string, patch: Partial<Pick<CardDraft, 'participantId' | 'type'>>) {
-    setCardDrafts((prev) => prev.map((card) => (card.key === key ? { ...card, ...patch } : card)));
+    setCardDrafts((prev) => editCardDrafts(prev, prev.map((card) => (card.key === key ? { ...card, ...patch } : card))));
   }
 
   function removeCard(key: string) {
-    setCardDrafts((prev) => prev.filter((card) => card.key !== key));
+    setCardDrafts((prev) => editCardDrafts(prev, prev.filter((card) => card.key !== key)));
   }
 
   // Keep a usable cached roster on screen; wait only when the dependent data is
@@ -681,6 +691,7 @@ export function TeamMatchResultPageClient({ teamMatchId }: { teamMatchId: string
     setCardDrafts((current) => current.filter((card) => card.participantId !== participantId));
     setMvpParticipantId((current) => (current === participantId ? '' : current));
   }
+  const cardProblems = cardDraftProblems(cardDrafts, openedCardKeys);
   const hostName = teamMatch.data.hostTeam?.name ?? '홈팀';
   const opponentName = teamMatch.data.approvedOpponentTeam?.name ?? '상대팀';
   const canDraft = latest === null || latest.state === 'CHANGE_REQUESTED';
@@ -997,15 +1008,22 @@ export function TeamMatchResultPageClient({ teamMatchId }: { teamMatchId: string
 
                 <div className="tm-text-body-lg" style={{ marginTop: 20 }}>4. 옐로카드·레드카드</div>
                 <div style={{ display: 'grid', gap: 8, marginTop: 12 }}>
-                  {cardDrafts.map((card) => (
-                    <div key={card.key} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {cardDrafts.map((card) => card.accumulated ? (
+                    <SendOffRow
+                      key={card.key}
+                      playerName={roster.find((row) => row.participantId === card.participantId)?.displayName ?? ''}
+                    />
+                  ) : (
+                    <div key={card.key} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                       <label htmlFor={`card-player-${card.key}`} className="sr-only">
                         카드 대상 선수
                       </label>
                       <select
                         id={`card-player-${card.key}`}
                         className="tm-input"
-                        style={{ flex: 1 }}
+                        aria-invalid={cardProblems.has(card.key) || undefined}
+                        aria-describedby={cardProblems.has(card.key) ? `card-problem-${card.key}` : undefined}
+                        style={{ flex: '1 1 0', minWidth: 0 }}
                         value={card.participantId}
                         onChange={(event) => updateCard(card.key, { participantId: event.target.value })}
                       >
@@ -1038,6 +1056,16 @@ export function TeamMatchResultPageClient({ teamMatchId }: { teamMatchId: string
                       >
                         제거
                       </button>
+                      {cardProblems.has(card.key) ? (
+                        <p
+                          id={`card-problem-${card.key}`}
+                          role="alert"
+                          className="tm-text-caption"
+                          style={{ flexBasis: '100%', color: 'var(--red700)', wordBreak: 'keep-all' }}
+                        >
+                          {cardProblems.get(card.key)}
+                        </p>
+                      ) : null}
                     </div>
                   ))}
                   <button
@@ -1091,6 +1119,10 @@ export function TeamMatchResultPageClient({ teamMatchId }: { teamMatchId: string
               onClick={() => {
                 if (cardDrafts.some((card) => card.participantId === '')) {
                   setFormError('카드 기록에 아직 선수를 선택하지 않은 항목이 있어요.');
+                  return;
+                }
+                if (cardProblems.size > 0) {
+                  setFormError('이미 퇴장한 선수에게 적은 카드가 있어요. 카드 기록을 확인해 주세요.');
                   return;
                 }
                 setFormError(null);
@@ -1232,7 +1264,7 @@ export function TeamMatchResultApprovalPageClient({ teamMatchId }: { teamMatchId
                   value={changeReason}
                   onChange={(event) => setChangeReason(event.target.value)}
                   fieldId="result-change-reason"
-                  placeholder="어떤 부분이 다른지 알려주세요"
+                  placeholder="어떤 부분이 다른지 알려 주세요"
                 />
                 <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
                   <Button

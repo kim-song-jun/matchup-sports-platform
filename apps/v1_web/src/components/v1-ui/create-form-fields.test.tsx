@@ -86,6 +86,43 @@ describe('CreateField', () => {
     expect(container.querySelector('label')?.tagName).toBe('LABEL');
   });
 
+  it('lengthLimit 가 있으면 `현재/한도` 를 세어 입력칸의 설명으로 이어 주고, 네이티브 maxlength 는 걸지 않는다', () => {
+    render(
+      <>
+        <CreateField id="field-title" label="제목" value="풋살" lengthLimit={80} onChange={() => {}} />
+        <CreateField id="field-memo" label="설명" value="" lengthLimit={2000} multiline onChange={() => {}} />
+      </>,
+    );
+
+    const title = screen.getByLabelText('제목');
+    expect(title).not.toHaveAttribute('maxlength');
+    expect(screen.getByText('2/80')).toBeInTheDocument();
+    expect(title).toHaveAccessibleDescription('2/80');
+    expect(title).not.toBeInvalid();
+    expect(screen.getByLabelText('설명')).not.toHaveAttribute('maxlength');
+    expect(screen.getByText('0/2000')).toBeInTheDocument();
+  });
+
+  it('글자 수는 서버가 세는 대로 센다 — 이모지는 한 글자, 앞뒤 공백은 빼고', () => {
+    render(<CreateField id="field-title" label="제목" value={`  ${'😀'.repeat(80)}  `} lengthLimit={80} onChange={() => {}} />);
+
+    expect(screen.getByText('80/80')).toBeInTheDocument();
+    expect(screen.getByLabelText('제목')).not.toBeInvalid();
+  });
+
+  it('한도를 넘으면 입력칸을 오류로 알린다', () => {
+    render(<CreateField id="field-title" label="제목" value={'가'.repeat(81)} lengthLimit={80} onChange={() => {}} />);
+
+    expect(screen.getByText('81/80')).toBeInTheDocument();
+    expect(screen.getByLabelText('제목')).toBeInvalid();
+  });
+
+  it('lengthLimit 가 없으면 글자 수 줄을 붙이지 않는다', () => {
+    render(<CreateField id="field-name" label="이름" value="가나다" onChange={() => {}} />);
+
+    expect(screen.queryByText(/\d+\/\d+/)).not.toBeInTheDocument();
+  });
+
   // max 가 없으면 네이티브 date 입력이 연도를 6자리까지 받아 `202609-03-01` 같은 값이 나간다.
   it('날짜 입력만 연도 4자리 상한(max)을 걸고, 다른 입력에는 max 를 붙이지 않는다', () => {
     render(
@@ -180,5 +217,32 @@ describe('GenderRuleSelector', () => {
 
     fireEvent.click(mixed);
     expect(onChange).toHaveBeenCalledWith('성별 무관');
+  });
+});
+
+describe('CreateField — 필수·선택 표시', () => {
+  it('필수는 별표 + aria-required 로 알리되 입력의 이름은 라벨 그대로다', () => {
+    render(<CreateField label="제목" requirement="required" value="" onChange={() => undefined} />);
+
+    const input = screen.getByLabelText('제목');
+    expect(input).toHaveAttribute('aria-required', 'true');
+    expect(screen.getByText('*')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByText('(필수)')).toBeInTheDocument();
+  });
+
+  it('선택은 (선택)만 달고 aria-required 는 주지 않는다 — 글자 수 한도와 한 줄에 함께 둔다', () => {
+    render(<CreateField label="설명" requirement="optional" lengthLimit={10} value="가나" multiline onChange={() => undefined} />);
+
+    expect(screen.getByText('(선택)')).toBeInTheDocument();
+    expect(screen.getByLabelText('설명')).not.toHaveAttribute('aria-required');
+    expect(screen.getByText('2/10')).toBeInTheDocument();
+  });
+
+  it('requirement 를 안 주면 표시도 aria-required 도 없다 — 기본값이 있는 칸의 기존 모양 그대로', () => {
+    render(<CreateField label="정원" value="4" onChange={() => undefined} />);
+
+    expect(screen.queryByText('(선택)')).not.toBeInTheDocument();
+    expect(screen.queryByText('(필수)')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('정원')).not.toHaveAttribute('aria-required');
   });
 });

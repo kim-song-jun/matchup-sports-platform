@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Prisma, V1GameResultRevisionState } from '@prisma/client';
 import type { GameOperationHandler } from '../v1-game-operations-worker.service';
 import { resolveResultStage } from '../../league-matches/league-result-stage';
-import { isTeamMatchInHeldLeague } from '../../league-matches/league-hold';
+import { isTeamMatchOutsideLiveCompetition } from '../../common/competition/competition-visibility';
 import { excludeUnfilledSlotFixturesSql } from '../../common/competition/unfilled-slot-gate';
 
 export const LEAGUE_RESULT_ENTRY_REMINDER_TYPE = 'LEAGUE_RESULT_ENTRY_REMINDER';
@@ -25,8 +25,8 @@ type LockedFixture = {
 /**
  * 대진 생성(generateFixtures/regenerateFixtures)과 시작 시각 변경(updateFixture) 때
  * 호출한다. 세대(startAt) 를 business key 에 접어 넣는 스케줄 패턴은
- * team-schedules.service.ts 의 triggerReminder()(RSVP 마감 리마인더 — 자세한 이유는
- * 그쪽 P1-2 fix 주석 참고)를 그대로 따른다: 시작 시각이 바뀌면 새 세대의 행을 하나 더
+ * team-schedules/schedule-auto-reminders.ts 의 enqueueAutoRsvpReminder()(RSVP 마감
+ * 리마인더)를 그대로 따른다: 시작 시각이 바뀌면 새 세대의 행을 하나 더
  * 예약할 뿐, 기존 행을 지우거나 UPDATE 하지 않는다. 옛 세대 행은 발화 시점에
  * `expectedStartAt` 이 현재 값과 달라 스스로 no-op 한다(핸들러 참고) — 그래서 대진을
  * 여러 번 고쳐도 중복 알림도, 유령 행 정리도 필요 없다.
@@ -65,8 +65,8 @@ export class LeagueResultEntryReminderService {
     // 세대의 행이 새 시각에 맞춰 따로 판정한다.
     if (fixture.startAt.toISOString() !== expectedStartAt) return;
     if (fixture.status === 'cancelled') return;
-    // 보류 리그의 경기 — 결과를 받을 경기가 멈춰 있다(league-hold.ts).
-    if (await isTeamMatchInHeldLeague(tx, teamMatchId)) return;
+    // 삭제·보류된 리그의 경기 — 결과를 받을 경기가 없거나 멈춰 있다. 비공개 리그는 운영자가 계속 결과를 넣으므로 알린다.
+    if (await isTeamMatchOutsideLiveCompetition(tx, teamMatchId)) return;
 
     const stage = resolveResultStage({
       currentOfficialRevisionId: fixture.currentOfficialRevisionId,

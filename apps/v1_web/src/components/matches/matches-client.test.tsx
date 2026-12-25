@@ -3,7 +3,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { trackEvent } from '@/lib/analytics';
-import type { MatchDetailViewModel, MatchListViewModel } from './matches.types';
+import { V1ApiError } from '@/lib/api-client';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
+import type { MatchDetailViewModel, MatchListViewModel, MatchStateViewModel } from './matches.types';
 import { MatchDetailPageClient, MatchListPageClient } from './matches-client';
 
 // 목록은 상세 복귀 복원에 QueryClient 를 쓴다(useCursorPagination) — API 훅을 mock 해도 provider 는 필요하다.
@@ -52,8 +55,12 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1Matches: useV1MatchesMock,
   useV1MasterSports: () => ({ data: [] }),
   useV1MasterRegions: () => ({ data: [] }),
+  useV1Profile: () => ({ data: undefined, isPending: false, isError: false }),
   useV1RecentSearches: () => ({ data: { items: [] }, isLoading: false }),
   useV1RecordSearch: () => ({ mutate: vi.fn() }),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
+  useV1AuthMe: () => ({ data: undefined, isPending: false }),
 }));
 
 vi.mock('./matches-page', () => ({
@@ -72,8 +79,12 @@ vi.mock('./matches-page', () => ({
       <div data-testid="edit-href">{model.match.editHref}</div>
       <div data-testid="applications-href">{model.match.applicationsHref}</div>
       <div data-testid="status-label">{model.statusLabel}</div>
+      <div data-testid="ended-notice">{model.endedNotice ? `${model.endedNotice.title} | ${model.endedNotice.body}` : ''}</div>
+      <div data-testid="rejected-notice">{model.rejectedNotice ? `${model.rejectedNotice.title} | ${model.rejectedNotice.body ?? ''}` : ''}</div>
       <div data-testid="apply-label">{model.applyLabel}</div>
       <div data-testid="apply-pending">{String(model.applyPending)}</div>
+      <div data-testid="starts-apply">{String(Boolean(model.startsApply))}</div>
+      <div data-testid="reportable">{String(Boolean(model.reportable))}</div>
       <div data-testid="rules">{model.match.rules.join('|')}</div>
       <div data-testid="participants">{model.match.participants.map((p) => p.name).join('|')}</div>
       <div data-testid="participant-statuses">{model.match.participants.map((p) => p.status).join('|')}</div>
@@ -89,7 +100,13 @@ vi.mock('./matches-page', () => ({
       {model.hasNext && model.onLoadMore ? <button onClick={model.onLoadMore}>더 보기</button> : null}
     </div>
   ),
-  MatchStatePageView: () => null,
+  MatchStatePageView: ({ model }: { model: MatchStateViewModel }) => (
+    <div data-testid="state-view">
+      <h1>{model.title}</h1>
+      <p>{model.description}</p>
+      {model.retry ? <button onClick={model.retry}>다시 불러오기</button> : null}
+    </div>
+  ),
 }));
 
 // place는 실제 detail API 응답 모양(`V1PlaceView`: name·address·좌표) 그대로 둔다 — 예전 fixture는
@@ -189,6 +206,41 @@ describe('MatchDetailPageClient — GA events', () => {
   });
 });
 
+// `startsApply` puts the match_apply_start label on the apply button; it must stay off cancel/closed states.
+describe('MatchDetailPageClient — 신청 시작 판정', () => {
+  beforeEach(() => vi.clearAllMocks());
+  it.each([
+    { name: '신청 가능', viewerState: 'none', viewer: undefined, eligibility: { eligible: true, applicationId: null }, expected: 'true' },
+    { name: '신청 대기(취소 버튼)', viewerState: 'requested', viewer: { state: 'requested', applicationId: 'app-1', participantId: null, canApply: false }, eligibility: { eligible: false, applicationId: 'app-1' }, expected: 'false' },
+    { name: '신청 불가', viewerState: 'none', viewer: undefined, eligibility: { eligible: false, applicationId: null }, expected: 'false' },
+    { name: '주최자', viewerState: 'host', viewer: undefined, eligibility: { eligible: false, applicationId: null }, expected: 'false' },
+  ])('$name → $expected', ({ viewerState, viewer, eligibility, expected }) => {
+    useV1MatchMock.mockReturnValue({ data: { ...baseMatch, viewerState, ...(viewer ? { viewer } : {}) }, isError: false });
+    useV1MatchApplicationEligibilityMock.mockReturnValue({ data: eligibility });
+    render(<MatchDetailPageClient matchId="match-1" />);
+    expect(screen.getByTestId('starts-apply')).toHaveTextContent(expected);
+  });
+});
+
+// 신고 ⋯ 는 남이 연 매치에서만 보인다 — 내가 연 매치와 뷰어를 아직 모르는 승계 데이터에서는 숨긴다.
+describe('MatchDetailPageClient — 신고 진입 노출', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useV1MatchApplicationEligibilityMock.mockReturnValue({ data: { eligible: false, applicationId: null } });
+  });
+
+  it.each([
+    { name: '참가 신청 전의 방문자', match: { viewerState: 'none' }, expected: 'true' },
+    { name: '이미 참가 중인 사람', match: { viewerState: 'participant', viewer: { state: 'participant' } }, expected: 'true' },
+    { name: '내가 연 매치', match: { viewerState: 'host', viewer: { state: 'host' } }, expected: 'false' },
+    { name: '뷰어를 아직 모르는 승계 데이터', match: { viewerState: undefined, viewer: undefined }, expected: 'false', placeholder: true },
+  ])('$name → $expected', ({ match, expected, placeholder }) => {
+    useV1MatchMock.mockReturnValue({ data: { ...baseMatch, ...match }, isError: false, isPlaceholderData: placeholder ?? false });
+    render(<MatchDetailPageClient matchId="match-1" />);
+    expect(screen.getByTestId('reportable')).toHaveTextContent(expected);
+  });
+});
+
 describe('MatchDetailPageClient — 주최자 채팅', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -234,65 +286,92 @@ describe('MatchDetailPageClient — 주최자 채팅', () => {
       expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) }),
     );
   });
+
+  describe('채팅 시작이 거절될 때', () => {
+    const gateBody = { status: 'error' as const, statusCode: 403, timestamp: '2026-11-30T00:00:00.000Z' };
+
+    beforeEach(() => {
+      useV1MatchMock.mockReturnValue({
+        data: { ...baseMatch, viewerState: 'host', participantCount: 1, hostParticipates: false },
+        isError: false,
+        isPlaceholderData: false,
+      });
+    });
+
+    it.each([
+      { code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.' },
+      { code: 'PHONE_VERIFICATION_REQUIRED', message: '휴대폰 본인인증을 완료해야 이용할 수 있어요.' },
+    ])('$code 에 막히면 화면 안에는 오류를 그리지 않는다(안내는 전역 창 몫)', ({ code, message }) => {
+      resolveChatRoomMutate.mockImplementation((_body, options) => options?.onError?.(new V1ApiError({ ...gateBody, code, message })));
+      render(<MatchDetailPageClient matchId="match-1" />);
+
+      fireEvent.click(screen.getByRole('button', { name: '채팅' }));
+
+      expect(resolveChatRoomMutate).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it.each([
+      { label: '서버 오류', error: new V1ApiError({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: '채팅방을 만들지 못했어요.', timestamp: gateBody.timestamp }), shown: '채팅방을 만들지 못했어요.' },
+      { label: '네트워크 끊김', error: new V1ApiError({ status: 'error', statusCode: 0, code: 'NETWORK_ERROR', message: 'Failed to fetch', timestamp: gateBody.timestamp }, { displayableMessage: false }), shown: '채팅을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.' },
+    ])('$label 로 실패하면 화면 안에 그대로 알린다', ({ error, shown }) => {
+      resolveChatRoomMutate.mockImplementation((_body, options) => options?.onError?.(error));
+      render(<MatchDetailPageClient matchId="match-1" />);
+
+      fireEvent.click(screen.getByRole('button', { name: '채팅' }));
+
+      expect(screen.getByRole('alert')).toHaveTextContent(shown);
+    });
+  });
 });
 
-// alpha 실측(2026-09-24): /matches/:id는 topBar:false라 셸 뒤로가기가 없고 페이지가 직접
-// 모바일·데스크톱 링크를 그린다 — 둘 다 "/matches"로 하드코딩돼 있어서, 마이페이지의
-// "참여한 매치"에서 들어와도 뒤로가기가 항상 전체 매치 목록으로 나갔다(MD-QA #15 후속).
-describe('MatchDetailPageClient — 뒤로가기 출처(?from=)', () => {
+// /matches/:id는 topBar:false라 셸 뒤로가기가 없고 페이지가 직접 모바일 링크를 그린다 —
+// 목적지는 이 탭에서 들어온 화면이고, 없으면 전체 매치 목록이다(MD-QA #15 후속).
+describe('MatchDetailPageClient — 뒤로가기 목적지(들어온 화면)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    openColdTab('/matches/match-1');
     useV1MatchMock.mockReturnValue({ data: { ...baseMatch, viewerState: 'none' }, isError: false });
     useV1MatchApplicationEligibilityMock.mockReturnValue({ data: { eligible: true, applicationId: null } });
   });
 
   afterEach(() => {
-    searchParamsRef.current = new URLSearchParams();
+    __resetNavigationHistoryForTests();
   });
 
-  it('?from=이 있으면 그 화면으로 돌아가도록 model.backHref에 실어 보낸다', () => {
-    searchParamsRef.current = new URLSearchParams('from=%2Fmy%2Fmatches%2Fjoined');
+  it('다른 화면에서 들어왔으면 그 화면으로 돌아가도록 model.backHref에 실어 보낸다', () => {
+    enterFrom('/my/matches/joined', '/matches/match-1');
 
     render(<MatchDetailPageClient matchId="match-1" />);
 
     expect(screen.getByTestId('back-href')).toHaveTextContent('/my/matches/joined');
   });
 
-  it('?from=이 없으면 전체 매치 목록으로 돌아간다', () => {
-    render(<MatchDetailPageClient matchId="match-1" />);
-
-    expect(screen.getByTestId('back-href')).toHaveTextContent('/matches');
-  });
-
-  it('대조군: 외부 주소·프로토콜 상대 from 은 무시하고 전체 목록으로 돌아간다', () => {
-    searchParamsRef.current = new URLSearchParams('from=%2F%2Fevil.example%2Fx');
-
+  it('들어온 화면이 없으면(새 탭·공유 링크) 전체 매치 목록으로 돌아간다', () => {
     render(<MatchDetailPageClient matchId="match-1" />);
 
     expect(screen.getByTestId('back-href')).toHaveTextContent('/matches');
   });
 
   it('알림에서 들어오면 알림 화면으로 돌아간다', () => {
-    searchParamsRef.current = new URLSearchParams('from=%2Fnotifications');
+    enterFrom('/notifications', '/matches/match-1');
 
     render(<MatchDetailPageClient matchId="match-1" />);
 
     expect(screen.getByTestId('back-href')).toHaveTextContent('/notifications');
   });
 
-  // 상세 → 수정·신청 관리 → 뒤로 → 상세 → 뒤로가 처음 출처까지 이어져야 한다.
-  it('호스트의 수정·신청 관리 링크에 받은 출처까지 담은 상세 URL 을 싣는다', () => {
-    searchParamsRef.current = new URLSearchParams('from=%2Fmy%2Fmatches%2Fcreated');
+  it('호스트의 수정·신청 관리 링크는 어디서 들어왔든 꼬리 없는 주소 하나다', () => {
+    enterFrom('/my/matches/created', '/matches/match-1');
     useV1MatchMock.mockReturnValue({ data: { ...baseMatch, viewer: { state: 'host' } }, isError: false });
 
     render(<MatchDetailPageClient matchId="match-1" />);
 
-    const from = encodeURIComponent('/matches/match-1?from=%2Fmy%2Fmatches%2Fcreated');
-    expect(screen.getByTestId('edit-href')).toHaveTextContent(`/matches/match-1/edit?from=${from}`);
-    expect(screen.getByTestId('applications-href')).toHaveTextContent(`/matches/match-1/applications?from=${from}`);
+    expect(screen.getByTestId('edit-href').textContent).toBe('/matches/match-1/edit');
+    expect(screen.getByTestId('applications-href').textContent).toBe('/matches/match-1/applications');
   });
 
-  it('출처 없이 들어오면 하위 링크는 기존 그대로다', () => {
+  it('들어온 화면이 없어도 호스트의 하위 링크는 같은 주소다', () => {
     useV1MatchMock.mockReturnValue({ data: { ...baseMatch, viewer: { state: 'host' } }, isError: false });
 
     render(<MatchDetailPageClient matchId="match-1" />);
@@ -752,5 +831,169 @@ describe('MatchDetailPageClient — 마감 안내 시계', () => {
     render(<MatchDetailPageClient matchId="match-1" />);
 
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('MatchDetailPageClient — 상세를 못 불러왔을 때 안내', () => {
+  function apiError(statusCode: number, code: string) {
+    return new V1ApiError({ status: 'error', statusCode, code, message: 'x', timestamp: '2026-12-20T00:00:00.000Z' });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    openColdTab('/matches/match-1');
+    useV1MatchApplicationEligibilityMock.mockReturnValue({ data: undefined });
+  });
+
+  afterEach(() => {
+    __resetNavigationHistoryForTests();
+  });
+
+  it('서버가 잠깐 실패하면 목록이 아니라 이 매치를 못 불렀다고 말하고 재시도를 준다', () => {
+    const refetch = vi.fn();
+    useV1MatchMock.mockReturnValue({ data: undefined, isError: true, error: apiError(503, 'SERVICE_UNAVAILABLE'), refetch });
+
+    render(<MatchDetailPageClient matchId="match-1" />);
+
+    expect(screen.getByRole('heading')).toHaveTextContent('매치 정보를 불러오지 못했어요');
+    expect(screen.queryByText(/목록/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('열어 둔 사이 매치가 지워져 404 면 같은 실패를 되풀이하는 재시도 버튼을 주지 않는다', () => {
+    useV1MatchMock.mockReturnValue({ data: undefined, isError: true, error: apiError(404, 'NOT_FOUND_OR_ARCHIVED'), refetch: vi.fn() });
+
+    render(<MatchDetailPageClient matchId="match-1" />);
+
+    expect(screen.getByRole('heading')).toHaveTextContent('삭제됐거나 볼 수 없는 매치예요');
+    expect(screen.queryByRole('button', { name: '다시 불러오기' })).toBeNull();
+  });
+
+  it('403 은 권한 안내를 하고 재시도를 주지 않는다', () => {
+    useV1MatchMock.mockReturnValue({ data: undefined, isError: true, error: apiError(403, 'PERMISSION_DENIED'), refetch: vi.fn() });
+
+    render(<MatchDetailPageClient matchId="match-1" />);
+
+    expect(screen.getByRole('heading')).toHaveTextContent('이 매치는 볼 수 없어요');
+    expect(screen.queryByRole('button', { name: '다시 불러오기' })).toBeNull();
+  });
+});
+
+describe('MatchDetailPageClient — 호스트가 승인을 취소한 신청자', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    openColdTab('/matches/match-1');
+  });
+
+  afterEach(() => {
+    __resetNavigationHistoryForTests();
+  });
+
+  const removed = (status: 'open' | 'cancelled' = 'open') => ({
+    ...baseMatch,
+    status,
+    viewer: { state: 'cancelled_by_host', applicationId: 'app-1', participantId: null, canApply: false, endedReason: '인원 조정' },
+  });
+
+  it('참가 신청 대신 취소 사실과 사유를 보여 주고, 신청이 가능하면 다시 신청을 안내한다', () => {
+    useV1MatchMock.mockReturnValue({ data: removed(), isError: false });
+    useV1MatchApplicationEligibilityMock.mockReturnValue({ data: { eligible: true, applicationId: 'app-1', viewerState: 'cancelled_by_host' } });
+
+    render(<MatchDetailPageClient matchId="match-1" />);
+
+    expect(screen.getByTestId('status-label')).toHaveTextContent('승인 취소');
+    expect(screen.getByTestId('ended-notice')).toHaveTextContent('호스트가 참가 승인을 취소했어요 | 이제 이 경기의 참가자가 아니에요. 사유: 인원 조정 다시 참가하고 싶다면 다시 신청해 주세요.');
+    // 재신청 CTA 는 그대로다.
+    expect(screen.getByTestId('apply-label')).toHaveTextContent('참가 신청');
+  });
+
+  it('신청할 수 없는 상태면 다시 신청하라고 말하지 않는다', () => {
+    useV1MatchMock.mockReturnValue({ data: removed(), isError: false });
+    useV1MatchApplicationEligibilityMock.mockReturnValue({ data: { eligible: false, message: '정원이 모두 찼어요', applicationId: 'app-1', viewerState: 'cancelled_by_host' } });
+
+    render(<MatchDetailPageClient matchId="match-1" />);
+
+    expect(screen.getByTestId('ended-notice').textContent).not.toContain('다시 신청');
+    expect(screen.getByTestId('ended-notice')).toHaveTextContent('사유: 인원 조정');
+  });
+
+  it('매치가 취소돼 접수 중 신청이 닫힌 경우에는 승인 취소 안내를 만들지 않는다', () => {
+    useV1MatchMock.mockReturnValue({ data: { ...removed('cancelled'), status: 'cancelled' }, isError: false });
+    useV1MatchApplicationEligibilityMock.mockReturnValue({ data: { eligible: false, applicationId: 'app-1', viewerState: 'cancelled_by_host' } });
+
+    render(<MatchDetailPageClient matchId="match-1" />);
+
+    expect(screen.getByTestId('ended-notice')).toBeEmptyDOMElement();
+    expect(screen.getByTestId('status-label')).not.toHaveTextContent('승인 취소');
+  });
+});
+
+describe('MatchDetailPageClient — 호스트가 신청을 거절한 신청자', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    openColdTab('/matches/match-1');
+  });
+
+  afterEach(() => {
+    __resetNavigationHistoryForTests();
+  });
+
+  const rejected = (status: 'open' | 'cancelled' = 'open') => ({
+    ...baseMatch,
+    status,
+    viewer: { state: 'rejected', applicationId: 'app-1', participantId: null, canApply: false, rejectedAt: '2026-12-20T03:00:00.000Z' },
+  });
+
+  it('거절 날짜와 다시 신청할 수 있다는 안내를 보여 주고, 버튼은 다시 신청을 연다', () => {
+    useV1MatchMock.mockReturnValue({ data: rejected(), isError: false });
+    useV1MatchApplicationEligibilityMock.mockReturnValue({ data: { eligible: true, applicationId: 'app-1', viewerState: 'rejected' } });
+
+    render(<MatchDetailPageClient matchId="match-1" />);
+
+    expect(screen.getByTestId('rejected-notice')).toHaveTextContent('12월 20일 신청이 거절됐어요 | 다시 신청할 수 있어요. 호스트가 한 번 더 확인해요.');
+    expect(screen.getByTestId('apply-label')).toHaveTextContent('다시 신청하기');
+    expect(screen.getByTestId('starts-apply')).toHaveTextContent('true');
+    expect(screen.getByRole('button', { name: '참가 신청' })).toBeEnabled();
+    // 거절은 승인 취소 안내와 섞이지 않는다.
+    expect(screen.getByTestId('ended-notice')).toBeEmptyDOMElement();
+    expect(screen.getByTestId('status-label')).toHaveTextContent('신청 가능');
+  });
+
+  it('신청할 수 없는 상태면 다시 신청하라고 말하지 않는다', () => {
+    useV1MatchMock.mockReturnValue({ data: rejected(), isError: false });
+    useV1MatchApplicationEligibilityMock.mockReturnValue({ data: { eligible: false, message: '정원이 모두 찼어요', applicationId: 'app-1', viewerState: 'rejected' } });
+
+    render(<MatchDetailPageClient matchId="match-1" />);
+
+    expect(screen.getByTestId('rejected-notice').textContent).not.toContain('다시 신청할 수 있어요');
+    expect(screen.getByTestId('rejected-notice')).toHaveTextContent('12월 20일 신청이 거절됐어요');
+    expect(screen.getByTestId('apply-label')).toHaveTextContent('정원이 모두 찼어요');
+    expect(screen.getByTestId('starts-apply')).toHaveTextContent('false');
+  });
+
+  it('신청 자격을 확인하는 중에는 제목만 보이고, 거절되지 않은 신청자에게는 안내가 없다', () => {
+    useV1MatchMock.mockReturnValue({ data: rejected(), isError: false });
+    useV1MatchApplicationEligibilityMock.mockReturnValue({ data: undefined });
+    const { unmount } = render(<MatchDetailPageClient matchId="match-1" />);
+    expect(screen.getByTestId('rejected-notice').textContent).toBe('12월 20일 신청이 거절됐어요 | ');
+    unmount();
+
+    for (const state of ['cancelled_by_host', 'withdrawn', 'expired', 'requested', 'none'] as const) {
+      useV1MatchMock.mockReturnValue({ data: { ...baseMatch, viewer: { state, applicationId: 'app-1', participantId: null, canApply: false } }, isError: false });
+      useV1MatchApplicationEligibilityMock.mockReturnValue({ data: { eligible: true, applicationId: 'app-1', viewerState: state } });
+      const view = render(<MatchDetailPageClient matchId="match-1" />);
+      expect(screen.getByTestId('rejected-notice')).toBeEmptyDOMElement();
+      view.unmount();
+    }
+  });
+
+  it('매치가 취소됐으면 거절 안내를 만들지 않는다', () => {
+    useV1MatchMock.mockReturnValue({ data: { ...rejected('cancelled'), status: 'cancelled' }, isError: false });
+    useV1MatchApplicationEligibilityMock.mockReturnValue({ data: { eligible: false, applicationId: 'app-1', viewerState: 'rejected' } });
+
+    render(<MatchDetailPageClient matchId="match-1" />);
+
+    expect(screen.getByTestId('rejected-notice')).toBeEmptyDOMElement();
   });
 });

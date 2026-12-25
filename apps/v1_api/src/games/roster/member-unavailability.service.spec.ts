@@ -95,7 +95,7 @@ function fake(input: { periods: Row[]; memberships?: Row[]; admins?: Record<stri
 }
 const viewer = (id: string) => ({ id, email: `${id}@example.test`, accountStatus: 'active', onboardingStatus: 'completed' }) as const;
 const userIdsAt = async (service: MemberUnavailabilityService, activeAt?: Date) =>
-  (await service.listActive(viewer('a1'), 'team-A', activeAt?.toISOString())).items.map((item) => item.userId);
+  (await service.listActive(viewer('a1'), 'team-A', { activeAt: activeAt?.toISOString() })).items.map((item) => item.userId);
 
 describe('MemberUnavailabilityService.listActive — 팀 단위 결장 조회', () => {
   it('activeAt 은 [startsAt, endsAt) — 시작 시각은 들어가고 끝 시각은 빠진다', async () => {
@@ -116,7 +116,7 @@ describe('MemberUnavailabilityService.listActive — 팀 단위 결장 조회', 
         period({ id: 'left-member', userId: 'gone' }),
       ],
     });
-    const { items } = await service.listActive(viewer('a-owner'), 'team-A', ms(T0, 7_200_000).toISOString());
+    const { items } = await service.listActive(viewer('a-owner'), 'team-A', { activeAt: ms(T0, 7_200_000).toISOString() });
     expect(items).toEqual([
       { id: 'early', userId: 'a1', reason: 'INJURY', startsAt: T0, endsAt: T1, actorRole: 'ADMIN' },
       { id: 'late', userId: 'a1', reason: null, startsAt: ms(T0, 3_600_000), endsAt: T1, actorRole: 'TEAM_MANAGER' },
@@ -133,16 +133,19 @@ describe('MemberUnavailabilityService.listActive — 팀 단위 결장 조회', 
       ],
     });
     expect(await userIdsAt(service)).toEqual(['a1']);
+    // 멤버 관리 결장 탭은 예정까지 — 끝난 기간만 빠진다.
+    const upcoming = await service.listActive(viewer('a1'), 'team-A', { scope: 'upcoming' });
+    expect(upcoming.items.map((item) => item.id)).toEqual(['now', 'future']);
   });
 
   it('읽기 권한은 멤버별 결장 조회와 같다 — 활성 팀원·플랫폼 어드민(support 포함)만, 떠난 사람·팀 밖은 403', async () => {
     const service = fake({ periods: [period({ id: 'p1', userId: 'a1' })], admins: { support: 'support', ops: 'ops' } });
     for (const id of ['a-owner', 'a2', 'ops', 'support']) {
-      const { items } = await service.listActive(viewer(id), 'team-A', T0.toISOString());
+      const { items } = await service.listActive(viewer(id), 'team-A', { activeAt: T0.toISOString() });
       expect(items.map((item) => item.id)).toEqual(['p1']);
     }
     for (const id of ['gone', 'b1', 'outsider']) {
-      await expect(service.listActive(viewer(id), 'team-A', T0.toISOString())).rejects.toMatchObject({
+      await expect(service.listActive(viewer(id), 'team-A', { activeAt: T0.toISOString() })).rejects.toMatchObject({
         status: 403,
         response: { code: 'PERMISSION_DENIED' },
       });

@@ -186,4 +186,92 @@ describe('actual tournament prize caption contrast', () => {
     renderPage(<TournamentDetailView tournament={makeTournament({ id: 'synthetic-blank-prize', status: 'completed', format: 'knockout', prizeSummary: '  ' })} myRegistration={null} />);
     expect(screen.queryByText('상품 및 상금')).not.toBeInTheDocument();
   });
+
+  it('does not invent a prize card when prizePool is 0 and summary/breakdown are empty', () => {
+    renderPage(<TournamentDetailView tournament={makeTournament({ id: 'synthetic-zero-pool', status: 'open', format: 'knockout', prizePool: 0, prizeSummary: ' ', prizeBreakdown: '' })} myRegistration={null} />);
+    expect(screen.queryByRole('region', { name: '상품 및 상금 안내' })).not.toBeInTheDocument();
+  });
+
+  it('shows the prize card and breakdown rows in open status when only prizeBreakdown is set', () => {
+    renderPage(<TournamentDetailView tournament={makeTournament({
+      id: 'synthetic-open-breakdown-only',
+      status: 'open',
+      format: 'knockout',
+      prizeSummary: null,
+      prizePool: null,
+      prizeBreakdown: '우승 600,000원 / 준우승 300,000원',
+    })} myRegistration={null} />);
+
+    const region = screen.getByRole('region', { name: '상품 및 상금 안내' });
+    expect(within(region).getByText('상품 및 상금')).toBeInTheDocument();
+    expect(within(region).getByText('상금 · 시상 안내')).toHaveStyle({ color: 'var(--orange700)' });
+    expect(within(region).getByText('우승').parentElement).toHaveTextContent('600,000원');
+    expect(within(region).getByText('준우승').parentElement).toHaveTextContent('300,000원');
+  });
+
+  it('shows formatted total prize pool in open status when only prizePool is set', () => {
+    renderPage(<TournamentDetailView tournament={makeTournament({
+      id: 'synthetic-open-pool-only',
+      status: 'open',
+      format: 'knockout',
+      prizeSummary: null,
+      prizePool: 1000000,
+      prizeBreakdown: null,
+    })} myRegistration={null} />);
+
+    const region = screen.getByRole('region', { name: '상품 및 상금 안내' });
+    const headline = within(region).getByText('총 상금 1,000,000원');
+    expect(headline).toHaveClass('tm-text-body-lg');
+    expect(headline.style.color).toBe('var(--orange700)');
+  });
+
+  it('shows total prize pool and breakdown rows together in open status when prizeSummary is omitted', () => {
+    renderPage(<TournamentDetailView tournament={makeTournament({
+      id: 'synthetic-open-pool-and-breakdown',
+      status: 'open',
+      format: 'league',
+      prizeSummary: '',
+      prizePool: 1000000,
+      prizeBreakdown: '우승 600,000원 / 준우승 400,000원',
+    })} myRegistration={null} />);
+
+    const region = screen.getByRole('region', { name: '상품 및 상금 안내' });
+    expect(within(region).getByText('총 상금 1,000,000원')).toBeInTheDocument();
+    expect(within(region).getByText('우승').parentElement).toHaveTextContent('600,000원');
+  });
+
+  it('shows split-final awardSets in open status in upper-before-lower order with accessible contrast', () => {
+    renderPage(<TournamentDetailView tournament={makeTournament({
+      id: 'synthetic-open-award-sets',
+      status: 'open',
+      format: 'league_knockouts',
+      prizeSummary: null,
+      prizePool: null,
+      prizeBreakdown: null,
+      awardSets: [
+        { bracketTrack: 'lower', prizePool: 300000, prizeSummary: '하위 우승 트로피', prizeBreakdown: '우승 300,000원' },
+        { bracketTrack: 'upper', prizePool: 700000, prizeSummary: '상위 우승 트로피', prizeBreakdown: '우승 500,000원 / 준우승 200,000원' },
+        { bracketTrack: 'empty', prizePool: 0, prizeSummary: '  ', prizeBreakdown: '' },
+      ],
+    })} myRegistration={null} />);
+
+    const region = screen.getByRole('region', { name: '상품 및 상금 안내' });
+    expect(within(region).getByText('결선별 상금 · 시상')).toBeInTheDocument();
+
+    const headings = within(region).getAllByRole('heading', { level: 3 }).map((el) => el.textContent);
+    expect(headings.filter((text) => text?.endsWith('결선 시상'))).toEqual(['상위 결선 시상', '하위 결선 시상']);
+    expect(within(region).queryByRole('region', { name: 'empty 시상' })).not.toBeInTheDocument();
+
+    const upperRegion = within(region).getByRole('region', { name: '상위 결선 시상' });
+    expect(within(upperRegion).getByText('총 상금 700,000원')).toBeInTheDocument();
+    const upperSummary = within(upperRegion).getByText('상위 우승 트로피');
+    expect(upperSummary.style.color).toBe('var(--grey700)');
+    const card = region.querySelector<HTMLElement>('.tm-card')!;
+    expect(contrast(resolveToken(upperSummary.style.color), resolveToken(card.style.background))).toBeGreaterThanOrEqual(4.5);
+    expect(within(upperRegion).getByText('우승').parentElement).toHaveTextContent('500,000원');
+
+    const lowerRegion = within(region).getByRole('region', { name: '하위 결선 시상' });
+    expect(within(lowerRegion).getByText('총 상금 300,000원')).toBeInTheDocument();
+    expect(within(lowerRegion).getByText('하위 우승 트로피')).toBeInTheDocument();
+  });
 });

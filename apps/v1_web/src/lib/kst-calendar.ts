@@ -24,6 +24,12 @@ export function toKstDateString(instant: Date): string {
   return new Date(instant.getTime() + KST_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/** `'12/20'` — KST 날짜를 연도·요일 없이 짧게. */
+export function shortKstDate(instantMs: number): string {
+  const [, month, day] = toKstDateString(new Date(instantMs)).split('-').map(Number);
+  return `${month}/${day}`;
+}
+
 /** `'YYYY-MM-DD'`(KST 자정)의 UTC 인스턴트 밀리초. */
 export function kstMidnightMs(date: string): number {
   return Date.parse(`${date}T00:00:00.000Z`) - KST_OFFSET_MS;

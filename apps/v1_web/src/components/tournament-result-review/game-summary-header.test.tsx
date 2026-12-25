@@ -38,9 +38,9 @@ describe('GameSummaryHeader 역할 라벨', () => {
     expect(document.body.textContent).not.toContain('undefined');
   });
 
-  it('대회 디렉터 역할을 스태프 배정 화면과 같은 이름으로 보여준다', () => {
+  it('대회 운영자 역할을 스태프 배정 화면과 같은 이름으로 보여준다', () => {
     render(<GameSummaryHeader game={gameWith('tournament_director')} currentRevision={null} />);
-    expect(screen.getByText(/내 권한 대회 디렉터/)).toBeInTheDocument();
+    expect(screen.getByText(/내 권한 대회 운영자/)).toBeInTheDocument();
   });
 
   it('서버가 아직 모르는 역할을 보내도 undefined 를 찍지 않는다', () => {
@@ -56,5 +56,14 @@ describe('GameSummaryHeader 역할 라벨', () => {
     // 없다" 만 재는 셈이다).
     expect(screen.getByText(/종료/)).toBeInTheDocument();
     expect(document.body.textContent).not.toContain('undefined');
+  });
+});
+
+describe('GameSummaryHeader 결과 상태', () => {
+  it('확정된 결과가 아직 없으면 운영 콘솔과 같은 「확정 전」으로 말한다', () => {
+    render(<GameSummaryHeader game={gameWith('platform_ops')} currentRevision={null} />);
+
+    expect(screen.getByText('확정 전')).toBeInTheDocument();
+    expect(screen.queryByText(/공식 결과 없음/)).not.toBeInTheDocument();
   });
 });

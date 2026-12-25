@@ -99,19 +99,9 @@ describe('해체된 팀 페이지', () => {
     expect(await screen.findByRole('heading', { level: 1, name: '망원 새벽 FC' })).toBeInTheDocument();
     expect(screen.getByText('해체된 팀')).toBeInTheDocument();
     expect(screen.getByText(/8월 1일 \(토\)에 해체된 팀이에요/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /팀 전적·지난 경기/ })).toHaveAttribute('href', '/teams/team-old/records?from=%2Fteams%2Fteam-old');
+    expect(screen.getByRole('link', { name: /팀 전적·지난 경기/ })).toHaveAttribute('href', '/teams/team-old/records');
     expect(screen.queryByRole('button', { name: /가입/ })).not.toBeInTheDocument();
     expect(screen.queryByText('잘못 해체했나요?')).not.toBeInTheDocument();
-  });
-
-  it('알림에서 들어와도 막다른 길이 아니다 — 전적 링크가 알림 출처까지 이어 싣는다', async () => {
-    navigation.searchParams = new URLSearchParams({ from: '/notifications' });
-    start(dissolvedTeam(EXPIRED));
-    renderPage();
-
-    const records = await screen.findByRole('link', { name: /팀 전적·지난 경기/ });
-    const from = new URL(records.getAttribute('href') ?? '', 'https://teameet.test').searchParams.get('from');
-    expect(from).toBe('/teams/team-old?from=%2Fnotifications');
   });
 
   it('30일 안의 팀장에게만 복구 안내와 해체한 팀 목록 링크를 준다', async () => {

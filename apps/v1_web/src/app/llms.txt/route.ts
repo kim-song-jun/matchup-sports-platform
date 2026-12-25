@@ -1,5 +1,6 @@
 import { ANDROID_PLAY_STORE_URL, IOS_APP_STORE_URL } from '@/lib/app-store-links';
 import { formatTournamentDateLong } from '@/lib/date-utils';
+import { toKstDateString } from '@/lib/kst-calendar';
 import { OFFICIAL_INSTAGRAM } from '@/lib/official-surfaces';
 import { faqsByIds } from '@/lib/public-content/faq';
 import { absoluteSiteUrl, fetchPublicV1 } from '@/lib/seo';
@@ -171,6 +172,15 @@ function routeLine(route: PublicSiteRoute): string {
 }
 
 /**
+ * 운영자가 상태를 닫지 않아도 끝 날짜(없으면 시작 날짜)가 한국 날짜로 어제 이전이면 끝난 대회다.
+ * 일정이 없는 대회는 끝났다고 단정하지 않는다.
+ */
+function endedBefore(item: Pick<V1TournamentListItem, 'scheduledAt' | 'scheduledEndAt'>, todayKst: string): boolean {
+  const last = Date.parse(item.scheduledEndAt ?? item.scheduledAt ?? '');
+  return Number.isFinite(last) && toKstDateString(new Date(last)) < todayKst;
+}
+
+/**
  * 대회 목록을 못 가져와도 안내서 본문은 나가야 한다 — llms.txt가 통째로 500이 되면
  * AI 크롤러 입장에서는 "이 사이트는 llms.txt가 없다"와 같은 결과가 된다.
  */
@@ -178,8 +188,9 @@ async function fetchOpenTournaments(): Promise<V1TournamentListItem[]> {
   try {
     const page = await fetchPublicV1<V1TournamentListPage>('/tournaments?limit=50');
     if (!page) return [];
+    const today = toKstDateString(new Date());
     return page.items
-      .filter((item) => item.status === 'open' || item.status === 'in_progress')
+      .filter((item) => (item.status === 'open' || item.status === 'in_progress') && !endedBefore(item, today))
       .slice(0, MAX_LISTED_TOURNAMENTS);
   } catch (error) {
     // 조용히 삼키면 upstream 장애를 관측할 방법이 없다 — 응답은 200 을 유지하되

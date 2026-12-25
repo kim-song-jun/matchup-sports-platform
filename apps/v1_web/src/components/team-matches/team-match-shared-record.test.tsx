@@ -5,10 +5,9 @@ import type { RecordChange, SharedGoal, SharedRecord } from '@/hooks/use-team-ma
 import { V1_NETWORK_ERROR_CODE, V1ApiError } from '@/lib/api-client';
 import { queryImageBySrc } from '@/test/next-image';
 
-const state = vi.hoisted(() => ({ data: {} as SharedRecord, mutate: vi.fn(), refetch: vi.fn(), replace: vi.fn(), search: '', mutationError: undefined as unknown }));
+const state = vi.hoisted(() => ({ data: {} as SharedRecord, mutate: vi.fn(), refetch: vi.fn(), replace: vi.fn(), mutationError: undefined as unknown }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: state.replace }),
-  useSearchParams: () => new URLSearchParams(state.search),
 }));
 vi.mock('@/hooks/use-team-match-record', () => ({
   useTeamMatchRecord: () => ({ data: state.data, isError: false, refetch: state.refetch }),
@@ -38,7 +37,6 @@ beforeEach(() => {
   lineup.add.mockReset();
   state.mutate.mockReset().mockResolvedValue({});
   state.replace.mockReset();
-  state.search = '';
   state.data = {
     leagueId: null, tournamentId: null, teamMatchId: 'match', title: '한강 vs 마포', startsAt: '2026-09-21T00:00:00Z', phase: 'live', version: 3,
     serverTime: '2026-09-21T01:00:00Z', canEdit: true, participant: true, operator: false, ownSideId: 'home',
@@ -51,6 +49,26 @@ beforeEach(() => {
     subMatches: [], goals: [], confirmations: [], history: [], officialAt: null, officialCorrected: false,
   };
 });
+describe('상세 점수 카드 — 경기 상태는 상세 맨 위 배지의 몫이다', () => {
+  it('진행 중 카드는 "진행 중" 글자 대신 "실시간 스코어"와 라이브 점만 둔다', () => {
+    const { container } = render(<TeamMatchRecordEntry teamMatchId="match" detailOnly />);
+
+    expect(screen.getByText('실시간 스코어')).toBeInTheDocument();
+    expect(screen.queryByText('진행 중')).not.toBeInTheDocument();
+    // 점은 장식이다 — 상태 글자는 위 배지가 말하므로 스크린리더에는 숨긴다.
+    expect(container.querySelector('[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it('확정된 카드는 "경기 종료 · 결과 확정" 글자 없이 "최종 결과"만 둔다', () => {
+    state.data = { ...state.data, phase: 'official', officialAt: state.data.serverTime };
+    render(<TeamMatchRecordEntry teamMatchId="match" detailOnly />);
+
+    expect(screen.getByText('최종 결과')).toBeInTheDocument();
+    expect(screen.queryByText('경기 종료 · 결과 확정')).not.toBeInTheDocument();
+    expect(screen.queryByText('실시간 스코어')).not.toBeInTheDocument();
+  });
+});
+
 describe('확정된 친선 상세의 공동 기록 안내 (#1518)', () => {
   it.each([false, true])('official 비참가자는 operator=%s에서도 확정 안내와 득점 조회를 제공한다', (operator) => {
     state.data = {
@@ -68,26 +86,27 @@ describe('확정된 친선 상세의 공동 기록 안내 (#1518)', () => {
     expect(state.mutate).not.toHaveBeenCalled();
   });
 
-  it.each([0, 1])('live 비참가자의 안내는 한 팀 확인 여부(%s)와 무관하게 유지된다', (count) => {
+  it.each([0, 1])('live 비참가자에게는 한 팀 확인 여부(%s)와 무관하게 안내 상자를 그리지 않는다', (count) => {
     state.data = {
       ...state.data, participant: false, canEdit: false, ownSideId: null,
       confirmations: count ? [{ sideId: 'home', name: '팀장', at: state.data.serverTime }] : [],
     };
     render(<TeamMatchRecordEntry teamMatchId="match" detailOnly />);
-    expect(screen.getByText('참석명단 참가자와 팀장·매니저는 경기 시작 뒤 공동 기록에 참여할 수 있어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/경기 시작 뒤 공동 기록에 참여/)).not.toBeInTheDocument();
     expect(screen.queryByText('경기 결과가 확정됐어요.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '공동 경기 기록 열기' })).not.toBeInTheDocument();
     expect(state.mutate).not.toHaveBeenCalled();
   });
 
   it.each(['live', 'official'] as const)('%s 참가자의 상세 보기 링크와 자동 redirect 예외를 유지한다', (phase) => {
     state.data = { ...state.data, phase, canEdit: phase === 'live' };
-    const view = render(<TeamMatchRecordEntry teamMatchId="match" detailOnly fromHref="/my/team-matches" />);
-    const href = `/team-matches/match/record?from=${encodeURIComponent('/my/team-matches')}`;
+    const view = render(<TeamMatchRecordEntry teamMatchId="match" detailOnly />);
+    const href = '/team-matches/match/record';
     expect(screen.getByRole('link', { name: '공동 경기 기록 열기' })).toHaveAttribute('href', href);
     expect(screen.queryByText('경기 결과가 확정됐어요.')).not.toBeInTheDocument();
     expect(state.replace).not.toHaveBeenCalled();
     view.unmount();
-    render(<TeamMatchRecordEntry teamMatchId="match" fromHref="/my/team-matches" />);
+    render(<TeamMatchRecordEntry teamMatchId="match" />);
     expect(state.replace).toHaveBeenCalledWith(href);
     expect(state.mutate).not.toHaveBeenCalled();
   });
@@ -163,23 +182,14 @@ describe('shared record participant flow', () => {
     expect(row.getByText('마포 득점으로 반영')).toBeInTheDocument();
   });
 
-  // 2026-09-29: "← 매치 상세" 카드 링크는 제거했다 — 뒤로가기는 매치 상세를 거치지 않고
-  // 이 화면이 받은 출처로 곧장 돌아간다(활동기록 등). 출처가 아예 없을 때만(공유 링크로
-  // 바로 들어온 경우) route-chrome 의 정적 backHref가 `?view=detail`로 매치 상세를 대신 가리킨다.
+  // "← 매치 상세" 카드 링크는 없다 — 뒤로가기는 매치 상세를 거치지 않고 들어온 화면으로 곧장 돌아간다.
+  // 들어온 화면이 없을 때(공유 링크)만 route-chrome 의 정적 backHref가 `?view=detail`로 매치 상세를 대신 가리킨다.
   it('경기 기록 화면에는 매치 상세로 가는 버튼이 없다', () => {
     render(<TeamMatchSharedRecord teamMatchId="match" />);
     expect(screen.queryByRole('link', { name: '← 매치 상세' })).not.toBeInTheDocument();
   });
 
-  it('공동 경기 기록 열기 링크가 받은 출처를 그대로 뒤로가기 경로로 싣는다', () => {
-    render(<TeamMatchRecordEntry teamMatchId="match" detailOnly fromHref="/my/team-matches" />);
-    expect(screen.getByRole('link', { name: '공동 경기 기록 열기' })).toHaveAttribute(
-      'href',
-      `/team-matches/match/record?from=${encodeURIComponent('/my/team-matches')}`,
-    );
-  });
-
-  it('출처가 없으면 뒤로가기 경로 없이 열린다 — 셸이 정적 backHref(?view=detail)로 대신한다', () => {
+  it('공동 경기 기록 열기 링크는 꼬리 없는 기록 주소다 — 돌아올 곳은 들어온 화면 기록이 맡는다', () => {
     render(<TeamMatchRecordEntry teamMatchId="match" detailOnly />);
     expect(screen.getByRole('link', { name: '공동 경기 기록 열기' })).toHaveAttribute('href', '/team-matches/match/record');
   });
@@ -234,22 +244,21 @@ describe('shared record participant flow', () => {
     expect(screen.queryByRole('button', { name: /득점 기록 보기/ })).not.toBeInTheDocument();
   });
 
-  it('라이브 참가자는 받은 출처를 그대로 실은 경로로 자동 리다이렉트된다', () => {
-    render(<TeamMatchRecordEntry teamMatchId="match" fromHref="/my/team-matches" />);
-    expect(state.replace).toHaveBeenCalledWith(`/team-matches/match/record?from=${encodeURIComponent('/my/team-matches')}`);
+  it('라이브 참가자는 기록 화면으로 자동 리다이렉트된다', () => {
+    render(<TeamMatchRecordEntry teamMatchId="match" />);
+    expect(state.replace).toHaveBeenCalledWith('/team-matches/match/record');
   });
 
   // 회귀 방지: 뒤로가기로 `?view=detail`에 도착하면(detailOnly=true) 참가자·라이브여도
   // 다시 이 화면으로 리다이렉트하지 않아야 한다 — 안 그러면 뒤로가기가 replace→replace로
   // 제자리에 돌아와 아무 반응이 없어 보인다(2026-09-29 실사고, alpha 실측으로 확인).
   it('view=detail로 도착하면 참가자·라이브여도 다시 이 화면으로 리다이렉트하지 않는다', () => {
-    render(<TeamMatchRecordEntry teamMatchId="match" detailOnly fromHref="/my/team-matches" />);
+    render(<TeamMatchRecordEntry teamMatchId="match" detailOnly />);
     expect(state.replace).not.toHaveBeenCalled();
   });
 
   it('공동 기록 이전 경기(legacy)도 현재 화면에서 공개 결과를 읽고 일반 상세로 넘기지 않는다', () => {
     state.data = { ...state.data, phase: 'legacy', canEdit: false, participant: false, ownSideId: null };
-    state.search = `from=${encodeURIComponent('/users/u1/records')}`;
     render(<TeamMatchSharedRecord teamMatchId="match" />);
     expect(state.replace).not.toHaveBeenCalled();
     expect(screen.getByLabelText('점수 0 대 0')).toBeInTheDocument();
@@ -264,7 +273,6 @@ describe('shared record participant flow', () => {
   });
 
   it('공동 기록 경기(live)는 넘기지 않고 이 화면에서 기록을 보여준다', () => {
-    state.search = `from=${encodeURIComponent('/users/u1/records')}`;
     render(<TeamMatchSharedRecord teamMatchId="match" />);
     expect(state.replace).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: '득점 추가' })).toBeInTheDocument();
@@ -694,6 +702,21 @@ describe('shared record participant flow', () => {
     expect(screen.queryByText('1경기')).toBeNull();
   });
 
+  it('서브매치가 있어도 점수 합산 설명은 서브매치 칸에 한 번만 나온다', () => {
+    state.data = { ...state.data, subMatches: [{ id: 'sub-1', title: '1경기', order: 0, scores: [{ sideId: 'home', score: 0 }, { sideId: 'away', score: 0 }] }] };
+    render(<TeamMatchSharedRecord teamMatchId="match" />);
+
+    expect(screen.getByText('필요할 때만 나눠 기록해요. 점수는 자동으로 더해져요.')).toBeInTheDocument();
+    expect(screen.queryByText(/모든 골을 합산한 팀매치 최종 점수/)).not.toBeInTheDocument();
+  });
+
+  it('기록을 고칠 수 없는 사람에게는 누가 고칠 수 있는지 한 줄로 알린다', () => {
+    state.data = { ...state.data, participant: false, operator: false, canEdit: false, ownSideId: null };
+    render(<TeamMatchSharedRecord teamMatchId="match" />);
+
+    expect(screen.getByText('참석 선수·팀장·매니저·운영자가 고칠 수 있어요.')).toBeInTheDocument();
+  });
+
   it('creates an optional submatch without removing the shared participant controls', async () => {
     render(<TeamMatchSharedRecord teamMatchId="match" />);
     fireEvent.click(screen.getByRole('button', { name: '서브매치 추가' }));
@@ -820,9 +843,8 @@ describe('H5 — 기록 화면의 팀장 권한·게스트·공개 득점·늦�
   });
 });
 
-it('리그 기록은 대회 관계가 함께 있어도 리그 경기로 이동하고 출처를 보존한다', () => {
+it('리그 기록은 대회 관계가 함께 있어도 리그 경기로 이동한다', () => {
   state.data = { ...state.data, phase: 'managed', leagueId: 'league-1', tournamentId: 'league-1' };
-  state.search = `from=${encodeURIComponent('/teams/team-1/records')}`;
   render(<TeamMatchSharedRecord teamMatchId="match" />);
-  expect(state.replace).toHaveBeenCalledWith(`/league-matches/league-1/fixtures/match?from=${encodeURIComponent('/teams/team-1/records')}`);
+  expect(state.replace).toHaveBeenCalledWith('/league-matches/league-1/fixtures/match');
 });

@@ -1,12 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { AdminInlineError, type AdminToastVariant } from '@/components/admin';
+import { AdminButton, AdminInlineError, type AdminToastVariant } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1AdminGuestInquiryPurgeCandidates, useV1PurgeGuestInquiries } from '@/hooks/use-v1-api';
+import { useV1AdminGuestInquiryPurgeCandidates, useV1PurgeGuestInquiries } from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDate } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { formatGuestInquiryRetention } from '@/lib/public-site/site-info';
 import type { V1InquiryCategory } from '@/types/api';
 
@@ -30,7 +30,7 @@ export function GuestInquiryPurgePanel({ categoryLabel, showToast }: GuestInquir
   if (isError) {
     return (
       <AdminInlineError
-        message={extractErrorMessage(error, '보관 기간이 지난 비회원 문의를 불러오지 못했어요.')}
+        message={extractOperatorErrorMessage(error, '보관 기간이 지난 비회원 문의를 불러오지 못했어요.')}
         onRetry={() => void refetch()}
       />
     );
@@ -54,7 +54,7 @@ export function GuestInquiryPurgePanel({ categoryLabel, showToast }: GuestInquir
           const skipped = result.skippedCount > 0 ? ` 대상에서 빠진 ${result.skippedCount}건은 건너뛰었어요.` : '';
           showToast(`비회원 문의 ${result.purgedCount}건의 개인정보를 파기했어요.${skipped}`, 'success');
         },
-        onError: (err) => showToast(extractErrorMessage(err, '개인정보를 파기하지 못했어요.'), 'error'),
+        onError: (err) => showToast(extractOperatorErrorMessage(err, '개인정보를 파기하지 못했어요.'), 'error'),
       },
     );
   }
@@ -77,15 +77,16 @@ export function GuestInquiryPurgePanel({ categoryLabel, showToast }: GuestInquir
             </p>
           </div>
           <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
-            <button
+            <AdminButton
               type="button"
+              variant="secondary"
               onClick={() => void handlePurge()}
               disabled={!canWrite || purge.isPending}
               aria-describedby={canWrite ? undefined : NO_PERMISSION_ID}
-              className="inline-flex h-[44px] items-center whitespace-nowrap rounded-xl border border-[var(--tint-red-border)] bg-[var(--card-surface)] px-4 text-[length:var(--font-size-label)] font-semibold text-[var(--red700)] transition-colors hover:bg-[var(--red50)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-red-500 focus-visible:outline-offset-2"
+              className="border-[var(--tint-red-border)] text-[var(--red700)] hover:bg-[var(--red50)] whitespace-nowrap"
             >
               {purge.isPending ? '파기하는 중...' : `개인정보 파기 (${shownIds.length}건)`}
-            </button>
+            </AdminButton>
             {!canWrite ? (
               <p id={NO_PERMISSION_ID} className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                 개인정보 파기는 운영·소유자 역할만 할 수 있어요.

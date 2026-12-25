@@ -1,0 +1,114 @@
+/* 팀 상세 경기 관리 탭과 멤버 관리 결장 탭이 함께 쓰는 카드형 목록. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+}
+
+.caption {
+  margin: 0;
+}
+
+.filters {
+  display: flex;
+  gap: var(--spacing-2);
+}
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-2);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+
+.sectionHead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-2);
+  margin: 0;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-container);
+  background: var(--surface);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-height: 72px;
+  padding: var(--spacing-3) var(--spacing-4);
+}
+
+/* 제목과 상태를 한 줄에 두려고 버튼 쪽 폭을 줄인 줄. */
+.rowTight {
+  gap: var(--spacing-2);
+}
+
+.rowAction {
+  flex: none;
+  padding-inline: var(--spacing-2);
+}
+
+.row + .row {
+  border-top: 1px solid var(--line);
+}
+
+.rowPast {
+  background: var(--grey50);
+}
+
+.rowLink {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  min-height: 44px;
+  justify-content: center;
+  color: inherit;
+  text-decoration: none;
+}
+
+.rowTitle {
+  overflow-wrap: anywhere;
+}
+
+/* 이름만 줄이고 상태 알약은 자르지 않는다. */
+.rowOneLine {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+
+.rowOneLine > :global(.tm-badge) {
+  flex: none;
+  white-space: nowrap;
+}
+
+.rowName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowMeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}

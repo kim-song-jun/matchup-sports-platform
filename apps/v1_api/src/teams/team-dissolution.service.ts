@@ -150,7 +150,7 @@ export class TeamDissolutionService {
   /** 팀장 본인만 통과한다. 매니저·멤버·비팀원은 같은 403 을 받는다. */
   private async getOwnedTeam(user: V1AuthUser, teamId: string) {
     if (user.accountStatus !== 'active') {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Account cannot mutate teams' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '지금 계정 상태에서는 팀을 바꿀 수 없어요.' });
     }
     const team = await this.prisma.v1Team.findUnique({
       where: { id: teamId },

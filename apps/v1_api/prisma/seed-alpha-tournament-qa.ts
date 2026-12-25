@@ -9,8 +9,10 @@ import {
 } from '@prisma/client';
 // 같은 `prisma/` 폴더 안의 모듈이라 프로덕션 이미지에도 함께 복사된다 — 아래 경고가 금지하는
 // 건 이 이미지에 없는 `../src/...` import 다.
+import { ALPHA_TEST_PHONE_BLOCKS, alphaTestPhone } from './alpha-test-phone';
 import { seedAlphaRound12Manual } from './seed-alpha-round12-manual';
 import { seedAlphaQaSquads } from './seed-alpha-qa-squads';
+import { seedAlphaKuffDemo } from './seed-alpha-kuff-demo';
 import { refreshAlphaTeamMembershipCounts } from './seed-alpha-membership-counts';
 import { deterministicCanonicalMatchId, ensureCanonicalOfficialResult, ensureCanonicalTournamentMatch, findTournamentOnSurfaceOrThrow } from './canonical-tournament-seed';
 import { seedCompetitionMatchLabel } from './seed-tournament-round-label';
@@ -232,10 +234,10 @@ export async function ensureAlphaQaRecordConsent(
 }
 
 export const PERSONAS: readonly PersonaSeed[] = [
-  { id: 'aa200000-0000-4000-8000-000000000001', email: 'alpha.qa.red@teameet.test', phone: '01001000001', nickname: '알파레드', realName: '김알파', gender: 'male' },
-  { id: 'aa200000-0000-4000-8000-000000000002', email: 'alpha.qa.blue@teameet.test', phone: '01001000002', nickname: '알파블루', realName: '이테스트', gender: 'female' },
-  { id: 'aa200000-0000-4000-8000-000000000003', email: 'alpha.qa.green@teameet.test', phone: '01001000003', nickname: '알파그린', realName: '박경기', gender: 'male' },
-  { id: 'aa200000-0000-4000-8000-000000000004', email: 'alpha.qa.gold@teameet.test', phone: '01001000004', nickname: '알파골드', realName: '최완료', gender: 'female' },
+  { id: 'aa200000-0000-4000-8000-000000000001', email: 'alpha.qa.red@teameet.test', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.tournamentQa, 0), nickname: '알파레드', realName: '김알파', gender: 'male' },
+  { id: 'aa200000-0000-4000-8000-000000000002', email: 'alpha.qa.blue@teameet.test', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.tournamentQa, 1), nickname: '알파블루', realName: '이테스트', gender: 'female' },
+  { id: 'aa200000-0000-4000-8000-000000000003', email: 'alpha.qa.green@teameet.test', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.tournamentQa, 2), nickname: '알파그린', realName: '박경기', gender: 'male' },
+  { id: 'aa200000-0000-4000-8000-000000000004', email: 'alpha.qa.gold@teameet.test', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.tournamentQa, 3), nickname: '알파골드', realName: '최완료', gender: 'female' },
 ] as const;
 
 export const TEAMS: readonly TeamSeed[] = [
@@ -249,10 +251,10 @@ export const TEAMS: readonly TeamSeed[] = [
 // separate from PERSONAS/TEAMS above so the alpha-QA teams never carry a
 // realistic-looking name, and vice versa.
 export const FEATURED_PERSONAS: readonly PersonaSeed[] = [
-  { id: 'ab200000-0000-4000-8000-000000000001', email: 'summer.cup.champion@teameet.alpha', phone: '01002000001', nickname: '김민준', realName: '김민준', gender: 'male' },
-  { id: 'ab200000-0000-4000-8000-000000000002', email: 'summer.cup.runner@teameet.alpha', phone: '01002000002', nickname: '이서연', realName: '이서연', gender: 'female' },
-  { id: 'ab200000-0000-4000-8000-000000000003', email: 'summer.cup.scorer@teameet.alpha', phone: '01002000003', nickname: '박도윤', realName: '박도윤', gender: 'male' },
-  { id: 'ab200000-0000-4000-8000-000000000004', email: 'summer.cup.keeper@teameet.alpha', phone: '01002000004', nickname: '최유나', realName: '최유나', gender: 'female' },
+  { id: 'ab200000-0000-4000-8000-000000000001', email: 'summer.cup.champion@teameet.alpha', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.showcaseSquad, 0), nickname: '김민준', realName: '김민준', gender: 'male' },
+  { id: 'ab200000-0000-4000-8000-000000000002', email: 'summer.cup.runner@teameet.alpha', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.showcaseSquad, 1), nickname: '이서연', realName: '이서연', gender: 'female' },
+  { id: 'ab200000-0000-4000-8000-000000000003', email: 'summer.cup.scorer@teameet.alpha', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.showcaseSquad, 2), nickname: '박도윤', realName: '박도윤', gender: 'male' },
+  { id: 'ab200000-0000-4000-8000-000000000004', email: 'summer.cup.keeper@teameet.alpha', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.showcaseSquad, 3), nickname: '최유나', realName: '최유나', gender: 'female' },
 ] as const;
 
 export const FEATURED_TEAMS: readonly TeamSeed[] = [
@@ -700,6 +702,7 @@ type OfficialTopScorer = {
   readonly userId: string;
   readonly recipientName: string;
   readonly teamName: string | null;
+  readonly teamId: string | null;
   readonly goals: number;
 };
 
@@ -813,7 +816,7 @@ export async function computeOfficialTopScorer(
     }),
     tx.v1GameSide.findUnique({ where: { id: lastSideIdByUserId.get(top.userId)! }, select: { teamId: true } }),
   ]);
-  const team = side?.teamId ? await tx.v1Team.findUnique({ where: { id: side.teamId }, select: { name: true } }) : null;
+  const team = side?.teamId ? await tx.v1Team.findUnique({ where: { id: side.teamId }, select: { id: true, name: true } }) : null;
   // getPlayerRecords 의 nicknameByUserId 규칙과 동일: 탈퇴 계정만 displayName 폴백.
   const recipientName =
     user?.profile === null || user?.profile === undefined
@@ -822,7 +825,7 @@ export async function computeOfficialTopScorer(
         ? user.profile.displayName ?? user.profile.nickname
         : user.profile.nickname;
 
-  return { userId: top.userId, recipientName, teamName: team?.name ?? null, goals: top.goals };
+  return { userId: top.userId, recipientName, teamName: team?.name ?? null, teamId: team?.id ?? null, goals: top.goals };
 }
 
 export async function createScenario(
@@ -1019,7 +1022,7 @@ export async function createScenario(
   const topScorer = await computeOfficialTopScorer(tx, scenario.id);
   await tx.v1TournamentAward.createMany({
     data: [
-      { tournamentId: scenario.id, awardType: 'mvp', awardLabel: 'MVP', iconKey: 'crown', recipientName: teams[0].persona.realName, teamName: teams[0].team.name, note: '결승 2골 1도움', sortOrder: 0 },
+      { tournamentId: scenario.id, awardType: 'mvp', awardLabel: 'MVP', iconKey: 'crown', recipientName: teams[0].persona.realName, teamName: teams[0].team.name, teamId: teams[0].team.id, note: '결승 2골 1도움', sortOrder: 0 },
       ...(topScorer === null
         ? []
         : [{
@@ -1030,10 +1033,11 @@ export async function createScenario(
             recipientName: topScorer.recipientName,
             recipientUserId: topScorer.userId,
             teamName: topScorer.teamName,
+            teamId: topScorer.teamId,
             note: `대회 ${topScorer.goals}골`,
             sortOrder: 1,
           }]),
-      { tournamentId: scenario.id, awardType: 'best_keeper', awardLabel: '베스트 골키퍼', iconKey: 'glove', recipientName: teams[1].persona.realName, teamName: teams[1].team.name, note: '선방률 82%', sortOrder: 2 },
+      { tournamentId: scenario.id, awardType: 'best_keeper', awardLabel: '베스트 골키퍼', iconKey: 'glove', recipientName: teams[1].persona.realName, teamName: teams[1].team.name, teamId: teams[1].team.id, note: '선방률 82%', sortOrder: 2 },
     ],
   });
   await tx.v1TournamentReview.createMany({
@@ -1089,6 +1093,12 @@ async function clearScenarioLeaves(
   await tx.v1TournamentCampaign.deleteMany({ where: { tournamentId } });
 }
 
+// 시드는 단계마다 별도 트랜잭션으로 나눠 돌린다(명단 → 시나리오 하나씩 → QA 스쿼드 팀 하나씩 →
+// 수동 연습 대회). 한 트랜잭션에 모으면 alpha 호스트가 느린 날 Prisma 기본 한도 5초에 걸려
+// 배포가 되돌려졌다. 단계 크기를 고정해 한도가 호스트 속도에 좌우되지 않게 하고, 15초는 그
+// 위의 여유분이다.
+const ALPHA_SEED_TRANSACTION_OPTIONS = { timeout: 15_000 } as const;
+
 async function main() {
   assertAlphaSeedAllowed(process.env);
   const prisma = new PrismaClient();
@@ -1125,11 +1135,9 @@ async function main() {
     }
     const competitionConfigVersionId = competitionConfig.id;
 
-    const summary = await prisma.$transaction(async (tx) => {
-      // Part 2: reset(삭제)/skip 단계가 사라졌다. createScenario 가 대회·그룹·픽스처를 upsert 하고
-      // leaf 만 삭제-재생성하므로 append-only 데드락이 구조적으로 없다 → 매 배포 전 시나리오를 예외
-      // 없이 시드한다(예전엔 append-only 가 못박은 대회가 skip 되어 stale 로 남았다).
-      const qaTeams = await ensureTeamRoster(
+    // 시나리오가 쓰는 팀·선수 명단. 한 번에 커밋해 아래 단계가 같은 행을 읽는다.
+    const { qaTeams, featuredTeams } = await prisma.$transaction(async (tx) => ({
+      qaTeams: await ensureTeamRoster(
         tx,
         sport.id,
         region.id,
@@ -1137,8 +1145,8 @@ async function main() {
         TEAMS,
         'ALPHA 대회 전체 플로우 검증용 가상 사용자입니다.',
         'ALPHA 대회 상태·대진·결과 검증용 가상 팀입니다.',
-      );
-      const featuredTeams = await ensureTeamRoster(
+      ),
+      featuredTeams: await ensureTeamRoster(
         tx,
         sport.id,
         region.id,
@@ -1146,37 +1154,41 @@ async function main() {
         FEATURED_TEAMS,
         '서울 지역 풋살 리그와 대회에 정기적으로 참가하는 선수입니다. Alpha 쇼케이스 계정입니다.',
         '서울 지역 정식 매치와 대회에 참가하는 풋살 팀입니다. Alpha 쇼케이스 데이터입니다.',
-      );
-      const now = new Date();
-      for (const scenario of ALPHA_TOURNAMENT_SCENARIOS) {
-        const teams = scenario.marketing ? featuredTeams : qaTeams;
-        await createScenario(
-          tx,
-          scenario,
-          sport.id,
-          teams,
-          admin?.id ?? null,
-          now,
-          competitionConfigVersionId,
-        );
-      }
-      // QA 스쿼드(팀 10 × 선수 10) — 대회 시나리오와 독립적인 "테스트용 팀·계정 풀"이다.
-      // alpha 는 SMS 미설정 + 휴대폰 인증 강제라 API 로는 계정을 늘릴 수 없어(register →
-      // PHONE_NOT_VERIFIED, phone/issue → SMS_NOT_CONFIGURED) 이 시드가 유일한 경로다.
-      const squads = await seedAlphaQaSquads(tx, sport.id, region.id);
-
-      return {
-        tournaments: ALPHA_TOURNAMENT_SCENARIOS.length,
-        campaigns: ALPHA_TOURNAMENT_SCENARIOS.filter((scenario) => scenario.hasCampaign).length,
-        statuses: ALPHA_TOURNAMENT_SCENARIOS.map((scenario) => scenario.status),
-        completedIncludes: ['results', 'videos', 'reviews', 'awards'],
-        qaSquads: squads,
-      };
-    });
+      ),
+    }), ALPHA_SEED_TRANSACTION_OPTIONS);
+    const now = new Date();
+    // createScenario 가 대회·그룹·픽스처를 upsert 하고 leaf 만 삭제-재생성하므로 시나리오를
+    // 따로 커밋해도 재실행이 같은 상태로 수렴한다(append-only 데드락도 없다).
+    for (const scenario of ALPHA_TOURNAMENT_SCENARIOS) {
+      const teams = scenario.marketing ? featuredTeams : qaTeams;
+      await prisma.$transaction((tx) => createScenario(
+        tx,
+        scenario,
+        sport.id,
+        teams,
+        admin?.id ?? null,
+        now,
+        competitionConfigVersionId,
+      ), ALPHA_SEED_TRANSACTION_OPTIONS);
+    }
+    // QA 스쿼드(팀 10 × 선수 10) — 대회 시나리오와 독립적인 "테스트용 팀·계정 풀"이다.
+    // alpha 는 SMS 미설정 + 휴대폰 인증 강제라 API 로는 계정을 늘릴 수 없어(register →
+    // PHONE_NOT_VERIFIED, phone/issue → SMS_NOT_CONFIGURED) 이 시드가 유일한 경로다.
+    const squads = await seedAlphaQaSquads(prisma, sport.id, region.id, ALPHA_SEED_TRANSACTION_OPTIONS);
+    // 시연용 KUFF 가상 대학팀 16개 + 시연 관리자 계정 — 목업 대회를 `teamIds` 로 만들 때 쓴다.
+    const kuffDemo = await seedAlphaKuffDemo(prisma, sport.id, region.id, ALPHA_SEED_TRANSACTION_OPTIONS);
+    const summary = {
+      tournaments: ALPHA_TOURNAMENT_SCENARIOS.length,
+      campaigns: ALPHA_TOURNAMENT_SCENARIOS.filter((scenario) => scenario.hasCampaign).length,
+      statuses: ALPHA_TOURNAMENT_SCENARIOS.map((scenario) => scenario.status),
+      completedIncludes: ['results', 'videos', 'reviews', 'awards'],
+      qaSquads: squads,
+      kuffDemo,
+    };
     if (!admin) throw new Error('An active admin is required for the manual round12 QA tournament.');
     const manualRound12 = await prisma.$transaction((tx) => seedAlphaRound12Manual(tx, {
       sportId: sport.id, regionId: region.id, adminId: admin.id, competitionConfigVersionId, now: new Date(),
-    }), { timeout: 15000 });
+    }), ALPHA_SEED_TRANSACTION_OPTIONS);
     process.stdout.write(`${JSON.stringify({ status: 'ok', ...summary, manualRound12 })}\n`);
   } finally {
     await prisma.$disconnect();

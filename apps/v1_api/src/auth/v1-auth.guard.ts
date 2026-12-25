@@ -8,6 +8,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request } from 'express';
+import { loggableRequestPath } from '../common/logging/mask-url-secrets';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   activityRouteFor,
@@ -19,6 +20,7 @@ import {
 import type { V1AuthUser } from './v1-auth-user';
 import { currentRuntimeConfiguration, resolveV1RequestIdentity, v1IdentityUserWhere } from './v1-session';
 import { ManagedTermsRuntimeService } from '../terms/managed-terms-runtime.service';
+import { DailyActivityRecorder } from '../metrics/daily-activity.recorder';
 import { isTermsReconsentRequestAllowed } from '../terms/terms-reconsent-access';
 import {
   PHONE_VERIFICATION_ROUTE,
@@ -37,6 +39,7 @@ export class V1AuthGuard implements CanActivate {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() managedTerms?: ManagedTermsRuntimeService,
+    @Optional() private readonly dailyActivity?: DailyActivityRecorder,
   ) {
     this.managedTerms = managedTerms ?? new ManagedTermsRuntimeService(prisma);
   }
@@ -59,12 +62,12 @@ export class V1AuthGuard implements CanActivate {
         .filter(Boolean);
       const sessionCookieCount = cookieNames.filter((name) => name === 'teameet_v1_session').length;
       this.logger.warn(
-        `[authdrop-diag] 401 !identity path=${request.originalUrl ?? request.url} ` +
+        `[authdrop-diag] 401 !identity path=${loggableRequestPath(request.originalUrl ?? request.url)} ` +
           `sessionCookieCount=${sessionCookieCount} cookieNames=[${cookieNames.join(',')}]`,
       );
       throw new UnauthorizedException({
         code: 'UNAUTHENTICATED',
-        message: 'V1 authentication is required',
+        message: '로그인이 필요해요.',
       });
     }
 
@@ -85,7 +88,7 @@ export class V1AuthGuard implements CanActivate {
     if (!user) {
       throw new UnauthorizedException({
         code: 'UNAUTHENTICATED',
-        message: 'V1 user was not found',
+        message: '계정 정보를 찾을 수 없어요. 다시 로그인해 주세요.',
       });
     }
 
@@ -103,7 +106,7 @@ export class V1AuthGuard implements CanActivate {
     ) {
       throw new ForbiddenException({
         code: 'SIGNUP_INCOMPLETE',
-        message: 'Social signup must be completed before accessing this resource',
+        message: '소셜 가입을 먼저 마쳐 주세요.',
         details: { next: { route: pendingSignupRoute } },
       });
     }
@@ -159,6 +162,7 @@ export class V1AuthGuard implements CanActivate {
     }
 
     request.v1User = user;
+    void this.dailyActivity?.record(user.id);
     return true;
   }
 

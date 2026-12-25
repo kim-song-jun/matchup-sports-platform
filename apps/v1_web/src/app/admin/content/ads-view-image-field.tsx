@@ -3,7 +3,7 @@
 import { useId, useState, type ChangeEvent } from 'react';
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import { adChannelLabel } from '@/lib/admin-labels';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdChannel } from '@/types/ads';
 import { AdCreativePreview } from './ads-view-creative';
 import { AD_IMAGE_ACCEPTED_TYPES, AD_IMAGE_SPECS, prepareAdImage } from './ads-view-image';
@@ -69,7 +69,7 @@ export function AdImageField({
       onChange(await upload(prepared.file));
       setWarnings(prepared.warnings);
     } catch (uploadError) {
-      setError(extractErrorMessage(uploadError, '이미지를 올리지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
+      setError(extractOperatorErrorMessage(uploadError, '이미지를 올리지 못했어요. 잠시 후 다시 시도해 주세요.'));
     } finally {
       setPhase('idle');
     }

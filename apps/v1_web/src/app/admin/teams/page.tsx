@@ -4,14 +4,16 @@ import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  useV1AdminTeams,
   useV1MasterSports,
   useV1MasterRegions,
-  useV1ChangeTeamStatus,
 } from '@/hooks/use-v1-api';
+import {
+  useV1AdminTeams,
+  useV1ChangeTeamStatus,
+} from '@/hooks/admin/use-v1-admin-moderation';
 import type { V1AdminTeamRow, V1TeamDissolutionBlocker } from '@/types/api';
 import { formatAdminDate } from '@/lib/date-utils';
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractOperatorErrorMessage } from '@/lib/error-message';
 import {
   dissolutionBlockerItemSummary,
   dissolutionBlockerTitle,
@@ -20,8 +22,12 @@ import {
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useAdminUrlListQuery } from '../use-admin-url-list-query';
 import {
+  AdminButton,
   AdminPageHeader,
   AdminDataTable,
+  AdminInlineError,
+  AdminLinkButton,
+  AdminSelect,
   AdminStatusPill,
   AdminFilterBar,
   AdminReasonModal,
@@ -48,7 +54,6 @@ const REASON_MODAL_STATUS_OPTIONS = [
 
 const PAGE_SIZE = 20;
 const TEAM_SCALAR_FILTERS = ['sportId', 'regionId'] as const;
-const SELECT_CLASS = 'min-h-[44px] max-w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[var(--text-strong)]';
 
 type ArchiveBlocked = { message: string; blockers: V1TeamDissolutionBlocker[] };
 type RestoreNameTaken = { message: string; teamId: string };
@@ -81,12 +86,14 @@ function RestoreNameTakenNotice({ message, teamId }: RestoreNameTaken) {
     <>
       <p className="font-semibold">{message}</p>
       <p className="mt-1">보관 팀의 이름을 바꾼 뒤 다시 보관을 풀어 주세요.</p>
-      <Link
+      <AdminLinkButton
         href={`/admin/teams/${encodeURIComponent(teamId)}`}
-        className="mt-1 inline-flex min-h-[44px] items-center font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+        variant="secondary"
+        size="sm"
+        className="mt-2"
       >
         팀 상세에서 이름 바꾸기
-      </Link>
+      </AdminLinkButton>
     </>
   );
 }
@@ -117,7 +124,6 @@ function AdminTeamsPageContent() {
     activeStatus,
     setActiveStatus,
     filters,
-    resetToFirstPage,
     buildPagination,
     selectedFilters,
     setSingleFilter,
@@ -154,19 +160,18 @@ function AdminTeamsPageContent() {
         onSuccess: () => {
           setModalTarget(null);
           showToast('팀 상태를 변경했어요.', 'success');
-          resetToFirstPage();
         },
         onError: (err) => {
           const blockers = dissolutionBlockersFromError(err);
           if (blockers) {
-            setModalNotice({ kind: 'archive_blocked', message: extractErrorMessage(err, '보관을 막는 항목이 있어요. 먼저 정리해 주세요.'), blockers });
+            setModalNotice({ kind: 'archive_blocked', message: extractOperatorErrorMessage(err, '보관을 막는 항목이 있어요. 먼저 정리해 주세요.'), blockers });
             return;
           }
           if (extractErrorCode(err) === 'TEAM_RESTORE_NAME_TAKEN') {
-            setModalNotice({ kind: 'restore_name_taken', message: extractErrorMessage(err, '같은 종목·지역에 같은 이름의 팀이 있어 복구할 수 없어요.'), teamId });
+            setModalNotice({ kind: 'restore_name_taken', message: extractOperatorErrorMessage(err, '같은 종목·지역에 같은 이름의 팀이 있어 복구할 수 없어요.'), teamId });
             return;
           }
-          showToast(extractErrorMessage(err, '처리 중 오류가 발생했어요.'), 'error');
+          showToast(extractOperatorErrorMessage(err, '처리 중 오류가 발생했어요.'), 'error');
         },
       },
     );
@@ -176,7 +181,7 @@ function AdminTeamsPageContent() {
   const isInitialLoad = isPending && rows.length === 0;
   const errorMessage =
     isError && rows.length === 0
-      ? extractErrorMessage(error, '팀 목록을 불러오지 못했어요.')
+      ? extractOperatorErrorMessage(error, '팀 목록을 불러오지 못했어요.')
       : undefined;
 
   return (
@@ -184,7 +189,6 @@ function AdminTeamsPageContent() {
       <AdminPageHeader
         eyebrow="플랫폼"
         title="팀 관리"
-        description="플랫폼 내 모든 팀의 상태를 검색하고 관리해요."
       />
 
       <div className="tm-content-enter flex flex-col gap-4">
@@ -197,23 +201,64 @@ function AdminTeamsPageContent() {
           statusOptions={statusOptions}
           activeStatus={activeStatus}
           onStatusChange={setActiveStatus}
-          rightSlot={<div className="flex min-w-0 flex-wrap gap-2">
-            <select aria-label="팀 종목 필터" className={SELECT_CLASS} value={selectedFilters.sportId ?? ''} disabled={sports.isPending}
-              onChange={(event) => setSingleFilter('sportId', event.target.value)}>
-              <option value="">전체 종목</option>
-              {selectedFilters.sportId && !sports.data?.some((sport) => sport.id === selectedFilters.sportId) ? <option value={selectedFilters.sportId}>선택한 종목</option> : null}
-              {sports.data?.map((sport) => <option key={sport.id} value={sport.id}>{sport.name}</option>)}
-            </select>
-            <select aria-label="팀 지역 필터" className={SELECT_CLASS} value={selectedFilters.regionId ?? ''} disabled={regions.isPending}
-              onChange={(event) => setSingleFilter('regionId', event.target.value)}>
-              <option value="">전체 지역</option>
-              {selectedFilters.regionId && !regions.data?.some((region) => region.id === selectedFilters.regionId) ? <option value={selectedFilters.regionId}>선택한 지역</option> : null}
-              {regions.data?.map((region) => <option key={region.id} value={region.id}>{region.parentId ? `${regions.data?.find((parent) => parent.id === region.parentId)?.name ?? ''} ${region.name}` : region.name}</option>)}
-            </select>
-            <button type="button" className="min-h-[44px] px-3 text-[var(--text-muted)]" onClick={() => { setSearch(''); setActiveStatus(''); setSingleFilter('sportId', ''); setSingleFilter('regionId', ''); }}>필터 초기화</button>
-          </div>}
+          rightSlot={
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <AdminSelect
+                hideLabel
+                ariaLabel="팀 종목 필터"
+                value={selectedFilters.sportId ?? ''}
+                disabled={sports.isPending}
+                onChange={(val) => setSingleFilter('sportId', val)}
+                options={[
+                  { value: '', label: '전체 종목' },
+                  ...(selectedFilters.sportId && !sports.data?.some((sport) => sport.id === selectedFilters.sportId)
+                    ? [{ value: selectedFilters.sportId, label: '선택한 종목' }]
+                    : []),
+                  ...(sports.data?.map((sport) => ({ value: sport.id, label: sport.name })) ?? []),
+                ]}
+              />
+              <AdminSelect
+                hideLabel
+                ariaLabel="팀 지역 필터"
+                value={selectedFilters.regionId ?? ''}
+                disabled={regions.isPending}
+                onChange={(val) => setSingleFilter('regionId', val)}
+                options={[
+                  { value: '', label: '전체 지역' },
+                  ...(selectedFilters.regionId && !regions.data?.some((region) => region.id === selectedFilters.regionId)
+                    ? [{ value: selectedFilters.regionId, label: '선택한 지역' }]
+                    : []),
+                  ...(regions.data?.map((region) => ({
+                    value: region.id,
+                    label: region.parentId
+                      ? `${regions.data?.find((parent) => parent.id === region.parentId)?.name ?? ''} ${region.name}`
+                      : region.name,
+                  })) ?? []),
+                ]}
+              />
+              {Boolean(search || activeStatus || selectedFilters.sportId || selectedFilters.regionId) && (
+                <AdminButton
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setSearch('');
+                    setActiveStatus('');
+                    setSingleFilter('sportId', '');
+                    setSingleFilter('regionId', '');
+                  }}
+                >
+                  필터 초기화
+                </AdminButton>
+              )}
+            </div>
+          }
         />
-        {sports.isError || regions.isError ? <div role="alert" className="text-[var(--red700)]">분류 정보를 불러오지 못했어요. <button type="button" className="min-h-[44px] px-3" onClick={() => { void sports.refetch(); void regions.refetch(); }}>다시 시도</button></div> : null}
+        {sports.isError || regions.isError ? (
+          <AdminInlineError
+            message="분류 정보를 불러오지 못했어요."
+            onRetry={() => { void sports.refetch(); void regions.refetch(); }}
+          />
+        ) : null}
 
         {/* Card list */}
         <AdminDataTable<V1AdminTeamRow>
@@ -224,9 +269,32 @@ function AdminTeamsPageContent() {
           onRowClick={(row) => router.push(`/admin/teams/${encodeURIComponent(row.teamId)}`)}
           rowClickLabel={(row) => `${row.name} 상세 보기`}
           tableMaxWidth="max-w-none"
+          fitContainer
+          stickyActions={false}
           rowTone={(row) =>
             row.status === 'suspended' || row.status === 'archived' ? 'warning' : undefined
           }
+          renderMobileCard={(row) => (
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <AdminStatusPill status={row.status} />
+                  <span className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                    {row.sportName}{row.regionName ? ` · ${row.regionName}` : ''}
+                  </span>
+                </div>
+                <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+                  {formatAdminDate(row.createdAt)}
+                </span>
+              </div>
+              <p className="truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
+                {row.name}
+              </p>
+              <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)] tabular-nums">
+                팀장 {row.ownerName ?? '미정'} · 멤버 {row.memberCount} / 매니저 {row.managerCount}
+              </p>
+            </div>
+          )}
           columns={[
             {
               key: 'name',
@@ -278,35 +346,15 @@ function AdminTeamsPageContent() {
               ),
             },
           ]}
-          renderActions={(row) => (
-            <>
-              <Link
-                href={`/admin/teams/${row.teamId}`}
-                aria-label={`${row.name} 상세 보기`}
-                className={[
-                  'inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-[length:var(--font-size-label)] font-medium',
-                  'text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors whitespace-nowrap',
-                  'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                ].join(' ')}
-              >
-                상세 보기
-              </Link>
-              {canWrite ? (
-                  <button
-                    type="button"
-                    onClick={() => setModalTarget(row)}
-                    aria-label={`${row.name} 상태 변경`}
-                    className={[
-                      'inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-[length:var(--font-size-label)] font-medium',
-                      'tm-on-tint text-[var(--text-muted)] bg-[var(--surface-soft)] hover:bg-[var(--border)] transition-colors whitespace-nowrap',
-                      'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                    ].join(' ')}
-                  >
-                    상태 변경
-                  </button>
-              ) : null}
-            </>
-          )}
+          renderActions={canWrite ? (row) => (
+            <AdminButton
+              variant="secondary"
+              size="sm"
+              onClick={() => setModalTarget(row)}
+            >
+              상태 변경
+            </AdminButton>
+          ) : undefined}
           loading={isInitialLoad}
           empty={
             <AdminEmpty

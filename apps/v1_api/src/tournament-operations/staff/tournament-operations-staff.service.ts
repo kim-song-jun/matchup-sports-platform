@@ -11,6 +11,7 @@ import {
   type TournamentStaffAuditContext,
 } from '../../tournaments/staff/tournament-staff.service';
 import { findOwnTeamFixtureIds } from '../../tournaments/staff/own-team-fixture';
+import { findPublicCompetitionDetailIds } from '../../tournaments/tournament-surface-lookup';
 import type { GrantTournamentStaffDto } from './dto/grant-tournament-staff.dto';
 import type { RevokeTournamentStaffDto } from './dto/revoke-tournament-staff.dto';
 import type { SearchStaffCandidatesDto } from './dto/search-staff-candidates.dto';
@@ -108,6 +109,8 @@ export type MyTournamentStaffGroup = {
   readonly tournamentTitle: string;
   readonly tournamentStatus: V1TournamentStatus;
   readonly tournamentKind?: string | null;
+  /** 공개 대회 상세(`GET /tournaments/:id`)가 이 대회를 보여 주는가. `false` 면 그 요청은 404 다. */
+  readonly tournamentPublic: boolean;
   readonly assignments: readonly MyTournamentStaffAssignmentItem[];
   /**
    * Canonical fixture summaries covered by this user's active assignments. This is deliberately
@@ -210,11 +213,15 @@ export class TournamentOperationsStaffService {
       orderBy: [{ tournamentId: 'asc' }, { createdAt: 'asc' }],
     });
 
+    const publicTournamentIds = await findPublicCompetitionDetailIds(this.prisma, [
+      ...new Set(assignments.map((assignment) => assignment.tournamentId)),
+    ]);
+
     // 한 사용자가 같은 대회에 여러 배정을 가질 수 있다(예: 필드 담당자로 두 구장) -- 대회
     // 단위로 묶어 진입 경로가 대회당 하나만 노출되게 한다(중복 카드 방지).
     const groups = new Map<
       string,
-      { tournamentId: string; tournamentTitle: string; tournamentStatus: V1TournamentStatus; tournamentKind?: string | null; assignments: MyTournamentStaffAssignmentItem[]; fixtures: MyTournamentStaffFixtureItem[] }
+      { tournamentId: string; tournamentTitle: string; tournamentStatus: V1TournamentStatus; tournamentKind?: string | null; tournamentPublic: boolean; assignments: MyTournamentStaffAssignmentItem[]; fixtures: MyTournamentStaffFixtureItem[] }
     >();
     for (const assignment of assignments) {
       let group = groups.get(assignment.tournamentId);
@@ -224,6 +231,7 @@ export class TournamentOperationsStaffService {
           tournamentTitle: assignment.tournament.title,
           tournamentStatus: assignment.tournament.status,
           tournamentKind: assignment.tournament.kind,
+          tournamentPublic: publicTournamentIds.has(assignment.tournamentId),
           assignments: [],
           fixtures: [],
         };
@@ -411,7 +419,7 @@ export class TournamentOperationsStaffService {
     if (principal.role !== 'platform_ops' && principal.role !== 'tournament_director') {
       throw new ForbiddenException({
         code: 'STAFF_MANAGEMENT_DENIED',
-        message: 'Tournament staff management is denied',
+        message: '스태프를 관리할 권한이 없어요.',
         details: { reason: 'DIRECTOR_AUTHORITY_REQUIRED' },
       });
     }
@@ -479,7 +487,7 @@ export class TournamentOperationsStaffService {
       if (dto.fieldId !== undefined || (dto.fixtureIds !== undefined && dto.fixtureIds.length > 0)) {
         throw new BadRequestException({
           code: 'STAFF_SCOPE_NOT_ALLOWED',
-          message: 'Only field operators can receive field or fixture scopes',
+          message: '담당 경기장이나 경기는 구장 담당자에게만 지정할 수 있어요.',
         });
       }
 

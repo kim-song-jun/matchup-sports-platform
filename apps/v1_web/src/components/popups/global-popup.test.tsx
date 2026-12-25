@@ -8,10 +8,11 @@
  * (c) 백엔드 DTO 가 거부할 경로는 아예 안 싣는지를 고정한다.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SessionWaitProvider } from '@/components/auth/session-wait';
 import { GlobalPopup } from './global-popup';
 
 const { pathnameMock, searchMock } = vi.hoisted(() => ({
@@ -116,6 +117,27 @@ describe('GlobalPopup', () => {
     ]);
   });
 
+  it('로그인 확인 중에는 팝업을 조회하지도 열지도 않고, 확인이 끝나면 그때 띄운다', async () => {
+    pathnameMock.mockReturnValue('/tournaments/tournament-1');
+    const client = createClient();
+    const tree = (waiting: boolean) => (
+      <QueryClientProvider client={client}>
+        {/* 공개 화면은 덮지 않고 기다린다 — 그래도 팝업은 닫혀 있어야 한다. */}
+        <SessionWaitProvider waiting={waiting}><GlobalPopup /></SessionWaitProvider>
+      </QueryClientProvider>
+    );
+    const view = render(tree(true));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+
+    expect(requestedUrls).toHaveLength(0);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    view.rerender(tree(false));
+
+    expect(await screen.findByText('대회 1 전용 팝업')).toBeInTheDocument();
+    expect(requestedUrls).toHaveLength(1);
+  });
+
   it('백엔드 DTO 가 거부할 경로는 싣지 않는다', async () => {
     renderAt(`/tournaments/${'a'.repeat(600)}`);
 
@@ -142,5 +164,20 @@ describe('GlobalPopup', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(requestedUrls).toHaveLength(0);
+  });
+
+  // 같은 경로·같은 팝업이 걸린 대회 화면과 대조해 「전광판이라서」 막힌 것임을 보인다.
+  it('전광판 경로에서는 공지 팝업을 묻지도 그리지도 않는다', async () => {
+    const view = renderAt('/tournaments/t1/scoreboard');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(requestedUrls).toHaveLength(0);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    view.unmount();
+
+    renderAt('/tournaments/t1');
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(requestedUrls).toHaveLength(1);
   });
 });

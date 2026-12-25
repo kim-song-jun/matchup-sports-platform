@@ -21,6 +21,7 @@ vi.mock('@/lib/analytics', () => ({
 }));
 
 const apiMocks = vi.hoisted(() => ({
+  tournaments: { items: [] } as { items: unknown[] },
   matches: { items: [{ id: 'match-1', title: '성수 저녁 풋살' }] } as { items: unknown[] },
   teamMatches: { items: [] } as { items: unknown[] },
   teams: { items: [] } as { items: unknown[] },
@@ -31,6 +32,7 @@ const apiMocks = vi.hoisted(() => ({
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1RecentSearches: () => ({ data: apiMocks.recentSearches, isLoading: false }),
   useV1RecordSearch: () => ({ mutate: vi.fn() }),
+  useV1Tournaments: () => ({ data: apiMocks.tournaments, isLoading: false, isError: false }),
   useV1Matches: () => ({ data: apiMocks.matches, isLoading: false, isError: false }),
   useV1TeamMatches: () => ({ data: apiMocks.teamMatches, isLoading: false, isError: false }),
   useV1Teams: () => ({ data: apiMocks.teams, isLoading: false, isError: false }),
@@ -41,6 +43,7 @@ describe('SearchExperience GA events', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.history.pushState({}, '', '/search?q=futsal');
+    apiMocks.tournaments = { items: [] };
     apiMocks.matches = { items: [{ id: 'match-1', title: '성수 저녁 풋살' }] };
     apiMocks.teamMatches = { items: [] };
     apiMocks.teams = { items: [] };
@@ -57,7 +60,7 @@ describe('SearchExperience GA events', () => {
     // 사용자가 이름/전화번호 등 PII를 입력할 수 있으므로 GA4에 원문을 보내지 않는다.
     // domain은 하드코딩된 'all'이 아니라 실제로 결과를 낳은 도메인만 반영해야 한다.
     await waitFor(() =>
-      expect(analytics.trackEvent).toHaveBeenCalledWith('search', { queryLength: 6, resultCount: 1, domain: 'match' }),
+      expect(analytics.trackEvent).toHaveBeenCalledWith('search', { queryLength: 6, resultCount: 1, domain: 'match', search_source: 'url' }),
     );
     // 결과가 안정된 뒤 재렌더링되어도 같은 검색어로 중복 발화하지 않는다.
     expect(analytics.trackEvent).toHaveBeenCalledTimes(1);
@@ -78,7 +81,7 @@ describe('SearchExperience GA events', () => {
 
     // Then
     await waitFor(() =>
-      expect(analytics.trackEvent).toHaveBeenCalledWith('search', { queryLength: 6, resultCount: 2, domain: 'match,team' }),
+      expect(analytics.trackEvent).toHaveBeenCalledWith('search', { queryLength: 6, resultCount: 2, domain: 'match,team', search_source: 'url' }),
     );
   });
 
@@ -94,78 +97,151 @@ describe('SearchExperience GA events', () => {
 
     // Then
     await waitFor(() =>
-      expect(analytics.trackEvent).toHaveBeenCalledWith('search', { queryLength: 6, resultCount: 0, domain: '' }),
+      expect(analytics.trackEvent).toHaveBeenCalledWith('search', { queryLength: 6, resultCount: 0, domain: '', search_source: 'url' }),
     );
   });
 
-  // 감사 결함 재현: '/league-matches' 는 매치/팀매치/팀과 함께 조회되지 않아서 리그명을
-  // 그대로 검색해도 0건이었다(그룹 C, Task 153 Wave 3). GET /league-matches 에는 서버
-  // 텍스트 query 필터가 없어(ListLeagueMatchesQueryDto) search-experience.tsx 가 클라이언트
-  // 에서 제목/시리즈명을 substring 매칭한다 — 그 매칭이 실제로 리그를 domain에 반영하는지,
-  // 그리고 무관한 제목의 리그는 걸러내는지를 검증한다.
-  it('includes leagues whose title matches the query in results and the league domain', async () => {
-    // Given: only the league domain has a matching item ('Futsal' 대소문자 무시 substring),
-    // 무관한 리그('배드민턴 챔피언십')는 매칭돼선 안 된다.
+  // Leagues are filtered by the server (`GET /league-matches?query=`), so every league it returns is a result —
+  // the screen must not drop one because its own title lacks the query (it can match through its series title).
+  it('counts every league the server returns in the results and the league domain', async () => {
     apiMocks.matches = { items: [] };
     apiMocks.teamMatches = { items: [] };
     apiMocks.teams = { items: [] };
-    apiMocks.leagues = {
-      items: [
-        {
-          leagueId: 'league-1',
-          title: '성수 Futsal 리그',
-          state: 'active',
-          startsOn: '2026-09-01T00:00:00.000Z',
-          endsOn: '2026-11-30T00:00:00.000Z',
-          sport: { sportId: 's1', code: 'futsal', name: '풋살' },
-          region: { regionId: 'r1', name: '성동구' },
-          seriesId: null,
-          tier: null,
-          tierLabel: null,
-          seasonNo: null,
-          seriesTitle: null,
-          teamCount: 8,
-        },
-        {
-          leagueId: 'league-2',
-          title: '배드민턴 챔피언십',
-          state: 'active',
-          startsOn: '2026-09-01T00:00:00.000Z',
-          endsOn: '2026-11-30T00:00:00.000Z',
-          sport: { sportId: 's2', code: 'badminton', name: '배드민턴' },
-          region: { regionId: 'r1', name: '성동구' },
-          seriesId: null,
-          tier: null,
-          tierLabel: null,
-          seasonNo: null,
-          seriesTitle: null,
-          teamCount: 4,
-        },
-      ],
-    };
+    const league = (leagueId: string, title: string, seriesTitle: string | null) => ({
+      leagueId,
+      title,
+      state: 'active',
+      startsOn: '2026-09-01T00:00:00.000Z',
+      endsOn: '2026-11-30T00:00:00.000Z',
+      sport: { sportId: 's1', code: 'futsal', name: '풋살' },
+      region: { regionId: 'r1', name: '성동구' },
+      seriesId: null,
+      tier: null,
+      tierLabel: null,
+      seasonNo: null,
+      seriesTitle,
+      teamCount: 8,
+    });
+    apiMocks.leagues = { items: [league('league-1', '성수 Futsal 리그', null), league('league-2', '2026 가을 3부', 'Futsal 시리즈')] };
 
-    // When
     render(<SearchExperience state="results" />);
 
-    // Then — 매칭된 리그 1건만 domain에 반영되고, 무관한 리그는 세지 않는다.
     await waitFor(() =>
-      expect(analytics.trackEvent).toHaveBeenCalledWith('search', { queryLength: 6, resultCount: 1, domain: 'league' }),
+      expect(analytics.trackEvent).toHaveBeenCalledWith('search', { queryLength: 6, resultCount: 2, domain: 'league', search_source: 'url' }),
+    );
+    expect(screen.getByRole('button', { name: /2026 가을 3부/ })).toBeInTheDocument();
+  });
+
+  it('reports how the search started: URL on load, typed submit, recent chip', async () => {
+    // Given: a search that starts from the address bar (deep link / reload)
+    const first = render(<SearchExperience state="results" />);
+    await waitFor(() =>
+      expect(analytics.trackEvent).toHaveBeenCalledWith('search', expect.objectContaining({ search_source: 'url' })),
+    );
+    first.unmount();
+    analytics.trackEvent.mockClear();
+
+    // When: the user types a query and submits the form
+    window.history.pushState({}, '', '/search');
+    apiMocks.recentSearches = { items: [{ id: 'r1', query: '러닝' }] };
+    render(<SearchExperience state="results" />);
+    fireEvent.change(screen.getByLabelText('검색어'), { target: { value: '풋살' } });
+    fireEvent.submit(screen.getByLabelText('검색어').closest('form')!);
+
+    // Then
+    await waitFor(() =>
+      expect(analytics.trackEvent).toHaveBeenCalledWith('search', expect.objectContaining({ queryLength: 2, search_source: 'typed' })),
+    );
+
+    // When: the user then taps a recent-search chip
+    analytics.trackEvent.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: '러닝' }));
+
+    // Then
+    await waitFor(() =>
+      expect(analytics.trackEvent).toHaveBeenCalledWith('search', expect.objectContaining({ search_source: 'recent' })),
     );
   });
 
-  // 상세에서 뒤로가기로 돌아왔을 때 빈 검색 화면이 아니라 같은 결과가 떠야 한다.
-  it('결과를 누르면 검색어를 담은 출처로 상세에 간다', async () => {
+  it('keeps the typed source when submitting from /search/new remounts the screen on /search', async () => {
+    // Given: the new-search screen, where nothing is searched yet
+    window.history.pushState({}, '', '/search/new');
+    const newScreen = render(<SearchExperience state="new" />);
+    fireEvent.change(screen.getByLabelText('검색어'), { target: { value: 'futsal' } });
+    fireEvent.submit(screen.getByLabelText('검색어').closest('form')!);
+    expect(router.replace).toHaveBeenCalledWith('/search?q=futsal');
+    expect(analytics.trackEvent).not.toHaveBeenCalled();
+
+    // When: the router lands on /search?q=futsal with a fresh component instance
+    newScreen.unmount();
+    window.history.pushState({}, '', '/search?q=futsal');
+    render(<SearchExperience state="results" />);
+
+    // Then
+    await waitFor(() =>
+      expect(analytics.trackEvent).toHaveBeenCalledWith('search', expect.objectContaining({ search_source: 'typed' })),
+    );
+  });
+
+  it('falls back to url when the pending typed search was left unreported and reopened later', async () => {
+    window.history.pushState({}, '', '/search/new');
+    const newScreen = render(<SearchExperience state="new" />);
+    fireEvent.change(screen.getByLabelText('검색어'), { target: { value: 'futsal' } });
+    fireEvent.submit(screen.getByLabelText('검색어').closest('form')!);
+    newScreen.unmount();
+
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 60_000);
+    window.history.pushState({}, '', '/search?q=futsal');
+    render(<SearchExperience state="results" />);
+
+    await waitFor(() =>
+      expect(analytics.trackEvent).toHaveBeenCalledWith('search', expect.objectContaining({ search_source: 'url' })),
+    );
+    clock.mockRestore();
+  });
+
+  it('does not keep a typed source for re-submitting the query already reported', async () => {
+    window.history.pushState({}, '', '/search?q=futsal');
+    const first = render(<SearchExperience state="results" />);
+    await waitFor(() => expect(analytics.trackEvent).toHaveBeenCalledWith('search', expect.objectContaining({ search_source: 'url' })));
+    fireEvent.change(screen.getByLabelText('검색어'), { target: { value: 'futsal' } });
+    fireEvent.submit(screen.getByLabelText('검색어').closest('form')!);
+    first.unmount();
+    vi.mocked(analytics.trackEvent).mockClear();
+
+    render(<SearchExperience state="results" />);
+    await waitFor(() =>
+      expect(analytics.trackEvent).toHaveBeenCalledWith('search', expect.objectContaining({ search_source: 'url' })),
+    );
+  });
+
+  it('labels each result card with its 1-based position and domain', async () => {
+    apiMocks.teams = { items: [{ id: 'team-1', name: '성수 FC' }] };
+    render(<SearchExperience state="results" />);
+
+    const matchCard = await screen.findByRole('button', { name: /성수 저녁 풋살/ });
+    const teamCard = screen.getByRole('button', { name: /성수 FC/ });
+
+    expect(matchCard).toHaveAttribute('data-ga', 'search_result');
+    expect(matchCard).toHaveAttribute('data-ga-position', '1');
+    expect(matchCard).toHaveAttribute('data-ga-section', 'match');
+    expect(teamCard).toHaveAttribute('data-ga-position', '2');
+    expect(teamCard).toHaveAttribute('data-ga-section', 'team');
+  });
+
+  it('결과를 누르면 꼬리 없는 상세 주소로 간다', async () => {
     apiMocks.teams = { items: [{ id: 'team-1', name: '성수 FC' }] };
     render(<SearchExperience state="results" />);
 
     fireEvent.click(await screen.findByRole('button', { name: /성수 저녁 풋살/ }));
     fireEvent.click(screen.getByRole('button', { name: /성수 FC/ }));
 
-    expect(router.push).toHaveBeenCalledWith('/matches/match-1?from=%2Fsearch%3Fq%3Dfutsal');
-    expect(router.push).toHaveBeenCalledWith('/teams/team-1?from=%2Fsearch%3Fq%3Dfutsal');
+    expect(router.push).toHaveBeenCalledWith('/matches/match-1');
+    expect(router.push).toHaveBeenCalledWith('/teams/team-1');
   });
 
-  it('리그·팀매치 결과도 검색어를 담은 출처로 상세에 간다', async () => {
+  it('리그·팀매치 결과도 꼬리 없는 상세 주소로 간다', async () => {
     apiMocks.matches = { items: [] };
     apiMocks.teamMatches = {
       items: [{ id: 'tm-1', teamMatchId: 'tm-1', title: '성수 친선매치', sportName: '풋살', hostTeamName: '성수 FC', placeName: '성수 풋살장', startsAt: '2026-09-01T10:00:00.000Z' }],
@@ -185,8 +261,8 @@ describe('SearchExperience GA events', () => {
     fireEvent.click(await screen.findByRole('button', { name: /성수 친선매치/ }));
     fireEvent.click(screen.getByRole('button', { name: /성수 Futsal 리그/ }));
 
-    expect(router.push).toHaveBeenCalledWith('/team-matches/tm-1?from=%2Fsearch%3Fq%3Dfutsal');
-    expect(router.push).toHaveBeenCalledWith('/tournaments/league-1?from=%2Fsearch%3Fq%3Dfutsal');
+    expect(router.push).toHaveBeenCalledWith('/team-matches/tm-1');
+    expect(router.push).toHaveBeenCalledWith('/tournaments/league-1');
   });
 });
 

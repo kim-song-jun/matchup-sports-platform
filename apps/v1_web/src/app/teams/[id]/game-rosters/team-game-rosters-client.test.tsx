@@ -9,11 +9,15 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
+import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
 import { createV1GameRosterMswHandlers, GAME_ROSTER_MSW } from '@/test/msw/game-roster-handlers';
+import { pickPeriod } from '@/test/pick-period';
 import { TeamGameRostersClient } from './team-game-rosters-client';
 
+const nav = vi.hoisted(() => ({ search: '' }));
 vi.mock('next/navigation', () => ({
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(nav.search),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => '/teams/team-1/game-rosters',
 }));
@@ -28,6 +32,7 @@ let mock: ReturnType<typeof createV1GameRosterMswHandlers>;
 let server: ReturnType<typeof setupServer>;
 
 beforeEach(() => {
+  nav.search = '';
   // The form defaults to today; keep the fixture clock distinct from the saved interval.
   // Only Date is fake so MSW and Testing Library polling still use real timers.
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -36,6 +41,19 @@ beforeEach(() => {
   mock = createV1GameRosterMswHandlers();
   server = setupServer(
     ...mock.handlers,
+    http.get('*/api/v1/teams/:id/schedules', () =>
+      HttpResponse.json({
+        status: 'success',
+        data: {
+          items: [
+            { id: 's1', type: 'MATCH', startAt: '2026-10-04T05:00:00.000Z', linkedMatch: { teamMatchId: 'm1', tournamentId: 't1', leagueId: null } },
+            { id: 's2', type: 'TRAINING', startAt: '2026-10-08T05:00:00.000Z', linkedMatch: null },
+          ],
+          nextCursor: null,
+        },
+        timestamp: NOW,
+      }),
+    ),
     http.get('*/api/v1/teams/:requestedTeamId', ({ params }) => {
       if (params.requestedTeamId !== teamId) return new HttpResponse(null, { status: 404 });
       return HttpResponse.json({ status: 'success', data: { teamId, name: '현재 경로의 합성 팀' }, timestamp: NOW });
@@ -62,6 +80,8 @@ function renderPage() {
   return render(
     <QueryClientProvider client={queryClient}>
       <TeamGameRostersClient teamId={teamId} />
+      <ActivityProfileRequiredModal />
+      <PhoneVerificationRequiredModal />
     </QueryClientProvider>,
   );
 }
@@ -74,6 +94,56 @@ async function playerCard(name: string) {
 function batchBodies() {
   return mock.requests.filter((r) => r.method === 'POST' && r.path === BATCH).map((r) => r.body);
 }
+
+describe('출전·결장 기간 — 대회로 거르기(?competition=)', () => {
+  const cell = (gameId: string, status: string) => ({
+    gameId, status, reason: null, actorRole: null, adjustmentId: null, unavailabilityId: null, remainingMatches: null,
+  });
+  const game = (gameId: string, competitionId: string, opponentName: string, competitionTitle: string) => ({
+    gameId, sideId: `${gameId}-side`, teamMatchId: `${gameId}-tm`, competitionId, competitionKind: 'TOURNAMENT', competitionTitle,
+    opponentName, scheduledAt: '2026-10-04T10:00:00.000Z', gameState: 'SCHEDULED', editable: true, summary: null,
+  });
+  function twoCompetitions() {
+    server.use(http.get('*/api/v1/teams/:requestedTeamId/game-rosters', () => HttpResponse.json({
+      status: 'success',
+      data: {
+        teamId,
+        viewerRole: 'TEAM_MANAGER',
+        games: [game('ga', 'cup-a', '마포 FC', '가을컵'), game('gb', 'cup-b', '강남 유나이티드', '봄컵')],
+        players: [{ userId: 'player-1', displayName: '김민재', accountLinked: true, cells: [cell('ga', 'PARTICIPATING'), cell('gb', 'EXCLUDED')] }],
+      },
+      timestamp: NOW,
+    })));
+  }
+
+  it('거르지 않으면 모든 대회의 경기가 칩으로 나온다', async () => {
+    twoCompetitions();
+    renderPage();
+    const card = within(await playerCard('김민재'));
+    expect(card.getByRole('button', { name: /마포 FC/ })).toBeInTheDocument();
+    expect(card.getByRole('button', { name: /강남 유나이티드/ })).toBeInTheDocument();
+    expect(screen.getByText(/시작 전 대회·리그 경기 2개/)).toBeInTheDocument();
+  });
+
+  it('대회를 고르면 그 대회 경기의 칩만 남고, 대회 이름을 위에 보인다', async () => {
+    nav.search = 'competition=cup-b';
+    twoCompetitions();
+    renderPage();
+    const card = within(await playerCard('김민재'));
+    expect(card.getByRole('button', { name: /^10\/4 강남 유나이티드 빠짐/ })).toBeInTheDocument();
+    expect(card.queryByRole('button', { name: /마포 FC/ })).toBeNull();
+    expect(screen.getByText(/시작 전 대회·리그 경기 1개/)).toBeInTheDocument();
+    expect(screen.getByText('봄컵')).toBeInTheDocument();
+  });
+
+  it('고른 대회의 시작 전 경기가 없으면 다른 대회를 대신 보이지 않는다', async () => {
+    nav.search = 'competition=cup-z';
+    twoCompetitions();
+    renderPage();
+    expect(await screen.findByText(/시작 전 대회·리그 경기 0개/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /마포 FC|강남 유나이티드/ })).toBeNull();
+  });
+});
 
 describe('경기 명단 관리 — 칩 토글과 일괄 저장', () => {
   it('칩을 누르면 그 경기 빠짐이 한 건 일괄 요청으로 저장되고, 표가 새 상태를 보인다', async () => {
@@ -243,9 +313,9 @@ describe('경기 명단 관리 — 칩 이름', () => {
       summary: { participating: 1, excluded: 0, unavailable: 0, suspended: 0 },
     });
     const games = [
-      game('day-1-am', '2026-10-15T01:00:00.000Z'),
-      game('day-1-pm', '2026-10-15T05:00:00.000Z'),
-      game('day-2', '2026-10-16T01:00:00.000Z'),
+      game('day-1-am', '2026-10-12T01:00:00.000Z'),
+      game('day-1-pm', '2026-10-12T05:00:00.000Z'),
+      game('day-2', '2026-10-13T01:00:00.000Z'),
     ];
     const cell = (gameId: string) => ({
       gameId,
@@ -273,10 +343,103 @@ describe('경기 명단 관리 — 칩 이름', () => {
     renderPage();
     const group = await screen.findByRole('group', { name: '혼자 경기별 출전' });
     expect(within(group).getAllByRole('button').map((chip) => chip.textContent)).toEqual([
-      '10/15 10:00 마포 FC',
-      '10/15 14:00 마포 FC',
-      '10/16 마포 FC',
+      '10/12 10:00 마포 FC',
+      '10/12 14:00 마포 FC',
+      '10/13 마포 FC',
     ]);
+  });
+});
+
+describe('경기 명단 관리 — 시작 전 경기 묶음(다음 2주 / 날짜 지난 미진행 / 날짜 미정 / 2주 뒤)', () => {
+  const foldRow = (card: ReturnType<typeof within>, label: RegExp) => card.getByRole('button', { name: label });
+
+  /** 이 경기 날짜(10/4·10/11)보다 며칠 뒤를 "오늘"로 잡아 묶음을 가른다. */
+  function today(iso: string) {
+    vi.setSystemTime(iso);
+  }
+
+  function serveMatrix(games: Record<string, unknown>[]) {
+    const cell = (gameId: string) => ({
+      gameId, status: 'PARTICIPATING', reason: null, actorRole: null, adjustmentId: null, unavailabilityId: null, remainingMatches: null,
+    });
+    const rows = games.map((g, i) => ({
+      gameId: `g${i}`, sideId: `g${i}-side`, teamMatchId: `g${i}-tm`, competitionId: 'cup-1', competitionKind: 'TOURNAMENT',
+      competitionTitle: '성수 풋살컵', opponentName: `상대${i}`, gameState: 'SCHEDULED', editable: true,
+      summary: { participating: 1, excluded: 0, unavailable: 0, suspended: 0 }, ...g,
+    }));
+    server.use(
+      http.get('*/api/v1/teams/:teamId/game-rosters', () =>
+        HttpResponse.json({
+          status: 'success',
+          data: {
+            teamId, viewerRole: 'TEAM_MANAGER', games: rows,
+            players: [{ userId: 'solo', displayName: '혼자', accountLinked: true, cells: rows.map((r) => cell(r.gameId)) }],
+          },
+          timestamp: NOW,
+        }),
+      ),
+    );
+  }
+
+  it('다음 2주 경기만 칩으로 펼치고, 지난 미진행·날짜 미정·2주 뒤는 개수만 보이게 접는다', async () => {
+    serveMatrix([
+      { scheduledAt: '2026-09-20T01:00:00.000Z' },
+      { scheduledAt: '2026-09-25T01:00:00.000Z' },
+      { scheduledAt: '2026-10-05T01:00:00.000Z' },
+      { scheduledAt: '2026-10-30T01:00:00.000Z' },
+      { scheduledAt: null },
+    ]);
+    renderPage();
+    const card = within(await playerCard('혼자'));
+
+    expect(screen.getByText('시작 전 대회·리그 경기 5개 · 칩을 누르면 그 경기에서 빠져요')).toBeInTheDocument();
+    // 펼쳐진 칩은 다음 2주의 한 개뿐이다.
+    expect(card.getAllByRole('button', { name: /출전, 누르면 빠져요/ }).map((chip) => chip.textContent)).toEqual(['10/5 상대2']);
+    const overdue = foldRow(card, /날짜 지난 미진행 경기\s*2개/);
+    expect(overdue).toHaveAttribute('aria-expanded', 'false');
+    expect(foldRow(card, /날짜 미정\s*1개/)).toHaveAttribute('aria-expanded', 'false');
+    expect(foldRow(card, /2주 뒤 경기\s*1개/)).toHaveAttribute('aria-expanded', 'false');
+    expect(card.queryByRole('button', { name: /^9\/20/ })).toBeNull();
+
+    fireEvent.click(overdue);
+    expect(overdue).toHaveAttribute('aria-expanded', 'true');
+    expect(card.getAllByRole('button', { name: /출전, 누르면 빠져요/ }).map((chip) => chip.textContent)).toEqual(['10/5 상대2', '9/20 상대0', '9/25 상대1']);
+    // 다른 묶음은 그대로 접혀 있다.
+    expect(card.queryByRole('button', { name: /^날짜 미정 상대4/ })).toBeNull();
+    fireEvent.click(overdue);
+    expect(card.queryByRole('button', { name: /^9\/20/ })).toBeNull();
+  });
+
+  it('접힌 묶음을 펼쳐 칩을 눌러도 저장 요청은 그 경기 한 건이고, 접은 뒤에도 저장 전 변경이 보인다', async () => {
+    // 10/4·10/11 경기가 모두 지난 날짜가 되는 날 — 서버는 아직 시작 전으로 싣는다.
+    today('2026-10-20T00:00:00.000Z');
+    renderPage();
+    const card = within(await playerCard('김민재'));
+
+    expect(card.getByText('다음 2주 경기 없음')).toBeInTheDocument();
+    const overdue = foldRow(card, /날짜 지난 미진행 경기\s*2개/);
+    fireEvent.click(overdue);
+    fireEvent.click(card.getByRole('button', { name: /^10\/4 마포 FC 출전, 누르면 빠져요/ }));
+    fireEvent.click(overdue);
+
+    expect(card.queryByRole('button', { name: /^10\/4 마포 FC/ })).toBeNull();
+    expect(overdue).toHaveTextContent('2개 · 저장 전 변경 1');
+    expect(card.getByText('1경기 빠짐')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '변경 1건 저장' }));
+
+    await screen.findByText('변경 1건을 저장했어요.');
+    expect(batchBodies()).toEqual([{ changes: [{ gameId: G1.gameId, userId: 'player-1', op: 'EXCLUDE' }] }]);
+  });
+
+  it('오늘 이후 경기는 펼친 칩, 이미 날짜가 지난 경기는 접힌 묶음으로 갈라진다', async () => {
+    today('2026-10-08T00:00:00.000Z');
+    renderPage();
+    const card = within(await playerCard('김민재'));
+
+    expect(card.getByRole('button', { name: /^10\/11 강남 유나이티드 출전/ })).toBeInTheDocument();
+    expect(card.queryByRole('button', { name: /^10\/4 마포 FC/ })).toBeNull();
+    expect(foldRow(card, /날짜 지난 미진행 경기\s*1개/)).toBeInTheDocument();
+    expect(card.queryByText('다음 2주 경기 없음')).toBeNull();
   });
 });
 
@@ -336,19 +499,16 @@ describe('경기 명단 관리 — 칩 접근성', () => {
 });
 
 describe('경기 명단 관리 — 결장 기간 시트(팀 C)', () => {
-  it('KST 날짜 기간·사유로 등록하고, 영향 경기 수를 미리 알려 주며, 등록 뒤 표가 결장으로 바뀐다', async () => {
+  it('KST 날짜 기간·사유로 등록하고, 영향받는 일정 수를 미리 알려 주며, 등록 뒤 표가 결장으로 바뀐다', async () => {
     renderPage();
     const card = within(await playerCard('박서준'));
     fireEvent.click(card.getByRole('button', { name: '박서준 결장 기간' }));
 
     const dialog = within(await screen.findByRole('dialog', { name: '결장 기간 · 박서준' }));
-    fireEvent.change(dialog.getByLabelText('시작일'), { target: { value: '2026-10-03' } });
-    fireEvent.change(dialog.getByLabelText('마지막 날'), { target: { value: '2026-10-12' } });
-    expect(dialog.getByText(/이 기간 대회·리그 경기 2개에서 빠져요/)).toBeInTheDocument();
-    // L19 — 친선은 자동으로 빠지지 않는다는 것을 같은 안내에서 밝힌다(결장 배지만 붙는다).
-    expect(dialog.getByText(/친선 경기는 자동으로 빠지지 않고, 참석명단에 결장 배지만 붙어요/)).toBeInTheDocument();
-    fireEvent.change(dialog.getByLabelText('마지막 날'), { target: { value: '2026-10-05' } });
-    expect(dialog.getByText(/이 기간 대회·리그 경기 1개에서 빠져요/)).toBeInTheDocument();
+    pickPeriod(dialog, '결장 기간', ['2026-10-03', '2026-10-12']);
+    expect(await dialog.findByText(/대회·리그 1개 · 팀 활동 1개에 불참으로 표시돼요\. 나중에 생기는 일정도 자동으로 불참이 돼요/)).toBeInTheDocument();
+    pickPeriod(dialog, '결장 기간', ['2026-10-03', '2026-10-05']);
+    expect(dialog.getByText(/대회·리그 1개에 불참으로 표시돼요/)).toBeInTheDocument();
 
     // 사유 칩 줄은 화면에 보이는 라벨로 이름이 붙는다(스크린리더 전용 aria-label 이 아니라).
     const reasons = dialog.getByRole('group', { name: '사유 (선택)' });
@@ -367,14 +527,15 @@ describe('경기 명단 관리 — 결장 기간 시트(팀 C)', () => {
     );
   });
 
-  it('마지막 날이 시작일보다 앞이면 등록을 막는다', async () => {
+  it('마지막 날까지 골라야 등록할 수 있고, 시작일보다 앞을 누르면 그날이 새 시작일이다', async () => {
     renderPage();
     fireEvent.click(within(await playerCard('김민재')).getByRole('button', { name: '김민재 결장 기간' }));
     const dialog = within(await screen.findByRole('dialog'));
-    fireEvent.change(dialog.getByLabelText('시작일'), { target: { value: '2026-10-10' } });
-    fireEvent.change(dialog.getByLabelText('마지막 날'), { target: { value: '2026-10-03' } });
-    expect(dialog.getByText('마지막 날은 시작일과 같거나 뒤여야 해요.')).toBeInTheDocument();
+    pickPeriod(dialog, '결장 기간', ['2026-10-10', '2026-10-03']);
     expect(dialog.getByRole('button', { name: '결장 등록' })).toBeDisabled();
+    pickPeriod(dialog, '결장 기간', ['2026-10-10']);
+    expect(dialog.getByText('8일')).toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: '결장 등록' })).toBeEnabled();
   });
 });
 
@@ -386,37 +547,22 @@ describe('경기 명단 관리 — 결장 기간 시트 등록·취소 뒤 상�
   }
 
   async function register(dialog: ReturnType<typeof within>, from: string, to: string, message: string) {
-    fireEvent.change(dialog.getByLabelText('시작일'), { target: { value: from } });
-    fireEvent.change(dialog.getByLabelText('마지막 날'), { target: { value: to } });
+    pickPeriod(dialog, '결장 기간', [from, to]);
     fireEvent.click(dialog.getByRole('button', { name: '결장 등록' }));
     await dialog.findByText(message);
   }
 
-  it('시작일·마지막 날 입력은 연도를 4자리로 제한하면서 마지막 날 min(시작일)을 유지한다', async () => {
-    const dialog = await openSheet();
-
-    expect(dialog.getByLabelText('시작일')).toHaveAttribute('max', '9999-12-31');
-    const end = dialog.getByLabelText('마지막 날');
-    expect(end).toHaveAttribute('max', '9999-12-31');
-    fireEvent.change(dialog.getByLabelText('시작일'), { target: { value: '2026-10-03' } });
-    expect(end).toHaveAttribute('min', '2026-10-03');
-  });
-
   it('등록에 성공하면 사유·날짜가 초기값으로 돌아와 방금 등록한 기간이 폼에 남지 않는다', async () => {
     const dialog = await openSheet();
-    const defaultStart = (dialog.getByLabelText('시작일') as HTMLInputElement).value;
-    const defaultEnd = (dialog.getByLabelText('마지막 날') as HTMLInputElement).value;
-    expect(defaultStart).not.toBe('2026-10-03');
     fireEvent.click(dialog.getByRole('button', { name: '부상' }));
 
     await register(dialog, '2026-10-03', '2026-10-05', '결장 기간을 등록했어요.');
 
-    expect(dialog.getByLabelText('시작일')).toHaveValue(defaultStart);
-    expect(dialog.getByLabelText('마지막 날')).toHaveValue(defaultEnd);
+    expect(dialog.getByText('시작일과 마지막 날을 골라 주세요')).toBeInTheDocument();
     expect(dialog.getByRole('button', { name: '부상' })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('겹치는 다른 결장 기간이 남아 있으면 취소 문구가 그 경기는 계속 빠진다고 알린다', async () => {
+  it('겹치는 다른 결장 기간이 남아 있으면 취소 문구가 그 일정은 계속 불참이라고 알린다', async () => {
     const dialog = await openSheet();
     await register(dialog, '2026-10-03', '2026-10-05', '결장 기간을 등록했어요.');
     await register(dialog, '2026-10-04', '2026-10-08', '결장 기간을 등록했어요.');
@@ -424,11 +570,11 @@ describe('경기 명단 관리 — 결장 기간 시트 등록·취소 뒤 상�
 
     fireEvent.click(dialog.getAllByRole('button', { name: /결장 취소$/ })[0]);
 
-    expect(await dialog.findByText('결장 기간을 취소했어요. 다른 결장 기간에 걸린 경기는 계속 빠져요.')).toBeInTheDocument();
+    expect(await dialog.findByText('결장 기간을 취소했어요. 다른 결장 기간에 걸린 일정은 계속 불참이에요.')).toBeInTheDocument();
     await waitFor(() => expect(dialog.getAllByRole('button', { name: /결장 취소$/ })).toHaveLength(1));
   });
 
-  it('겹치지 않는 기간만 남았으면 취소한 기간 경기가 다시 출전으로 돌아간다고 알린다', async () => {
+  it('겹치지 않는 기간만 남았으면 원래 응답으로 돌아간다고 알린다', async () => {
     const dialog = await openSheet();
     await register(dialog, '2026-10-03', '2026-10-05', '결장 기간을 등록했어요.');
     await register(dialog, '2026-10-20', '2026-10-22', '결장 기간을 등록했어요.');
@@ -436,7 +582,44 @@ describe('경기 명단 관리 — 결장 기간 시트 등록·취소 뒤 상�
 
     fireEvent.click(dialog.getAllByRole('button', { name: /결장 취소$/ })[0]);
 
-    expect(await dialog.findByText('결장 기간을 취소했어요. 그 기간 경기에 다시 출전으로 들어가요.')).toBeInTheDocument();
+    expect(await dialog.findByText('결장 기간을 취소했어요. 자동 불참은 원래 응답으로 돌아가요.')).toBeInTheDocument();
     await waitFor(() => expect(dialog.getAllByRole('button', { name: /결장 취소$/ })).toHaveLength(1));
+  });
+});
+
+describe('경기 명단 관리 — 저장이 막힐 때', () => {
+  it.each([
+    { code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, modalTitle: '1가지가 더 필요해요', dismiss: '다음에 할게요' },
+    { code: 'PHONE_VERIFICATION_REQUIRED', message: '휴대폰 본인인증을 완료해야 이용할 수 있어요.', details: null, modalTitle: '휴대폰 본인인증이 필요해요', dismiss: '나중에' },
+  ])('$code 에 막히면 창만 뜨고, 창을 닫아도 오류 안내 없이 고른 변경이 그대로 남아 다시 저장할 수 있다', async ({ code, message, details, modalTitle, dismiss }) => {
+    renderPage();
+    server.use(
+      http.post(`*${BATCH}`, () =>
+        HttpResponse.json({ status: 'error', statusCode: 403, code, message, details, timestamp: NOW }, { status: 403 }),
+      ),
+    );
+    fireEvent.click(within(await playerCard('김민재')).getByRole('button', { name: /^10\/4 마포 FC 출전, 누르면 빠져요/ }));
+    fireEvent.click(screen.getByRole('button', { name: '변경 1건 저장' }));
+
+    expect(await screen.findByText(modalTitle)).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: dismiss }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: '변경 1건 저장' })).toBeEnabled());
+  });
+
+  it.each([
+    { label: '서버 오류', respond: () => HttpResponse.json({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: '서버에서 문제가 생겼어요.', details: null, timestamp: NOW }, { status: 500 }), shown: '서버에서 문제가 생겼어요.' },
+    { label: '네트워크 끊김', respond: () => HttpResponse.error(), shown: '명단을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.' },
+  ])('$label 로 실패하면 창은 뜨지 않고 화면 안에 오류 안내를 보여 준다', async ({ respond, shown }) => {
+    renderPage();
+    server.use(http.post(`*${BATCH}`, respond));
+    fireEvent.click(within(await playerCard('김민재')).getByRole('button', { name: /^10\/4 마포 FC 출전, 누르면 빠져요/ }));
+    fireEvent.click(screen.getByRole('button', { name: '변경 1건 저장' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(shown);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

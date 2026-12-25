@@ -2,11 +2,13 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import {
-  useV1AdminLeagueSeries,
   useV1MasterRegions,
   useV1MasterSports,
-  useV1UpdateLeagueSeries,
 } from '@/hooks/use-v1-api';
+import {
+  useV1AdminLeagueSeries,
+  useV1UpdateLeagueSeries,
+} from '@/hooks/admin/use-v1-admin-leagues';
 import LeagueSeriesEditClient from './league-series-edit-client';
 
 const routerPush = vi.fn();
@@ -22,12 +24,22 @@ vi.mock('@/components/auth/pending-social-signup-gate', () => ({
 }));
 
 vi.mock('@/hooks/use-v1-api', () => ({
-  useV1AdminLeagueSeries: vi.fn(),
   useV1MasterRegions: vi.fn(),
   useV1MasterSports: vi.fn(),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
+  useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
+  useV1AdminLeagueSeries: vi.fn(),
   useV1UpdateLeagueSeries: vi.fn(),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   // Providers 안의 ThemeProvider가 전역으로 호출한다.
   useV1ActivePopup: vi.fn(() => ({ data: undefined, isPending: false })),
+  // GlobalPopup in Providers also asks whether the privacy policy change notice is due.
+  useV1AuthMe: vi.fn(() => ({ data: undefined })),
+  useV1PrivacyNotice: vi.fn(() => ({ data: undefined })),
   useV1Settings: vi.fn(() => ({ data: undefined, isError: false, refetch: vi.fn() })),
   useV1UpdateSettings: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
 }));
@@ -94,6 +106,18 @@ describe('LeagueSeriesEditClient', () => {
         expect.anything(),
       ),
     );
+  });
+
+  it('티어 수 도움말은 티어가 늘면 리그당 팀이 줄어든다는 결과만 말한다', async () => {
+    useV1AdminLeagueSeriesMock.mockReturnValue({ data: SERIES, isPending: false, isError: false, refetch: vi.fn() } as never);
+    useV1MasterSportsMock.mockReturnValue({ data: [{ id: 'sport-futsal', name: '풋살', levels: [] }] } as never);
+    useV1MasterRegionsMock.mockReturnValue({ data: [{ id: 'region-1', name: '서울', parentId: null }] } as never);
+    useV1UpdateLeagueSeriesMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
+
+    renderClient();
+
+    expect(await screen.findByText('티어가 많을수록 리그당 팀이 줄어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/티어를 쪼갤수록/)).not.toBeInTheDocument();
   });
 
   it('티어 수를 줄여 저장했다가 서버가 고아 리그 충돌로 막으면 그 문구를 그대로 보여준다', async () => {

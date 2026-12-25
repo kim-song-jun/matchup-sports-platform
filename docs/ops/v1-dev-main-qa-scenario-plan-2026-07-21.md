@@ -146,7 +146,7 @@ Web Push(VAPID) + 운영 실패 대시보드(#93) · realtime Socket.IO gateway(
 - [ ] **목표 인원 경계값(2/50)** — 1, 51은 400 `VALIDATION_FAILED`(`@Min(2)/@Max(50)`), 2와 50은 정상 생성.
 - [ ] **마스터데이터 검증** — 비활성/미존재 sportId로 생성 시 400, `details.field='sportId'`.
 - [ ] **가입 신청 승인 — 정원 초과** — memberGoalCount=memberCount 상태에서 승인 시 409 `TEAM_FULL`, 신청 상태 `requested` 유지.
-- [ ] **권한 경계 — manager의 관리 범위** — manager가 다른 manager 강등/추방 시도 시 403 `PERMISSION_DENIED`("Managers can only change member roles"/"...remove members"), UI에서도 액션 버튼 자체 미노출.
+- [ ] **권한 경계 — manager의 관리 범위** — manager가 다른 manager 강등/추방 시도 시 403 `PERMISSION_DENIED`("매니저는 멤버의 역할만 바꿀 수 있어요."/"매니저는 멤버만 내보낼 수 있어요."), UI에서도 액션 버튼 자체 미노출.
 - [ ] **manager 정원 상한(5명)** — 6번째 manager 승진 시도 시 409 `MANAGER_LIMIT_EXCEEDED`.
 - [ ] **co-owner 동시 나가기(row lock)** — active owner 2명이 동시에 나가기 실행 시 `SELECT...FOR UPDATE`로 직렬화, 먼저 커밋된 쪽만 성공하고 나머지는 `otherActiveOwnerCount=0`으로 409 `LAST_OWNER_CANNOT_LEAVE` — 두 요청 모두 통과해 owner 0명이 되는 경우가 없어야 함.
 - [ ] **단독 owner 나가기 차단** — 다른 active owner 없는 단독 owner는 '팀 나가기' 버튼 자체가 disabled + 툴팁, 우회 호출 시 409 `LAST_OWNER_CANNOT_LEAVE`.
@@ -161,7 +161,7 @@ Web Push(VAPID) + 운영 실패 대시보드(#93) · realtime Socket.IO gateway(
 ### Error Case (5)
 
 - [ ] **팀 생성 — 클라이언트 검증** — 팀 이름 미입력 시 API 호출 없이 즉시 차단, '팀 이름, 종목, 지역을 모두 입력해 주세요.'
-- [ ] **팀 생성 — 계정 상태** — `accountStatus!=active`는 403 `PERMISSION_DENIED`("Account cannot mutate teams").
+- [ ] **팀 생성 — 계정 상태** — `accountStatus!=active`는 403 `PERMISSION_DENIED`("지금 계정 상태에서는 팀을 바꿀 수 없어요.").
 - [ ] **팀 정보 수정 — 낙관적 동시성** — 오래된 version으로 저장 시 409 `VERSION_CONFLICT`, 사용자 변경 저장 안 됨.
 - [ ] **이메일 초대 — 대상 없음** — 미가입 이메일 초대 시 404 `USER_NOT_FOUND`, '가입된 이메일을 찾을 수 없어요.'
 - [ ] **팀 상세 조회 — 존재하지 않는/보관된 팀** — 삭제/비활성 팀 접근 시 404 `NOT_FOUND_OR_ARCHIVED`, 공용 `ErrorState` 컴포넌트로 재시도/뒤로가기 도선 제공.
@@ -184,9 +184,9 @@ Web Push(VAPID) + 운영 실패 대시보드(#93) · realtime Socket.IO gateway(
 - [ ] **⚠️ 종료시간이 시작시간보다 이른 경우 — 조용히 드롭** — `buildPayload`가 `endsAt`을 에러 없이 `null`로 치환(UX상 사용자에게 값이 버려졌다는 안내 없음 — 재검토 후보).
 - [ ] **낙관적 잠금(version)** — 두 탭 동시 수정 시 나중 저장은 409 `VERSION_CONFLICT`.
 - [ ] **상태 잠금(matched/expired)** — matched 또는 startAt 경과 팀매치는 `editable=false`(`lockedReason='terminal_or_matched_status'`/`'expired'`), 저장 시도해도 409.
-- [ ] **취소/재개** — 재취소는 멱등하게 409 `ALREADY_PROCESSED`; startAt 경과한 closed 팀매치는 reopen 시 409("Expired team matches cannot be reopened").
+- [ ] **취소/재개** — 재취소는 멱등하게 409 `ALREADY_PROCESSED`; startAt 경과한 closed 팀매치는 reopen 시 409("이미 시작 시간이 지난 팀매치는 다시 열 수 없어요.").
 - [ ] **마감(close) 시 대기 신청 → expired 처리** — `rejected`가 아닌 `expired`로 전환 + `reviewedByUserId` 기록, 신청팀 관리자 알림.
-- [ ] **팀매치 신청 승인 — 경기 시작 임박/경과** — `startAt<now`인 팀매치의 대기 신청 승인 시도는 409("Team match is not recruiting").
+- [ ] **팀매치 신청 승인 — 경기 시작 임박/경과** — `startAt<now`인 팀매치의 대기 신청 승인 시도는 409("지금은 모집 중이 아닌 팀매치예요.").
 - [ ] **통합검색 — 빈 검색어 제출** — X 클릭/공백 제출 시 `/search/new`로 replace, `/search/recent` 기록 안 됨.
 - [ ] **통합검색 — 결과 없음(empty)** — 0건 검색어는 `viewState='empty'`로 로딩(stale)과 구분된 문구.
 - [ ] **검색 기록 — 세션 식별자** — 비로그인+세션키 없는 첫 호출은 400 `SEARCH_SESSION_REQUIRED`, 세션키 있으면 정상 저장(80자 슬라이스).
@@ -471,4 +471,4 @@ Web Push(VAPID) + 운영 실패 대시보드(#93) · realtime Socket.IO gateway(
 
 ---
 
-**파일 경로**: `/private/tmp/claude-501/-Users-sungjun-Documents-projects-matchup-sports-platform/3ab9f315-c25f-43e9-9d92-b20b0a153315/scratchpad/teameet-v1-qa-master-plan.md`
+**파일 경로**: `<세션 임시 폴더>/teameet-v1-qa-master-plan.md`

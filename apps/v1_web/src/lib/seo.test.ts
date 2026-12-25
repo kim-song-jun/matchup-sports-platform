@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import sitemap from '@/app/sitemap';
 import { metadata as eventsMetadata } from '@/app/events/layout';
 import { parseNextImageSrc } from '@/test/next-image';
-import { absoluteSiteUrl, buildFixtureDescription, buildFixtureTitle, buildLeagueFixtureTitle, buildPublicMetadata, buildTeamRecordsDescription, buildTournamentDescription, buildTournamentSubpageDescription, buildTournamentTitle, DEFAULT_SOCIAL_IMAGE, fetchPublicV1, getSiteOrigin, metadataDescription, teamDescriptionFallback } from './seo';
+import { absoluteSiteUrl, buildFixtureDescription, buildMatchDescription, buildFixtureTitle, buildLeagueFixtureTitle, buildNoIndexMetadata, buildPublicMetadata, buildTeamRecordsDescription, buildTournamentDescription, buildTournamentSubpageDescription, buildTournamentTitle, DEFAULT_SOCIAL_IMAGE, fetchPublicV1, getSiteOrigin, metadataDescription, teamDescriptionFallback } from './seo';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -92,7 +92,16 @@ describe('fetchPublicV1 cache policy', () => {
     expect(fetchMock.mock.calls[0][1]).not.toHaveProperty('next');
   });
 
-  it.each([404, 503])('closes the unread body of a %s answer', async (status) => {
+  it('treats 410 Gone (expired invite link) like 404 — absent, not a failure', async () => {
+    vi.stubEnv('INTERNAL_API_ORIGIN', 'http://api.test');
+    const cancel = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status: 410, ok: false, body: { cancel } }));
+
+    await expect(fetchPublicV1('/team-invite-links/expired-token')).resolves.toBeNull();
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([404, 410, 503])('closes the unread body of a %s answer', async (status) => {
     vi.stubEnv('INTERNAL_API_ORIGIN', 'http://api.test');
     const cancel = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status, ok: false, body: { cancel } }));
@@ -100,6 +109,18 @@ describe('fetchPublicV1 cache policy', () => {
     await fetchPublicV1('/matches/m-1').catch(() => null);
 
     expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the failed route in the error, using the request path unless a route label replaces it', async () => {
+    vi.stubEnv('INTERNAL_API_ORIGIN', 'http://api.test');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status: 503, ok: false, body: { cancel: vi.fn() } }));
+
+    await expect(fetchPublicV1('/matches/m-1')).rejects.toThrow('SEO metadata request failed: /matches/m-1 (503)');
+
+    const secretPath = '/team-invite-links/secret-token';
+    const failure = await fetchPublicV1(secretPath, { routeLabel: '/team-invite-links/:token' }).catch((error: Error) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toBe('SEO metadata request failed: /team-invite-links/:token (503)');
   });
 
   it('gives up on an API that never answers instead of waiting for the server default', async () => {
@@ -195,6 +216,7 @@ describe('buildTournamentDescription', () => {
   afterEach(() => vi.useRealTimers());
   // 제2회 팀밋 풋살컵(비선출 남성부) 프로덕션 응답에서 가져온 값 — 주최자 소개는 이모지 한 줄뿐이었다.
   const open = {
+    title: '제2회 팀밋 풋살컵(비선출 남성부)',
     sport: { code: 'futsal', name: '풋살' },
     format: 'group_knockout',
     kind: 'regular_tournament',
@@ -211,15 +233,28 @@ describe('buildTournamentDescription', () => {
     promoListSubtitle: null,
   } as unknown as Parameters<typeof buildTournamentDescription>[0];
 
-  it('모집 중 대회는 언제·어디·방식·참가비·남은 자리·마감·상금을 앞에 둔다', () => {
+  it('모집 중 대회는 이름·언제·어디·방식·참가비·남은 자리·마감·상금을 앞에 둔다', () => {
     expect(buildTournamentDescription(open)).toBe(
-      '2026년 10월 25일 (일) · 경기대 케이풋살파크 · 풋살 조별리그 + 토너먼트 · 참가비 300,000원 · 20팀 중 14팀 확정 · 신청 마감 2026년 10월 16일 (금) · 총 800만원 상당의 상금 및 상품',
+      '제2회 팀밋 풋살컵(비선출 남성부) · 2026년 10월 25일 (일) · 경기대 케이풋살파크 · 풋살 조별리그 + 토너먼트 · 참가비 300,000원 · 20팀 중 14팀 확정 · 신청 마감 2026년 10월 16일 (금) · 총 800만원 상당의 상금 및 상품',
     );
   });
 
   it('모집이 끝난 대회는 정원·마감 대신 상태를 적는다', () => {
     const done = buildTournamentDescription({ ...open, status: 'completed', prizeSummary: null });
-    expect(done).toBe('2026년 10월 25일 (일) · 경기대 케이풋살파크 · 풋살 조별리그 + 토너먼트 · 참가비 300,000원 · 대회 종료');
+    expect(done).toBe('제2회 팀밋 풋살컵(비선출 남성부) · 2026년 10월 25일 (일) · 경기대 케이풋살파크 · 풋살 조별리그 + 토너먼트 · 참가비 300,000원 · 대회 종료');
+  });
+
+  it('일정·장소·방식·참가비가 같은 부문끼리도 이름이 달라 설명이 서로 다르다', () => {
+    const divisions = ['(3학년부)', '(남성부)', '(여성 한음부)'].map((division) =>
+      buildTournamentDescription({ ...open, title: `제3회 가을 풋살연맹 회장배 전국풋살대회${division}`, status: 'completed', prizeSummary: null }),
+    );
+
+    expect(new Set(divisions).size).toBe(3);
+    divisions.forEach((description, index) => {
+      expect(description.startsWith('제3회 가을 풋살연맹 회장배 전국풋살대회')).toBe(true);
+      expect(description).toContain(['3학년부', '남성부', '여성 한음부'][index]);
+      expect(description).toContain('대회 종료');
+    });
   });
 
   it('정규 리그는 형식 값이 기본값이어도 리그로 적는다', () => {
@@ -240,7 +275,7 @@ describe('buildTournamentDescription', () => {
   it('이모지뿐인 짧은 소개는 버리고, 충분한 소개는 사실 뒤에 잇되 155자에서 자른다', () => {
     expect(buildTournamentDescription({ ...open, promoListSubtitle: '⚽️ 5대5 ⚽️' })).not.toContain('⚽');
     const long = buildTournamentDescription({ ...open, promoListSubtitle: '비선출 남성 동호인을 위한 가을 정규 대회로 조별 예선 뒤 상위 팀이 결선 토너먼트에 오릅니다 '.repeat(3) });
-    expect(long.startsWith('2026년 10월 25일 (일) · 경기대 케이풋살파크')).toBe(true);
+    expect(long.startsWith('제2회 팀밋 풋살컵(비선출 남성부) · 2026년 10월 25일 (일) · 경기대 케이풋살파크')).toBe(true);
     expect(long).toContain('신청 마감 2026년 10월 16일');
     expect(long.length).toBeLessThanOrEqual(153);
     expect(long.endsWith('…')).toBe(true);
@@ -249,7 +284,7 @@ describe('buildTournamentDescription', () => {
   it('일정·장소가 비어도 방식과 참가비만으로 설명을 만든다', () => {
     expect(
       buildTournamentDescription({ ...open, scheduledAt: null, scheduledEndAt: null, venue: '  ', entryFee: 0, status: 'draft', prizeSummary: null }),
-    ).toBe('풋살 조별리그 + 토너먼트 · 참가비 무료');
+    ).toBe('제2회 팀밋 풋살컵(비선출 남성부) · 풋살 조별리그 + 토너먼트 · 참가비 무료');
   });
 
   it('검색 설명도 실제 마감·결제 대기 정원을 기준으로 모집 상태를 안내한다', () => {
@@ -379,6 +414,54 @@ describe('buildTournamentTitle', () => {
   });
 });
 
+describe('buildPublicMetadata 공유 제목', () => {
+  it('og·twitter 제목 꼬리는 한글 상호 「팀밋」 이고, 사이트 이름 표기는 영문 그대로다', () => {
+    const metadata = buildPublicMetadata({ title: '풋살 대회', description: '설명', path: '/tournaments' });
+
+    expect(metadata.title).toBe('풋살 대회');
+    expect(metadata.openGraph?.title).toBe('풋살 대회 | 팀밋');
+    expect(metadata.twitter?.title).toBe('풋살 대회 | 팀밋');
+    expect(metadata.openGraph).toMatchObject({ siteName: 'Teameet' });
+  });
+
+  it.each([
+    ['팀밋 — 축구·풋살 매치, 팀 찾기와 대회'],
+    ['Teameet 소개'],
+    ['teameet 소개'],
+  ])('제목 「%s」 에 상호가 이미 있으면 template 꼬리도 공유 제목 꼬리도 붙이지 않는다', (title) => {
+    const metadata = buildPublicMetadata({ title, description: '설명', path: '/landing' });
+
+    expect(metadata.title).toEqual({ absolute: title });
+    expect(metadata.openGraph?.title).toBe(title);
+    expect(metadata.twitter?.title).toBe(title);
+  });
+});
+
+describe('buildPublicMetadata 주소 없는 미리보기(path: null)', () => {
+  it('og:url·canonical 을 내지 않고 나머지 미리보기 태그는 그대로 낸다', () => {
+    const metadata = buildPublicMetadata({ title: '팀 초대', description: '설명', path: null, indexable: false });
+
+    expect(metadata.openGraph).toMatchObject({ type: 'website', title: '팀 초대 | 팀밋', description: '설명' });
+    expect(metadata.openGraph).not.toHaveProperty('url');
+    expect(metadata.alternates).toBeUndefined();
+    expect(metadata.robots).toMatchObject({ index: false, follow: false });
+  });
+
+  it('주소가 있는 페이지는 이전과 같이 og:url 과 canonical 을 낸다', () => {
+    const metadata = buildPublicMetadata({ title: '풋살 대회', description: '설명', path: '/tournaments' });
+
+    expect(metadata.openGraph?.url).toBe('/tournaments');
+    expect(metadata.alternates?.canonical).toBe('/tournaments');
+  });
+});
+
+describe('buildNoIndexMetadata 제목', () => {
+  it('상호가 없는 제목은 문자열 그대로 두어 template 꼬리가 붙고, 상호가 있으면 꼬리를 건너뛴다', () => {
+    expect(buildNoIndexMetadata('팀을 찾을 수 없어요').title).toBe('팀을 찾을 수 없어요');
+    expect(buildNoIndexMetadata('팀밋 FC (해체된 팀)').title).toEqual({ absolute: '팀밋 FC (해체된 팀)' });
+  });
+});
+
 describe('buildPublicMetadata 공유 이미지', () => {
   const ogImages = (metadata: ReturnType<typeof buildPublicMetadata>) =>
     metadata.openGraph?.images as Array<{ url: string; width?: number; height?: number; alt?: string }>;
@@ -476,5 +559,97 @@ describe('정규리그 + 토너먼트 방식 검색 설명', () => {
   it('다른 방식의 문구는 그대로다', () => {
     const text = buildTournamentSubpageDescription({ ...base, format: 'group_knockout' } as typeof base, 'bracket');
     expect(text).toContain('풋살 조별리그 + 토너먼트');
+  });
+});
+
+
+describe('buildPublicMetadata indexable:false', () => {
+  it('링크 미리보기 태그는 그대로 내고 색인과 canonical 만 뺀다', () => {
+    const meta = buildPublicMetadata({ title: '한강 FC 일정', description: '설명이에요 설명이에요', path: '/teams/t1/schedules/s1', indexable: false });
+
+    expect(meta.robots).toMatchObject({ index: false, follow: false });
+    expect(meta.alternates).toBeUndefined();
+    expect(meta.openGraph?.title).toBe('한강 FC 일정 | 팀밋');
+    expect(meta.openGraph?.url).toBe('/teams/t1/schedules/s1');
+  });
+
+  it('기본값은 지금처럼 색인하고 canonical 을 낸다', () => {
+    const meta = buildPublicMetadata({ title: '제목', description: '설명이에요 설명이에요', path: '/x' });
+
+    expect(meta.robots).toMatchObject({ index: true, follow: true });
+    expect(meta.alternates?.canonical).toBe('/x');
+  });
+});
+
+describe('buildMatchDescription (개인 매치 공유·검색 설명)', () => {
+  const now = new Date('2026-12-20T00:00:00.000Z');
+  const match = {
+    description: null,
+    sportName: '풋살',
+    placeName: '케이풋살파크',
+    startsAt: '2026-12-21T10:00:00.000Z', // 12/21 19:00 KST
+    deadlineAt: null,
+    capacity: 10,
+    participantCount: 6,
+    status: 'recruiting' as const,
+  };
+
+  it('일시(KST) · 장소 · 종목 · 인원 · 상태 순으로 한 줄을 만든다', () => {
+    expect(buildMatchDescription(match, now)).toBe('12월 21일 (월) 19:00 · 케이풋살파크 · 풋살 · 모집 6/10명 · 모집 중');
+  });
+
+  it('KST 자정 경계: UTC 로는 전날인 값이 KST 다음 날 00:00 으로 나온다', () => {
+    expect(buildMatchDescription({ ...match, startsAt: '2026-12-20T15:00:00.000Z' }, now)).toContain('12월 21일 (월) 00:00');
+    expect(buildMatchDescription({ ...match, startsAt: '2026-12-20T14:59:00.000Z' }, now)).toContain('12월 20일 (일) 23:59');
+  });
+
+  it('상세 응답의 중첩 sport·place 를 평평한 필드보다 먼저 쓴다', () => {
+    const text = buildMatchDescription({ ...match, sportName: '', placeName: '', sport: { sportId: 's', name: '축구' }, place: { name: '목동운동장' } as never }, now);
+    expect(text).toContain('목동운동장 · 축구');
+  });
+
+  it('호스트 소개글은 사실 줄 뒤에 붙고 전화번호는 가린다', () => {
+    const text = buildMatchDescription({ ...match, description: '문의는 010-1234-5678 로 주세요. 초보도 환영해요.' }, now);
+    expect(text).toBe('12월 21일 (월) 19:00 · 케이풋살파크 · 풋살 · 모집 6/10명 · 모집 중 — 문의는 ***-****-**** 로 주세요. 초보도 환영해요.');
+    expect(text).not.toMatch(/1234-5678/);
+  });
+
+  it('장소 이름에 든 전화번호도 가린다', () => {
+    expect(buildMatchDescription({ ...match, placeName: '문의 010-9999-8888 구장' }, now)).not.toMatch(/9999-8888/);
+  });
+
+  it('15자 미만 소개글은 붙이지 않는다', () => {
+    expect(buildMatchDescription({ ...match, description: '0927' }, now)).not.toContain('0927');
+  });
+
+  it('마감 시각이 지난 모집 중 매치는 「모집 마감」이다', () => {
+    expect(buildMatchDescription({ ...match, deadlineAt: '2026-12-19T00:00:00.000Z' }, now)).toMatch(/ · 모집 마감$/);
+    expect(buildMatchDescription({ ...match, deadlineAt: '2026-12-21T00:00:00.000Z' }, now)).toMatch(/ · 모집 중$/);
+  });
+
+  it.each([
+    ['cancelled', '취소됨'],
+    ['completed', '종료'],
+    ['full', '정원 마감'],
+  ] as const)('상태 %s 는 「%s」', (status, phrase) => {
+    expect(buildMatchDescription({ ...match, status, displayState: undefined }, now)).toMatch(new RegExp(` · ${phrase}$`));
+  });
+
+  it('displayState 가 있으면 status 보다 먼저 쓴다', () => {
+    expect(buildMatchDescription({ ...match, status: 'recruiting', displayState: 'on_hold', startsAt: '2026-12-19T10:00:00.000Z' }, now)).toMatch(/ · 보류$/);
+  });
+
+  it('시작 전인데 마감이 지나 보류(on_hold)된 매치는 목록처럼 「모집 마감」이다', () => {
+    expect(buildMatchDescription({ ...match, status: 'on_hold', displayState: 'on_hold', deadlineAt: '2026-12-19T00:00:00.000Z' }, now)).toMatch(/ · 모집 마감$/);
+  });
+
+  it('정원만 알면 「정원 n명」, 정원도 모르면 인원 조각을 뺀다', () => {
+    expect(buildMatchDescription({ ...match, participantCount: undefined }, now)).toContain('정원 10명');
+    expect(buildMatchDescription({ ...match, participantCount: undefined, capacity: undefined }, now)).not.toMatch(/명/);
+  });
+
+  it('일시·장소를 모두 모르면 사실 줄을 만들지 않고 기본 문구를 쓴다(undefined 없이)', () => {
+    const text = buildMatchDescription({ ...match, startsAt: '', placeName: '', sportName: '풋살' }, now);
+    expect(text).toBe('풋살 개인 매치 정보를 확인해 보세요.');
   });
 });

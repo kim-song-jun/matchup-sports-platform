@@ -43,14 +43,14 @@ export class TournamentStaffGuard implements CanActivate {
     if (requirement === undefined) {
       throw new InternalServerErrorException({
         code: 'TOURNAMENT_STAFF_GUARD_MISCONFIGURED',
-        message: 'Tournament staff guard requires route authorization metadata',
+        message: '지금은 요청을 처리할 수 없어요. 잠시 후 다시 시도해 주세요.',
       });
     }
     const request = context.switchToHttp().getRequest<TournamentStaffRequest>();
     if (request.v1User === undefined) {
       throw new UnauthorizedException({
         code: 'UNAUTHENTICATED',
-        message: 'V1 authentication is required',
+        message: '로그인이 필요해요.',
       });
     }
 
@@ -87,7 +87,7 @@ export class TournamentStaffGuard implements CanActivate {
     if (ids.some((id) => id !== undefined && !isUUID(id))) {
       throw new UnprocessableEntityException({
         code: 'VALIDATION_ERROR',
-        message: 'Tournament operations route parameters must be valid UUIDs',
+        message: '주소가 올바르지 않아요. 목록에서 다시 들어와 주세요.',
       });
     }
   }

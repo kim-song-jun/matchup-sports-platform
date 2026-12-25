@@ -306,6 +306,62 @@ describe('GamesService.assignGoalAssist — atomic in-place assist (issue #376)'
     const eventCountAfterRetry = await prisma.v1GameEvent.count({ where: { gameId } });
     expect(eventCountAfterRetry).toBe(eventCountBefore);
   });
+
+  // 경기 중 선수 바꾸기 — 위 테스트가 어시스트로 올린 선수를 득점자로 바꾼다.
+  it('changes the scorer to the assisting teammate in place, clears that assist and keeps the score', async () => {
+    const eventCountBefore = await prisma.v1GameEvent.count({ where: { gameId } });
+    const token = (await service.requestTakeover(authUser(ids.operator), gameId, { clientInstanceId: 'player-change', lastSequence: 0 })).takeoverToken;
+    const version = await currentVersion(gameId);
+    const changed = await service.changeEventPlayer(authUser(ids.operator), gameId, goalEventId, 'player-change', {
+      expectedVersion: version, clientEventId: 'player-change', takeoverToken: token, participantId: teammateId,
+    });
+    expect(changed.version).toBe(version + 1);
+    expect(changed.eventPlayerChange).toMatchObject({ previousParticipantId: scorerId, participantId: teammateId, clearedAssistParticipantId: teammateId });
+
+    const stored = await prisma.v1GameEvent.findUniqueOrThrow({ where: { id: goalEventId } });
+    expect(stored).toMatchObject({ participantId: teammateId, assistParticipantId: null, sideId: homeSideId, clockMs: 1000 });
+    expect(await prisma.v1GameEvent.count({ where: { gameId } })).toBe(eventCountBefore);
+
+    const awayToken = (await service.requestTakeover(authUser(ids.operator), gameId, { clientInstanceId: 'player-change-away', lastSequence: 0 })).takeoverToken;
+    const failure = await captureFailure(() =>
+      service.changeEventPlayer(authUser(ids.operator), gameId, goalEventId, 'player-change-away', {
+        expectedVersion: version + 1, clientEventId: 'player-change-away', takeoverToken: awayToken, participantId: awayParticipantId,
+      }),
+    );
+    expectHttpCode(failure, 422, 'PARTICIPANT_SIDE_MISMATCH');
+  });
+
+  // 카드의 팀 파울 여부 — 기록할 때 고른 값이 저장되고, 경기 중에 같은 행에서 바뀐다.
+  it('stores the team foul answer on a card and changes it in place', async () => {
+    const token = async (id: string) =>
+      (await service.requestTakeover(authUser(ids.operator), gameId, { clientInstanceId: id, lastSequence: 0 })).takeoverToken;
+    const card = await service.appendEvent(authUser(ids.operator), gameId, 'team-foul-card', {
+      takeoverToken: await token('team-foul-card'), expectedVersion: await currentVersion(gameId), clientEventId: 'team-foul-card',
+      type: 'CARD' as never, sideId: homeSideId, participantId: teammateId,
+      period: 1, clockMs: 2000, occurredAt: new Date().toISOString(), payload: { card: 'YELLOW', teamFoul: true },
+    });
+    const cardId = card.event!.id;
+    const eventCountBefore = await prisma.v1GameEvent.count({ where: { gameId } });
+
+    const changed = await service.changeCardTeamFoul(authUser(ids.operator), gameId, cardId, 'team-foul-change', {
+      takeoverToken: await token('team-foul-change'), expectedVersion: await currentVersion(gameId), clientEventId: 'team-foul-change', teamFoul: false,
+    });
+    expect(changed.cardTeamFoulChange).toMatchObject({ eventId: cardId, teamFoul: false, previousTeamFoul: true });
+    const stored = await prisma.v1GameEvent.findUniqueOrThrow({ where: { id: cardId } });
+    expect(stored).toMatchObject({ participantId: teammateId, clockMs: 2000, payload: { card: 'YELLOW', teamFoul: false } });
+    expect(await prisma.v1GameEvent.count({ where: { gameId } })).toBe(eventCountBefore);
+
+    const badToken = await token('team-foul-bad');
+    const badVersion = await currentVersion(gameId);
+    const failure = await captureFailure(() =>
+      service.appendEvent(authUser(ids.operator), gameId, 'team-foul-bad', {
+        takeoverToken: badToken, expectedVersion: badVersion, clientEventId: 'team-foul-bad',
+        type: 'FOUL' as never, sideId: homeSideId, participantId: teammateId,
+        period: 1, clockMs: 2000, occurredAt: new Date().toISOString(), payload: { teamFoul: false },
+      }),
+    );
+    expectHttpCode(failure, 422, 'EVENT_INVALID');
+  });
 });
 
 describe('deriveTournamentRevision — excludes reversed goals/assists from the official result (issue #376)', () => {

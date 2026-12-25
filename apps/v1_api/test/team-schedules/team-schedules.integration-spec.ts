@@ -21,8 +21,8 @@ import { holdRowLock, isStillPending } from './helpers/lock-barrier';
  *   - "a caller-supplied userId is rejected"             -> global ValidationPipe's 400 path
  * This file also covers guest-recruitment lane scenarios the sibling specs don't touch at all
  * (deadline enforcement, duplicate-application idempotency, visibility), a genuine concurrent
- * PATCH race on the schedule row (Promise.all, not a sequential stand-in), the cancel -> reminder
- * interaction, and a direct v1Game row-count assertion proving a MATCH-type schedule never
+ * PATCH race on the schedule row (Promise.all, not a sequential stand-in), cancel, and a direct
+ * v1Game row-count assertion proving a MATCH-type schedule never
  * silently creates a Game.
  */
 
@@ -54,7 +54,7 @@ function stripVolatileFields(body: Record<string, unknown>): Record<string, unkn
   return rest;
 }
 
-describe('Task 12 team schedules — HTTP contract (guest-recruitment identity/deadline, cancel/reminder/Game safety, real concurrency)', () => {
+describe('Task 12 team schedules — HTTP contract (guest-recruitment identity/deadline, cancel/Game safety, real concurrency)', () => {
   let app: INestApplication;
   let cleanupApp: (() => Promise<void>) | undefined;
   let prisma: PrismaService;
@@ -593,24 +593,8 @@ describe('Task 12 team schedules — HTTP contract (guest-recruitment identity/d
     },
   );
 
-  it('cancel blocks any new reminder trigger and never deletes the schedule row', async () => {
+  it('cancel never deletes the schedule row, and the removed manual reminder route stays gone', async () => {
     const schedule = await createSchedule({ rsvpDeadlineAt: '2026-09-09T00:00:00.000Z' });
-
-    const reminder = await request(app.getHttpServer())
-      .post(`/api/v1/teams/${ids.teamA}/schedules/${schedule.id}/reminders`)
-      .set('x-v1-user-id', ids.ownerA)
-      .set('idempotency-key', idempotencyKey('reminder-before-cancel'))
-      .send({ kind: 'rsvp_deadline' })
-      .expect(200);
-    // P1-2 fix: the business key now embeds the schedule's rsvpDeadlineAt value (see
-    // team-schedules.service.ts's triggerReminder) so a genuinely rescheduled deadline gets its
-    // own outbox row instead of being silently swallowed by a stale key's `ON CONFLICT DO NOTHING`.
-    const businessKey = `schedule:${schedule.id}:reminder:rsvp_deadline:2026-09-09T00:00:00.000Z`;
-    const outboxBefore = await prisma.$queryRaw<Array<{ count: bigint }>>`
-      SELECT COUNT(*) AS count FROM v1_outbox_events WHERE business_key = ${businessKey}
-    `;
-    expect(Number(outboxBefore[0].count)).toBe(1);
-    expect(reminder.body.data.jobId).toBeTruthy();
 
     // The frozen contract (docs/api/global-contract.md) specifies 200 for this route.
     // TeamSchedulesController.cancel() now carries an explicit @HttpCode(200) — asserting the
@@ -624,18 +608,12 @@ describe('Task 12 team schedules — HTTP contract (guest-recruitment identity/d
       .expect(200);
     expect(cancelled.body.data).toMatchObject({ state: 'cancelled', version: 1 });
 
-    const blocked = await request(app.getHttpServer())
+    await request(app.getHttpServer())
       .post(`/api/v1/teams/${ids.teamA}/schedules/${schedule.id}/reminders`)
       .set('x-v1-user-id', ids.ownerA)
-      .set('idempotency-key', idempotencyKey('reminder-after-cancel'))
+      .set('idempotency-key', idempotencyKey('reminder-route-removed'))
       .send({ kind: 'rsvp_deadline' })
-      .expect(409);
-    expect(blocked.body.code).toBe('SCHEDULE_TERMINAL');
-
-    const outboxAfter = await prisma.$queryRaw<Array<{ count: bigint }>>`
-      SELECT COUNT(*) AS count FROM v1_outbox_events WHERE business_key = ${businessKey}
-    `;
-    expect(Number(outboxAfter[0].count)).toBe(1);
+      .expect(404);
 
     const detail = await request(app.getHttpServer())
       .get(`/api/v1/teams/${ids.teamA}/schedules/${schedule.id}`)
@@ -646,67 +624,6 @@ describe('Task 12 team schedules — HTTP contract (guest-recruitment identity/d
     const row = await prisma.v1TeamSchedule.findUniqueOrThrow({ where: { id: schedule.id } });
     expect(row.state).toBe('CANCELLED');
   });
-
-  // W5 regression: the `guest_recruitment_close` reminder branch previously enqueued a reminder
-  // regardless of the parent schedule's or the recruitment's own terminal state — only the
-  // `rsvp_deadline` branch (covered by the "cancel blocks any new reminder trigger" test above)
-  // checked `schedule.state`. Drives both terminal paths for real: (1) cancelling the schedule
-  // (which closes its attached OPEN recruitment in the same transaction) must reject a subsequent
-  // guest-close reminder trigger with `SCHEDULE_TERMINAL`, and (2) closing a recruitment WITHOUT
-  // cancelling its parent schedule must independently reject the same trigger with
-  // `GUEST_RECRUITMENT_TERMINAL`. If either guard is ever reverted, the corresponding `.expect(409)`
-  // below flips to 200 and a stray outbox row is created.
-  it(
-    'W5 regression: a guest_recruitment_close reminder trigger is rejected 409 once the ' +
-      'schedule is cancelled, and separately once only the recruitment is closed',
-    async () => {
-      const cancelledCase = await createSchedule();
-      await createRecruitment(cancelledCase.id);
-      await request(app.getHttpServer())
-        .post(`/api/v1/teams/${ids.teamA}/schedules/${cancelledCase.id}/cancel`)
-        .set('x-v1-user-id', ids.ownerA)
-        .set('idempotency-key', idempotencyKey('w5-cancel'))
-        .send({ expectedVersion: 0, cancelReason: 'W5 regression: cancel path' })
-        .expect(200);
-
-      const afterCancel = await request(app.getHttpServer())
-        .post(`/api/v1/teams/${ids.teamA}/schedules/${cancelledCase.id}/reminders`)
-        .set('x-v1-user-id', ids.ownerA)
-        .set('idempotency-key', idempotencyKey('w5-cancel-reminder'))
-        .send({ kind: 'guest_recruitment_close' })
-        .expect(409);
-      expect(afterCancel.body.code).toBe('SCHEDULE_TERMINAL');
-
-      const businessKeyCancelled = `schedule:${cancelledCase.id}:reminder:guest_recruitment_close`;
-      const outboxAfterCancel = await prisma.$queryRaw<Array<{ count: bigint }>>`
-        SELECT COUNT(*) AS count FROM v1_outbox_events WHERE business_key = ${businessKeyCancelled}
-      `;
-      expect(Number(outboxAfterCancel[0].count)).toBe(0);
-
-      const closedRecruitmentCase = await createSchedule();
-      await createRecruitment(closedRecruitmentCase.id);
-      await request(app.getHttpServer())
-        .patch(`/api/v1/teams/${ids.teamA}/schedules/${closedRecruitmentCase.id}/guest-recruitment`)
-        .set('x-v1-user-id', ids.ownerA)
-        .set('idempotency-key', idempotencyKey('w5-close-recruitment'))
-        .send({ expectedVersion: 0, state: 'closed' })
-        .expect(200);
-
-      const afterClose = await request(app.getHttpServer())
-        .post(`/api/v1/teams/${ids.teamA}/schedules/${closedRecruitmentCase.id}/reminders`)
-        .set('x-v1-user-id', ids.ownerA)
-        .set('idempotency-key', idempotencyKey('w5-close-reminder'))
-        .send({ kind: 'guest_recruitment_close' })
-        .expect(409);
-      expect(afterClose.body.code).toBe('GUEST_RECRUITMENT_TERMINAL');
-
-      const businessKeyClosed = `schedule:${closedRecruitmentCase.id}:reminder:guest_recruitment_close`;
-      const outboxAfterClose = await prisma.$queryRaw<Array<{ count: bigint }>>`
-        SELECT COUNT(*) AS count FROM v1_outbox_events WHERE business_key = ${businessKeyClosed}
-      `;
-      expect(Number(outboxAfterClose[0].count)).toBe(0);
-    },
-  );
 
   // P1-5 regression: `@IsOptional()` treats `null` exactly like an omitted field and skips every
   // other validator on that property — so a real HTTP PATCH body carrying `{"state": null}`
@@ -843,6 +760,34 @@ describe('Task 12 team schedules — HTTP contract (guest-recruitment identity/d
       where: { scheduleId_userId: { scheduleId: schedule.id, userId: ids.managerA } },
     });
     expect(row.status).toBe('GOING');
+  });
+
+  // 2026-12-03: 팀 상세 일정 탭이 목록 줄에서 바로 참석을 받으려면 각 줄에 "내 응답"이 있어야 한다.
+  it('GET .../schedules carries the caller own myAttendanceStatus, and null for members who did not answer, outsiders and anonymous callers', async () => {
+    const startAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1_000);
+    const endAt = new Date(startAt.getTime() + 2 * 60 * 60 * 1_000);
+    const schedule = await createSchedule({ visibility: 'PUBLIC', startAt: startAt.toISOString(), endAt: endAt.toISOString() });
+    await request(app.getHttpServer())
+      .put(`/api/v1/teams/${ids.teamA}/schedules/${schedule.id}/attendance/me`)
+      .set('x-v1-user-id', ids.managerA)
+      .set('idempotency-key', idempotencyKey('attendance-list-mine'))
+      .send({ status: 'NOT_GOING', expectedVersion: 0 })
+      .expect(200);
+
+    const listAs = async (userId: string | null) => {
+      const req = request(app.getHttpServer())
+        .get(`/api/v1/teams/${ids.teamA}/schedules`)
+        .query({ from: startAt.toISOString(), to: startAt.toISOString(), limit: 100 });
+      const res = await (userId ? req.set('x-v1-user-id', userId) : req).expect(200);
+      const item = (res.body.data.items as Array<{ id: string; myAttendanceStatus?: unknown }>).find((row) => row.id === schedule.id);
+      expect(item).toBeDefined();
+      return item!;
+    };
+
+    expect((await listAs(ids.managerA)).myAttendanceStatus).toBe('NOT_GOING');
+    expect((await listAs(ids.ownerA)).myAttendanceStatus).toBeNull();
+    expect((await listAs(ids.outsider)).myAttendanceStatus).toBeNull();
+    expect((await listAs(null)).myAttendanceStatus).toBeNull();
   });
 
   it('POST .../complete is wired: 200 on a real transition, and the default POST 201 regression would be caught here too', async () => {

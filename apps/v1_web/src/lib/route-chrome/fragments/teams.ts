@@ -17,7 +17,7 @@ export const TEAMS_ROUTES: RouteChromeEntry[] = [
     chrome: { title: '팀 만들기', activeTab: 'teams', bottomNav: false, backHref: '/teams' },
   },
   {
-    // 기본값. `?from=` 이 있으면 TeamDetailPageClient가 ShellOverride.backHref로 덮는다.
+    // 들어온 화면이 없을 때의 기본값. 있으면 AppBackLink 가 그 화면으로 돌아간다.
     pattern: '/teams/:id',
     chrome: { title: '팀 상세', activeTab: 'teams', bottomNav: false, backHref: '/teams' },
   },
@@ -75,10 +75,40 @@ export const TEAMS_ROUTES: RouteChromeEntry[] = [
     },
   },
   {
+    // 옛 대회·리그 관리 목록 주소 — 팀 상세 경기 관리 탭으로 넘긴다.
+    pattern: '/teams/:id/competition-entries',
+    chrome: {
+      title: '대회·리그 관리',
+      activeTab: 'teams',
+      bottomNav: false,
+      backHref: (p) => `/teams/${p.id}`,
+    },
+  },
+  {
+    // 옛 매치 관리 목록 주소 — 팀 상세 경기 관리 탭으로 넘긴다.
+    pattern: '/teams/:id/match-management',
+    chrome: {
+      title: '매치 관리',
+      activeTab: 'teams',
+      bottomNav: false,
+      backHref: (p) => `/teams/${p.id}`,
+    },
+  },
+  {
+    // 대회·리그 관리의 대회 화면(참가 명단·경기별 출전·신청 정보 탭). 제목은 본문 첫 줄이 대회 이름으로 싣는다.
+    pattern: '/teams/:id/competition-entries/:registrationId',
+    chrome: {
+      title: '대회·리그 관리',
+      activeTab: 'teams',
+      bottomNav: false,
+      backHref: (p) => `/teams/${p.id}?tab=manage`,
+    },
+  },
+  {
     // Task 179 팀 B — 선수 × 다가오는 대회·리그 경기. 저장 버튼이 하단 고정이라 탭바를 숨긴다.
     pattern: '/teams/:id/game-rosters',
     chrome: {
-      title: '경기 명단 관리',
+      title: '출전·결장 기간',
       activeTab: 'teams',
       bottomNav: false,
       backHref: (p) => `/teams/${p.id}`,
@@ -104,7 +134,7 @@ export const TEAMS_ROUTES: RouteChromeEntry[] = [
     },
   },
   {
-    // Task 180 H3 — 해체 버튼이 하단 고정이라 탭바를 숨긴다. `?from=` 은 AppBackLink 가 읽는다.
+    // Task 180 H3 — 해체 버튼이 하단 고정이라 탭바를 숨긴다. 뒤로가기는 AppBackLink 가 들어온 화면(없으면 backHref)으로 보낸다.
     pattern: '/teams/:id/dissolve',
     chrome: {
       title: '팀 해체',
@@ -138,6 +168,17 @@ export const TEAMS_ROUTES: RouteChromeEntry[] = [
       activeTab: 'teams',
       bottomNav: false,
       backHref: (p) => `/teams/${p.id}`,
+      desktopHead: true,
+    },
+  },
+  {
+    // 팀 내 경기 마감하고 팀 짜기 — 팀장·매니저. 편성 확정 버튼이 본문에 있어 탭바를 숨긴다.
+    pattern: '/teams/:id/internal-matches/:matchId/formation',
+    chrome: {
+      title: '마감하고 팀 짜기',
+      activeTab: 'teams',
+      bottomNav: false,
+      backHref: (p) => `/teams/${p.id}/internal-matches/${p.matchId}`,
       desktopHead: true,
     },
   },

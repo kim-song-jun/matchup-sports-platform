@@ -22,6 +22,15 @@
   .tm-filter-layer {
     width: min(100%, 600px);
   }
+
+  .tm-filter-sheet-handle {
+    display: none;
+  }
+
+  .tm-filter-sheet:has(.tm-filter-sheet-handle) .tm-filter-sheet-head {
+    --tm-filter-sheet-head-cover: 12px;
+    top: 0;
+  }
 }
 
 /* ─── Desktop (≥1024): full desktop shell ──────────────────────────────────── */
@@ -47,8 +56,8 @@
     min-height: 100dvh;
     overflow: visible;
     position: static;
-    /* Add top padding for the sticky desktop nav (64px) */
-    padding-top: 64px;
+    /* Reserve space for the fixed desktop nav */
+    padding-top: var(--v1-desktop-nav-height);
     /* Flex column so scroll-area stretches and footer stays at the bottom */
     display: flex;
     flex-direction: column;
@@ -84,6 +93,17 @@
     padding-bottom: 48px !important;
   }
 
+  /*
+   * 4b. Content growing after first paint (data arriving) must not push an in-view footer out of the
+   *     viewport: keep the content area at least one screen tall so the footer always starts below the
+   *     fold. The chat workspace sizes itself (chat.css: viewport minus nav, top margin and bottom padding), so it keeps that.
+   *     The admin member-access banner shortens the frame by --member-access-height (member-access.css, 0px
+   *     when absent); the content area subtracts the same height or the page gets that much blank space.
+   */
+  .tm-app-frame > .tm-scroll-area:not(:has(.tm-chat-room)) {
+    min-height: calc(100dvh - var(--member-access-height, 0px) - var(--v1-desktop-nav-height));
+  }
+
   /* Variants that adjusted top/bottom on mobile — reset on desktop */
   .tm-app-frame-no-topbar .tm-scroll-area,
   .tm-app-frame-no-bottom .tm-scroll-area {
@@ -105,14 +125,14 @@
    *    480px-pinned bottom sheet.
    */
   .tm-filter-scrim {
-    top: 64px; /* below the desktop nav */
+    top: var(--v1-desktop-nav-height); /* below the desktop nav */
     bottom: 0;
     width: 100%;
     /* Dim the full viewport but keep z-index behind the centered sheet */
   }
 
   .tm-filter-layer {
-    top: 64px;
+    top: var(--v1-desktop-nav-height);
     bottom: 0;
     left: 0;
     right: 0;
@@ -180,7 +200,7 @@
     top: 0;
     left: 0;
     right: 0;
-    height: 64px;
+    height: var(--v1-desktop-nav-height);
     z-index: 50;
     background: var(--bg);
     border-bottom: 1px solid var(--grey150);
@@ -682,6 +702,11 @@
   .tm-desktop-page-head .tm-desktop-back:focus-visible {
     outline: 2px solid var(--blue500);
     outline-offset: 2px;
+  }
+  /* 제목 줄 오른쪽 끝 액션(⋯ 더보기 등) — 제목이 남는 폭을 차지하고 액션은 끝에 붙는다. */
+  .tm-desktop-page-head .tm-desktop-page-head-action {
+    margin-left: auto;
+    flex-shrink: 0;
   }
 }
 

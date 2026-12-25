@@ -45,12 +45,6 @@ vi.mock('@tanstack/react-query', () => ({
 }));
 
 vi.mock('@/hooks/use-v1-api', () => ({
-  useV1AuthMe: () => {
-    if (hooks.authMePending) return { data: undefined, isPending: true, isError: false };
-    return hooks.authMeFailed
-      ? { data: undefined, isPending: false, isError: true }
-      : { data: hooks.authMe, refetch: hooks.authMeRefetch };
-  },
   useV1Logout: () => ({ mutateAsync: hooks.logoutMutateAsync, isPending: false }),
   useV1CompleteSocialProfile: () => ({ mutate: hooks.completeProfileMutate, isPending: false }),
   useV1DeferSocialProfile: () => ({ mutate: hooks.deferMutate, isPending: false }),
@@ -58,6 +52,14 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1PhoneVerify: () => ({ mutateAsync: hooks.phoneVerifyMutateAsync, isPending: false }),
   useV1AuthedPhoneRequest: () => ({ mutateAsync: hooks.authedPhoneRequestMutateAsync, isPending: false }),
   useV1AuthedPhoneConfirm: () => ({ mutateAsync: hooks.authedPhoneConfirmMutateAsync, isPending: false }),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
+  useV1AuthMe: () => {
+    if (hooks.authMePending) return { data: undefined, isPending: true, isError: false };
+    return hooks.authMeFailed
+      ? { data: undefined, isPending: false, isError: true }
+      : { data: hooks.authMe, refetch: hooks.authMeRefetch };
+  },
 }));
 
 vi.mock('@/lib/analytics', () => ({
@@ -269,6 +271,16 @@ describe('SocialSignupClient required profile contract', () => {
     fireEvent.change(screen.getByLabelText(/^이름/), { target: { value: '김러너' } });
     fireEvent.click(nextButton());
     expect(screen.getByLabelText(/^생년월일/)).toBeRequired();
+  });
+
+  it('번호·이름 칸은 브라우저 자동 채우기와 전화 입력 형식을 받는다', async () => {
+    render(<SocialSignupClient />);
+    expect(await screen.findByLabelText(/^휴대폰 번호/)).toHaveAttribute('type', 'tel');
+    expect(phoneInput()).toHaveAttribute('autocomplete', 'tel-national');
+    await passPhoneStep();
+    fireEvent.click(screen.getByRole('radio', { name: '여' }));
+    fireEvent.click(nextButton());
+    expect(screen.getByLabelText(/^이름/)).toHaveAttribute('autocomplete', 'name');
   });
 
   it('가입 폼은 공개 선택을 덮어쓰지 않고 서버 기본값을 사용한다', async () => {
@@ -516,6 +528,33 @@ describe('SocialSignupClient 카카오 자동 채움', () => {
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     expect(screen.getByLabelText(/^이름/)).toHaveValue('');
     expect(screen.getByLabelText(/^이름/)).not.toHaveAttribute('readonly');
+  });
+
+  it('성별 라디오는 탭 정지점이 하나이고 화살표 키가 포커스를 옮기며 선택까지 한다', async () => {
+    render(<SocialSignupClient />);
+    await passPhoneStep();
+    const male = screen.getByRole('radio', { name: '남' });
+    const female = screen.getByRole('radio', { name: '여' });
+    expect(male).toHaveAttribute('tabindex', '0');
+    expect(female).toHaveAttribute('tabindex', '-1');
+
+    male.focus();
+    fireEvent.keyDown(male, { key: 'ArrowRight' });
+    expect(female).toHaveFocus();
+    expect(female).toBeChecked();
+    expect(male).not.toBeChecked();
+    expect(female).toHaveAttribute('tabindex', '0');
+    expect(male).toHaveAttribute('tabindex', '-1');
+
+    fireEvent.keyDown(female, { key: 'ArrowDown' });
+    expect(male).toHaveFocus();
+    expect(male).toBeChecked();
+    fireEvent.keyDown(male, { key: 'ArrowLeft' });
+    expect(female).toHaveFocus();
+    expect(female).toBeChecked();
+    fireEvent.keyDown(female, { key: 'ArrowUp' });
+    expect(male).toHaveFocus();
+    expect(male).toBeChecked();
   });
 
   it('카카오 제공 이름·성별은 확인 화면에 출처와 함께 보이고 편집 입력은 없다', () => {

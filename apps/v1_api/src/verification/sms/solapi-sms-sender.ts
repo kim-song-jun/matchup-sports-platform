@@ -1,9 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { createHmac, randomBytes } from 'crypto';
 import { SMS_EVENT_TYPE, SmsEventLogService, redactPhoneLike } from '../sms-event-log.service';
+import { SOLAPI_SEND_URL, solapiAuthorization } from './solapi-auth';
 import type { SmsSender } from './sms-sender';
 
-const SOLAPI_SEND_URL = 'https://api.solapi.com/messages/v4/send';
 /** 실패 기록의 provider 컬럼에 남길 식별자 — 어드민에서 어느 provider 장애인지 구분한다. */
 const PROVIDER = 'solapi';
 // 유료 SMS 발송 경로 — 응답이 지연되면 fetch 가 무기한 매달려 워커/커넥션이 고갈된다.
@@ -39,13 +38,6 @@ export class SolapiSmsSender implements SmsSender {
     return this.apiKey.length > 0 && this.apiSecret.length > 0 && this.sender.length > 0;
   }
 
-  private authorization(): string {
-    const date = new Date().toISOString();
-    const salt = randomBytes(32).toString('hex');
-    const signature = createHmac('sha256', this.apiSecret).update(date + salt).digest('hex');
-    return `HMAC-SHA256 apiKey=${this.apiKey}, date=${date}, salt=${salt}, signature=${signature}`;
-  }
-
   async send(to: string, text: string): Promise<void> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), SOLAPI_TIMEOUT_MS);
@@ -55,7 +47,7 @@ export class SolapiSmsSender implements SmsSender {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          Authorization: this.authorization(),
+          Authorization: solapiAuthorization(this.apiKey, this.apiSecret),
         },
         body: JSON.stringify({ message: { to, from: this.sender, text } }),
         signal: controller.signal,

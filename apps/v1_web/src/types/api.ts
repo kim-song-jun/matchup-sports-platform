@@ -126,6 +126,13 @@ export type V1AuthMe = {
    * 배포 직후 브라우저에 남은 이전 응답에는 키가 없어 optional 이며, `=== true` 로만 읽는다.
    */
   socialSignupCanDefer?: boolean;
+  /**
+   * GA4 `user_id` 로 쓰는 회원 가명 식별값(서버가 회원 id 를 비밀키로 해시한 값). 서버 스위치가 꺼져 있거나
+   * 운영자가 회원 대리 조회 중이면 null 이다. 이전 배포의 캐시 응답에는 키가 없어 optional 이다.
+   */
+  analyticsUserId?: string | null;
+  /** True while an operator views this member through member access. Optional: older cached responses lack it. */
+  memberAccess?: boolean;
   user: {
     id: string;
     email: string | null;
@@ -287,13 +294,16 @@ export type V1LinkEmailCompleteResult = {
   email: string;
 };
 
-/** 직접 뗄 수 있는 로그인 수단. 서버는 이 셋만 받는다. */
-export type V1UnlinkableProvider = 'kakao' | 'apple' | 'email';
+/** 이 계정으로 지금 로그인할 수 있는 수단. */
+export type V1SignInProvider = 'kakao' | 'apple' | 'email';
+
+/** 직접 뗄 수 있는 연결. 서버는 이 넷만 받는다. 네이버는 로그인 경로가 끝난 옛 연결이다. */
+export type V1UnlinkableProvider = V1SignInProvider | 'naver';
 
 /**
  * `POST /auth/identities/unlink` — 로그인한 지 30분이 넘으면 403 `RECENT_LOGIN_REQUIRED`, 운영자 계정은 403
- * `SOCIAL_LINK_ADMIN_FORBIDDEN`, 계정에 없는(이미 뗀) 수단은 404 `LOGIN_METHOD_NOT_FOUND`, 마지막 남은 수단은
- * 409 `LAST_LOGIN_METHOD`. 성공하면 다른 기기는 모두 로그아웃되고 이 기기의 쿠키만 새로 발급된다.
+ * `SOCIAL_LINK_ADMIN_FORBIDDEN`, 계정에 없는(이미 뗀) 수단은 404 `LOGIN_METHOD_NOT_FOUND`, 마지막 남은 로그인
+ * 수단은 409 `LAST_LOGIN_METHOD`(네이버는 로그인 수단이 아니라 이 거절을 받지 않는다). 성공하면 다른 기기는 모두 로그아웃되고 이 기기의 쿠키만 새로 발급된다.
  */
 export type V1UnlinkLoginMethodPayload = {
   provider: V1UnlinkableProvider;
@@ -615,7 +625,8 @@ export type V1InquiryRelatedType =
   | 'registration'
   | 'payment'
   | 'user'
-  | 'team_contact';
+  | 'team_contact'
+  | 'review';
 
 export type V1InquiryReportReason = 'spam' | 'harassment' | 'impersonation' | 'inappropriate' | 'other';
 
@@ -712,6 +723,8 @@ export type V1PlaceSnapshotPayload = {
   placeProviderId?: string | null;
 };
 
+export type V1SchedulePlacePayload = V1PlaceSnapshotPayload & { placeName?: string | null; placeAddress?: string | null };
+
 /** 대회·대진 경기 payload 가 공유하는 장소 스냅샷(`venue*` 계열). */
 export type V1VenueSnapshotPayload = {
   venueAddress?: string | null;
@@ -727,6 +740,8 @@ export type V1Match = {
   canComplete?: boolean;
   canWithdraw?: boolean;
   completedAt?: string | null;
+  /** 행의 마지막 갱신 시각. 목록 응답에만 실린다 — 사이트맵 lastmod 에 쓴다. */
+  updatedAt?: string;
   id: string;
   matchId?: string;
   title: string;
@@ -762,6 +777,10 @@ export type V1Match = {
     applicationId: string | null;
     participantId: string | null;
     participantStatus?: 'active' | 'completed' | 'no_show' | 'cancelled' | 'removed' | null;
+    /** 호스트가 승인을 취소했을 때(`state: 'cancelled_by_host'`) 호스트가 남긴 사유. 상세 응답에만 있다. */
+    endedReason?: string | null;
+    /** 호스트가 신청을 거절했을 때(`state: 'rejected'`) 거절한 시각(ISO). 상세 응답에만 있다. */
+    rejectedAt?: string | null;
     canApply: boolean;
     ctaLabel?: string;
     disabledReason?: string | null;
@@ -940,6 +959,8 @@ export type V1Team = {
   memberCount: number;
   /** 최근 3개월 공개·공식 경기 수(팀 전적과 같은 기준). 목록 응답에만 실린다 — 값이 없는 옛 응답이면 카드가 칸을 뺀다. */
   recentMatchCount?: number;
+  /** 팀 행의 마지막 갱신 시각. 목록 응답에만 실린다 — 사이트맵 lastmod 에 쓴다. */
+  updatedAt?: string;
   trustState: TrustState | 'none';
   joinPolicy: 'approval_required' | 'closed';
   logoUrl?: string | null;
@@ -970,6 +991,41 @@ export type V1Team = {
   };
   viewerRole?: string;
   viewerJoinState?: string;
+  /** 팀원 모집 중이면 그 요약, 아니면 null. 값이 없는 옛 응답(undefined)도 '모집 안 함'으로 읽는다. */
+  recruitment?: V1TeamRecruitmentSummary | null;
+};
+
+/** GET /teams/recruiting 항목 — 팀 목록 항목에 '추천인지'(myPositionMatch: 내 포지션·같은 종목 무관, 나이대·성별·활동 시/도 맞음)가 붙는다. */
+export type V1RecruitingTeam = V1Team & {
+  recruitment: (V1TeamRecruitmentSummary & { myPositionMatch: boolean }) | null;
+};
+
+export type V1RecruitingSort = 'my_position' | 'ending_soon' | 'recent';
+
+/** GET /teams/recruiting 쿼리. positions·preferPositions 는 쉼표로 잇는다. */
+export type V1RecruitingTeamsQuery = {
+  sportId?: string;
+  query?: string;
+  genderRule?: string;
+  levelCodes?: string;
+  regionId?: string;
+  positions?: string;
+  deadline?: 'within_7_days';
+  sort?: V1RecruitingSort;
+  preferPositions?: string;
+  /** 내 종목 id(쉼표로 잇는다) — 같은 종목의 '포지션 무관' 팀도 추천한다. */
+  preferSportIds?: string;
+  /** 내 나이대 — 팀이 나이대를 정했으면 그 안일 때만 추천한다. */
+  preferAgeGroup?: V1RecruitmentAgeGroup;
+  /** 내 성별 — 모집이 성별을 정했으면 같을 때만 추천한다. */
+  preferGender?: V1RecruitmentGender;
+  preferRegionId?: string;
+  limit?: number;
+};
+
+export type V1RecruitingTeamsPage = {
+  items: V1RecruitingTeam[];
+  pageInfo: { nextCursor: string | null; hasNext: boolean; totalCount: number };
 };
 
 export type V1MyTeam = {
@@ -988,6 +1044,8 @@ export type V1MyTeam = {
   activityMemo?: string | null;
   activitySummary?: string | null;
   memberGoalCount?: number | null;
+  /** Stored team gender; null = never set. Absent on responses cached before the field existed. */
+  genderRule?: string | null;
   sport: { sportId: string; name: string };
   region: { regionId: string; name: string; parentName?: string | null } | null;
   trust?: {
@@ -1012,7 +1070,8 @@ export type V1TeamDetail = {
   status: string;
   visibility: string;
   sportName?: string;
-  sport: { sportId: string; name: string };
+  /** `code` 는 상세 상단 배너의 종목 색에 쓴다(옛 응답에는 없을 수 있다 — 그때는 회색). */
+  sport: { sportId: string; name: string; code?: string };
   regionName?: string | null;
   region: { regionId: string; name: string; parentName?: string | null } | null;
   joinPolicy?: 'approval_required' | 'closed';
@@ -1030,6 +1089,8 @@ export type V1TeamDetail = {
   trustState?: TrustState | 'none';
   version?: string;
   membersVisibilityEnabled: boolean;
+  /** 팀 기록(팀 전적·선수 기록) 공개. 꺼져 있으면 팀원만 본다. 옛 응답에는 없을 수 있어 비면 공개로 본다. */
+  recordsVisibilityEnabled?: boolean;
   canViewMembers: boolean;
   profile: {
     logoUrl: string | null;
@@ -1050,6 +1111,8 @@ export type V1TeamDetail = {
     joinPolicy: string;
     memberGoalCount: number | null;
     membershipFee?: number | null;
+    /** 홈구장. 정하지 않았으면 null. */
+    homePlace?: V1PlaceView | null;
   };
   owner: {
     userId: string;
@@ -1064,6 +1127,12 @@ export type V1TeamDetail = {
   }>;
   memberCount: number;
   managerCount: number;
+  /** 최근 3개월 공개·공식 경기 수 — 목록 카드와 같은 기준. 옛 응답에는 없을 수 있다(그때 화면은 그 칸을 '—'로 둔다). */
+  recentMatchCount?: number;
+  /** 팀을 만든 시각(ISO). 3개월 미만이면 화면이 '신생팀' 배지를 단다. 옛 응답에는 없을 수 있다. */
+  createdAt?: string;
+  /** 지금 열린 팀원 모집. 꺼져 있거나 끝났으면 null 이다. 옛 응답에는 없을 수 있다. */
+  recruitment?: (V1TeamRecruitmentSummary & { applicantCount?: number }) | null;
   trust: {
     trustState: TrustState;
     score: number | null;
@@ -1083,6 +1152,56 @@ export type V1TeamDetail = {
   dissolution?: V1TeamDissolutionInfo | null;
 };
 
+/** 모집 나이대 코드(2026-12-19). */
+export type V1RecruitmentAgeGroup = 'teens' | '20s' | '30s' | '40s' | '50_plus';
+export type V1RecruitmentGender = 'male' | 'female';
+
+/** 팀 상세·목록에 실리는 열린 모집. positions·ageGroups 가 비어 있으면 '무관'이다. */
+export type V1TeamRecruitmentSummary = {
+  positions: string[];
+  ageGroups: V1RecruitmentAgeGroup[];
+  /** null 이면 '성별 무관'. */
+  gender?: V1RecruitmentGender | null;
+  message: string | null;
+  startedAt: string;
+  endsAt: string;
+};
+
+/** 모집을 켤 수 없는 이유 — 정원 마감·가입 닫힘·활동 중이 아닌 팀. */
+export type V1TeamRecruitmentLockReason = 'TEAM_FULL' | 'JOIN_CLOSED' | 'TEAM_NOT_ACTIVE';
+
+/** GET·POST·PATCH /teams/:teamId/recruitment(·/close) — 운영진의 모집 설정 시트가 읽는 값. */
+export type V1TeamRecruitmentManager = {
+  teamId: string;
+  /** scheduled = 시작일이 아직 오지 않은 모집(방문자에게는 안 보인다). */
+  status: 'open' | 'scheduled' | 'closed';
+  lockedReason: V1TeamRecruitmentLockReason | null;
+  /** 꺼져 있어도 지난번 포지션·나이대·문구가 남아 있다(다시 켤 때 채워 둔다). */
+  positions: string[];
+  ageGroups: V1RecruitmentAgeGroup[];
+  gender?: V1RecruitmentGender | null;
+  message: string | null;
+  startedAt: string | null;
+  endsAt: string | null;
+  /** 모집 기간(KST 'YYYY-MM-DD', 마감일 포함). 모집 중·예정일 때만 있다. */
+  startDate: string | null;
+  endDate: string | null;
+  closedAt: string | null;
+  closedReason: string | null;
+  /** 이 종목의 포지션. 비어 있으면 포지션 칸을 그리지 않는다. */
+  positionOptions: Array<{ code: string; label: string; goalkeeper: boolean }>;
+  pendingJoinApplicationCount: number;
+};
+
+export type V1SaveTeamRecruitmentPayload = {
+  positions: string[];
+  ageGroups: V1RecruitmentAgeGroup[];
+  gender: 'any' | V1RecruitmentGender;
+  message: string;
+  startDate: string;
+  endDate: string;
+};
+
 export type V1TeamDissolutionInfo = {
   dissolvedAt: string | null;
   /** 팀장 해체(owner)만 셀프 복구 대상이고 운영팀 보관(admin)은 운영팀만 푼다. 팀장이 아닌 viewer 에게는 null. */
@@ -1100,6 +1219,8 @@ export type V1TeamCompetitionEntry = {
   status: V1TournamentStatus;
   scheduledAt: string | null;
   scheduledEndAt: string | null;
+  /** 대회·리그 장소(없으면 null). */
+  venue?: string | null;
   registrationId: string;
   registrationStatus: V1TournamentRegistrationStatus;
   playerCount: number;
@@ -1113,7 +1234,7 @@ export type V1TeamCompetitionEntries = {
   teamId: string;
   /** 보는 사람이 팀장·매니저인지 — 참가 명단은 그들만 고친다. */
   viewerCanManageRoster: boolean;
-  /** 진행 중·예정이 먼저, 종료·취소된 대회는 맨 아래. 취소된 신청은 없다. */
+  /** 공개 대회 목록과 같은 묶음 순서(진행 중 → 모집 중 → 준비 중 → 모집 마감 → 종료, 종료는 맨 아래). 취소된 신청·대회는 없다. */
   items: V1TeamCompetitionEntry[];
 };
 
@@ -1176,7 +1297,7 @@ export type V1MyDissolvedTeams = {
   restoreWindowDays: number;
 };
 
-export type V1TeamMutationPayload = {
+export type V1TeamMutationPayload = V1SchedulePlacePayload & {
   sportId: string;
   regionId: string;
   name: string;
@@ -1201,6 +1322,7 @@ export type V1TeamMutationPayload = {
 export type V1TeamUpdatePayload = V1TeamMutationPayload & {
   version: string;
   membersVisibilityEnabled?: boolean;
+  recordsVisibilityEnabled?: boolean;
 };
 
 export type V1TeamMutationResult = {
@@ -1211,6 +1333,7 @@ export type V1TeamMutationResult = {
   updatedAt?: string;
   version?: string;
   membersVisibilityEnabled?: boolean;
+  recordsVisibilityEnabled?: boolean;
   detailRoute: string;
   manageRoute?: string;
 };
@@ -1342,11 +1465,12 @@ export type V1TeamMembersPage = {
 // 문서의 예전 프로즈(attending|not_attending|undecided 등)가 아니라 아래 값이 실제 계약이다.
 
 export type V1ScheduleType = 'MATCH' | 'TRAINING' | 'EVENT';
-export type V1ScheduleVisibility = 'TEAM' | 'MEMBERS' | 'PUBLIC';
+/** PRIVATE(비공개) = 팀장·매니저만. TEAM·MEMBERS = 팀 내 공개(팀원), PUBLIC = 누구나. */
+export type V1ScheduleVisibility = 'TEAM' | 'MEMBERS' | 'PUBLIC' | 'PRIVATE';
 export type V1ScheduleState = 'SCHEDULED' | 'CANCELLED' | 'COMPLETED';
 /** WAITLISTED는 서버가 용량 초과 시에만 부여하는 파생 상태 — 클라이언트가 직접 설정할 수 없다. */
-export type V1AttendanceStatus = 'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED';
-export type V1ClientSettableAttendanceStatus = 'GOING' | 'MAYBE' | 'NOT_GOING';
+export type V1AttendanceStatus = 'GOING' | 'NOT_GOING' | 'WAITLISTED';
+export type V1ClientSettableAttendanceStatus = 'GOING' | 'NOT_GOING';
 export type V1GuestRecruitmentVisibility = 'MEMBERS' | 'PUBLIC';
 /** FILLED은 approvedCount === slots일 때 서버가 파생하는 상태 — 클라이언트가 설정할 수 없다. */
 export type V1GuestRecruitmentState = 'OPEN' | 'CLOSED' | 'FILLED';
@@ -1366,6 +1490,10 @@ export type V1TeamScheduleSummary = {
   state: V1ScheduleState;
   version: number;
   teamMatchId: string | null;
+  /** 팀 내 경기(자체전)가 만든 일정이면 그 경기 id. */
+  internalMatchId?: string | null;
+  /** 팀 내 경기가 만든 일정. 경기를 지워 남은 취소 일정도 true(이때 internalMatchId 는 null). */
+  isInternalMatch?: boolean;
   linkedMatch: { teamMatchId: string; tournamentId: string | null; leagueId: string | null } | null;
   /**
    * 매치 ↔ 팀일정 연동: type이 'MATCH'일 때만 유효한 파생 필드 — TeamMatch.approvedApplicantTeamId
@@ -1375,10 +1503,20 @@ export type V1TeamScheduleSummary = {
   matchConfirmed: boolean | null;
   goingCount: number;
   waitlistedCount: number;
+  /** 훈련·이벤트의 장소. 없으면 장소 미정. */
+  place?: V1PlaceView | null;
+};
+
+/**
+ * `GET /teams/:teamId/schedules` 의 한 줄 — 요약에 **내 참석 응답**을 더한다(`/me/schedules` 와 같은 뜻).
+ * 응답하지 않았거나 로그아웃·비회원이면 null. 옛 서버(배포 중간)는 필드를 안 보내므로 optional 로 둔다.
+ */
+export type V1TeamScheduleListItem = V1TeamScheduleSummary & {
+  myAttendanceStatus?: V1AttendanceStatus | null;
 };
 
 export type V1TeamSchedulesPage = {
-  items: V1TeamScheduleSummary[];
+  items: V1TeamScheduleListItem[];
   nextCursor: string | null;
 };
 
@@ -1397,6 +1535,12 @@ export type V1ScheduleGuestRecruitmentView = {
 
 /** GET .../schedules/:scheduleId 참가자 명단 항목 — 팀원(멤버)에게만 노출됨 */
 export type V1ScheduleAttendeeView = {
+  /** 결장 기간이라 자동으로 불참이 된 사람. */
+  absent?: boolean;
+  /** 팀장·매니저가 대신 정한 응답인지. 팀장·매니저에게만 내려온다. */
+  proxied?: boolean;
+  /** 응답 행의 버전(없으면 0). 팀장·매니저에게만 내려온다. */
+  version?: number;
   userId: string;
   nickname: string;
   profileImageUrl: string | null;
@@ -1409,7 +1553,13 @@ export type V1TeamScheduleDetail = V1TeamScheduleSummary & {
   cancelReason: string | null;
   cancelledAt: string | null;
   guestRecruitment: V1ScheduleGuestRecruitmentView | null;
-  myAttendance: { status: V1AttendanceStatus; version: number; waitlistPosition: number | null } | null;
+  myAttendance: {
+    status: V1AttendanceStatus;
+    version: number;
+    waitlistPosition: number | null;
+    /** 결장 기간이라 자동 불참이 됐거나, 결장 중인데 이 일정만 참석으로 바꾼 응답일 때 그 기간. */
+    absence?: { startsAt: string; endsAt: string } | null;
+  } | null;
   /** 활성 팀원 전체 명단(응답자+미응답자). 비멤버/공개 열람자에게는 null. */
   attendees: V1ScheduleAttendeeView[] | null;
 };
@@ -1439,7 +1589,7 @@ export type V1TeamScheduleMutationResult = {
 // `type` 은 V1ScheduleType 전체가 아니라 MATCH 를 뺀 것이다. 전체를 쓰면 서버가 422
 // (SCHEDULE_MATCH_TYPE_SYSTEM_ONLY)로 거부할 payload 를 프런트가 타입 검사 통과시킨 채
 // 만들어낼 수 있다 — 계약 불일치를 컴파일 시점에 막는다.
-export type V1CreateScheduleDto = {
+export type V1CreateScheduleDto = V1SchedulePlacePayload & {
   title: string;
   type: Exclude<V1ScheduleType, 'MATCH'>;
   startAt: string;
@@ -1450,7 +1600,7 @@ export type V1CreateScheduleDto = {
   visibility?: V1ScheduleVisibility;
 };
 
-export type V1UpdateScheduleDto = {
+export type V1UpdateScheduleDto = V1SchedulePlacePayload & {
   expectedVersion: number;
   title?: string;
   startAt?: string;
@@ -1480,17 +1630,6 @@ export type V1CompleteScheduleResult = {
   replayed: boolean;
 };
 
-export type V1TriggerScheduleReminderDto = {
-  kind: 'rsvp_deadline' | 'guest_recruitment_close';
-};
-
-export type V1TriggerScheduleReminderResult = {
-  jobId: string;
-  kind: 'rsvp_deadline' | 'guest_recruitment_close';
-  status: string;
-  replayed: boolean;
-};
-
 export type V1SetScheduleAttendanceDto = {
   status: V1ClientSettableAttendanceStatus;
   expectedVersion: number;
@@ -1500,8 +1639,18 @@ export type V1SetScheduleAttendanceResult = {
   status: V1AttendanceStatus;
   version: number;
   waitlistPosition: number | null;
-  counts: { going: number; maybe: number; notGoing: number; waitlisted: number };
+  counts: { going: number; notGoing: number; waitlisted: number };
   replayed: boolean;
+};
+
+/** 팀장·매니저의 대신 응답 — 미응답으로 되돌릴 수도 있다. */
+export type V1SetProxyScheduleAttendanceDto = {
+  status: V1ClientSettableAttendanceStatus | 'NO_RESPONSE';
+  expectedVersion: number;
+};
+
+export type V1SetProxyScheduleAttendanceResult = Omit<V1SetScheduleAttendanceResult, 'status'> & {
+  status: V1AttendanceStatus | 'NO_RESPONSE';
 };
 
 export type V1CreateGuestRecruitmentDto = {
@@ -1573,9 +1722,15 @@ export type V1MySchedulePage = {
   nextCursor: string | null;
 };
 
+/** 공개 목록이 행을 담는 상태 묶음(서버 순서: 진행 중 → 신청 가능 → 경기 예정 → 신청 마감 → 끝난 경기 → 일정 미정). */
+export type V1TeamMatchListGroup = 'live' | 'open' | 'scheduled' | 'closed' | 'ended' | 'unscheduled';
+
 export type V1TeamMatch = Omit<V1Match, 'status' | 'displayState'> & {
   status: V1TeamMatchApiStatus;
   listImageUrl?: string | null;
+  /** `GET /team-matches` 항목에만 실린다. 이 행이 든 상태 묶음과, 활동 지역 우선에서 그 안의 "내 지역" 하위 묶음 여부. */
+  listGroup?: V1TeamMatchListGroup;
+  listPreferredRegion?: boolean;
   /** Server-clock derived friendly-match progress; raw matched status remains the permission contract. */
   isLive?: boolean;
   teamMatchId?: string;
@@ -1736,6 +1891,8 @@ export type V1TeamMatchMutationPayload = {
   rulesText?: string | null;
   /** 1/2개의 기간만 저장한다. 생략하면 생성 기본값 또는 기존 pin을 유지한다. */
   periods?: readonly V1TeamMatchPeriodInput[];
+  /** 팀 파울 경고 기준(개). null = 기본값(5개). 수정 요청에서 생략은 유지, null은 기본값으로 되돌리기. */
+  teamFoulThreshold?: number | null;
   minLevelCode?: string | null;
   maxLevelCode?: string | null;
   genderRule?: string | null;
@@ -1792,6 +1949,8 @@ export type V1TeamMatchEdit = {
     matchFormat?: string | null;
     matchStyle?: string[];
     uniformColor?: string | null;
+    /** 팀 파울 경고 기준(개). null = 기본값(5개). 구버전 응답에는 없다. */
+    teamFoulThreshold?: number | null;
   };
   status: V1TeamMatchApiStatus;
   version: string;
@@ -1864,9 +2023,7 @@ export type V1TeamMatchApplicationsPage = {
 // ─── Task 17: Game aggregate + team result revisions (docs/api/domains/games.md) ───
 
 export type V1GameSourceType = 'TEAM_MATCH' | 'TOURNAMENT_FIXTURE';
-// `V1GameState`는 아래 Task 18 블록에 `V1_GAME_STATES` 상수와 함께 선언돼 있다.
-// 머지 과정에서 양쪽 브랜치가 각각 같은 유니온을 추가해 중복 선언(TS2300)이
-// 발생했으므로, 문서 주석과 상수를 함께 갖춘 쪽만 단일 정의로 남긴다.
+// `V1GameState`는 아래 Task 18 블록에 한 번만 선언돼 있다 — 같은 유니온을 다시 선언하면 TS2300 이다.
 export type V1GameResultRevisionState =
   | 'DRAFT'
   | 'SUBMITTED'
@@ -2096,6 +2253,7 @@ export type V1DecideGameResultRevisionPayload = {
 };
 
 export type V1GameRevisionMutationResult = {
+  replacement?: { fixtureId: string; gameId: string };
   gameId: string;
   state: V1GameState;
   version: number;
@@ -2226,7 +2384,7 @@ export type V1TeamMatchLineup = {
   }>;
 };
 
-export type V1TeamMatchRsvpStatus = 'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED' | 'NO_RESPONSE';
+export type V1TeamMatchRsvpStatus = 'GOING' | 'NOT_GOING' | 'WAITLISTED' | 'NO_RESPONSE';
 
 export type V1TeamMatchLineupOpponentSummary = {
   teamName: string | null;
@@ -2520,6 +2678,12 @@ export type V1ChatRoom = {
   };
   /** 연결된 개인매치가 취소됐으면 true(그 외·다른 방 종류는 false). */
   linkedTargetCancelled: boolean;
+  /**
+   * The list's order keys, as the server sorts: `lastMessageAt` newest first (null last), then `createdAt` newest first,
+   * then `roomId` descending. `lastMessage` is the viewer's last visible message and can be older than `lastMessageAt`.
+   */
+  lastMessageAt: string | null;
+  createdAt: string;
   lastMessage: {
     messageId: string;
     contentPreview: string;
@@ -2529,7 +2693,15 @@ export type V1ChatRoom = {
   pinned: boolean;
   muted: boolean;
   mutedUntil?: string | null;
+  /** Same rule as `V1ChatRoomDetail.canLeave`; a list row offers "leave" only when this is true. */
+  canLeave: boolean;
 };
+
+/** `GET /chat/rooms`. With `section=active`, `endedCount` is how many rooms the collapsed "ended matches" group holds. */
+export type V1ChatRoomList = CursorPage<V1ChatRoom> & { endedCount?: number };
+
+/** `GET .../messages?direction=after&receiptsFrom=` — one of the viewer's own messages and its current unread count. */
+export type V1ChatMessageReceipt = { messageId: string; unreadCount: number };
 
 export type V1ChatMessage = {
   messageId: string;
@@ -2543,17 +2715,24 @@ export type V1ChatMessage = {
   content: string | null;
   /** 사진 메시지의 업로드 경로(`/uploads/...`). 숨김·삭제 메시지이거나 업로드가 지워졌으면 null (Task 181). */
   imageUrl?: string | null;
-  /** 일정·매치 공유 카드(보낼 때 스냅숏). 숨김·삭제 메시지면 null (Task 181 ②). */
+  /**
+   * Share card: the stored snapshot with the read-time state (`live`) on top. Null for a hidden or deleted message.
+   * A `text` message carries one too when its address became a card (`source: 'link'`); `content` is then the original text.
+   */
   shareCard?: V1ChatShareCard | null;
   /** 파일 메시지(이름·크기만). 받기는 참여자 인증 경로 — `chatMessageFileUrl`. 숨김·삭제면 null (Task 181 ③). */
   file?: V1ChatFile | null;
   status: string;
   sentAt: string;
   mine: boolean;
+  /** The `X-Client-Message-Id` the viewer sent it with; null on others' messages and on sends that named none. */
+  clientMessageId?: string | null;
   unreadCount?: number;
 };
 
 export type V1ChatComposerBlockedReason = 'MATCH_CANCELLED' | 'PARTICIPANTS_NOT_CONFIRMED';
+
+export type V1ChatLeaveBlockedReason = 'PLATFORM_OPERATOR_REQUIRED' | 'TEAM_CHAT_LEAVE_NOT_ALLOWED' | 'TEAM_CONTACT_ACTIVE';
 
 export type V1ChatRoomDetail = {
   roomId: string;
@@ -2564,6 +2743,9 @@ export type V1ChatRoomDetail = {
   linkedTarget: V1ChatRoom['linkedTarget'];
   /** 방은 열려 있어도 보내기가 막힌 이유. 개인 매치 방에만 값이 생긴다. */
   composer: { canSend: boolean; blockedReason: V1ChatComposerBlockedReason | null };
+  /** Whether the member may leave the room. When not, the reason is the code that `POST /chat/rooms/:roomId/leave` refuses with. */
+  canLeave: boolean;
+  leaveBlockedReason: V1ChatLeaveBlockedReason | null;
   me: {
     participantId: string | null;
     status: string;
@@ -2572,11 +2754,6 @@ export type V1ChatRoomDetail = {
     lastReadMessageId: string | null;
     visibleFromAt?: string | null;
   };
-  participants: Array<{
-    userId: string;
-    displayName: string;
-    role: string;
-  }>;
 };
 
 export type V1ChatRoomResolveResult = {
@@ -2586,13 +2763,59 @@ export type V1ChatRoomResolveResult = {
   route: string;
 };
 
-export type V1ChatShareKind = 'team_schedule' | 'match';
+/** What the + panel can send (`share: { kind, targetId }`). */
+export type V1ChatSharePickableKind = 'team_schedule' | 'match' | 'team_match' | 'team';
+
+/** Every kind a card can have. Mirrors the server's `ChatShareKind`; the last four exist only from a pasted Teameet address. */
+export type V1ChatShareKind = V1ChatSharePickableKind | 'team_invite' | 'tournament' | 'fixture' | 'player_card';
 
 export type V1ChatFile = { name: string; size: number; mimeType: string };
 
 /** `POST /uploads/files` — 채팅 파일 업로드 결과. 공개 URL 은 없다. */
 export type V1ChatFileUploadResult = { fileId: string; name: string; size: number; mimeType: string };
 
+export type V1ChatShareLiveState =
+  | 'open' | 'closing_soon' | 'closed' | 'matched' | 'live' | 'ended' | 'scheduled'
+  | 'cancelled' | 'expired' | 'revoked' | 'dissolved' | 'unavailable';
+
+/** What the read-time overlay says about the target right now. */
+export type V1ChatShareCardLive = {
+  state: V1ChatShareLiveState;
+  /** True for `closed | expired | cancelled | revoked | unavailable` — drawn as one line. */
+  collapsed: boolean;
+  /** match: confirmed participants; team: members (`total` is null when the team has no member goal). */
+  capacity: { filled: number; total: number | null } | null;
+  /** Application, recruitment or RSVP deadline. */
+  deadlineAt: string | null;
+  /** Official result of a competition fixture only; null when its public policy hides scores. */
+  score: { home: number; away: number } | null;
+  recruitment: { positions: string[]; ageGroups: string[]; gender?: V1RecruitmentGender | null; message: string | null; endsAt: string } | null;
+  guest: { state: 'OPEN' | 'CLOSED' | 'FILLED'; slots: number; closesAt: string } | null;
+  /**
+   * `player_card`: the numbers as of sharing (`expiresAt` null). `team_invite`: only `expiresAt` is meaningful, the numbers
+   * are placeholders. Null on every other kind.
+   */
+  extra: { overall: number | null; appearances: number; tier: string | null; expiresAt: string | null } | null;
+};
+
+/**
+ * A team schedule card read by an active member in that team's own room: the viewer's current answer and whether answering is
+ * still open (the schedule is upcoming and its RSVP deadline has not passed). The answer goes to
+ * `PUT /teams/:teamId/schedules/:scheduleId/attendance/me`, with `response.version` (0 before the first answer) as `expectedVersion`.
+ */
+export type V1ChatShareRsvp = {
+  teamId: string;
+  open: boolean;
+  response: { status: V1AttendanceStatus; version: number; waitlistPosition: number | null } | null;
+};
+
+export type V1ChatShareViewerCode = 'host' | 'participant' | 'requested' | 'approved' | 'rejected' | 'team_member' | 'team_operator';
+
+/**
+ * `ChatShareCardView`: the share card of a message from the list, the POST response and `chat:message`.
+ * `live` is null only on the room-level snapshot of a socket/POST payload — such a card is replaced by refetching the
+ * room's messages. `route` is always a same-origin path string; a card the viewer cannot see points at the kind's list page.
+ */
 export type V1ChatShareCard = {
   kind: V1ChatShareKind;
   targetId: string;
@@ -2600,15 +2823,27 @@ export type V1ChatShareCard = {
   startAt: string | null;
   place: string | null;
   sub: string | null;
-  /** 같은 출처 경로(`/team-matches/:id` · `/teams/:teamId/schedules/:id` · `/matches/:id`). */
   route: string;
+  source: 'pick' | 'link';
+  sport: { code: string } | null;
+  image: { url: string; shape: 'wide' | 'avatar' } | null;
+  live: V1ChatShareCardLive | null;
+  viewer: { code: V1ChatShareViewerCode } | null;
+  /** Only a team schedule card read by an active member in that team's room; null everywhere else. */
+  rsvp: V1ChatShareRsvp | null;
 };
 
 export type V1ChatMessageSendResult = {
   messageId: string;
   roomId: string;
+  senderUserId: string;
+  /** Same shape as the message list's `sender`, so a recipient can draw the bubble without reading the room. */
+  sender: V1ChatMessage['sender'];
+  /** The `X-Client-Message-Id` of the request that sent it; null when the request named none. */
+  clientMessageId: string | null;
   messageType?: 'text' | 'image' | 'share' | 'file';
-  content: string;
+  /** null when a retried send replays a message that has since been hidden or deleted. */
+  content: string | null;
   imageUrl?: string | null;
   shareCard?: V1ChatShareCard | null;
   file?: V1ChatFile | null;
@@ -2627,6 +2862,7 @@ export type V1ChatRoomMeUpdate = {
 export type V1ChatRoomLeaveResult = {
   roomId: string;
   status: string;
+  leftAt: string;
 };
 
 export type V1Notification = {
@@ -2641,11 +2877,21 @@ export type V1Notification = {
   };
   status: 'created' | 'read';
   readAt: string | null;
+  /** 이 행에 합쳐진 건수. 채팅 알림은 방마다 안 읽은 행 하나에 새 메시지를 합치고, 다른 알림은 1 이다. */
+  mergedCount: number;
   createdAt: string;
 };
 
 export type V1NotificationsPage = CursorPage<V1Notification> & {
   unreadCount: number;
+};
+
+/** `POST /notifications/:id/opened` — 푸시를 눌러 들어온 첫 기록. `type` 은 목록의 `type` 과 같다. */
+export type V1NotificationPushOpen = {
+  notificationId: string;
+  type: string;
+  pushOpenedAt: string;
+  readAt: string | null;
 };
 
 export type V1NotificationPreferences = {
@@ -2842,7 +3088,31 @@ export type V1Settings = {
     noticeEnabled: boolean;
     marketingEnabled: boolean;
   };
+  marketingConsent: V1MarketingConsentState;
+  alimtalk: V1AlimtalkSettings;
 };
+
+/**
+ * 카카오 알림톡 상태(`GET /me/settings`). 알림톡이 꺼져 있으면 `available: false` 와 중립값이다.
+ * 안내는 `available` · `maskedPhone` 있음 · `hasPushDevice` 없음이 모두 맞을 때만 보인다.
+ */
+export type V1AlimtalkSettings = {
+  available: boolean;
+  /** `010-****-1234`. 인증된 번호가 있을 때만 값이 있다. */
+  maskedPhone: string | null;
+  /** 웹 푸시 구독이나 앱 기기가 하나라도 있다. */
+  hasPushDevice: boolean;
+};
+
+/** 광고성 정보 수신 동의. `consentedAt` 이 있을 때만 동의 기록이 있는 것이다. */
+export type V1MarketingConsentState = {
+  marketingEnabled: boolean;
+  consentedAt: string | null;
+  source: 'signup' | 'settings' | null;
+  nextReconfirmDueAt: string | null;
+};
+
+export type V1MarketingConsentUpdate = V1MarketingConsentState & { processedAt: string };
 
 export type V1HomeRecommendation = {
   matchId: string;
@@ -2940,6 +3210,13 @@ export type V1AdminGlobalSearchTeamHit = {
   status: string;
 };
 
+export type V1AdminGlobalSearchTournamentHit = {
+  tournamentId: string;
+  label: string;
+  sublabel: string | null;
+  status: V1TournamentStatus;
+};
+
 export type V1AdminGlobalSearchMatchHit = {
   matchId: string;
   label: string;
@@ -2950,6 +3227,7 @@ export type V1AdminGlobalSearchMatchHit = {
 export type V1AdminGlobalSearchResult = {
   users: V1AdminGlobalSearchUserHit[];
   teams: V1AdminGlobalSearchTeamHit[];
+  tournaments: V1AdminGlobalSearchTournamentHit[];
   matches: V1AdminGlobalSearchMatchHit[];
 };
 
@@ -2977,7 +3255,8 @@ export type V1AdminOverview = {
 
 export type V1AdminLog = {
   actionLogId: string;
-  adminUserId: string;
+  adminUserId: string | null;
+  actorUserId?: string | null;
   actionType: string;
   targetType: string;
   targetId: string;
@@ -3140,6 +3419,8 @@ export type V1CurrentTermsItem = {
   content: string;
   changeSummary: string | null;
   requirement: V1ManagedTermsRequirement;
+  /** 가입 화면에만 나오는 광고성 정보 수신 동의 항목(코드 signup_marketing). 기존 회원 재동의에는 나오지 않는다. */
+  marketingConsent: boolean;
   displayOrder: number;
   requiresReconsent: boolean;
   enforcementAt: string | null;
@@ -3160,6 +3441,23 @@ export type V1CurrentTerms = {
 };
 export type V1CurrentSignupTermsItem = V1CurrentTermsItem;
 export type V1CurrentSignupTerms = V1CurrentTerms & { context: 'signup' };
+
+/** 처리방침 변경 안내 한 줄(`GET /terms/privacy-notice` 의 notice.items). icon 은 서버가 정한 그림 이름이다. */
+export type V1PrivacyNoticeItem = { icon: string; title: string; body: string };
+
+export type V1PrivacyNotice = {
+  documentId: string;
+  policyCode: string;
+  version: string;
+  title: string;
+  effectiveAt: string | null;
+  changeSummary: string | null;
+  items: V1PrivacyNoticeItem[];
+};
+
+export type V1PrivacyNoticeStatus = { required: boolean; notice: V1PrivacyNotice | null };
+
+export type V1PrivacyNoticeAcknowledgement = { documentId: string; acknowledgedAt: string };
 
 export type V1AdminPopupStatus = 'draft' | 'published' | 'archived';
 
@@ -3292,12 +3590,20 @@ export type V1AdminReportedTeamRow = {
   lastReportedAt: string | null;
 };
 
+/** 후기 신고(`relatedType: 'review'`)의 후기를 쓴 쪽 — 어드민이 작성자 상세로 가는 링크용. 후기가 없어졌으면 문의의 relatedReview 가 null 이다. */
+export type V1AdminRelatedReview = {
+  reviewId: string;
+  reviewerUser: { userId: string; name: string | null };
+  reviewerTeam: { teamId: string; name: string } | null;
+};
+
 export type V1AdminInquiryDetail = V1AdminInquiryRow & {
   body: string;
   contact: string | null;
   replies: V1AdminInquiryReply[];
-  /** 신고(`category: 'report'`) 문의만 채워진다 — 그 외 문의·대상 팀 조회 실패 시 null. */
+  /** 신고(`category: 'report'`) 문의만 채워진다 — 그 외 문의·대상 팀 조회 실패 시 null. 후기 신고에는 대상 팀을 정하지 않아 항상 null 이다. */
   reportedTeam: V1AdminReportedTeamSummary | null;
+  relatedReview: V1AdminRelatedReview | null;
 };
 
 export type V1AdminInquiryReplyPayload = {
@@ -3710,6 +4016,12 @@ export type V1AdminOpsSummary = {
 export type V1AdminMonitoringSummary = {
   /** 최근 24시간에 활동한 에러 그룹 수(lastSeenAt 기준, 발생 총량 아님). */
   errorsLast24h: number;
+  server5xxToday: number;
+  recentServer5xx: { start: string; count: number }[];
+  server5xxTrend: { hour: string; count: number }[];
+  topServer5xxRoutes: { route: string | null; count: number }[];
+  lastServerErrorAt: string | null;
+  lastClientErrorAt: string | null;
   /** 미확인(acknowledgedAt null) 웹 푸시 실패 누적. */
   pushUnacked: number;
   /** 미확인 SMS·인증 실패 누적. */
@@ -3761,11 +4073,14 @@ export type V1AdminErrorLogListItem = {
   message: string;
   occurrenceCount: number;
   releaseSha: string | null;
+  latestReleaseSha: string | null;
+  newInCurrentRelease: boolean;
   firstSeenAt: string;
   lastSeenAt: string;
 };
 
 export type V1AdminErrorLogDetail = V1AdminErrorLogListItem & {
+  requestSamples: { id: string; at: string }[];
   stack: string | null;
   requestBody: unknown;
   requestHeaders: unknown;
@@ -3836,49 +4151,14 @@ export type V1SetSimplifiedOperationFlagGatePayload = {
 };
 
 // ---------------------------------------------------------------------------
-// Admin — manual web push send
+// Admin — push campaign audience terms
 // ---------------------------------------------------------------------------
 
-export type V1AdminPushSendTarget = 'user' | 'broadcast';
+/** user = 한 명, broadcast = 전체 회원, competition = 대회·리그 참가 확정 팀의 팀원 */
+export type V1AdminPushSendTarget = 'user' | 'broadcast' | 'competition';
 
-export type V1AdminPushSendPayload = {
-  target: V1AdminPushSendTarget;
-  /** target === 'user'일 때만 필수 */
-  userId?: string;
-  title: string;
-  body?: string;
-  url?: string;
-};
-
-export type V1AdminPushSendResult = {
-  /** 발송은 끝났지만 감사 이력 저장이 실패한 경우. 재발송하지 않는다. */
-  historyRecorded?: false;
-  /** 인앱 알림을 만든 수신자 수. 웹 푸시 도달과는 별개다. */
-  sent: number;
-  skipped: number;
-  failed: number;
-  /**
-   * 웹 푸시 결과. 서버 구버전 응답에는 없을 수 있어 optional 로 둔다.
-   * subscriptions 가 0이면 푸시로는 아무 데도 가지 않았다는 뜻이다.
-   */
-  push?: {
-    subscriptions: number;
-    delivered: number;
-    failed: number;
-    disabled: boolean;
-    /**
-     * 앱 기기(APNs / FCM) 결과. 웹과 나란히 온다 — 합치면 폰이 받았다는 사실이 깨진 브라우저
-     * 구독에 가려진다. 이 필드가 생기기 전 서버의 응답(또는 그때 저장된 브로드캐스트 재생
-     * 응답)에는 없으므로 optional.
-     */
-    native?: {
-      devices: number;
-      delivered: number;
-      failed: number;
-      disabled: boolean;
-    };
-  };
-};
+/** 성별 조건 — 고르면 그 성별과 성별 미입력 회원이 받는다. 안 고르면 구분 없이 모두. */
+export type V1AdminPushGender = 'male' | 'female';
 
 // ---------------------------------------------------------------------------
 // Upload
@@ -3974,7 +4254,7 @@ export type V1PlayerEligibilityStatus = 'non_pro' | 'pro' | 'needs_review';
  */
 export type V1PlayerEligibilityMethod = 'joinkfa' | 'certificate' | 'self_presented' | 'self_declared' | 'other';
 
-export type V1TournamentGroupPhase = 'group' | 'round64' | 'round32' | 'round16' | 'round12' | 'quarter' | 'semi' | 'final' | 'third_place';
+export type V1TournamentGroupPhase = 'group' | 'round128' | 'round64' | 'round32' | 'round16' | 'round12' | 'quarter' | 'semi' | 'final' | 'third_place' | 'fifth_place';
 
 export type V1AnnouncementAudience =
   | 'public'
@@ -4094,6 +4374,15 @@ export type V1StageTieBreakView = {
   stages: V1StageTieBreakItem[];
 };
 
+/** 전광판(전체 화면 보기)에서 관전자에게 허용할 표시 항목. 생략된 키는 허용(`true`), null·미설정은 모두 허용이다. */
+export type V1ScoreboardDisplayOptions = {
+  standing?: boolean;
+  fouls?: boolean;
+  cards?: boolean;
+  scorers?: boolean;
+  clock?: boolean;
+};
+
 /** Serialized by TournamentsAdminService.serialize — admin view (includes bank / player range) */
 export type V1Tournament = {
   sixTeamMode?: boolean;
@@ -4102,6 +4391,8 @@ export type V1Tournament = {
   canRevertStart?: boolean;
   /** 관리자 상세 응답: null이면 형식 변경 가능. */
   formatChangeBlockedReason?: string | null;
+  /** 관리자 상세 응답: null이면 종목 변경 가능. */
+  sportChangeBlockedReason?: string | null;
   /** 지금 쓰는 동점 순서(항상 7칸). 안 고른 대회는 기본 순서다. */
   tieBreakOrder: V1TournamentTieBreakOrder;
   /** 관리자 상세 응답: null이면 동점 순서 변경 가능, 이 순서를 상속한 단계에 확정 결과가 있으면 한국어 사유. */
@@ -4183,6 +4474,7 @@ export type V1Tournament = {
   entryFee: number;
   prizePool: number | null;
   prizeSummary: string | null;
+  finalRankingLimit?: number | null;
   prizeBreakdown: string | null;
   promoHomeEnabled: boolean;
   promoHomeTitle: string | null;
@@ -4211,6 +4503,12 @@ export type V1Tournament = {
   yellowAccumulationLimit: number | null;
   /** 퇴장 1장당 출전정지 경기 수. null = 미적용. */
   redCardSuspensionMatches: number | null;
+  /** 팀 파울 경고 기준(개). null = 기본값(5개). 구버전 응답에는 없다. */
+  teamFoulThreshold?: number | null;
+  /** 진행 중인 경기의 팀 파울을 관전 화면에 보여줄지. 구버전 응답에는 없다(없으면 켜짐으로 본다). */
+  showTeamFouls?: boolean;
+  /** 전광판(전체 화면 보기)에서 관전자에게 허용할 표시 항목. null·생략은 모두 허용(기본값)이다. */
+  scoreboardDisplayOptions?: V1ScoreboardDisplayOptions | null;
   rulesText: string | null;
   refundPolicyText: string | null;
   registrationCount: number;
@@ -4357,6 +4655,8 @@ export type V1TournamentFixture = {
    * 어드민 화면이 이 원본 어휘에 의존하므로 타입은 넓게 유지한다.
    */
   status: string;
+  /** 경기 행(TeamMatch)의 마지막 갱신 시각. 공개 대회 상세 응답에 실린다 — 사이트맵은 결과 확정 시각이 없을 때 이 값을 lastmod 로 쓴다. */
+  updatedAt?: string;
   /**
    * `V1Game.state` 우선으로 파생한 공개 진행 상태. 서버의
    * `publicFixtureStatus()`(`PublicFixtureStatus`) 반환 타입과 1:1 대응하며, 공개 일정
@@ -4505,6 +4805,7 @@ export type V1TournamentDetail = {
   entryFeeConfigured: boolean;
   prizePool: number | null;
   prizeSummary: string | null;
+  finalRankingLimit?: number | null;
   prizeBreakdown: string | null;
   promoHomeEnabled: boolean;
   promoHomeTitle: string | null;
@@ -4531,6 +4832,12 @@ export type V1TournamentDetail = {
   yellowAccumulationLimit: number | null;
   /** 퇴장 1장당 출전정지 경기 수. null = 미적용. */
   redCardSuspensionMatches: number | null;
+  /** 팀 파울 경고 기준(개). null = 기본값(5개). 구버전 응답에는 없다. */
+  teamFoulThreshold?: number | null;
+  /** 진행 중인 경기의 팀 파울을 관전 화면에 보여줄지. 구버전 응답에는 없다(없으면 켜짐으로 본다). */
+  showTeamFouls?: boolean;
+  /** 전광판(전체 화면 보기)에서 관전자에게 허용할 표시 항목. null·생략은 모두 허용(기본값)이다. */
+  scoreboardDisplayOptions?: V1ScoreboardDisplayOptions | null;
   rulesText: string | null;
   refundPolicyText: string | null;
   confirmedCount: number;
@@ -4951,6 +5258,7 @@ export type BracketTemplateInput =
       legs: 1 | 2;
       thirdPlace: boolean;
       lowerBracket?: boolean;
+      fifthPlace?: boolean;
     }
   | { kind: 'league'; teamCount: number; legs: 1 | 2 };
 
@@ -4958,7 +5266,7 @@ export type FlexibleBracketInput = {
   sixTeamMode?: boolean;
   schemaVersion: 2; kind: 'knockout' | 'group_knockout'; size?: number; participantCount: number;
   groups?: { name: string; capacity: number; advanceCount: number; legs?: 1 | 2 }[];
-  legs?: 1 | 2; thirdPlace: boolean; drawSeed: number; seedPolicy: 'random' | 'seeded'; registrationIds?: Array<string | null>;
+  legs?: 1 | 2; thirdPlace: boolean; fifthPlace?: boolean; drawSeed: number; seedPolicy: 'random' | 'seeded'; registrationIds?: Array<string | null>;
 };
 export type FlexibleBracketPreview = {
   warnings?: string[];
@@ -5137,6 +5445,9 @@ export type V1AdminContentAsset = {
   assetId: string;
   url: string;
   status: 'temporary' | 'attached';
+  /** 서버가 파일 머리에서 읽은 화면 크기(EXIF 방향 반영). 읽지 못하면 null. */
+  width: number | null;
+  height: number | null;
 };
 
 export type V1AdminRegistrationListPage = {
@@ -5212,6 +5523,7 @@ export type V1CreateTournamentPayload = {
   /** 리그 대회에서 각 팀이 보장받아야 할 최소 경기 수. null은 저장된 제한을 지운다. */
   minMatchesPerTeam?: number | null;
   entryFee?: number;
+  finalRankingLimit?: number | null;
   prizePool?: number | null;
   prizeSummary?: string | null;
   prizeBreakdown?: string | null;
@@ -5242,12 +5554,19 @@ export type V1CreateTournamentPayload = {
   yellowAccumulationLimit?: number | null;
   /** 퇴장 1장당 출전정지 경기 수. 생략·null = 미적용. */
   redCardSuspensionMatches?: number | null;
+  /** 팀 파울 경고 기준(개). 생략·null = 기본값(5개). 수정 요청에서 생략은 유지, null은 기본값으로 되돌리기. */
+  teamFoulThreshold?: number | null;
+  /** 진행 중인 경기의 팀 파울을 관전 화면에 보여줄지. 생략 = 생성 시 켜짐, 수정 시 유지. */
+  showTeamFouls?: boolean;
+  /** 전광판(전체 화면 보기)에서 관전자에게 허용할 표시 항목. 생략·null = 모두 허용(기본값). */
+  scoreboardDisplayOptions?: V1ScoreboardDisplayOptions | null;
   rulesText?: string | null;
   refundPolicyText?: string | null;
 };
 
 export type V1UpdateTournamentPayload = Omit<
   Partial<V1CreateTournamentPayload>,
+  | 'genderCategory'
   | 'genderMinMale'
   | 'genderMaxMale'
   | 'genderMinFemale'
@@ -5262,6 +5581,8 @@ export type V1UpdateTournamentPayload = Omit<
   | 'rulesText'
   | 'refundPolicyText'
 > & {
+  /** null = 성별 구분 없음으로 되돌린다. */
+  genderCategory?: V1TournamentGenderCategory | null;
   genderMinMale?: number | null;
   genderMaxMale?: number | null;
   genderMinFemale?: number | null;
@@ -5276,6 +5597,8 @@ export type V1UpdateTournamentPayload = Omit<
   bankHolder?: string | null;
   rulesText?: string | null;
   refundPolicyText?: string | null;
+  /** 전광판(전체 화면 보기)에서 관전자에게 허용할 표시 항목. 생략·null = 모두 허용(기본값). */
+  scoreboardDisplayOptions?: V1ScoreboardDisplayOptions | null;
   /** 동시 편집 CAS — 폼을 불러온 시점 V1Tournament.updatedAt을 그대로 되돌려 보낸다. */
   expectedVersion: string;
 };
@@ -5563,8 +5886,10 @@ export type V1TeamInvitationBatchResult = {
 /** GET /teams/:teamId/invite-link — none 이면 아직 없거나(또는 다시 보여 줄 수 없어) 새로 만들면 된다. */
 export type V1TeamInviteLink = {
   teamId: string;
+  /** expired 는 만료를 없애기 전에 만든 옛 링크가 남았을 때뿐이다 — 링크는 만료되지 않는다. */
   status: 'active' | 'expired' | 'none';
   token: string | null;
+  /** null = 만료 없음 */
   expiresAt: string | null;
   createdAt: string | null;
 };
@@ -5575,7 +5900,8 @@ export type V1TeamInviteLinkIssueResult = V1TeamInviteLink & { created: boolean 
 /** GET /team-invite-links/:token — viewer 는 비로그인이면 null */
 export type V1TeamInviteLinkPreview = {
   team: { id: string; name: string; sportName: string; regionName: string | null; logoUrl: string | null };
-  expiresAt: string;
+  /** null = 만료 없음 */
+  expiresAt: string | null;
   viewer: {
     joinState: string;
     eligible: boolean;
@@ -5677,8 +6003,6 @@ export type V1PublicKakaoMapsKeyResponse = {
 /** V1Game.state — Task 18 board가 읽는 실제 상태 컬럼(V1TournamentFixture.status 아님). */
 export type V1GameState = 'SCHEDULED' | 'LIVE' | 'PAUSED' | 'ENDED' | 'CANCELLED';
 
-export const V1_GAME_STATES: readonly V1GameState[] = ['SCHEDULED', 'LIVE', 'PAUSED', 'ENDED', 'CANCELLED'];
-
 /** 대회 운영 스태프 역할. `PLATFORM_OPS`는 배정 행이 아니라 어드민 테이블에서 유래한다. */
 export type V1TournamentStaffRole = 'PLATFORM_OPS' | 'TOURNAMENT_DIRECTOR' | 'FIELD_OPERATOR' | 'SUPPORT_READONLY';
 
@@ -5696,14 +6020,9 @@ export type V1TournamentStableWarningCode = 'NO_FIELD_ASSIGNED' | 'MISSING_SCORE
 export type V1TournamentTimeRelativeWarningCode =
   | 'NO_STAFF_ASSIGNED'
   | 'LINEUP_NOT_SUBMITTED'
-  | 'RESULT_REVIEW_OVERDUE';
+  | 'RESULT_REVIEW_OVERDUE'
+  | 'START_DELAYED';
 export type V1TournamentOperationsWarningCode = V1TournamentStableWarningCode | V1TournamentTimeRelativeWarningCode;
-
-/** `?warning=` 필터는 안정(시간 무관) 코드만 받는다 — 서버가 시간 의존 코드는 400으로 거부한다. */
-export const V1_STABLE_WARNING_CODES: readonly V1TournamentStableWarningCode[] = [
-  'NO_FIELD_ASSIGNED',
-  'MISSING_SCORER',
-];
 
 /** GET /tournament-ops/tournaments/:tournamentId/operations 응답의 items[] 항목. */
 export type V1TournamentOperationsBoardItem = {
@@ -5759,14 +6078,6 @@ export type V1TournamentOperationsBoardPage = {
   nextCursor: string | null;
   watermark: string;
   liveWarnings: V1TournamentOperationsLiveWarning[];
-};
-
-export type V1TournamentOperationsBoardFilters = {
-  cursor?: string;
-  status?: V1GameState;
-  fieldId?: string;
-  warning?: V1TournamentStableWarningCode;
-  limit?: number;
 };
 
 /** GET /tournament-ops/tournaments/:tournamentId/staff 응답의 items[] 항목. */
@@ -5833,6 +6144,8 @@ export type V1MyTournamentStaffGroup = {
   tournamentTitle: string;
   tournamentStatus: V1TournamentStatus | 'on_hold';
   tournamentKind?: string | null;
+  /** 공개 대회 상세(`GET /tournaments/:id`)가 이 대회를 보여 주는가. `false` 면 그 요청은 404 다. */
+  tournamentPublic: boolean;
   assignments: V1MyTournamentStaffAssignment[];
   fixtures: V1MyTournamentStaffFixture[];
 };

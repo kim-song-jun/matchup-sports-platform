@@ -1,14 +1,16 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { UsersRound } from 'lucide-react';
 import { buildPhoneVerifyHref } from '@/components/auth/phone-verification/phone-verify-route';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
+import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { AlertBanner, Card, EmptyState, ErrorState, InfoRow, SectionTitle } from '@/components/v1-ui/primitives';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
+import { onRadioGroupKeyDown, rovingTabIndexes } from '@/components/v1-ui/roving-focus';
 import { FormattedText } from '@/components/v1-ui/formatted-text';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { getTournamentRosterNextStep } from '@/components/tournaments/tournament-roster-next-step';
@@ -16,24 +18,31 @@ import { SponsorLogoStrip } from '@/components/tournaments/tournament-sponsor-lo
 import {
   useV1Tournament,
   useV1MyTeams,
+  useV1TeamDetail,
   useV1MyRegistrations,
   useV1Registration,
   useV1CreateRegistration,
   useV1SubmitRegistration,
-  useV1AuthMe,
   useV1CurrentTerms,
 } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { trackEvent } from '@/lib/analytics';
+import { gaClick } from '@/lib/click-analytics';
 import { extractErrorMessage } from '@/lib/error-message';
 import { appRoute } from '@/lib/app-route';
-import { withFromPath } from '@/lib/session-storage';
 import { competitionDetailHref } from '@/lib/fixture-detail-route';
 import { competitionNounOf, withCompetitionNoun } from '@/lib/competition-kind';
 import { formatEntryFee } from '@/lib/date-utils';
 import { resolveRegistrationAmount } from '@/lib/tournament-registration-amount';
+import { applySubmitBlockReason } from './apply-submit-block';
 import {
+  describeTeamGenderBlock,
   filterTournamentTeamsBySport,
+  firstUnblockedTeam,
   getTournamentTeamEmptyState,
+  resolveTeamGenderBlock,
+  teamGenderBlockCue,
+  type TeamGenderBlock,
 } from '@/lib/tournament-team-eligibility';
 import {
   describeTournamentRegistrationBlock,
@@ -60,6 +69,9 @@ function normalizeMyTeams(data: ReturnType<typeof useV1MyTeams>['data']): V1MyTe
 /* ── Step indicator ── */
 
 type ApplyStep = 'team' | 'agreements' | 'payment';
+
+/** Step numbers as shown by the indicator; sent as the click `position`. */
+const APPLY_STEP_NUMBER: Record<ApplyStep, number> = { team: 1, agreements: 2, payment: 3 };
 
 /**
  * 단계 라벨은 **참가비 유무로 갈린다.**
@@ -238,12 +250,14 @@ function DesktopRailSummary({
   depositorName,
   step,
   canSubmit,
+  submitBlockReason,
   isSubmitting,
   onSubmitFromRail,
   selectedTeamId,
   hasManagerTeam,
   isCreating,
   nextBlocked,
+  nextBlockNoticeId,
   onNext,
 }: {
   tournament: V1TournamentDetail;
@@ -251,12 +265,15 @@ function DesktopRailSummary({
   depositorName: string;
   step: ApplyStep;
   canSubmit: boolean;
+  submitBlockReason: string | null;
   isSubmitting: boolean;
   onSubmitFromRail: () => void;
   selectedTeamId: string;
   hasManagerTeam: boolean;
   isCreating: boolean;
   nextBlocked: boolean;
+  /** Element explaining why 다음 is disabled; wired as the button's description. */
+  nextBlockNoticeId: string | undefined;
   onNext: () => void;
 }) {
   return (
@@ -276,21 +293,32 @@ function DesktopRailSummary({
           disabled={!selectedTeamId || !hasManagerTeam || isCreating || nextBlocked}
           onClick={onNext}
           aria-label="다음 단계: 동의 및 결제 수단 선택"
+          aria-describedby={nextBlockNoticeId}
+          {...gaClick('tournament_apply_step', { position: APPLY_STEP_NUMBER.team })}
         >
           {isCreating ? '잠깐만요…' : '다음'}
         </button>
       )}
 
       {step === 'agreements' && (
-        <button
-          type="button"
-          className="tm-btn tm-btn-lg tm-btn-primary [--button-fill-primary:var(--static-blue)] hover:[--button-fill-primary-hover:color-mix(in_srgb,var(--static-blue)_88%,var(--static-black))] tm-btn-block"
-          disabled={!canSubmit || isSubmitting}
-          onClick={onSubmitFromRail}
-          aria-label="신청 제출하기"
-        >
-          {isSubmitting ? '신청 중…' : '신청하기'}
-        </button>
+        <>
+          {submitBlockReason ? (
+            <p id="apply-submit-block-rail" className="tm-text-caption" style={{ color: 'var(--text-muted)', margin: 0 }}>
+              {submitBlockReason}
+            </p>
+          ) : null}
+          <button
+            type="button"
+            className="tm-btn tm-btn-lg tm-btn-primary [--button-fill-primary:var(--static-blue)] hover:[--button-fill-primary-hover:color-mix(in_srgb,var(--static-blue)_88%,var(--static-black))] tm-btn-block"
+            disabled={!canSubmit || isSubmitting}
+            onClick={onSubmitFromRail}
+            aria-busy={isSubmitting || undefined}
+            aria-describedby={submitBlockReason ? 'apply-submit-block-rail' : undefined}
+            {...gaClick('tournament_apply_step', { position: APPLY_STEP_NUMBER.agreements })}
+          >
+            {isSubmitting ? '신청 중…' : '신청하기'}
+          </button>
+        </>
       )}
 
       {step === 'payment' && tournament && (
@@ -307,6 +335,46 @@ function DesktopRailSummary({
 
 /* ── Step 1: Team selection ── */
 
+type TeamGenderNoticeProps = { title: string; detail: string; settingsHref?: string; cue?: string };
+
+/** Id the disabled 다음 buttons point at (aria-describedby) while a gender notice explains why they are off. */
+const TEAM_BLOCK_NOTICE_ID = 'apply-team-block';
+
+/** From this many teams on, the checked card can sit below the first screen at 390, so the pick is also stated above the list. */
+const SELECTED_TEAM_SUMMARY_MIN_TEAMS = 5;
+
+/** 서버가 신청 생성을 거절할 팀(성별 미설정·부문 불일치)을 누르기 전에 알린다. */
+function TeamGenderNotice({ title, detail, settingsHref }: TeamGenderNoticeProps) {
+  return (
+    <div
+      role="status"
+      className="tm-text-label tm-on-tint"
+      style={{
+        marginTop: 12,
+        padding: '12px 16px',
+        borderRadius: 'var(--radius-control)',
+        background: 'var(--orange50)',
+        color: 'var(--orange700)',
+        lineHeight: 1.55,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 8,
+        alignItems: 'flex-start',
+      }}
+    >
+      <div id={TEAM_BLOCK_NOTICE_ID}>
+        <p style={{ fontWeight: 700 }}>{title}</p>
+        <p>{detail}</p>
+      </div>
+      {settingsHref ? (
+        <Link href={settingsHref} className="tm-btn tm-btn-md tm-btn-neutral">
+          팀 설정에서 성별 정하기
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
 function TeamSelectStep({
   tournament,
   teams,
@@ -318,6 +386,8 @@ function TeamSelectStep({
   onNext,
   isCreating,
   nextBlocked,
+  teamGenderNotice,
+  noSelectableTeamNotice,
   cancelHref,
 }: {
   tournament: V1TournamentDetail;
@@ -330,11 +400,31 @@ function TeamSelectStep({
   onNext: () => void;
   isCreating: boolean;
   nextBlocked: boolean;
+  /** Why the picked team cannot apply; drawn under that team's card so it is on screen where the user tapped. */
+  teamGenderNotice: TeamGenderNoticeProps | null;
+  /** Shown above the list when no team is picked because every team is blocked. */
+  noSelectableTeamNotice: TeamGenderNoticeProps | null;
   cancelHref: string;
 }) {
   const managerTeams = teams.filter((t) => t.role === 'owner' || t.role === 'manager');
   const hasManagerTeam = managerTeams.length > 0;
+  const teamTabStops = rovingTabIndexes(
+    teams.map((team) => ({ selected: team.teamId === selectedTeamId, disabled: !managerTeams.includes(team) })),
+  );
   const emptyState = getTournamentTeamEmptyState(hasAnyTeam, tournament.kind === 'regular_league');
+  const nextBlockNoticeId = teamGenderNotice || noSelectableTeamNotice ? TEAM_BLOCK_NOTICE_ID : undefined;
+  const listRef = useRef<HTMLDivElement>(null);
+  const selectedTeam = teams.find((team) => team.teamId === selectedTeamId);
+  const showSelectedSummary = selectedTeam !== undefined && teams.length >= SELECTED_TEAM_SUMMARY_MIN_TEAMS;
+
+  const revealSelectedTeam = () => {
+    const radio = listRef.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]');
+    if (!radio) return;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // jsdom has no layout, so scrollIntoView does not exist there.
+    radio.scrollIntoView?.({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+    radio.focus({ preventScroll: true });
+  };
 
   return (
     <div style={{ padding: '0 20px 168px' }}>
@@ -370,22 +460,64 @@ function TeamSelectStep({
             />
           </div>
         ) : (
+          <>
+          {showSelectedSummary ? (
+            // The rail already states the team on desktop.
+            <div
+              className="tm-hide-desktop tm-text-label tm-on-tint"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 12,
+                marginBottom: 12,
+                padding: '8px 8px 8px 16px',
+                borderRadius: 'var(--radius-control)',
+                background: 'var(--grey50)',
+              }}
+            >
+              <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 4, color: 'var(--text-muted)' }}>
+                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  선택한 팀: <strong style={{ color: 'var(--text-strong)', fontWeight: 700 }}>{selectedTeam.name}</strong>
+                </span>
+                {teamGenderNotice?.cue ? (
+                  <span style={{ flexShrink: 0, whiteSpace: 'nowrap', color: 'var(--orange700)', fontWeight: 700 }}>· {teamGenderNotice.cue}</span>
+                ) : null}
+              </span>
+              <button
+                type="button"
+                className="tm-btn tm-btn-sm tm-btn-neutral"
+                aria-label={`선택한 팀 ${selectedTeam.name} 바꾸기`}
+                aria-describedby={teamGenderNotice ? TEAM_BLOCK_NOTICE_ID : undefined}
+                onClick={revealSelectedTeam}
+              >
+                바꾸기
+              </button>
+            </div>
+          ) : null}
+          {noSelectableTeamNotice ? (
+            <div style={{ marginBottom: 12 }}>
+              <TeamGenderNotice {...noSelectableTeamNotice} />
+            </div>
+          ) : null}
           <div
+            ref={listRef}
             role="radiogroup"
             aria-labelledby="team-select-heading"
+            onKeyDown={onRadioGroupKeyDown}
             style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
           >
-            {teams.map((team) => {
+            {teams.map((team, index) => {
               const isManager = team.role === 'owner' || team.role === 'manager';
               const isSelected = team.teamId === selectedTeamId;
               const registration = registrations.find((item) => item.teamId === team.teamId);
               return (
+                <Fragment key={team.teamId}>
                 <button
-                  key={team.teamId}
                   role="radio"
                   aria-checked={isSelected}
                   aria-disabled={!isManager}
                   disabled={!isManager}
+                  tabIndex={teamTabStops[index]}
                   type="button"
                   onClick={() => isManager && onSelectTeam(team.teamId)}
                   className="tm-pressable"
@@ -478,9 +610,12 @@ function TeamSelectStep({
                     </div>
                   </Card>
                 </button>
+                {isSelected && teamGenderNotice ? <TeamGenderNotice {...teamGenderNotice} /> : null}
+                </Fragment>
               );
             })}
           </div>
+          </>
         )}
 
         {/* Info card: entry fee */}
@@ -509,7 +644,9 @@ function TeamSelectStep({
             className="tm-btn tm-btn-lg tm-btn-primary [--button-fill-primary:var(--static-blue)] hover:[--button-fill-primary-hover:color-mix(in_srgb,var(--static-blue)_88%,var(--static-black))]"
             disabled={!selectedTeamId || !hasManagerTeam || isCreating || nextBlocked}
             onClick={onNext}
-            aria-label="다음 단계: 동의 및 결제수단 선택"
+            aria-label="다음 단계: 동의 및 결제 수단 선택"
+            aria-describedby={nextBlockNoticeId}
+            {...gaClick('tournament_apply_step', { position: APPLY_STEP_NUMBER.team })}
           >
             {isCreating ? '잠깐만요…' : '다음'}
           </button>
@@ -592,7 +729,7 @@ function ExpandableCheckRow({
                     padding: '2px 8px',
                     borderRadius: 'var(--radius-pill)',
                     background: consentType === 'required' ? 'var(--red50)' : 'var(--grey100)',
-                    color: consentType === 'required' ? 'var(--red700)' : 'var(--text-muted)',
+                    color: consentType === 'required' ? 'var(--red700)' : 'var(--text-body)',
                     fontWeight: 700,
                     lineHeight: 1.2,
                   }}
@@ -663,6 +800,7 @@ function AgreementsStep({
   onChange,
   onBack,
   onSubmit,
+  submitBlockReason,
   isSubmitting,
   error,
   termsError,
@@ -674,6 +812,7 @@ function AgreementsStep({
   onChange: (patch: Partial<AgreementsState>) => void;
   onBack: () => void;
   onSubmit: () => void;
+  submitBlockReason: string | null;
   isSubmitting: boolean;
   error: string | null;
   /** 약관 조회 실패 — 제출 에러(error)와 원인이 달라(네트워크/설정 문제) 재시도가
@@ -682,6 +821,8 @@ function AgreementsStep({
   terms: V1CurrentTermsItem[];
 }) {
   const [activeConsentDocument, setActiveConsentDocument] = useState<TournamentConsentDocument | null>(null);
+  const fixedCtaRef = useRef<HTMLDivElement>(null);
+  useCreateCtaSpace(fixedCtaRef);
   const competitionNoun = competitionNounOf(tournament.kind);
   const stateKeyByCode = {
     tournament_rules: 'agreedRules',
@@ -711,7 +852,7 @@ function AgreementsStep({
   };
 
   return (
-    <div style={{ padding: '0 20px 120px' }}>
+    <div style={{ padding: '0 20px max(120px, calc(var(--tm-create-cta-height, 0px) + 16px))' }}>
       {/* Consents */}
       <section aria-labelledby="consent-heading" style={{ marginTop: 20 }}>
         <div style={{ marginLeft: -20, marginRight: -20 }}>
@@ -815,6 +956,7 @@ function AgreementsStep({
           <input
             id="depositor-name"
             type="text"
+            autoComplete="name"
             value={state.depositorName}
             onChange={(e) => onChange({ depositorName: e.target.value })}
             placeholder="입금자 이름을 입력해 주세요"
@@ -841,7 +983,7 @@ function AgreementsStep({
       {/* Free tournament notice */}
       {isFreeEntry ? (
         <Card pad={12} style={{ marginTop: 16, background: 'var(--grey50)' }}>
-          <p className="tm-text-caption" style={{ color: 'var(--text-muted)', lineHeight: 1.6 }}>
+          <p className="tm-text-caption" style={{ color: 'var(--text-body)', lineHeight: 1.6 }}>
             이 {competitionNoun}는 무료로 참가할 수 있어요.
           </p>
         </Card>
@@ -877,7 +1019,12 @@ function AgreementsStep({
       ) : null}
 
       {/* Fixed CTA — hidden on desktop (rail takes over) */}
-      <div className="tm-fixed-cta tm-hide-desktop">
+      <div ref={fixedCtaRef} className="tm-fixed-cta tm-hide-desktop">
+        {submitBlockReason ? (
+          <p id="apply-submit-block-bar" className="tm-text-caption" style={{ color: 'var(--text-muted)', margin: '0 0 8px', textAlign: 'center' }}>
+            {submitBlockReason}
+          </p>
+        ) : null}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 8 }}>
           <button type="button" className="tm-btn tm-btn-lg tm-btn-neutral" onClick={onBack}>
             이전
@@ -887,7 +1034,9 @@ function AgreementsStep({
             className="tm-btn tm-btn-lg tm-btn-primary [--button-fill-primary:var(--static-blue)] hover:[--button-fill-primary-hover:color-mix(in_srgb,var(--static-blue)_88%,var(--static-black))]"
             disabled={!canSubmit || isSubmitting}
             onClick={onSubmit}
-            aria-label="신청 제출하기"
+            aria-busy={isSubmitting || undefined}
+            aria-describedby={submitBlockReason ? 'apply-submit-block-bar' : undefined}
+            {...gaClick('tournament_apply_step', { position: APPLY_STEP_NUMBER.agreements })}
           >
             {isSubmitting ? '신청 중…' : '신청하기'}
           </button>
@@ -1323,9 +1472,6 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
   const hubHref = `/tournaments/${tournamentId}/my`;
   const detailHref = `/tournaments/${tournamentId}`;
   const applyBackHref = requestedTeamId ? hubHref : detailHref;
-  // 셸 뒤로가기(위 applyBackHref)와 달리, 화면 안의 '대회 상세로 돌아가기' CTA 는
-  // 받은 from 을 그대로 이어 붙인다.
-  const detailHrefWithFrom = withFromPath(detailHref, searchParams.get('from'));
   // route-chrome 테이블(fragments/tournaments-extra.ts)의 backHref는 항상 detailHref로
   // 고정돼 있다 — `?team=` 딥링크(내 신청 페이지에서 팀을 골라 들어온 경우, my-registration-
   // client.tsx의 apply?team= 링크 참조)로 들어온 경우엔 셸 topbar 뒤로가기도 hubHref로
@@ -1367,6 +1513,10 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
 
   const [step, setStep] = useState<ApplyStep>('team');
   const [selectedTeamId, setSelectedTeamId] = useState('');
+  // 팀 성별은 내 팀 목록에 없고 팀 상세에만 있다. 팀 설정을 고치고 돌아오면 다시 받는다.
+  const selectedTeamDetail = useV1TeamDetail(selectedTeamId, { refetchOnWindowFocus: true });
+  // `?team=` 바로가기는 팀 단계를 건너뛰므로 고른 팀과 별개로 그 팀의 성별을 받아 약관 단계로 보내도 되는지 정한다.
+  const requestedTeamDetail = useV1TeamDetail(requestedTeamId, { refetchOnWindowFocus: true });
   const [registrationId, setRegistrationId] = useState<string | null>(null);
   const [agreements, setAgreements] = useState<AgreementsState>({
     acceptedTermsDocumentIds: [],
@@ -1424,13 +1574,13 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
   // 안 넣었는데 신청이 됐다"고 느끼고, 실제 입금은 개인 이름으로 들어와 입금 확인이 지연된다.
   // 실제로 입금할 이름을 직접 적게 한다.
 
-  // Auto-select first manager team
+  // Auto-select the first manager team that can actually apply; when every team is blocked, select none and explain below.
   useEffect(() => {
     if (requestedTeamId) return;
     if (selectedTeamId) return;
-    const first = managerTeams[0];
-    if (first) setSelectedTeamId(first.teamId);
-  }, [managerTeams, requestedTeamId, selectedTeamId]);
+    const pick = firstUnblockedTeam(managerTeams, tournament?.genderCategory);
+    if (pick) setSelectedTeamId(pick.teamId);
+  }, [managerTeams, requestedTeamId, selectedTeamId, tournament?.genderCategory]);
 
   // P1-5: 위저드 재진입 자동 스킵 일반화 — 매니저 팀이 여럿이어도 진행 중 registration을 우선 복원한다.
   // 여러 팀에 진행 중 registration이 있으면 가장 최근에 갱신된 것을 복원 대상으로 삼는다.
@@ -1495,7 +1645,7 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
   ]);
 
   useEffect(() => {
-    if (!requestedTeamId || loadingTeams || loadingMyRegistrations) return;
+    if (!requestedTeamId || loadingTeams || loadingMyRegistrations || !tournament) return;
 
     const requestedTeam = managerTeams.find((team) => team.teamId === requestedTeamId);
     if (!requestedTeam) {
@@ -1507,18 +1657,39 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
     }
 
     const registration = myRegistrations.find((item) => item.teamId === requestedTeamId);
+    const registrationAction = registration ? resolveRegistrationResumeAction(registration.status) : null;
+    // 팀 단계의 성별 안내와 같은 기준이다 — 이미 입금 안내·내 신청으로 이어지는 신청은 성별과 상관없이 연다.
+    const genderBlock: TeamGenderBlock | null =
+      registrationAction === 'payment' || registrationAction === 'redirect'
+        ? null
+        : resolveTeamGenderBlock(
+            tournament.genderCategory,
+            requestedTeamDetail.data ? (requestedTeamDetail.data.profile.genderRule ?? null) : undefined,
+          );
+    const genderPending = requestedTeamDetail.isLoading === true;
     // 이 effect 의 deps(`managerTeams`·`myRegistrations`)는 렌더마다 새 배열이라 effect 가 렌더마다 다시 돈다.
     // 같은 입력을 다시 반영하면 방금 저장한 제출 거절 사유(`submitError`)를 다음 렌더가 곧바로 지워서
     // 서버가 이유를 줘도 화면에는 아무것도 남지 않았다. 입력이 실제로 바뀔 때만 반영한다.
-    const appliedKey = [requestedTeamId, registration?.id ?? '', registration?.status ?? '', newRegistrationBlockMessage ?? ''].join('|');
+    const appliedKey = [
+      requestedTeamId,
+      registration?.id ?? '',
+      registration?.status ?? '',
+      newRegistrationBlockMessage ?? '',
+      genderPending ? 'gender-pending' : (genderBlock?.kind ?? ''),
+    ].join('|');
     if (requestedTeamAppliedKeyRef.current === appliedKey) return;
     requestedTeamAppliedKeyRef.current = appliedKey;
     setSelectedTeamId(requestedTeamId);
     setSubmitError(null);
 
     if (registration) {
-      const action = resolveRegistrationResumeAction(registration.status);
+      const action = registrationAction;
       if (action === 'agreements' || action === 'payment') {
+        // 약관 단계로 가기 전에 팀 성별부터 본다 — 막히면 팀 단계에서 이유와 팀 설정 길을 보인다.
+        if (action === 'agreements' && (genderPending || genderBlock)) {
+          setStep('team');
+          return;
+        }
         setRegistrationId(registration.id);
         setStep(action);
         return;
@@ -1539,6 +1710,11 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
       setSubmitError(newRegistrationBlockMessage);
       return;
     }
+    // 팀 성별이 막는 팀은 약관 단계로 보내지 않는다 — 팀 단계의 안내(`teamGenderNotice`)가 이유와 팀 설정 길을 보인다.
+    if (genderPending || genderBlock) {
+      setStep('team');
+      return;
+    }
     setStep('agreements');
   }, [
     newRegistrationBlockMessage,
@@ -1546,16 +1722,28 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
     loadingTeams,
     managerTeams,
     myRegistrations,
+    requestedTeamDetail.data,
+    requestedTeamDetail.isLoading,
     requestedTeamId,
     router,
+    tournament,
     tournamentId,
   ]);
 
   const selectedTeam = eligibleTeams.find((t) => t.teamId === selectedTeamId);
   const selectedRegistration = myRegistrations.find((item) => item.teamId === selectedTeamId);
   // 마감·정원 차단은 새 신청을 만드는 '다음'만 막는다. 이어 진행할 신청(초안·입금 대기 등)은 그대로 열어 둔다.
-  const nextBlocked = Boolean(newRegistrationBlockMessage)
-    && !(selectedRegistration && resolveRegistrationResumeAction(selectedRegistration.status));
+  const resumeAction = selectedRegistration ? resolveRegistrationResumeAction(selectedRegistration.status) : null;
+  const registrationBlocked = Boolean(newRegistrationBlockMessage) && !resumeAction;
+  // 이미 신청이 서버에 있는 팀(입금 안내·내 신청으로 이어지는 상태)은 성별과 상관없이 이어 열 수 있다.
+  const teamGenderBlock: TeamGenderBlock | null =
+    selectedTeam && resumeAction !== 'payment' && resumeAction !== 'redirect'
+      ? resolveTeamGenderBlock(
+          tournament?.genderCategory,
+          selectedTeamDetail.data ? (selectedTeamDetail.data.profile.genderRule ?? null) : undefined,
+        )
+      : null;
+  const nextBlocked = registrationBlocked || teamGenderBlock !== null;
 
   function handleSelectTeam(teamId: string) {
     const registration = myRegistrations.find((item) => item.teamId === teamId);
@@ -1581,11 +1769,20 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
     && bankTransferValid
     && tournamentTerms.data?.ready === true
     && requiredTournamentTerms.length > 0;
+  const submitBlockReason = applySubmitBlockReason({
+    requiredTermsAgreed: allRequiredAgreed,
+    depositorNameMissing: !bankTransferValid,
+  });
 
   const isCreating = createRegistration.isPending;
   const isSubmittingApplication = createRegistration.isPending || submitRegistration.isPending;
 
-  if (loadingTournament || loadingMyRegistrations || (requestedTeamId && loadingTeams) || isRedirectingAway) {
+  if (
+    loadingTournament
+    || loadingMyRegistrations
+    || (requestedTeamId && (loadingTeams || requestedTeamDetail.isLoading))
+    || isRedirectingAway
+  ) {
     return (
               <LoadingSkeleton />
       );
@@ -1597,7 +1794,7 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
               <div style={{ padding: '0 20px', marginTop: 24 }}>
           <ErrorState message={msg} onRetry={() => void refetchTournament()} />
           <Link
-            href={detailHrefWithFrom}
+            href={detailHref}
             className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block"
             style={{ marginTop: 16 }}
           >
@@ -1612,7 +1809,22 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
   const competitionNoun = competitionNounOf(tournament.kind);
   const applyError = submitError ?? newRegistrationBlockMessage;
   const displayedApplyError = applyError ? withCompetitionNoun(applyError, competitionNoun) : null;
-  const loadedDetailHref = competitionDetailHref({ isRegularLeague, competitionId: tournamentId, fromHref: searchParams.get('from') });
+  // Every manager team is blocked by its stored gender, so nothing was pre-selected. One team: say exactly why and link its
+  // settings; several: the per-team reason and link appear once the user picks one.
+  const noSelectableTeamNotice: TeamGenderNoticeProps | null = (() => {
+    if (requestedTeamId || selectedTeamId || managerTeams.length === 0) return null;
+    if (firstUnblockedTeam(managerTeams, tournament?.genderCategory)) return null;
+    const [only] = managerTeams;
+    if (managerTeams.length === 1) {
+      const block = resolveTeamGenderBlock(tournament?.genderCategory, only.genderRule);
+      return block ? { ...describeTeamGenderBlock(block, competitionNoun), settingsHref: `/teams/${only.teamId}/edit` } : null;
+    }
+    return {
+      title: '신청할 수 있는 팀이 없어요',
+      detail: `팀 성별을 정하지 않았거나 ${competitionNoun}의 성별 부문과 맞지 않는 팀이에요. 팀을 눌러 이유를 확인해 주세요.`,
+    };
+  })();
+  const loadedDetailHref = competitionDetailHref({ isRegularLeague, competitionId: tournamentId });
 
   // 대회 신청은 본인확인이 전제다(서버도 submit에서 403 PHONE_NOT_VERIFIED로 막는다).
   // 이미 인증한 사용자는 이 화면을 보지 않고 그대로 통과하고, 미인증이면 인증 화면으로 보낸 뒤
@@ -1801,6 +2013,16 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
                   onNext={handleTeamNext}
                   isCreating={isCreating}
                   nextBlocked={nextBlocked}
+                  teamGenderNotice={
+                    teamGenderBlock && selectedTeam
+                      ? {
+                          ...describeTeamGenderBlock(teamGenderBlock, competitionNoun),
+                          cue: teamGenderBlockCue(teamGenderBlock),
+                          settingsHref: `/teams/${selectedTeam.teamId}/edit`,
+                        }
+                      : null
+                  }
+                  noSelectableTeamNotice={noSelectableTeamNotice}
                   cancelHref={applyBackHref}
                 />
               </>
@@ -1812,6 +2034,7 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
                 onChange={(patch) => setAgreements((prev) => ({ ...prev, ...patch }))}
                 onBack={handleAgreementsBack}
                 onSubmit={requestAgreementsSubmit}
+                submitBlockReason={submitBlockReason}
                 isSubmitting={isSubmittingApplication}
                 error={displayedApplyError}
                 termsError={
@@ -1849,12 +2072,14 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
               depositorName={agreements.depositorName}
               step={step}
               canSubmit={canSubmitAgreements}
+              submitBlockReason={submitBlockReason}
               isSubmitting={isSubmittingApplication}
               onSubmitFromRail={requestAgreementsSubmit}
               selectedTeamId={selectedTeamId}
               hasManagerTeam={managerTeams.length > 0}
               isCreating={isCreating}
               nextBlocked={nextBlocked}
+              nextBlockNoticeId={teamGenderBlock || noSelectableTeamNotice ? TEAM_BLOCK_NOTICE_ID : undefined}
               onNext={handleTeamNext}
             />
           </aside>

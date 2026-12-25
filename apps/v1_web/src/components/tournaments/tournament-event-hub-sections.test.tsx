@@ -15,7 +15,7 @@ const TEAM: V1TournamentParticipantTeam = {
 };
 
 describe('TournamentParticipantSection — 참가팀 → 팀 상세 링크', () => {
-  it('fromHref가 없으면 기존처럼 쿼리 없는 링크를 유지한다', () => {
+  it('팀 링크에 ?from= 꼬리가 붙지 않는다', () => {
     render(
       <TournamentParticipantSection
         teams={[TEAM]}
@@ -25,22 +25,6 @@ describe('TournamentParticipantSection — 참가팀 → 팀 상세 링크', () 
       />,
     );
     expect(screen.getByRole('link', { name: /성수 FC/ })).toHaveAttribute('href', '/teams/team-1');
-  });
-
-  it('fromHref가 있으면 팀 링크에 ?from=이 붙어 대회 상세로 되돌아온다', () => {
-    render(
-      <TournamentParticipantSection
-        teams={[TEAM]}
-        teamCount={8}
-        status="closed"
-        confirmedCount={1}
-        fromHref="/tournaments/tour-1"
-      />,
-    );
-    expect(screen.getByRole('link', { name: /성수 FC/ })).toHaveAttribute(
-      'href',
-      `/teams/team-1?from=${encodeURIComponent('/tournaments/tour-1')}`,
-    );
   });
 });
 
@@ -67,6 +51,12 @@ describe('MD-QA #197 — 정규 리그 신청 안내', () => {
     expect(container).not.toHaveTextContent('2시간');
     expect(container).not.toHaveTextContent('마감일 전까지');
     expect(container).toHaveTextContent('명단이 잠기기 전까지');
+  });
+
+  it('유료 리그의 입금 안내는 계좌와 확정 확인 위치만 말한다', () => {
+    const { container } = render(<TournamentApplicationGuideSection kind="regular_league" isFreeEntry={false} rosterDeadlineAt={null} />);
+    expect(screen.getByText('신청 내역의 계좌로 입금해 주세요. 확정 여부도 거기서 봐요.')).toBeInTheDocument();
+    expect(container).not.toHaveTextContent('운영진의 입금 확인과 참가 확정 상태');
   });
 
   it('명단 마감이 설정된 리그는 실제 마감 시각을 안내한다', () => {

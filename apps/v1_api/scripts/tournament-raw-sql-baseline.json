@@ -28,10 +28,6 @@
     "allowed": 5,
     "why": "BE-5 drop: 기존 네 곳은 리그 정본 행을 id 로 특정해 대진 생성·재생성·팀 추가·팀 제거를 직렬화하는 FOR UPDATE 잠금이다. 다섯 번째 visibility 변경도 같은 잠금이 필요하며, 이 쿼리에서 kind='regular_league'·deleted_at IS NULL 을 확인하고 is_public을 함께 읽어 잠금 대상과 갱신 전 상태가 같은 행임을 보장한다. 반환되는 id/is_public만으로는 대회 사용자 표면이 노출되지 않는다. Prisma 로 행 잠금을 걸 수 없어 raw SQL 이어야 하고, 문자열 안의 테이블명은 타입 시스템이 못 보므로 저장 축을 옮길 때 함께 옮겨야 한다 — BE-5 drop 이 그 사고를 실제로 냈고(v1_leagues 를 겨냥한 채 남아 relation does not exist), 통합 스펙이 500 으로 잡았다."
   },
-  "src/game-operations/result-escalation-access.service.ts": {
-    "allowed": 1,
-    "why": "Escalation access is intentionally shared by tournament and league result revisions; canonicalSourcePredicate requires the matching tournament/league kind, ownership shape, source type, and details relation before returning rows."
-  },
   "src/jobs/result-escalation/game-result-submitted-escalation.service.ts": {
     "allowed": 1,
     "why": "Submitted-result locking serves both canonical tournament and league TeamMatch revisions; the SQL predicate explicitly requires regular_tournament/null with details or regular_league without details."
@@ -52,13 +48,9 @@
     "allowed": 1,
     "why": "FOR UPDATE locks only the tournament id while deleting an unstarted fixture. Immediately after this lock findTournamentOnSurface(tx, TOURNAMENT_KINDS) revalidates tournament kind and deletedAt before any mutation; league rows are rejected."
   },
-  "src/games/public-records/public-team-records.service.ts": {
-    "allowed": 2,
-    "why": "Public team-record page, summary, and available-season queries join the parent competition (regular league via league_id, otherwise the tournament via tournament_id) to filter is_public in SQL before pagination or aggregation. This prevents hidden league/tournament fixtures from leaking titles/results or revealing their existence through totals and season options; each query is a read-only public parent filter."
-  },
-  "src/games/public-records/team-record-public-sql.ts": {
+  "src/common/competition/competition-visibility.ts": {
     "allowed": 1,
-    "why": "Public team-record summary(public-team-records.service.ts) and the team-list card's recent-match count share the same public/official fact conditions (current official revision, visibility policy, is_public of the parent competition via league_id or tournament_id). The shared SQL fragment joins the parent competition in SQL so hidden league/tournament fixtures never leak through totals; keeping it in one file stops the list count and the team detail record from drifting apart."
+    "why": "The single raw-SQL form of the public competition predicate (PUBLIC_COMPETITION_TEAM_MATCH_WHERE): a team match is public unless its league_id or tournament_id row is private, soft-deleted or on hold. Raw-SQL readers (team records page, summary, season options and the team card's recent-match count) embed this fragment instead of joining v1_tournaments themselves, and the competition-visibility integration spec pins it to the Prisma where so the two never drift. It is a read-only existence filter by id with no kind condition because both kinds share the rule."
   },
   "src/league-matches/league-cover-image.service.ts": {
     "allowed": 1,

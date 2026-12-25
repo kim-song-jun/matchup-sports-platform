@@ -2,11 +2,13 @@
 
 import type { FormEvent } from 'react';
 import { useEffect, useState } from 'react';
-import { Clock, Pencil, Tag, Users, X } from 'lucide-react';
+import { Pencil, X } from 'lucide-react';
 import {
+  AdminButton,
   AdminDataTable,
   AdminEmpty,
   AdminFilterBar,
+  AdminSelect,
   AdminStatusPill,
   AdminToasts,
   useAdminToast,
@@ -17,12 +19,12 @@ import {
   useV1AdminNotices,
   useV1CreateAdminNotice,
   useV1UpdateAdminNotice,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-console';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useTemporaryContentAssets } from '@/hooks/use-temporary-content-assets';
 import { useAdminListQuery } from '@/hooks/use-admin-list-query';
 import { formatAdminDateTimeShort } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { EMPTY_RICH_CONTENT, isRichContentEmpty, resolveRichContent, richContentPlainText } from '@/lib/rich-content';
 import type {
   AdminListFilters,
@@ -183,7 +185,7 @@ export function NoticesView() {
           showToast(payload.status === 'published' ? '공지를 수정하고 발행 상태로 저장했어요.' : '공지 수정사항을 초안으로 저장했어요.', 'success');
         },
         onError: (err) => {
-          showToast(extractErrorMessage(err, '공지 수정에 실패했어요.'), 'error');
+          showToast(extractOperatorErrorMessage(err, '공지 수정에 실패했어요.'), 'error');
         },
       });
       return;
@@ -197,7 +199,7 @@ export function NoticesView() {
         showToast(payload.status === 'published' ? '공지를 발행했어요.' : '공지 초안을 저장했어요.', 'success');
       },
       onError: (err) => {
-        showToast(extractErrorMessage(err, '공지 저장에 실패했어요.'), 'error');
+        showToast(extractOperatorErrorMessage(err, '공지 저장에 실패했어요.'), 'error');
       },
     });
   }
@@ -214,11 +216,11 @@ export function NoticesView() {
     count: option.value ? audienceCounts?.[option.value] : audienceTotal,
   }));
 
-  const errorMessage = isError ? extractErrorMessage(error, '공지 목록을 불러오지 못했어요.') : undefined;
+  const errorMessage = isError ? extractOperatorErrorMessage(error, '공지 목록을 불러오지 못했어요.') : undefined;
 
   return (
     <>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_480px]">
         <section className="flex flex-col gap-4 min-w-0" aria-label="공지 목록">
           <AdminFilterBar
             searchLabel="공지 검색"
@@ -229,18 +231,16 @@ export function NoticesView() {
             activeStatus={activeStatus}
             onStatusChange={setActiveStatus}
             rightSlot={
-              <select
+              <AdminSelect
+                hideLabel
+                ariaLabel="공지 대상 필터"
                 value={activeAudience}
-                onChange={(event) => setActiveAudience(event.target.value)}
-                aria-label="공지 대상 필터"
-                className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-sm text-[var(--text-body)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-              >
-                {audienceOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label} {typeof option.count === 'number' ? option.count.toLocaleString('ko-KR') : '—'}
-                  </option>
-                ))}
-              </select>
+                onChange={setActiveAudience}
+                options={audienceOptions.map((option) => ({
+                  value: option.value,
+                  label: `${option.label} ${typeof option.count === 'number' ? option.count.toLocaleString('ko-KR') : '—'}`,
+                }))}
+              />
             }
           />
 
@@ -253,16 +253,39 @@ export function NoticesView() {
             empty={<AdminEmpty title="공지사항이 없어요" description="조건에 맞는 공지가 없어요." />}
             skeletonRows={8}
             pagination={buildPagination(pageInfo, isFetching)}
+            fitContainer
+            stickyActions={false}
+            renderMobileCard={(row) => (
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <AdminStatusPill status={row.status} label={statusLabel[row.status]} />
+                    <span className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                      {audienceLabel[row.audience]} · {row.category}
+                    </span>
+                  </div>
+                  <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+                    {formatPublishedAt(row.publishedAt)}
+                  </span>
+                </div>
+                <p className="truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
+                  {row.title}
+                </p>
+                <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                  {noticeSummary(row.body, row.content)}
+                </p>
+              </div>
+            )}
             renderActions={(row) => (
-              <button
-                type="button"
+              <AdminButton
+                variant="secondary"
+                size="sm"
+                icon={<Pencil size={13} aria-hidden="true" />}
                 onClick={() => startEdit(row)}
                 disabled={!canWrite || isSaving}
-                className="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)] hover:border-blue-300 hover:text-[var(--blue700)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
               >
-                <Pencil size={14} aria-hidden="true" />
                 수정
-              </button>
+              </AdminButton>
             )}
             tableMaxWidth="max-w-none"
             rowTone={(row) => (row.status === 'archived' ? 'warning' : undefined)}
@@ -319,25 +342,25 @@ export function NoticesView() {
           />
         </section>
 
-        <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 h-fit" aria-label={editingNotice ? '공지 수정' : '공지 작성'}>
+        <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 h-fit xl:sticky xl:top-6" aria-label={editingNotice ? '공지 수정' : '공지 작성'}>
           <div className="mb-4">
             <div className="flex items-start justify-between gap-3">
               <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">{editingNotice ? '공지 수정' : '공지 작성'}</h2>
               {editingNotice ? (
-                <button
-                  type="button"
+                <AdminButton
+                  variant="ghost"
+                  size="sm"
+                  icon={<X size={14} aria-hidden="true" />}
                   onClick={() => void cancelForm()}
                   disabled={isSaving}
-                  className="inline-flex min-h-[32px] items-center justify-center gap-1 rounded-lg px-2 text-[length:var(--font-size-label)] font-semibold text-[var(--text-muted)] hover:bg-[var(--surface-soft)] hover:text-[var(--text-body)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                 >
-                  <X size={14} aria-hidden="true" />
                   취소
-                </button>
+                </AdminButton>
               ) : null}
             </div>
-            <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-              {editingNotice ? '선택한 공지의 내용과 발행 상태를 수정해요.' : '공지는 팝업과 별도로 공지 목록에 발행돼요.'}
-            </p>
+            {editingNotice ? (
+              <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">선택한 공지의 내용과 발행 상태를 수정해요.</p>
+            ) : null}
           </div>
 
           <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
@@ -348,54 +371,39 @@ export function NoticesView() {
                 onChange={(event) => setTitle(event.target.value)}
                 maxLength={120}
                 disabled={!canWrite || isSaving}
-                className="h-[44px] rounded-xl border border-[var(--border)] px-3 text-sm text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-[var(--surface-soft)] disabled:text-gray-400"
+                className="h-[44px] rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
                 placeholder="공지 제목"
               />
             </label>
 
-            <div className="grid grid-cols-2 gap-2">
-              <label className="flex flex-col gap-2">
-                <span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">대상</span>
-                <select
-                  value={audience}
-                  onChange={(event) => setAudience(event.target.value as V1AdminNoticeAudience)}
-                  disabled={!canWrite || isSaving}
-                  className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-sm text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-[var(--surface-soft)] disabled:text-gray-400"
-                >
-                  {AUDIENCE_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="flex flex-col gap-2">
-                <span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">상태</span>
-                <select
-                  value={createStatus}
-                  onChange={(event) => setCreateStatus(event.target.value as Extract<V1AdminNoticeStatus, 'draft' | 'published'>)}
-                  disabled={!canWrite || isSaving}
-                  className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-sm text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-[var(--surface-soft)] disabled:text-gray-400"
-                >
-                  {CREATE_STATUS_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            <label className="flex flex-col gap-2">
-              <span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">분류</span>
-              <select
-                value={category}
-                onChange={(event) => setCategory(event.target.value as V1AdminNoticeCategory)}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <AdminSelect
+                fullWidth
+                label="대상"
+                value={audience}
+                onChange={(val) => setAudience(val as V1AdminNoticeAudience)}
                 disabled={!canWrite || isSaving}
-                className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-sm text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-[var(--surface-soft)] disabled:text-gray-400"
-              >
-                {CATEGORY_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
-              </select>
-            </label>
+                options={AUDIENCE_OPTIONS}
+              />
+
+              <AdminSelect
+                fullWidth
+                label="상태"
+                value={createStatus}
+                onChange={(val) => setCreateStatus(val as Extract<V1AdminNoticeStatus, 'draft' | 'published'>)}
+                disabled={!canWrite || isSaving}
+                options={CREATE_STATUS_OPTIONS}
+              />
+
+              <AdminSelect
+                fullWidth
+                label="분류"
+                value={category}
+                onChange={(val) => setCategory(val as V1AdminNoticeCategory)}
+                disabled={!canWrite || isSaving}
+                options={CATEGORY_OPTIONS}
+              />
+            </div>
 
 
             <RichTextEditor
@@ -408,18 +416,19 @@ export function NoticesView() {
             />
 
             {!canWrite ? (
-              <p className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+              <p className="rounded-xl border border-[var(--list-row-border)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                 지원 역할은 공지를 조회할 수 있지만 작성할 수 없어요.
               </p>
             ) : null}
 
-            <button
+            <AdminButton
               type="submit"
+              variant="primary"
               disabled={!canWrite || isSaving}
-              className="mt-1 inline-flex h-[44px] items-center justify-center rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-600 disabled:cursor-not-allowed disabled:bg-gray-300 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="mt-1 w-full"
             >
               {isSaving ? '저장 중...' : editingNotice ? '수정 저장' : '공지 저장'}
-            </button>
+            </AdminButton>
           </form>
         </section>
       </div>

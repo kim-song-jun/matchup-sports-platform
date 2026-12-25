@@ -158,11 +158,18 @@ export async function loadFriendlyEffectiveRoster(tx: Tx, game: FriendlyRosterGa
     orderBy: [{ teamId: 'asc' }, { id: 'asc' }],
     select: { userId: true, teamId: true, jerseyNumber: true, user: { select: { profile: { select: { nickname: true, displayName: true, deletedAt: true } } } } },
   });
+  // 결장 기간인 팀원은 기본 명단에서 뺀다. 팀이 직접 낸 명단(MANUAL)은 고치지 않는다(2026-12-24 사용자 확정).
+  const startAt = members.length === 0 ? null : (await tx.v1TeamMatch.findFirst({ where: { game: { is: { id: game.id } } }, select: { startAt: true } }))?.startAt ?? null;
+  const absences = startAt === null ? [] : await tx.v1TeamMemberUnavailability.findMany({
+    where: { teamId: { in: preview.map((side) => side.teamId) }, revokedAt: null, startsAt: { lte: startAt }, endsAt: { gt: startAt } },
+    select: { teamId: true, userId: true },
+  });
+  const isAbsent = (member: { teamId: string; userId: string }) => absences.some((row) => row.teamId === member.teamId && row.userId === member.userId);
   const sides = pending.map((side): FriendlyEffectiveSide => {
     if (side.source !== 'DEFAULT_PREVIEW' || side.lineup === null) return side;
     if (hasRecord) return { ...side, source: 'BLOCKED', participants: [] };
     const basisId = side.lineup.id;
-    return { ...side, participants: members.filter((member) => member.teamId === side.teamId).map((member): V1GameParticipant => {
+    return { ...side, participants: members.filter((member) => member.teamId === side.teamId && !isAbsent(member)).map((member): V1GameParticipant => {
       const arrival = arrivals.get(arrivalKey(side.sideId, side.teamId, member.userId));
       return {
         id: friendlyDefaultParticipantId(game.id, side.sideId, basisId, member.userId),

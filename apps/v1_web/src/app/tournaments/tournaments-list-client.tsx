@@ -2,7 +2,7 @@
 
 import { tournamentListTitle } from './tournament-list-copy';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ClipboardEdit, Wallet, ListChecks, Grid2x2, GitFork, Trophy, Sparkles } from 'lucide-react';
@@ -16,6 +16,8 @@ import { resolveSportIdParam } from '@/components/v1-ui/competition-filter-model
 import { readCompetitionDiscovery, competitionDiscoveryHref, competitionDiscoverySeedPath, type CompetitionDiscoveryFilters } from '@/lib/competition-discovery';
 import { useCompetitionDiscovery } from '@/hooks/use-competition-discovery';
 import { useListRegionPreference } from '@/hooks/use-list-region-preference';
+import { useListRegionHold } from '@/hooks/use-list-region-hold';
+import { ListRegionHold } from '@/components/v1-ui/list-region-hold';
 import { ListRegionNotice } from '@/components/v1-ui/list-region-notice';
 import { EmptyState, ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
 import { TournamentPromoCarousel } from '@/components/tournaments/tournament-promo-carousel';
@@ -24,20 +26,19 @@ import { useMediaQuery, DESKTOP_LIST_MEDIA_QUERY } from '@/hooks/use-media-query
 import { useInfiniteScroll } from '@/hooks/use-infinite-scroll';
 import { useCursorPagination, useCursorPaginationSnapshot } from '@/hooks/use-cursor-pagination';
 import { PaginationBar } from '@/components/v1-ui/pagination-bar';
+import { gaClick, trackControl } from '@/lib/click-analytics';
 import { extractErrorMessage } from '@/lib/error-message';
-import { withFromPath } from '@/lib/session-storage';
-import { TOURNAMENT_LIST_PAGE_SIZE, type TournamentListSeed } from '@/lib/public-list-seed';
+import { TOURNAMENT_LIST_PAGE_SIZE, tournamentPromoSeedPath, type TournamentListSeed, type TournamentPromoSeed } from '@/lib/public-list-seed';
 import { v1Keys } from '@/lib/query-keys';
 import { TournamentCard } from './tournament-card';
 import type { V1TournamentListItem } from '@/types/api';
 
 /** 이벤트 허브 진입 카드. */
-function TournamentEventHubEntry({ fromPath }: { fromPath: string }) {
+function TournamentEventHubEntry() {
   return (
     <div className="tm-tournament-event-hub-entry">
       <Link
-        // 지금 보는 목록 주소를 출처로 넘겨, 이벤트 화면의 뒤로가기가 바로 전 화면(필터·페이지 포함)으로 돌아오게 한다.
-        href={withFromPath('/events', fromPath)}
+        href="/events"
         // 지면에 색을 까므로 그 위 보조 텍스트를 함께 올린다(globals.css .tm-on-tint).
         className="tm-on-tint"
         style={{
@@ -52,13 +53,11 @@ function TournamentEventHubEntry({ fromPath }: { fromPath: string }) {
           textDecoration: 'none',
         }}
         aria-label="팀밋이 여는 대회 바로가기"
+        {...gaClick('events_hub')}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Sparkles size={18} style={{ color: 'var(--blue700)', flexShrink: 0 }} aria-hidden="true" />
-          <div>
-            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--blue700)' }}>팀밋이 여는 대회</div>
-
-          </div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--blue700)' }}>팀밋이 여는 대회</div>
         </div>
         <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--blue700)', whiteSpace: 'nowrap' }}>바로가기 →</span>
       </Link>
@@ -72,11 +71,7 @@ function getTournamentListErrorMessage(err: unknown): string {
   const message = extractErrorMessage(err, TOURNAMENT_LIST_ERROR_FALLBACK);
   const maybeApiError = err as { code?: unknown; statusCode?: unknown } | null;
 
-  if (
-    maybeApiError?.code === 'UNAUTHENTICATED' ||
-    maybeApiError?.statusCode === 401 ||
-    /authentication is required/i.test(message)
-  ) {
+  if (maybeApiError?.code === 'UNAUTHENTICATED' || maybeApiError?.statusCode === 401) {
     return '세션 정보를 확인하는 중 문제가 생겼어요. 로그인 상태를 새로고침한 뒤 목록을 다시 불러와 주세요.';
   }
 
@@ -98,10 +93,11 @@ type TournamentListFilters = CompetitionDiscoveryFilters & { limit: number; with
 /**
  * 대회 목록의 페이지 이동은 화면 폭에 따라 **다른 방식**을 쓴다.
  *
- * - 데스크톱: 페이지 번호. 예전에는 여기서도 "더 보기"만 눌러야 했는데, 20개씩 계속
+ * - 데스크톱: 페이지 번호. 예전에는 여기서도 "더 보기"만 눌러야 했는데, 한 묶음씩 계속
  *   눌러 내려가는 것 말고는 목록 뒤쪽으로 갈 방법이 없었다(오너 지적: "더보기눌러서
  *   다음다음 넘어가는게 그게 좀 어려운것같고"). 마우스가 있고 하단 바가 항상 보이는
- *   화면에서는 번호가 위치 감각까지 준다("전체 N건 중 21–40").
+ *   화면에서는 번호가 위치 감각까지 준다(한 페이지 TOURNAMENT_LIST_PAGE_SIZE=24개라 2페이지는
+ *   "전체 N건 중 25–48").
  * - 모바일: 무한 스크롤. 좁은 화면에서 44px 버튼 열 개를 나열하면 카드보다 페이지 바가
  *   더 눈에 띄고, 엄지로 정확히 누르기도 어렵다. 대신 목록 끝이 보이면 알아서 다음
  *   페이지를 붙인다.
@@ -111,13 +107,17 @@ type TournamentListFilters = CompetitionDiscoveryFilters & { limit: number; with
  * Suspense 경계가 없다 — page.tsx 가 요청 시점 렌더라 useSearchParams 가 suspend 하지 않는다.
  * 정적 프리렌더로 되돌리면 빌드가 missing-suspense 로 실패한다.
  */
-export function TournamentsListPageClient({ seed }: { readonly seed?: TournamentListSeed }) {
+type TournamentListSeeds = { readonly seed?: TournamentListSeed; readonly promoSeed?: TournamentPromoSeed };
+
+export function TournamentsListPageClient({ seed, promoSeed }: TournamentListSeeds) {
   const params = useSearchParams();
   const filters = readCompetitionDiscovery(new URLSearchParams(params.toString()), parseCompetitionKind(params.get('kind'), 'all'));
-  return <TournamentsListContent key={competitionDiscoveryHref(filters)} seed={seed} />;
+  // 필터마다 다시 마운트돼도 카드 가림은 목록을 열 때 한 번이다.
+  const cardsShown = useRef(false);
+  return <TournamentsListContent key={competitionDiscoveryHref(filters)} cardsShown={cardsShown} seed={seed} promoSeed={promoSeed} />;
 }
 
-function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }) {
+function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListSeeds & { readonly cardsShown: { current: boolean } }) {
   const isDesktop = useMediaQuery(DESKTOP_LIST_MEDIA_QUERY);
 
   /* 유형 필터(전체/정규 대회/정규 리그)는 **URL 이 소유한다** — 링크로 공유되고 뒤로가기가
@@ -165,6 +165,9 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
   // 활동 지역 우선 — 각 상태 묶음 안에서 내 지역 대회·리그가 먼저다(걸러 내지 않고 묶음 순서·묶음 안 순서는 그대로).
   // 이 목록에는 지역 필터가 없다. 기준이 바뀌면(로그인·프로필이 도착하면) 새 기준의 1페이지부터 다시 쌓는다 — 커서는 그 순서의 토큰이다.
   const regionPreference = useListRegionPreference({
+    listId: 'tournaments',
+    viewKey: competitionDiscoveryHref(filters),
+    shownBefore: cardsShown,
     applicable: true,
     noun: activeKind === 'league' ? '리그' : activeKind === 'tournament' ? '대회' : '대회·리그',
   });
@@ -192,18 +195,29 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
       ...mobileFilters,
       ...(isDesktop ? { page } : { cursor }),
     },
-    seedMatches ? seed.page : undefined,
+    // 카드를 보여 준 뒤의 화면에서 지역 순서를 받을 때는 기본 순서 seed 를 먼저 보여 주지 않는다.
+    seedMatches && !(regionPreference.hold.revealed && regionPreference.preferRegionId) ? seed.page : undefined,
+    // The seed is the cursor request; a numbered page answers with page counts the seed does not have.
+    seedMatches && !isDesktop && !regionPreference.preferRegionId ? seed.fetchedAt : undefined,
+    regionPreference.hold.defaultOrder,
   );
+  const regionHold = useListRegionHold(regionPreference.hold, isPending || isPlaceholderData, Boolean(data));
+  const matchedPromoSeed = promoSeed?.query === tournamentPromoSeedPath(querySportId) ? promoSeed : undefined;
   const promoTournaments = useV1AllTournaments({
     status: 'open',
+    promo: 'list',
     // 목록과 **같은 값**을 쓴다 — 여기만 원본을 넘기면 이쪽 요청이 400 이 난다.
     sportId: querySportId,
-  });
+  }, { seed: matchedPromoSeed?.items, seedFetchedAt: matchedPromoSeed?.fetchedAt });
+  // A failed refetch drops the placeholder; the strip the server already drew stays.
+  const promoItems = promoTournaments.data ?? matchedPromoSeed?.items;
+  // Usually nothing is promoted, and a skeleton that then vanishes moves the whole page. So after a failed
+  // server read the first browser attempt holds nothing open. A retry does: the user asked for this strip,
+  // and the query is `pending` with no error again, which would otherwise remove it.
+  const holdNothing = matchedPromoSeed !== undefined && matchedPromoSeed.items === undefined
+    && promoTournaments.errorUpdateCount === 0;
 
   const pageItems = data?.items ?? [];
-  // placeholder로 직전 카드를 유지하는 동안 복귀 주소도 그 카드의 페이지를 가리킨다.
-  const displayedPage = isDesktop ? data?.pageInfo?.page ?? page : page;
-  const listPath = tournamentPagePath(new URLSearchParams(listQuery), displayedPage);
   // 데스크톱은 페이지를 **교체**하고, 모바일은 **누적**한다.
   const displayItems: V1TournamentListItem[] =
     isDesktop || !cursor
@@ -236,9 +250,14 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
   const emptyPreviousPage = isDesktop && isPlaceholderData && displayItems.length === 0
     && data?.pageInfo?.page !== page;
 
+  // 직전 페이지를 세워 둔 채 고른 페이지를 받는 동안만 흐리게 하고 번호를 잠근다 — 목록은 30초마다 다시 받으므로
+  // isFetching 에 걸면 가만히 있어도 화면이 깜빡이고 누르던 번호의 초점이 풀린다.
+  const replacingPage = isDesktop && isPlaceholderData && page !== (data?.pageInfo?.page ?? 1);
+
   // 다음 페이지 요청만 "불러오는 중"이다 — 배경 재검증(isFetching)은 버튼·자동 로딩과 무관하다.
   // 서버 seed 도 placeholder 라 첫 페이지 검증이 끝날 때까지 잠근다(seed 의 낡은 커서를 따라가지 않게).
-  const loadMorePending = !isDesktop && isPlaceholderData;
+  const cardsHeld = regionHold.state === 'on';
+  const loadMorePending = !isDesktop && (isPlaceholderData || cardsHeld);
   // 사용자가 요청하기 전(seed 검증 중)에는 잠그기만 하고 문구는 그대로 둔다.
   const loadMoreRequested = loadMorePending && Boolean(cursor);
   const handleLoadMore = () => {
@@ -253,7 +272,8 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
   });
 
   const handlePageChange = (next: number) => {
-    if (next < 1 || (totalPages > 0 && next > totalPages)) return;
+    if (cardsHeld || next < 1 || (totalPages > 0 && next > totalPages)) return;
+    if (next !== page) trackControl('page', { position: next });
     setPageDraft({ query: listQuery, page: next });
     router.replace(tournamentPagePath(new URLSearchParams(listQuery), next), { scroll: false });
     // 페이지를 갈아끼우면 목록 머리로 올려준다 — 안 그러면 새 페이지의 중간부터 보인다.
@@ -273,14 +293,14 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
 
       {/* ── 홍보 카드뉴스 캐러셀 — 관리자가 리스트 홍보를 켠 open 대회를 우선순위 순으로 노출 ── */}
       <TournamentPromoCarousel
-        items={promoTournaments.data ?? []}
-        loading={promoTournaments.isPending}
-        error={promoTournaments.isError}
+        items={promoItems ?? []}
+        loading={promoItems === undefined && !holdNothing && promoTournaments.isPending}
+        error={promoItems === undefined && promoTournaments.isError}
         onRetry={() => void promoTournaments.refetch()}
       />
 
       {/* ── 이벤트 허브 배너 — 캠페인 발견 진입점 ── */}
-      <TournamentEventHubEntry fromPath={listPath} />
+      <TournamentEventHubEntry />
 
       {/* ── Tournament list (리스트 우선 — 대회 탭의 핵심) ── */}
       <section id="tournament-list" aria-labelledby="tournament-list-heading" className="tm-tournament-list-section">
@@ -290,7 +310,7 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
         <CompetitionKindSegment active={activeKind} filters={{ ...filters, sportId: querySportId }} />
         {searchParams.get('notice') === 'type-filters-cleared' && <p role="status" className="tm-text-caption">유형을 바꿔 대회 전용 필터를 해제했어요. 공통 조건은 유지해요.</p>}
         <CompetitionDiscoveryControls filters={{ ...filters, sportId: querySportId }} sports={filterSports}
-          sheetOpen={filterSheetOpen} desktop={isDesktop} page={page}
+          sheetOpen={filterSheetOpen} page={page}
           total={isError ? undefined : data?.pageInfo?.total} pending={isPending} />
         <ListRegionNotice notice={regionPreference.notice} />
 
@@ -310,19 +330,22 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
             sub="필터를 바꾸거나 초기화해서 다시 찾아보세요."
             cta="필터 초기화"
             ctaHref={competitionDiscoveryHref({ kind: activeKind })}
+            ctaTracking={gaClick('filter_reset')}
           />
         ) : (
           <>
-            <div
-              role="list"
-              aria-label="대회 목록"
-              className="tm-tournament-list-grid"
-              aria-busy={isFetching || undefined}
-            >
-              {displayItems.map((item) => (
-                <TournamentCard key={item.id} item={item} fromPath={listPath} />
-              ))}
-            </div>
+            <ListRegionHold hold={regionHold} skeleton={<TournamentSkeletonGrid count={displayItems.length} />}>
+              <div
+                role="list"
+                aria-label="대회 목록"
+                className="tm-tournament-list-grid"
+                aria-busy={replacingPage || undefined}
+              >
+                {displayItems.map((item, index) => (
+                  <TournamentCard key={item.id} item={item} position={index + 1} />
+                ))}
+              </div>
+            </ListRegionHold>
 
             {isDesktop ? (
               totalPages > 1 ? (
@@ -333,7 +356,7 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
                     total={total}
                     limit={TOURNAMENT_LIST_PAGE_SIZE}
                     onPageChange={handlePageChange}
-                    loading={isFetching}
+                    loading={replacingPage || cardsHeld}
                     label="대회 목록 페이지"
                   />
                 </div>
@@ -352,6 +375,7 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
                     type="button"
                     disabled={loadMorePending}
                     onClick={handleLoadMore}
+                    {...gaClick('load_more')}
                   >
                     {loadMoreRequested ? '불러오는 중…' : '더 보기'}
                   </button>
@@ -409,42 +433,38 @@ const PROCESS_STEPS: Array<{ icon: React.ReactNode; label: string; sub: string; 
 
 function TournamentSkeletonList() {
   return (
-    <div
-      aria-busy="true"
-      aria-label="대회 목록 불러오는 중"
-      style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 4 }}
-    >
-      <TournamentSkeletonCard opacity={1} />
-      <TournamentSkeletonCard opacity={0.65} />
-      <TournamentSkeletonCard opacity={0.35} />
+    <div aria-busy="true" aria-label="대회 목록 불러오는 중" style={{ marginTop: 4 }}>
+      <TournamentSkeletonGrid count={6} />
     </div>
   );
 }
 
-function TournamentSkeletonCard({ opacity }: { opacity: number }) {
+/** 실제 카드 그리드와 같은 열. 가림막으로 쓸 때는 카드 자리가 높이를 잘라 준다. */
+function TournamentSkeletonGrid({ count }: { count: number }) {
   return (
-    <div
-      className="tm-card"
-      aria-hidden="true"
-      style={{ opacity, padding: '16px 16px 16px', pointerEvents: 'none' }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'flex-start' }}>
-        <div style={{ height: 14, borderRadius: 6, background: 'var(--grey100)', width: '60%' }} />
-        <div className="tm-badge tm-badge-grey" style={{ opacity: 0.5, width: 48 }}>&nbsp;</div>
-      </div>
-      <div style={{ height: 11, borderRadius: 6, background: 'var(--grey100)', width: '44%', marginTop: 8 }} />
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          marginTop: 12,
-          paddingTop: 12,
-          borderTop: '1px solid var(--grey100)',
-        }}
-      >
-        <div style={{ height: 11, borderRadius: 6, background: 'var(--grey100)', width: '22%' }} />
-        <div style={{ height: 11, borderRadius: 6, background: 'var(--grey100)', width: '28%' }} />
-      </div>
+    <div className="tm-tournament-list-grid">
+      <TournamentSkeletonCards count={count} />
     </div>
   );
+}
+
+/** 실제 카드(`tournament-card.tsx`)의 칸 — 56px 아이콘 · 제목 두 줄 · 배지 줄 · 날짜 줄 · 아래 금액 줄. */
+function TournamentSkeletonCards({ count }: { count: number }) {
+  return Array.from({ length: count }, (_, index) => (
+    <div key={index} className="tm-card tm-list-skeleton-card" aria-hidden="true">
+      <div className="tm-list-skeleton-head">
+        <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-thumb" />
+        <div className="tm-list-skeleton-lines">
+          <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-title" />
+          <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-title is-short" />
+          <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-badges" />
+          <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-meta" />
+        </div>
+      </div>
+      <div className="tm-list-skeleton-foot">
+        <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-price" />
+        <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-price" />
+      </div>
+    </div>
+  ));
 }

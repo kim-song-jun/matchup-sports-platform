@@ -20,6 +20,7 @@
  *     실제 클래스로 만들어 CSS 를 생성한다(`<이름>` 같은 걸 넣었더니 `<` 가 든
  *     CSS 가 나와 **빌드가 깨졌다** — 2026-08-18). 형태는 아래 정규식과 위반
  *     메시지가 이미 정확히 보여준다.
+ *  4) 폰 폭에서 16px 미만인 텍스트 입력(iOS 포커스 확대). 아래 checkMobileInputFontSize 참조.
  *  그 밖의 검사는 아래 각 함수의 주석을 본다.
  *
  * 사용: node scripts/v1-pattern-check.mjs   (apps/v1_web에서)
@@ -27,6 +28,9 @@
 import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
+import { findGluedClassInterpolations } from './glued-class-interpolation.mjs';
+import { findNextHeadersImports } from './next-headers-import.mjs';
+import { blankCssComments, collectTokenValues, findSmallPhoneTextFields } from './mobile-input-font-size.mjs';
 
 const violations = [];
 
@@ -34,7 +38,6 @@ const violations = [];
 // 의도적 예외(코드 로직·비-UI): 변경 시 분기 깨지거나 사용자 콘텐츠/주석.
 const HAPNIDA_ALLOW = [
   'matches-create-client.tsx:299', // oldDefaults 비교 baseline(line 299, 비-UI) — 파일 전체 아닌 해당 라인만 면제
-  'community.view-model.ts', // mock 채팅 사용자 콘텐츠
   'src/components/auth/terms-client.tsx', // 약관·개인정보·대회 규정 법무성 문서는 합니다체 유지
   'src/app/tournaments/[id]/apply/tournament-apply-client.tsx', // 대회 신청 약관·환불·촬영 동의 법무성 문구
   'src/app/tournaments/[id]/tournament-detail-client.tsx', // 대회 상세 규정 요약 법무성 문구
@@ -56,7 +59,7 @@ function checkHapnida() {
     if (HAPNIDA_ALLOW.some((a) => {
       // :N 라인 핀은 loc 끝과 정확 일치만 — ':1'이 ':11'·':100' 등에 부분매칭되는 것 방지 (Copilot)
       if (/:\d+$/.test(a)) return loc === a || loc.endsWith('/' + a);
-      // 파일/디렉토리 엔트리(community.view-model.ts, src/test/ 등)는 부분 매칭
+      // 파일/디렉토리 엔트리(terms-client.tsx, src/test/ 등)는 부분 매칭
       return line.includes(a) || loc.includes(a);
     })) continue;
     // 주석 줄 제외(// 또는 * 로 시작)
@@ -125,6 +128,33 @@ function checkInertFontSizeClasses() {
         );
       }
     }
+  }
+}
+
+/* ── 폰 폭 텍스트 입력 글자 크기 검사 ───────────────────────────────
+ * iOS Safari 는 16px 미만 입력칸에 포커스하면 화면을 확대한다. globals.css 의 폰 폭 블록이
+ * 입력 클래스를 16px 로 올리는데, 새 입력 클래스를 거기 넣지 않거나 Tailwind·인라인으로 작은 크기를
+ * 주면 조용히 뚫린다. 정적 검사라 부모에서 상속받거나 다른 파일에서 오는 클래스는 판단하지 않는다 —
+ * `tm-*` 클래스가 붙은 입력은 폰 폭에서 명시적인 16px 이상 규칙이 있어야 통과한다.
+ * ────────────────────────────────────────────────────────────────── */
+function checkMobileInputFontSize() {
+  const cssFiles = [];
+  eachCssFile((file, text) => cssFiles.push({ file, text: blankCssComments(text) }));
+  let list;
+  try {
+    list = execSync('find src -name "*.tsx" -not -name "*.test.tsx"', { encoding: 'utf8' });
+  } catch (e) {
+    violations.push(`[게이트 실행 실패] TSX 목록을 만들 수 없다 (${e.message}). 검사를 건너뛰지 않는다`);
+    return;
+  }
+  const tsxFiles = list.split('\n').filter(Boolean).map((file) => ({ file, text: readFileSync(file, 'utf8') }));
+  if (!cssFiles.length || !tsxFiles.length) return; // 목록 실패는 위 검사들이 이미 위반으로 올렸다
+  const tokens = collectTokenValues(cssFiles.map((f) => f.text));
+  for (const { file, line, reason } of findSmallPhoneTextFields({ cssFiles, tsxFiles, tokens })) {
+    violations.push(
+      `[폰 폭 입력 글자 16px 미만] ${file}:${line}: ${reason} — iOS 가 포커스 때 화면을 확대한다. ` +
+        '폰 폭에서만 16px 로 올릴 것 — Tailwind 는 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] 처럼 md: 로 데스크톱 크기를 되돌리고, tm-* 클래스는 globals.css 의 폰 폭 블록(.tm-field-text 포함)에 넣는다. 인라인 fontSize 는 폰 폭만 따로 줄 수 없으니 클래스로 옮길 것',
+    );
   }
 }
 
@@ -295,6 +325,60 @@ function checkTsxArbitrarySpacing() {
   }
 }
 
+/* ── 6-b) className 템플릿에서 클래스 바로 뒤에 붙은 `${` ──────────────
+ * Tailwind 스캐너는 `md:justify-end${x}` 를 유효한 클래스로 줍지 못해 그 유틸리티의 CSS 가 생성되지
+ * 않는다. 런타임 문자열은 멀쩡해 보여서 코드 리뷰·테스트로는 안 잡힌다. 탐지 규칙은
+ * glued-class-interpolation.mjs 에 있고, 이 검사는 손으로 쓴 CSS 가 정의한 클래스(Tailwind 와 무관)를 제외한다.
+ * ────────────────────────────────────────────────────────────────── */
+function checkGluedClassInterpolation() {
+  const customClasses = new Set();
+  eachCssFile((f, css) => {
+    if (f.endsWith('.module.css')) return; // 모듈 CSS 는 해시되어 className 문자열에 직접 나오지 않는다
+    for (const m of css.matchAll(/\.([A-Za-z_][\w-]*)/g)) customClasses.add(m[1]);
+  });
+  let list;
+  try {
+    list = execSync('find src \\( -name "*.tsx" -o -name "*.ts" \\)', { encoding: 'utf8' });
+  } catch (e) {
+    violations.push(`[게이트 실행 실패] TSX 목록을 만들 수 없다 (${e.message}). 검사를 건너뛰지 않는다`);
+    return;
+  }
+  const files = list.split('\n').filter(Boolean);
+  if (!files.length) {
+    violations.push('[게이트 실행 실패] src 아래 TSX/TS 파일이 0개다 — 실행 위치나 경로가 바뀐 것으로 본다');
+    return;
+  }
+  for (const f of files) {
+    for (const hit of findGluedClassInterpolations(readFileSync(f, 'utf8'), { customClasses })) {
+      violations.push(
+        `[클래스 뒤 보간 붙음] ${f}:${hit.line}: ${hit.token}\${…} — Tailwind 가 클래스로 인식하지 못한다. ` +
+          '클래스와 `${` 사이에 공백을 둘 것',
+      );
+    }
+  }
+}
+
+/* ── `next/headers` 금지 — 서버 HTML 은 누구에게나 같아야 한다 ─────── */
+function checkNextHeadersImport() {
+  let list;
+  try {
+    list = execSync('find src \\( -name "*.tsx" -o -name "*.ts" \\) -not -name "*.test.*"', { encoding: 'utf8' });
+  } catch (e) {
+    violations.push(`[게이트 실행 실패] TSX 목록을 만들 수 없다 (${e.message}). 검사를 건너뛰지 않는다`);
+    return;
+  }
+  const files = list.split('\n').filter(Boolean);
+  if (!files.length) {
+    violations.push('[게이트 실행 실패] src 아래 TSX/TS 파일이 0개다 — 실행 위치나 경로가 바뀐 것으로 본다');
+    return;
+  }
+  for (const f of files) {
+    for (const line of findNextHeadersImports(readFileSync(f, 'utf8'))) {
+      violations.push(`[next/headers 금지] ${f}:${line}: CloudFront 가 쿠키 없이 HTML 을 캐시해 남에게 나간다 — docs/ops/edge-cloudfront.md §3`);
+    }
+  }
+}
+
 /* ── 7) 글자 크기 하드코딩 — 새 유입만 막는다 ─────────────────────
  * 같은 12px 를 text-xs · text-[12px] · text-[length:var(--font-size-caption)] ·
  * .tm-text-caption 네 가지로 적고 있다(실측 1,541곳). 표기가 갈리면 스케일을
@@ -361,10 +445,13 @@ function checkLiteralBaseline({ label, baselinePath, count, hint }) {
 checkHapnida();
 checkUndefinedTokens();
 checkInertFontSizeClasses();
+checkMobileInputFontSize();
 checkModalScrimBackground();
 checkSpacingGrid();
 checkRadiusLiteral();
 checkTsxArbitrarySpacing();
+checkGluedClassInterpolation();
+checkNextHeadersImport();
 checkLiteralBaseline({
   label: '글자 크기 하드코딩',
   baselinePath: 'scripts/font-size-baseline.json',
@@ -518,5 +605,5 @@ if (violations.length) {
   process.exit(1);
 }
 console.log(
-  '✓ v1 패턴 검사 통과 (합니다체 0, 미정의 CSS 토큰 0, 무효 폰트 크기 클래스 0, 모달 스크림 배경 누락 0, 간격 격자 이탈 0(CSS+TSX 임의값), radius 리터럴 0(CSS), 글자 크기·TSX radius baseline 유지)',
+  '✓ v1 패턴 검사 통과 (합니다체 0, 미정의 CSS 토큰 0, 무효 폰트 크기 클래스 0, 모달 스크림 배경 누락 0, 간격 격자 이탈 0(CSS+TSX 임의값), 클래스 뒤 보간 붙음 0, radius 리터럴 0(CSS), 폰 폭 입력 글자 16px 미만 0, 글자 크기·TSX radius baseline 유지)',
 );

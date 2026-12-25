@@ -39,8 +39,8 @@ const GUARD_POP_PRIORITY = 10;
 // Our own buffer back() whose pop never arrives is given up after this long.
 const CONSUME_TIMEOUT_MS = 1000;
 const EXIT_URL = '/home';
-// Where a leave goes when the form is the tab's first entry: its parent (`?from=` → route chrome), else home.
-const exitUrl = () => resolveColdStartParent(window.location.pathname, window.location.search) ?? EXIT_URL;
+// Where a leave goes when the form is the tab's first entry: its parent (route chrome), else home.
+const exitUrl = () => resolveColdStartParent(window.location.pathname) ?? EXIT_URL;
 const withinScope = (pathname: string, scope: string) => pathname === scope || pathname.startsWith(`${scope}/`);
 
 /**
@@ -49,6 +49,8 @@ const withinScope = (pathname: string, scope: string) => pathname === scope || p
  * scope(경로 접두사, 기본 = 현재 경로) 안의 이동(마법사 단계·쿼리·오버레이 닫기)은 묻지 않는다.
  * 프로그램 이동(router.push)은 가로채지 않는다 — 제출 뒤 이동은 그대로, 화면의 취소·이전 버튼은
  * confirmLeave() 를 먼저 부른다.
+ * stepBack(마법사가 첫 단계를 지났을 때만 넘긴다): 브라우저·하드웨어 뒤로가기는 묻지 않고 이 함수를 불러 이전 단계로
+ * 간다 — 폼 항목은 그대로 둔다. 앱이 부른 뒤로가기(헤더 ✕·뒤로 링크)는 나가는 것이므로 그대로 묻는다.
  *
  * 돌려주는 모달을 폼 화면에 렌더해야 한다.
  *
@@ -59,7 +61,7 @@ const withinScope = (pathname: string, scope: string) => pathname === scope || p
  */
 export function useUnsavedChangesGuard(
   isDirty: boolean,
-  { scope, draftSaved = false }: { scope?: string; draftSaved?: boolean } = {},
+  { scope, draftSaved = false, stepBack }: { scope?: string; draftSaved?: boolean; stepBack?: () => void } = {},
 ) {
   const { confirm, ConfirmModal } = useConfirm();
   const dirtyRef = useRef(isDirty);
@@ -69,6 +71,8 @@ export function useUnsavedChangesGuard(
   const entryRef = useRef<{ url: string; state: unknown } | null>(null);
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
+  const stepBackRef = useRef(stepBack);
+  stepBackRef.current = stepBack;
   const consumingRef = useRef<{ timer: ReturnType<typeof setTimeout>; waiters: Array<() => void> } | null>(null);
   const leavingRef = useRef(false);
   const exitAfterPopRef = useRef(false);
@@ -164,8 +168,16 @@ export function useUnsavedChangesGuard(
         void consumeBuffer();
         return true;
       }
+      // A back that only goes one wizard step back: the form entry stays and nothing is asked.
+      const backOneStep = () => {
+        const back = stepBackRef.current;
+        if (!back || pop.appInitiated) return false;
+        back();
+        return true;
+      };
       if (pop.leftBuffer && pop.samePage) {
         pushBufferEntry(); // back onto the buffer; the form stays as it is
+        if (backOneStep()) return true;
         void askRef.current().then((leave) => {
           if (leave) leaveThroughBuffer();
         });
@@ -175,6 +187,7 @@ export function useUnsavedChangesGuard(
       if (!entry || inScope(window.location.pathname)) return false;
       // pop 은 취소할 수 없다 — 폼 항목을 다시 쌓아 제자리로 두고, 나가기로 하면 진짜로 뒤로 간다.
       window.history.pushState(entry.state, '', entry.url);
+      if (backOneStep()) return true;
       void askRef.current().then((leave) => {
         if (!leave) return;
         markAppInitiatedBack();

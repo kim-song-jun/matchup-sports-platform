@@ -14,9 +14,14 @@ const { hooks } = vi.hoisted(() => ({
 }));
 
 vi.mock('next/navigation', () => ({ usePathname: () => hooks.pathname }));
-vi.mock('@/hooks/use-v1-api', () => ({ useV1AdminMe: () => hooks.adminMe }));
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({ useV1AdminMe: () => hooks.adminMe }));
 vi.mock('@/components/admin/admin-shell', () => ({
-  AdminShell: ({ children }: { children: React.ReactNode }) => <div data-testid="admin-shell">{children}</div>,
+  AdminShell: ({ children, canViewMetrics }: { children: React.ReactNode; canViewMetrics?: boolean }) => (
+    <div data-testid="admin-shell" data-can-view-metrics={String(canViewMetrics)}>
+      {children}
+    </div>
+  ),
 }));
 
 const forbidden = new V1ApiError({
@@ -75,5 +80,15 @@ describe('AdminGate', () => {
     renderGate('/admin/users', ADMIN);
     expect(screen.getByTestId('admin-shell')).toBeInTheDocument();
     expect(screen.getByTestId('page')).toBeInTheDocument();
+  });
+
+  // 서버가 support 에게 지표 API 를 403 으로 막지만, 메뉴는 게이트가 역할로 가른다.
+  it.each([
+    ['owner', 'true'],
+    ['ops', 'true'],
+    ['support', 'false'],
+  ])('%s 역할은 지표 메뉴 노출 여부가 %s 로 셸에 전달된다', (adminRole, expected) => {
+    renderGate('/admin/users', { ...ADMIN, data: { ...ADMIN.data, adminRole } });
+    expect(screen.getByTestId('admin-shell')).toHaveAttribute('data-can-view-metrics', expected);
   });
 });

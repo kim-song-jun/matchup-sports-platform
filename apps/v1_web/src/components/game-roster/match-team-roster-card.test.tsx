@@ -15,12 +15,10 @@ import { useMyMatchRosterTeam } from './use-my-match-roster-team';
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
-  usePathname: () => '/tournaments/tournament-1/matches/team-match-roster-game-1',
 }));
 
 const { teamId } = GAME_ROSTER_MSW;
 const [G1] = GAME_ROSTER_MSW.games;
-const TEAM_MATCH_ID = `team-match-${G1.gameId}`;
 const NOW = '2026-10-01T00:00:00.000Z';
 const BATCH = `/api/v1/teams/${teamId}/game-rosters/batch`;
 const rosterPath = (team: string) => `/api/v1/teams/${team}/games/${G1.gameId}/roster`;
@@ -75,9 +73,9 @@ const rosterRequests = () => mock.requests.filter((r) => r.path.endsWith('/roste
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 
 describe('MatchTeamRosterCard', () => {
-  it('대회 경기 상세는 참가 선수 관리 안내 없이 이번 경기 출전 관리를 유지한다', async () => {
+  it('대회 경기 상세는 참가 선수 관리 안내 없이 출전 관리를 유지한다', async () => {
     renderCard(G1.gameId, false);
-    expect(await screen.findByRole('link', { name: '이번 경기 출전 관리' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: '출전 관리' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '참가 선수 관리' })).not.toBeInTheDocument();
     expect(screen.queryByText('선수·번호·GK는 대회 공통 설정이에요')).not.toBeInTheDocument();
   });
@@ -85,11 +83,38 @@ describe('MatchTeamRosterCard', () => {
     renderCard();
     expect(await screen.findByRole('heading', { name: '이번 경기 출전 명단' })).toBeInTheDocument();
     expect(screen.getByText('3명')).toBeInTheDocument();
-    const chips = screen.getByRole('list', { name: '우리 팀 출전 선수' });
-    expect(within(chips).getByText('7 김민재')).toBeInTheDocument();
     expect(screen.getByText('참가 명단 기준 · 빠진 선수 없음')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '이번 경기 출전 관리' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '출전 관리' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '이번 경기 출전 관리' })).not.toBeInTheDocument();
     expect(mock.requests.map((r) => `${r.method} ${r.path}`)).toEqual([`GET ${rosterPath(teamId)}`]);
+  });
+
+  it('선수 이름은 접혀 있다가 "선수 전체 보기"를 누르면 등번호와 함께 전부 나온다', async () => {
+    renderCard();
+    const toggle = await screen.findByRole('button', { name: '선수 전체 보기' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('list', { name: '우리 팀 출전 선수' })).not.toBeInTheDocument();
+    expect(screen.queryByText('김민재')).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const list = screen.getByRole('list', { name: '우리 팀 출전 선수' });
+    expect(toggle).toHaveAttribute('aria-controls', list.parentElement?.id);
+    const names = within(list).getAllByRole('listitem').map((li) => li.textContent);
+    expect(names).toEqual(['7김민재', '10박서준', '한도윤']);
+    // 빠진 선수가 없으면 "빠진 선수" 구역은 만들지 않는다.
+    expect(screen.queryByText(/빠진 선수 \d+명/)).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('list', { name: '우리 팀 출전 선수' })).not.toBeInTheDocument();
+  });
+
+  it('안내 줄이 "선수 전체 보기"보다 위에 있다', async () => {
+    renderCard();
+    const toggle = await screen.findByRole('button', { name: '선수 전체 보기' });
+    const summary = screen.getByText('참가 명단 기준 · 빠진 선수 없음');
+    expect(summary.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('시작된 경기도 팀원에게 요약을 보여 주고 조정 버튼은 없다', async () => {
@@ -142,11 +167,45 @@ describe('MatchTeamRosterCard', () => {
     expect(mock.requests).toHaveLength(0);
   });
 
-  it('빠진 선수가 있으면 이름과 사유를 요약에 싣는다', async () => {
+  it('빠진 선수가 있으면 요약 줄에 인원만 싣고, 이름과 사유는 펼친 "빠진 선수" 구역에 둔다', async () => {
     mock.excludeAsTeamManager(G1.gameId, 'player-2', 'INJURY');
     renderCard();
-    expect(await screen.findByText('참가 명단 기준 · 1명 빠짐(박서준, 부상)')).toBeInTheDocument();
+    expect(await screen.findByText('참가 명단 기준 · 1명 빠짐')).toBeInTheDocument();
     expect(screen.getByText('2명')).toBeInTheDocument();
+    expect(screen.queryByText('빠진 선수 1명')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '선수 전체 보기' }));
+    expect(screen.getByText('빠진 선수 1명')).toBeInTheDocument();
+    const out = screen.getByRole('list', { name: '우리 팀 빠진 선수' });
+    expect(within(out).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['10박서준 · 부상']);
+    // 빠진 사람은 출전 선수 목록에 없다.
+    const playing = screen.getByRole('list', { name: '우리 팀 출전 선수' });
+    expect(within(playing).queryByText('박서준')).not.toBeInTheDocument();
+  });
+
+  it('결장·출전정지도 "빠진 선수" 구역에 이유와 함께 보인다', async () => {
+    mock.markUnavailable('player-2', '2020-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z', 'INJURY');
+    mock.suspend('player-1', 'RED_CARD', 2);
+    renderCard();
+    expect(await screen.findByText('참가 명단 기준 · 빠진 선수 없음 · 결장 1명 · 출전정지 1명')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '선수 전체 보기' }));
+    expect(screen.getByText('빠진 선수 2명')).toBeInTheDocument();
+    const out = screen.getByRole('list', { name: '우리 팀 빠진 선수' });
+    expect(within(out).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      '10박서준 · 결장 (부상)',
+      '7김민재 · 출전정지 (2경기 남음)',
+    ]);
+  });
+
+  it('출전 선수가 0명이어도 빠진 선수는 펼쳐서 볼 수 있다(출전 목록만 없다)', async () => {
+    mock.excludeAsTeamManager(G1.gameId, 'player-1', null);
+    mock.excludeAsTeamManager(G1.gameId, 'player-2', null);
+    mock.excludeAsTeamManager(G1.gameId, 'player-3', null);
+    renderCard();
+    expect(await screen.findByRole('heading', { name: '이번 경기 출전 명단' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '선수 전체 보기' }));
+    expect(screen.queryByRole('list', { name: '우리 팀 출전 선수' })).not.toBeInTheDocument();
+    expect(screen.getByText('빠진 선수 3명')).toBeInTheDocument();
   });
 
   it('경기가 시작되면 조정 버튼 대신 읽기 전용 안내를 보여 준다', async () => {
@@ -161,13 +220,12 @@ describe('MatchTeamRosterCard — 참가 명단 한 줄(Task 180 R-1 C)', () => 
   it('팀장에게 [명단 조정](이번 경기)과 따로 참가 명단(선수·등번호)으로 가는 한 줄을 준다', async () => {
     renderCard();
     const link = await screen.findByRole('link', { name: '참가 선수 관리' });
-    const matchDetail = `/tournaments/tournament-1/matches/${TEAM_MATCH_ID}`;
     expect(link).toHaveAttribute(
       'href',
-      `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=${G1.gameId}&from=${encodeURIComponent(matchDetail)}`,
+      `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=${G1.gameId}`,
     );
     expect(screen.getByText('선수·번호·GK는 대회 공통 설정이에요')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '이번 경기 출전 관리' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '출전 관리' })).toBeInTheDocument();
   });
 
   it('팀원에게는 보이지 않는다', async () => {
@@ -191,7 +249,7 @@ describe('#1538 경기 상세의 실제 inline 참가 명단 안내', () => {
     mock.setGameState(G1.gameId, 'ENDED');
     renderCard();
     const link = await screen.findByRole('link', { name: '참가 명단 보기' });
-    expect(link).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=${G1.gameId}&from=${encodeURIComponent(`/tournaments/tournament-1/matches/${TEAM_MATCH_ID}`)}`);
+    expect(link).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=${G1.gameId}`);
     expect(screen.getByText('종료된 리그의 참가 명단은 조회만 할 수 있어요.')).toBeInTheDocument();
     expect(screen.queryByText(/선수 추가·빼기와 등번호는/)).not.toBeInTheDocument();
     expect(mock.requests.filter((r) => r.method !== 'GET')).toHaveLength(0);

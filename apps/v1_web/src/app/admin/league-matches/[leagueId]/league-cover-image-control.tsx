@@ -5,8 +5,9 @@ import { TeamMatchImagesField } from '@/components/team-matches/team-match-image
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { SectionTitle } from '@/components/v1-ui/primitives';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1UpdateLeagueCoverImage, useV1UploadImages } from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { useV1UploadImages } from '@/hooks/use-v1-api';
+import { useV1UpdateLeagueCoverImage } from '@/hooks/admin/use-v1-admin-leagues';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 
 type ImageField = 'listImageUrl' | 'coverImageUrl';
 
@@ -35,12 +36,12 @@ export function LeagueCoverImageControl({ leagueId, sportCode, coverImageUrl, li
       },
       onError: (err) => {
         setRemoveField(null);
-        setFeedback({ error: true, message: extractErrorMessage(err, '이미지를 저장하지 못했어요. 다시 시도해 주세요.') });
+        setFeedback({ error: true, message: extractOperatorErrorMessage(err, '이미지를 저장하지 못했어요. 다시 시도해 주세요.') });
       },
     });
   }
 
-  return <section aria-labelledby={headingId} className="mb-6">
+  return <section aria-labelledby={headingId} className="mb-6 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
     <SectionTitle title="리그 이미지" id={headingId} compact />
     <p className="tm-text-caption mt-2 text-[var(--text-muted)]">파일을 고르면 업로드 후 바로 저장돼요.</p>
     <TeamMatchImagesField

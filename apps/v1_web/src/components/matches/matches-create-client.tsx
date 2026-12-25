@@ -4,9 +4,9 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { sanitizeRedirectPath, withFromPath } from '@/lib/session-storage';
+import { useRouter } from 'next/navigation';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
+import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { ChevronLeftIcon } from '@/components/v1-ui/icons';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import {
@@ -39,7 +39,7 @@ import {
   normalizeGenderRule,
 } from './matches.validation';
 import { getMatchCreateViewModel } from './matches.view-model';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { focusInvalidMatchField } from './matches-invalid-field-focus';
 
 const CREATE_STEP_ORDER: MatchCreateStep[] = ['sport', 'info', 'place-time'];
@@ -52,8 +52,8 @@ type MatchSelection = { sportId: string; regionId: string };
 
 export function MatchCreatePageClient({ step }: { step: Exclude<MatchCreateStep, 'edit'> }) {
   const router = useRouter();
-  // 마법사에 들어온 출처를 단계 사이에 실어 나른다 — 첫 단계 취소가 그 출처로 돌아간다.
-  const from = sanitizeRedirectPath(useSearchParams().get('from'));
+  // 마법사에 들어온 화면(origin) — 첫 단계 취소가 그 화면으로 돌아간다.
+  const fromPath = useBackOrigin();
   const { confirm, ConfirmModal } = useConfirm();
   const sports = useV1MasterSports();
   const regions = useV1MasterRegions();
@@ -66,6 +66,7 @@ export function MatchCreatePageClient({ step }: { step: Exclude<MatchCreateStep,
   // 잘못된 종목/지역으로 매치가 생성된다. draft와 동일하게 localStorage에 영속한다.
   const [selection, setSelection] = useState<MatchSelection>({ sportId: '', regionId: '' });
   const [selectionHydrated, setSelectionHydrated] = useState(false);
+  // 휴대폰 인증·활동 정보 게이트 오류는 전역 안내 창이 설명하므로 error 를 null 로 두어 카드를 그리지 않는다.
   const [error, setError] = useState<string | null>(null);
   // "다음"/"매치 만들기"를 한 번이라도 눌러본 뒤에만 인라인 에러를 보여준다 — 진입하자마자
   // 빈 칸을 전부 orange로 물들이지 않기 위함(스텝별로 별도 라우트라 매 스텝 마운트 시 초기화됨).
@@ -153,11 +154,11 @@ export function MatchCreatePageClient({ step }: { step: Exclude<MatchCreateStep,
     },
     onBack: () => {
       if (step !== 'sport') {
-        router.push(withFromPath(previousCreateHref(step), from));
+        router.push(previousCreateHref(step));
         return;
       }
       void confirmLeave().then((leave) => {
-        if (leave) router.push(from ?? previousCreateHref(step));
+        if (leave) router.push(fromPath ?? previousCreateHref(step));
       });
     },
     onNext: () => {
@@ -170,7 +171,7 @@ export function MatchCreatePageClient({ step }: { step: Exclude<MatchCreateStep,
         setPendingFocusField(firstInvalidField);
         return;
       }
-      router.push(withFromPath(nextCreateHref(step), from));
+      router.push(nextCreateHref(step));
     },
     uploadImage: async (file: File) => {
       const result = await uploadImages.mutateAsync([file]);
@@ -215,7 +216,7 @@ export function MatchCreatePageClient({ step }: { step: Exclude<MatchCreateStep,
             });
             return;
           }
-          setError(extractErrorMessage(err, '매치를 만들지 못했어요. 다시 시도해 주세요.'));
+          setError(extractErrorMessageUnlessGated(err, '매치를 만들지 못했어요. 다시 시도해 주세요.'));
         },
       });
     },
@@ -232,8 +233,8 @@ export function MatchCreatePageClient({ step }: { step: Exclude<MatchCreateStep,
 
 export function MatchEditPageClient({ matchId }: { matchId: string }) {
   const router = useRouter();
-  // 상세가 넘긴 출처(자기 ?from= 포함)가 있으면 취소·저장 뒤 그 상세로 돌아가 체인을 잇는다.
-  const detailHref = sanitizeRedirectPath(useSearchParams().get('from')) ?? `/matches/${matchId}`;
+  // 들어온 화면(origin)이 있으면 취소·저장 뒤 그 화면으로, 없으면 이 매치 상세로 돌아간다.
+  const detailHref = useBackOrigin() ?? `/matches/${matchId}`;
   const { confirm, ConfirmModal } = useConfirm();
   const editQuery = useV1MatchEdit(matchId);
   const sports = useV1MasterSports();
@@ -335,7 +336,7 @@ export function MatchEditPageClient({ matchId }: { matchId: string }) {
                 { reason: 'host_closed_from_v1_web' },
                 {
                   onSuccess: () => router.push(detailHref),
-                  onError: (err) => setError(extractErrorMessage(err, '모집을 마감하지 못했어요. 다시 시도해 주세요.')),
+                  onError: (err) => setError(extractErrorMessageUnlessGated(err, '모집을 마감하지 못했어요. 다시 시도해 주세요.')),
                 },
               );
               return;
@@ -344,7 +345,7 @@ export function MatchEditPageClient({ matchId }: { matchId: string }) {
               { reason: 'host_reopened_from_v1_web' },
               {
                 onSuccess: () => router.push(detailHref),
-                onError: (err) => setError(extractErrorMessage(err, '모집을 다시 열지 못했어요. 다시 시도해 주세요.')),
+                onError: (err) => setError(extractErrorMessageUnlessGated(err, '모집을 다시 열지 못했어요. 다시 시도해 주세요.')),
               },
             );
           },
@@ -442,7 +443,7 @@ export function MatchEditPageClient({ matchId }: { matchId: string }) {
         { ...payloadResult.payload, version },
         {
           onSuccess: (result) => router.push(result.detailRoute || `/matches/${matchId}`),
-          onError: (err) => setError(extractErrorMessage(err, '매치를 수정하지 못했어요. 다시 시도해 주세요.')),
+          onError: (err) => setError(extractErrorMessageUnlessGated(err, '매치를 수정하지 못했어요. 다시 시도해 주세요.')),
         },
       );
     },
@@ -463,7 +464,7 @@ export function MatchEditPageClient({ matchId }: { matchId: string }) {
         { reason: 'host_cancelled_from_v1_web' },
         {
           onSuccess: () => router.push(detailHref),
-          onError: (err) => setError(extractErrorMessage(err, '매치를 취소하지 못했어요. 다시 시도해 주세요.')),
+          onError: (err) => setError(extractErrorMessageUnlessGated(err, '매치를 취소하지 못했어요. 다시 시도해 주세요.')),
         },
       );
     },

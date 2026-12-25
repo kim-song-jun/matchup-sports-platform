@@ -130,6 +130,84 @@ describe('sitemap', () => {
   });
 });
 
+describe('sitemap lastModified (팀·경기)', () => {
+  const byUrl = async () => new Map((await sitemap()).map((entry) => [entry.url, entry]));
+  const lastModifiedOf = (entries: Map<string, { lastModified?: unknown }>, path: string) => {
+    const entry = entries.get(siteUrl(path));
+    expect(entry, `${path} 가 sitemap 에 없다`).toBeDefined();
+    return entry!.lastModified;
+  };
+
+  beforeEach(() => {
+    vi.mocked(fetchPublicV1).mockReset().mockImplementation(async (path) => emptyApi(path));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('팀은 목록의 updatedAt 을 lastModified 로 주고, 시각이 없는 팀은 lastModified 를 싣지 않는다', async () => {
+    vi.mocked(fetchPublicV1).mockImplementation(async (path) => path.startsWith('/teams?')
+      ? page([
+        { id: 'team-a', updatedAt: '2026-11-20T01:02:03.000Z' },
+        { id: 'team-b', updatedAt: '2026-10-05T07:08:09.000Z' },
+        { id: 'team-old' },
+      ])
+      : emptyApi(path));
+    const entries = await byUrl();
+
+    expect(lastModifiedOf(entries, '/teams/team-a')).toEqual(new Date('2026-11-20T01:02:03.000Z'));
+    expect(lastModifiedOf(entries, '/teams/team-b')).toEqual(new Date('2026-10-05T07:08:09.000Z'));
+    expect(entries.get(siteUrl('/teams/team-old'))).not.toHaveProperty('lastModified');
+  });
+
+  it('개인 매치·친선 경기·리그 경기는 완료 시각을 우선하고 없으면 updatedAt, 둘 다 없으면 싣지 않는다', async () => {
+    vi.mocked(fetchPublicV1).mockImplementation(async (path) => {
+      if (path.startsWith('/league-matches?')) return page([{ leagueId: 'league-1' }]);
+      if (path.startsWith('/matches?')) return page([
+        { matchId: 'm-done', completedAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-03T00:00:00.000Z' },
+        { matchId: 'm-open', completedAt: null, updatedAt: '2026-11-10T00:00:00.000Z' },
+        { matchId: 'm-bare' },
+      ]);
+      if (path.startsWith('/team-matches?')) return page([
+        { teamMatchId: 'f-done', league: null, completedAt: '2026-11-02T10:00:00.000Z', updatedAt: '2026-11-04T00:00:00.000Z' },
+        { teamMatchId: 'f-open', league: null, completedAt: null, updatedAt: '2026-11-11T00:00:00.000Z' },
+        { teamMatchId: 'f-bare', league: null },
+        { teamMatchId: 'lg-done', league: { leagueId: 'league-1' }, completedAt: '2026-11-05T10:00:00.000Z', updatedAt: '2026-11-06T00:00:00.000Z' },
+        { teamMatchId: 'lg-bare', league: { leagueId: 'league-1' } },
+      ]);
+      return emptyApi(path);
+    });
+    const entries = await byUrl();
+
+    expect(lastModifiedOf(entries, '/matches/m-done')).toEqual(new Date('2026-11-01T10:00:00.000Z'));
+    expect(lastModifiedOf(entries, '/matches/m-open')).toEqual(new Date('2026-11-10T00:00:00.000Z'));
+    expect(entries.get(siteUrl('/matches/m-bare'))).not.toHaveProperty('lastModified');
+    expect(lastModifiedOf(entries, '/team-matches/f-done')).toEqual(new Date('2026-11-02T10:00:00.000Z'));
+    expect(lastModifiedOf(entries, '/team-matches/f-open')).toEqual(new Date('2026-11-11T00:00:00.000Z'));
+    expect(entries.get(siteUrl('/team-matches/f-bare'))).not.toHaveProperty('lastModified');
+    expect(lastModifiedOf(entries, '/league-matches/league-1/fixtures/lg-done')).toEqual(new Date('2026-11-05T10:00:00.000Z'));
+    expect(entries.get(siteUrl('/league-matches/league-1/fixtures/lg-bare'))).not.toHaveProperty('lastModified');
+  });
+
+  it('대회 경기는 결과 확정 시각을 우선하고 없으면 경기 updatedAt, 둘 다 없으면 싣지 않는다', async () => {
+    vi.mocked(fetchPublicV1).mockImplementation(async (path) => {
+      if (path.startsWith('/tournaments?')) return page([
+        { id: 'cup-1', title: '풋살컵', sport: { name: '풋살' }, kind: 'regular_tournament', status: 'completed' },
+      ]);
+      if (path === '/tournaments/cup-1') return { reviewsTotalCount: 0, fixtures: [
+        { id: 'g-done', result: { recordedAt: '2026-11-07T12:00:00.000Z' }, updatedAt: '2026-11-08T00:00:00.000Z' },
+        { id: 'g-open', result: null, updatedAt: '2026-11-09T00:00:00.000Z' },
+        { id: 'g-bare', result: null },
+      ] };
+      return emptyApi(path);
+    });
+    const entries = await byUrl();
+
+    expect(lastModifiedOf(entries, '/tournaments/cup-1/matches/g-done')).toEqual(new Date('2026-11-07T12:00:00.000Z'));
+    expect(lastModifiedOf(entries, '/tournaments/cup-1/matches/g-open')).toEqual(new Date('2026-11-09T00:00:00.000Z'));
+    expect(entries.get(siteUrl('/tournaments/cup-1/matches/g-bare'))).not.toHaveProperty('lastModified');
+  });
+});
+
 const page = (items: unknown[]) => ({ items, nextCursor: null, pageInfo: { hasNext: false, nextCursor: null } });
 const siteUrl = (path: string) => `https://teameet.co.kr${path}`;
 

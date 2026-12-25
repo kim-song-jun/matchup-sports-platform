@@ -1,10 +1,14 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AdminActionsHost, AdminPageActions } from '@/components/admin';
+import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
 import { makeFixture, makeGroup } from '@/test/bracket-canvas-fixtures';
+import { installMatchMedia } from '@/test/match-media';
 import { BracketPublishControl, isRegistrationClosed, summarizeBracket, type BracketPublishControlProps } from './bracket-publish-control';
 
 const hooks = vi.hoisted(() => ({ publish: vi.fn(), unpublish: vi.fn() }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1PublishTournamentBracket: () => ({ mutate: hooks.publish, isPending: false }),
   useV1UnpublishTournamentBracket: () => ({ mutate: hooks.unpublish, isPending: false }),
 }));
@@ -39,8 +43,8 @@ describe('BracketPublishControl', () => {
     const dialog = sheet();
     expect(within(dialog).getByRole('status')).toHaveTextContent('신청 마감 전이에요. 그래도 공개할까요?');
     const confirm = within(dialog).getByRole('button', { name: '지금 공개' });
-    expect(confirm.className).toContain('tm-btn-primary');
-    expect(confirm.className).not.toContain('tm-btn-danger');
+    expect(confirm.className).toContain('bg-[var(--blue500)]');
+    expect(confirm.className).not.toContain('bg-[var(--red600)]');
   });
 
   it.each([
@@ -177,17 +181,74 @@ describe('BracketPublishControl', () => {
     expect(screen.getByText('비공개')).toBeInTheDocument();
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
+});
 
-  it('layout=bar(폰): 「참가자에게 아직 대진이 안 보여요」 + 같은 버튼, 공개 뒤에는 「공개 중」 + 「공개 설정」', () => {
-    const view = show({ layout: 'bar' });
-    expect(screen.getByText(/참가자에게 아직 대진이 안 보여요/)).toBeInTheDocument();
-    expect(screen.getAllByRole('button')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: '대진 공개' }));
-    expect(sheet()).toHaveAccessibleName('대진을 공개할까요?');
-    view.unmount();
-    show({ layout: 'bar', bracketPublishedAt: '2026-07-18T00:00:00.000Z' });
+describe('BracketPublishControl — chip(폰): 상태 글자 + 「설정」 패널 스위치', () => {
+  let media: ReturnType<typeof installMatchMedia>;
+  beforeEach(() => { media = installMatchMedia(390); });
+  afterEach(() => { media.restore(); __resetOverlayHistoryForTests(); });
+
+  function showChip(overrides: Partial<BracketPublishControlProps> = {}) {
+    return render(
+      <AdminActionsHost>
+        <AdminPageActions items={[]} />
+        <BracketPublishControl tournamentId="t-1" canWrite layout="chip" bracketPublishedAt={null} bracketPublishScheduledAt={null}
+          registrationDeadlineAt="2020-01-01T00:00:00.000Z" hasGroups summary="조별리그 2개 조 · 4강 · 결승, 15경기" showToast={showToast} {...overrides} />
+      </AdminActionsHost>,
+    );
+  }
+  const openSwitch = () => {
+    fireEvent.click(screen.getByRole('button', { name: '설정' }));
+    return within(screen.getByRole('dialog', { name: '설정·더보기' })).getByRole('switch', { name: /참가자에게 대진 공개/ });
+  };
+
+  it('화면에는 상태 글자와 「설정」뿐이고 공개 버튼·고정 막대는 없다', () => {
+    showChip();
+    expect(screen.getByText('비공개')).toBeInTheDocument();
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['설정']);
+    expect(screen.queryByRole('button', { name: '대진 공개' })).not.toBeInTheDocument();
+  });
+
+  it('꺼진 스위치를 고르면 기존 공개 시트가 열리고 「지금 공개」가 publish 를 부른다', () => {
+    showChip();
+    const toggle = openSwitch();
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(toggle);
+
+    const dialog = sheet();
+    expect(dialog).toHaveAccessibleName('대진을 공개할까요?');
+    expect(hooks.publish).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: '지금 공개' }));
+    expect(hooks.publish).toHaveBeenCalledWith(undefined, expect.objectContaining({ onSuccess: expect.any(Function) }));
+  });
+
+  it('공개 중이면 스위치가 켜져 있고, 고르면 공개 설정 시트 → 되돌리기는 확인 창을 거쳐 unpublish 를 부른다', async () => {
+    showChip({ bracketPublishedAt: '2026-07-18T00:00:00.000Z' });
     expect(screen.getByText('공개 중')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '공개 설정' })).toBeInTheDocument();
+    const toggle = openSwitch();
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(toggle);
+
+    fireEvent.click(within(sheet()).getByRole('button', { name: '비공개로 되돌리기' }));
+    expect(hooks.unpublish).not.toHaveBeenCalled();
+    const confirm = await screen.findByRole('dialog', { name: '대진표 공개 취소' });
+    fireEvent.click(within(confirm).getByRole('button', { name: '비공개로 되돌리기' }));
+    await waitFor(() => expect(hooks.unpublish).toHaveBeenCalledTimes(1));
+  });
+
+  it('조가 없으면 스위치가 잠기고 이유가 보이며 눌러도 시트가 열리지 않는다', () => {
+    showChip({ hasGroups: false });
+    const toggle = openSwitch();
+    expect(toggle).toBeDisabled();
+    expect(within(screen.getByRole('dialog', { name: '설정·더보기' })).getByText('조를 먼저 만들어야 공개할 수 있어요.')).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(screen.queryByRole('dialog', { name: /대진을 공개할까요|공개 설정/ })).not.toBeInTheDocument();
+  });
+
+  it('canWrite=false: 상태 글자만 있고 「설정」도 없다', () => {
+    showChip({ canWrite: false, bracketPublishedAt: '2026-07-18T00:00:00.000Z' });
+    expect(screen.getByText('공개 중')).toBeInTheDocument();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 });
 

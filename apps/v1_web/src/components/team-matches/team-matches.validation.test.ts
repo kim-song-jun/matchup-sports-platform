@@ -33,6 +33,55 @@ function baseCtx(overrides: Partial<TeamMatchValidationContext> = {}): TeamMatch
   };
 }
 
+describe('getTeamMatchMissingFields — 글자 수 한도(서버 DTO 와 같은 값)', () => {
+  const draftWith = (patch: Partial<TeamMatchValidationContext['draft']>) => baseCtx({ draft: { ...baseCtx().draft, ...patch } });
+
+  it.each([
+    ['title', 100, '제목은 100자 이내로 적어 주세요'],
+    ['description', 2000, '설명은 2000자 이내로 적어 주세요'],
+  ] as const)('%s 는 %d자까지 통과하고 한 글자 넘으면 이 칸 아래에 이유가 붙는다', (field, limit, label) => {
+    expect(getTeamMatchMissingFields(draftWith({ [field]: '가'.repeat(limit) }))).toEqual([]);
+
+    const errors = getTeamMatchStepErrors(draftWith({ [field]: '가'.repeat(limit + 1) }), 'info');
+
+    expect(errors[field]).toBe(label);
+  });
+
+  it('서버는 앞뒤 공백을 떼고 재므로 공백은 한도에 넣지 않는다', () => {
+    expect(getTeamMatchMissingFields(draftWith({ title: `  ${'가'.repeat(100)}  ` }))).toEqual([]);
+  });
+
+  it.each(['😀', '❤️'])('서버 셈법으로 한도인 이모지 제목·설명은 통과하고 한 글자 넘으면 막힌다: %s', (emoji) => {
+    expect(getTeamMatchMissingFields(draftWith({ title: emoji.repeat(100), description: emoji.repeat(2000) }))).toEqual([]);
+
+    const errors = getTeamMatchStepErrors(draftWith({ title: emoji.repeat(101), description: emoji.repeat(2001) }), 'info');
+
+    expect(errors.title).toBe('제목은 100자 이내로 적어 주세요');
+    expect(errors.description).toBe('설명은 2000자 이내로 적어 주세요');
+  });
+});
+
+describe('getTeamMatchMissingFields — 비용 칸', () => {
+  const draftWith = (patch: Partial<TeamMatchValidationContext['draft']>) => baseCtx({ draft: { ...baseCtx().draft, ...patch } });
+
+  it.each([
+    ['cost', { cost: -5000 }, '총비용은 0원 이상의 정수로 입력해 주세요'],
+    ['cost', { cost: 1.5 }, '총비용은 0원 이상의 정수로 입력해 주세요'],
+    ['cost', { cost: Number.NaN }, '총비용은 0원 이상의 정수로 입력해 주세요'],
+    ['opponentCost', { cost: 0, opponentCost: -1 }, '상대팀 부담금은 0원 이상의 정수로 입력해 주세요'],
+    ['opponentCost', { cost: 10000, opponentCost: 2500.5 }, '상대팀 부담금은 0원 이상의 정수로 입력해 주세요'],
+  ] as const)('%s: %j 는 condition 단계의 이 칸에서 막힌다', (field, patch, label) => {
+    expect(getTeamMatchStepErrors(draftWith(patch), 'condition')[field]).toBe(label);
+  });
+
+  it('0원·같은 금액은 통과하고, 상대팀 부담금이 총비용보다 크면 기존 문구로 막힌다', () => {
+    expect(getTeamMatchMissingFields(draftWith({ cost: 0, opponentCost: 0 }))).toEqual([]);
+    expect(getTeamMatchMissingFields(draftWith({ cost: 20000, opponentCost: 20000 }))).toEqual([]);
+    expect(getTeamMatchStepErrors(draftWith({ cost: 10000, opponentCost: 20000 }), 'condition').opponentCost)
+      .toBe('상대팀 부담금은 총비용보다 클 수 없어요');
+  });
+});
+
 describe('getTeamMatchMissingFields — 실제 결측 필드만 지목', () => {
   it('종목·지역·제목이 이미 채워졌으면 그 필드는 결측 목록에 없다(사용자가 겪은 사고 재현 방지)', () => {
     // 사용자가 실제로 겪은 상황: 종목(풋살)·지역(서울 종로구)·제목은 채워져 있었고
@@ -320,5 +369,29 @@ describe('상대팀 부담금은 총비용을 넘을 수 없다', () => {
   it('조건 스텝이 미완료로 표시된다', () => {
     expect(getCompleteTeamMatchSteps(withCosts(50000, 80000), ['condition', 'place-time'])).toEqual(['place-time']);
     expect(getCompleteTeamMatchSteps(withCosts(50000, 30000), ['condition', 'place-time'])).toEqual(['condition', 'place-time']);
+  });
+});
+
+describe('팀 파울 기준(친선 매치) — 선택값, 입력했다면 1~20 정수', () => {
+  const withThreshold = (teamFoulThreshold: string) => baseCtx({ draft: { ...baseCtx().draft, teamFoulThreshold } });
+  const payloadOf = (ctx: TeamMatchValidationContext) => buildTeamMatchPayloadResult(ctx.draft, ctx.hostTeamId, ctx.sportId, ctx.regionId);
+
+  it('비워 두면(기본 5개) 막지 않고 null 로 보낸다 — 수정에서는 기본값으로 되돌리는 뜻이다', () => {
+    expect(getTeamMatchMissingFields(baseCtx())).toEqual([]);
+    expect(payloadOf(baseCtx()).payload?.teamFoulThreshold).toBeNull();
+    expect(payloadOf(withThreshold('')).payload?.teamFoulThreshold).toBeNull();
+  });
+
+  it.each(['1', '5', '8', '20'])('%s 개는 숫자로 보낸다', (value) => {
+    expect(getTeamMatchMissingFields(withThreshold(value))).toEqual([]);
+    expect(payloadOf(withThreshold(value)).payload?.teamFoulThreshold).toBe(Number(value));
+  });
+
+  it.each(['0', '21', '2.5', '-1', 'abc'])('%s 은(는) 경기 규칙 단계에서 막고 이유를 알린다', (value) => {
+    const ctx = withThreshold(value);
+    expect(getTeamMatchMissingFields(ctx).map((item) => item.field)).toEqual(['teamFoulThreshold']);
+    expect(getTeamMatchStepErrors(ctx, 'rules').teamFoulThreshold).toContain('1부터 20');
+    expect(getTeamMatchStepErrors(ctx, 'condition').teamFoulThreshold).toBeUndefined();
+    expect(payloadOf(ctx).payload).toBeUndefined();
   });
 });

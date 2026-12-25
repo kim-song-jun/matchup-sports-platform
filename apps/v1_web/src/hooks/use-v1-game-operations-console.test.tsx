@@ -170,7 +170,7 @@ describe('useV1GameOperationsConsole — correctEventTime (MD-QA #187)', () => {
     await act(async () => {
       await expect(
         result.current.correctEventTime({ eventId: 'event-1', clockMs: 1000, reason: '사유' }),
-      ).rejects.toThrow('경기 운영 권한이 없어 시각을 정정할 수 없어요.');
+      ).rejects.toThrow('경기 기록 권한이 없어 시각을 고칠 수 없어요.');
     });
     expect(mockV1Post).not.toHaveBeenCalled();
     unmount();
@@ -318,6 +318,24 @@ describe('useV1GameOperationsConsole — assignAssist must never enter the offli
         takeoverToken: 'tok-1',
         assistParticipantId: 'participant-2',
       }),
+      expect.objectContaining({ headers: { 'Idempotency-Key': expect.any(String) } }),
+    );
+
+    await act(async () => {
+      await result.current.changeEventPlayer({ eventId: 'event-1', participantId: 'participant-2' });
+    });
+    expect(mockV1Post).toHaveBeenLastCalledWith(
+      '/games/game-1/events/event-1/player',
+      expect.objectContaining({ takeoverToken: 'tok-1', participantId: 'participant-2' }),
+      expect.objectContaining({ headers: { 'Idempotency-Key': expect.any(String) } }),
+    );
+
+    await act(async () => {
+      await result.current.changeCardTeamFoul({ eventId: 'event-1', teamFoul: false });
+    });
+    expect(mockV1Post).toHaveBeenLastCalledWith(
+      '/games/game-1/events/event-1/team-foul',
+      expect.objectContaining({ takeoverToken: 'tok-1', teamFoul: false }),
       expect.objectContaining({ headers: { 'Idempotency-Key': expect.any(String) } }),
     );
 

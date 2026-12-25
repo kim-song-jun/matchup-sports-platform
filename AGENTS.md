@@ -96,7 +96,7 @@ Errors:
 - `scripts/qa`: 배포·DB 가드레일 검사와 QA 보조 스크립트. `scripts/release`: 릴리스·배포 계약. `scripts/`: alpha 검증·캡처(목록 `scripts/README-alpha-verify.md`).
 - `scripts/docs`: 문서용 목업 렌더·PDF 생성 스크립트와 API 계약 트리 검사.
 - `deploy`: `Dockerfile.v1-api`·`Dockerfile.v1-web`, prod/alpha compose, nginx.
-- `infra/load`: k6 부하 테스트 하네스.
+- `infra/monitoring`: 운영 지표 수집·알림.
 - `docs`: 폴더별 목적과 정본 문서 표는 `docs/README.md`. `docs/reference`: 버전 관리되는 시각 레퍼런스. `docs/archive`: v0 시기 기록(현행 근거 아님).
 
 ## 1) Always-Run Workflow
@@ -357,9 +357,9 @@ Global rules inherited from `~/.codex/AGENTS.md`:
 - **작업 종료 후 정리:** dev 머지와 필요한 Alpha 검증 뒤 이번 작업 소유 worktree 및 브랜치를 확인해
   정리하고 임시 프로세스·자원을 회수한다. 다른 세션 소유 또는 미커밋·미병합 작업은 건드리지 않는다.
 - **착수 전 `fetch`, 머지 후 로컬 `dev` 동기화 (2026-08-23 사용자 지시, 양쪽 다 필수).** PR이 `origin/dev`에
-  머지되면 머지 하나당 한 번, 즉시 메인 작업트리의 로컬 `dev`를 따라잡힌다:
+  머지되면 머지 하나당 한 번, 즉시 메인 작업트리(첫 번째 worktree)의 로컬 `dev`를 따라잡힌다:
   ```bash
-  cd /Users/sungjun/Dev/projects/matchup-sports-platform
+  cd "$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
   git fetch origin dev -q && git merge --ff-only origin/dev
   ```
   **반드시 `--ff-only`** (`git pull`·rebase·`reset` 금지). FF가 거부되면 `git status --porcelain` ∩
@@ -432,7 +432,7 @@ Global rules inherited from `~/.codex/AGENTS.md`:
   `reviewers: ["copilot-pull-request-reviewer[bot]"]`를 전달한다(2026-10-16 실제 접수·실행 확인). 도착은 비동기 ~3–8분.
   각 finding은 **적대적으로 검증해 real만 수정**한다 — Copilot도 틀린다. 스레드는 GraphQL
   `addPullRequestReviewThreadReply` + `resolveReviewThread`로 답변·resolve한다. **늦은 라운드에 나온 게 더 치명적일 수 있다.**
-  `429 rate_limit`·모델 세션 생성 실패는 분석 결과가 아니다. 재설정 전 반복 요청이나 모델·계정·요금제·머지 규칙 변경 없이 외부 차단을 기록하고, 이전 head/독립 리뷰를 최신 Copilot clean으로 표시하지 않는다.
+  `429 rate_limit`·모델 세션 생성 실패는 분석 결과가 아니다. 재설정 전 반복 요청이나 모델·계정·요금제·머지 규칙 변경 없이 외부 차단을 기록하고, 이전 head/독립 리뷰를 최신 Copilot clean으로 표시하지 않는다. 사용자가 그 PR 에 대해 대체를 승인하면(2026-12-20 사용자 확정: 한도로 막힌 동안 「직접 리뷰하고 머지」) 최신 head 전체 diff 를 별도 리뷰 에이전트(읽기 전용 detached worktree)로 독립 리뷰해 real 지적만 고치고, 「Copilot 대신 직접 리뷰 — Copilot clean 아님」을 PR 코멘트로 남긴 뒤 머지할 수 있다.
 - 머지 준비 = `MERGEABLE/CLEAN` + 미해결 스레드 0 + CI pass. 변경 파일 300개 초과 PR은 Copilot 리뷰 대상이 아니다.
 - CI flake(Postgres `40P01 deadlock` 등)는 내 변경과 무관함을 확인한 뒤 `gh run rerun <id> --failed`.
 - **로컬 tsc 통과 ≠ CI 빌드 통과.** CI는 **커밋본**을 빌드한다. push 전 커밋본 기준으로 확인하라.
@@ -476,7 +476,7 @@ Global rules inherited from `~/.codex/AGENTS.md`:
   4. **판정은 비인증 공개 API**(`GET /tournaments/:id/matches/:fixtureId`)를 ground truth로. 육안 스크린샷 대조로
      "차이 없음"을 결론내지 말고 computed 값을 직접 읽는다.
   5. 라이브 페이지는 10초 폴링이라 Playwright `networkidle`이 끝나지 않는다 → `domcontentloaded` + 명시적 대기.
-- **alpha에서 "오류 + 인증 풀림"은 세션 문제가 아니라 nginx `limit_req`를 먼저 의심하라**(ALB IP 합산으로 rate limit에 걸린 이력이 있다).
+- **alpha에서 "오류 + 인증 풀림"은 세션 문제가 아니라 nginx `limit_req`를 먼저 의심하라**(앞단 프록시 IP 합산으로 rate limit에 걸린 이력이 있다).
 - **`v1` 대회 도메인**: knockout 판별은 `group.phase`로 한다. `round`는 한글/영문이 혼재하는 **표시 라벨**이라 가드 조건으로 쓰면 안 된다.
 - **v1 로컬 어드민 검증**: dev 헤더 인증은 `userId`를 비우고 `userEmail=admin@teameet.v1`(시드 계정)로 한다(guard가 email로 resolve).
 - **Edit 도구로 파일이 손상되는 사례가 있다.** 같은 줄을 겨냥한 Edit이 이유 없이 `String to replace not found`로

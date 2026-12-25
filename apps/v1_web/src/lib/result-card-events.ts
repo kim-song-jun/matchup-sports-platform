@@ -1,7 +1,12 @@
 import type { V1GameResultCardEvent, V1GameResultCards, V1GameResultParticipantInput } from '@/types/api';
 import type { GameEventRecord } from '@/types/game-operations';
 
-export type EditableCardEvent = V1GameResultCardEvent & { participantId: string; sideId: string };
+export type EditableCardEvent = V1GameResultCardEvent & {
+  participantId: string;
+  sideId: string;
+  /** 경고 누적으로 붙은 레드(`@/lib/result-send-off`). 화면에서만 쓴다. */
+  accumulated?: boolean;
+};
 
 /** Preserve explicit snapshots; reconstruct aggregate-only cards without inventing a time. */
 export function deriveEditableCardEvents(
@@ -31,6 +36,6 @@ export function cardsForParticipant(events: readonly EditableCardEvent[], partic
   return {
     yellow: own.filter((event) => event.card === 'YELLOW').length,
     red: own.filter((event) => event.card === 'RED').length,
-    events: own.map(({ participantId: _participantId, sideId: _sideId, ...event }) => event),
+    events: own.map(({ participantId: _participantId, sideId: _sideId, accumulated: _accumulated, ...event }) => event),
   };
 }

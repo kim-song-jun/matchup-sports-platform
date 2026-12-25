@@ -45,6 +45,26 @@ describe('member access entry and return', () => {
     cleanup();
   });
 
+  // The banner renders on every user screen (providers.tsx), so an English server sentence must not reach it.
+  it('replaces an English server rejection on the banner with the Korean fallback', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('/stop')
+      ? new Response(JSON.stringify({ status: 'error', statusCode: 409, code: 'SESSION_STATE_CONFLICT', message: 'Member access session already ended', timestamp: new Date().toISOString() }), { status: 409 })
+      : ok({ active: true, unavailable: true, message: '회원 조회 시간이 만료됐어요.' })));
+    const cleanup = mount(<MemberAccessBanner />);
+    expect(await screen.findByText('회원 조회 시간이 만료됐어요.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '관리자 복귀' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('관리자 복귀에 실패했어요. 다시 시도해 주세요.');
+    expect(alert).not.toHaveTextContent('Member access session already ended');
+    cleanup();
+  });
+
+  it('states the three facts an operator must know: 10 minutes, chat and writes blocked, access recorded', () => {
+    const cleanup = mount(<MemberAccessStartButton userId="selected-member" enabled />);
+    expect(screen.getByText('10분 동안 이 회원 화면을 봐요. 채팅·쓰기는 막히고 접속 기록이 남아요.')).toBeInTheDocument();
+    cleanup();
+  });
+
   it('does not offer member access without write capability', () => {
     const cleanup = mount(<MemberAccessStartButton userId="selected-member" enabled={false} />);
     expect(screen.getByRole('button', { name: '회원 화면 조회' })).toBeDisabled();
@@ -127,4 +147,56 @@ it('starts a member view, clears the previous identity, and navigates only to ho
     expect(client.getQueryData(['v1', 'me', 'private-review-fixture'])).toBeUndefined();
     expect(window.localStorage.getItem('teameet.member-access')).toBe('active');
   } finally { mounted.unmount(); client.clear(); }
+});
+
+describe('stored member-access hint vs. what the status endpoint answers', () => {
+  const refusal = (statusCode: number, code: string) => new Response(JSON.stringify({
+    status: 'error', statusCode, code, message: '확인하지 못했어요.', timestamp: new Date().toISOString(),
+  }), { status: statusCode });
+
+  async function mountWithHint(respond: () => Response | Promise<Response>, settled: 'success' | 'error') {
+    const navigation = captureNavigation();
+    window.localStorage.setItem('teameet.member-access', 'active');
+    const fetchMock = vi.fn(async () => respond());
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const mounted = render(<QueryClientProvider client={client}><MemberAccessBanner /></QueryClientProvider>);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await waitFor(() => expect(client.getQueryState(['v1', 'admin', 'member-access'])?.status).toBe(settled));
+    return { ...navigation, unmount: () => { mounted.unmount(); client.clear(); } };
+  }
+
+  it('drops only the stored hint when the server says the member view can no longer be served, and keeps the return guidance', async () => {
+    const { assign, unmount } = await mountWithHint(
+      () => ok({ active: true, unavailable: true, message: '회원 조회 시간이 만료됐어요. 관리자 복귀를 눌러 주세요.' }),
+      'success',
+    );
+    try {
+      expect(await screen.findByText('회원 조회 시간이 만료됐어요. 관리자 복귀를 눌러 주세요.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '관리자 복귀' })).toBeEnabled();
+      await waitFor(() => expect(window.localStorage.getItem('teameet.member-access')).toBeNull());
+      expect(assign).not.toHaveBeenCalled();
+    } finally { unmount(); }
+  });
+
+  it.each([[403, 'FORBIDDEN'], [401, 'UNAUTHENTICATED'], [503, 'UNAVAILABLE']])(
+    'keeps the hint and the banner when the status call is refused with %i by something in front of the API',
+    async (statusCode, code) => {
+      const { assign, unmount } = await mountWithHint(() => refusal(statusCode, code), 'error');
+      try {
+        expect(await screen.findByText(/세션 상태를 확인하지 못했어요/)).toBeInTheDocument();
+        expect(assign).not.toHaveBeenCalled();
+        expect(window.localStorage.getItem('teameet.member-access')).toBe('active');
+      } finally { unmount(); }
+    },
+  );
+
+  it('keeps the hint and the banner when the network drops', async () => {
+    const { assign, unmount } = await mountWithHint(() => { throw new TypeError('Failed to fetch'); }, 'error');
+    try {
+      expect(await screen.findByText(/세션 상태를 확인하지 못했어요/)).toBeInTheDocument();
+      expect(assign).not.toHaveBeenCalled();
+      expect(window.localStorage.getItem('teameet.member-access')).toBe('active');
+    } finally { unmount(); }
+  });
 });

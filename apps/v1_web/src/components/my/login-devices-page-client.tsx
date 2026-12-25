@@ -7,12 +7,10 @@ import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import { Button } from '@/components/v1-ui/button';
 import { ChevronLeftIcon } from '@/components/v1-ui/icons';
 import { AlertBanner, Card, InfoRow } from '@/components/v1-ui/primitives';
-import { useV1AuthMe, useV1RevokeOtherSessions } from '@/hooks/use-v1-api';
+import { useV1RevokeOtherSessions } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { extractErrorMessage } from '@/lib/error-message';
 import { LOGIN_METHOD_NAME, signInMethods } from '@/lib/login-method';
-import { withFromPath } from '@/lib/session-storage';
-
-const LOGIN_DEVICES_PATH = '/my/settings/devices';
 
 /**
  * 기기를 잃어버렸을 때 함께 챙길 것. 비밀번호가 있는 계정은 비밀번호 변경으로 이어 주고,
@@ -22,11 +20,10 @@ function LostDeviceTip({ hasPassword, providers }: { hasPassword: boolean; provi
   if (hasPassword) {
     return (
       <p className="tm-text-caption" style={{ margin: 0, paddingInline: 4 }}>
-        기기를 잃어버렸다면{' '}
-        <Link className="tm-auth-inline-link" href={withFromPath('/auth/find-account?mode=reset-password', LOGIN_DEVICES_PATH)}>
-          비밀번호 변경
+        <Link className="tm-auth-inline-link" href="/auth/find-account?mode=reset-password" aria-label="비밀번호 변경">
+          비밀번호
         </Link>
-        도 함께 해 두면 더 안전해요.
+        도 바꿔 두면 더 안전해요.
       </p>
     );
   }
@@ -95,16 +92,11 @@ export function LoginDevicesPageClient() {
                 방금 정리했어요. 다시 끊으려면 한 번 더 누르세요.
               </p>
             ) : (
-              <>
-                <p className="tm-text-label" style={{ margin: '12px 0 0', color: 'var(--text-muted)', wordBreak: 'keep-all', lineHeight: 1.6 }}>
-                  잃어버린 휴대폰이나 남의 기기에 로그인해 둔 게 걱정될 때 써요.
-                </p>
-                <div style={{ marginTop: 8 }}>
-                  <InfoRow label="이 기기" value="로그인 유지" />
-                  <InfoRow label="다른 기기" value="모두 로그아웃" />
-                  <InfoRow label="비밀번호·계정 정보" value="그대로예요" isLast />
-                </div>
-              </>
+              <div style={{ marginTop: 12 }}>
+                <InfoRow label="이 기기" value="로그인 유지" />
+                <InfoRow label="다른 기기" value="모두 로그아웃" />
+                <InfoRow label="비밀번호·계정 정보" value="그대로예요" isLast />
+              </div>
             )}
           </Card>
           <Button

@@ -33,6 +33,20 @@
     padding: 0 0 48px;
   }
 
+  /* 목록 위 여백이 0 이라 팀 수와의 간격은 도구 줄이 잡는다. */
+  .tm-recruit-toolbar {
+    padding: 0;
+    margin-bottom: 8px;
+  }
+
+  /* PC 는 검색창이 고정되지 않으므로 종목 필터도 흐름에 둔다. */
+  .tm-team-filter-bar {
+    position: static;
+    margin: 0;
+    padding: 0;
+    border-bottom: 0;
+  }
+
   /* Sport chip row: unwrap from horizontal scroll */
   .tm-team-list .tm-sport-chip-row {
     flex-wrap: wrap;
@@ -56,15 +70,6 @@
   .tm-list-search-input {
     height: 48px;
     border-radius: var(--radius-control);
-  }
-
-  /* Summary bar: keep single row */
-  .tm-team-summary-bar {
-    flex-direction: row;
-    align-items: center;
-    gap: 12px;
-    padding: 0 12px;
-    margin-top: 4px;
   }
 
   /* Desktop page header: title + inline "팀 만들기" CTA */
@@ -206,8 +211,8 @@
 
 /* ─── Detail /teams/[id] ──────────────────────────────────────────────────────
  * 2-column body:
- *   LEFT  (flex 1): hero identity card + intro/info rows + member card
- *   RIGHT (~360px sticky): recruiting status + member count + join/apply CTA
+ *   LEFT  (flex 1): 팀 정보 카드 → 소개 → 활동 정보 → 참가 중인 경기 → 멤버
+ *   RIGHT (~360px sticky): 가입 조건 + 가입 신청·컨택 CTA
  * The .tm-fixed-cta (mobile join CTA) is hidden on desktop via .tm-hide-desktop
  * on the wrapper; a sticky right panel replaces it.
  */
@@ -227,26 +232,40 @@
     padding-top: 0;
   }
 
-  /* LEFT: main content column */
+  /* LEFT: main content column. 팀 정보 카드의 한 줄 배치가 본문 폭을 보고 정해지도록 컨테이너로 둔다(아래 @container). */
   .tm-team-detail-desktop-main {
     min-width: 0;
+    container: team-detail-main / inline-size;
   }
 
-  /* Hero card: keep dark background, constrain to column */
-  .tm-team-detail-hero-card {
-    border-radius: var(--radius-hero);
+  /* 회원 탭 막대 — 데스크톱 본문은 좌우 여백이 없어 모바일처럼 바깥으로 넓히지 않는다.
+   * 데스크톱은 창이 스크롤하고 64px 머리줄(.tm-desktop-nav, fixed)이 맨 위를 덮으므로 그 바로 아래에 붙인다 —
+   * top 0 이면 내렸을 때 탭 막대가 머리줄 밑에 통째로 가렸다(2026-12-05 alpha, 1024·1440). */
+  .tm-team-detail-desktop-main .tm-team-detail-tabs {
+    top: var(--v1-desktop-nav-height);
+    margin: var(--spacing-4) 0 0;
+    padding: 0;
   }
 
-  /* Info rows: wider label column on desktop */
-  .tm-team-detail-desktop-main .tm-team-info-row {
-    grid-template-columns: 120px minmax(0, 1fr);
-    gap: 16px;
+  /* 팀 정보 카드는 왼쪽 본문 폭에 맞춘다(오른쪽 고정 카드와 윗선이 같다). */
+  .tm-team-detail-desktop-main > .tm-team-profile {
+    margin-bottom: var(--spacing-2);
+  }
+
+  /* 헤더 띠는 사진이 있든 없든 같은 높이다(2026-12-16 사용자 확정 — 모바일 152px, 데스크톱 176px). */
+  .tm-team-detail-desktop-main .tm-team-profile-cover {
+    height: 176px;
+  }
+
+  /* 참가 중인 경기 카드는 넓은 본문에서 2열로 놓는다. */
+  .tm-team-detail-desktop-main .tm-team-participation-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   /* RIGHT: sticky sidebar card */
   .tm-team-detail-desktop-sidebar {
     position: sticky;
-    top: 80px; /* 64px nav + 16px breathing room */
+    top: calc(var(--v1-desktop-nav-height) + 16px); /* nav + 16px breathing room */
     background: var(--bg);
     border: 1px solid var(--grey150);
     border-radius: var(--radius-hero);
@@ -255,21 +274,6 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
-  }
-
-  /* Status + member count row in sidebar */
-  .tm-team-detail-sidebar-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-  }
-
-  /* Divider inside sidebar */
-  .tm-team-detail-sidebar-divider {
-    height: 1px;
-    background: var(--grey100);
-    margin: 0;
   }
 
   /* CTA button in sidebar */
@@ -286,6 +290,36 @@
   }
 }
 
+/* 본문이 넓으면 팀 정보 카드를 한 줄로 — 왼쪽 정체성(로고·팀명·칩), 오른쪽 숫자 3칸(300px).
+ * 화면 폭이 아니라 본문 폭으로 정한다: 1440 이상은 오른쪽 가입 카드가 400px로 넓어져 본문이 680→600px로 줄고,
+ * 그대로 한 줄이면 팀명 칸이 134px만 남아 7글자 이름도 두 줄로 끊겼다(2026-11-30 alpha 실측). 680px 이상일 때만 한 줄이다. */
+@container team-detail-main (min-width: 680px) {
+  .tm-team-detail-desktop-main .tm-team-profile {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    align-items: center;
+  }
+
+  .tm-team-detail-desktop-main .tm-team-profile-cover {
+    grid-column: 1 / -1;
+  }
+
+  .tm-team-detail-desktop-main .tm-team-profile-main {
+    /* 로고가 배너에 걸치도록 위에 붙인다(가운데 정렬이면 배너와 떨어질 수 있다). */
+    align-self: start;
+    padding: var(--spacing-4) 0 var(--spacing-4) var(--spacing-4);
+  }
+
+  .tm-team-detail-desktop-main .tm-team-profile-stats {
+    padding: var(--spacing-4);
+  }
+
+  .tm-team-detail-desktop-main .tm-team-profile-footnote {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+}
+
 /* ─── Members /teams/[id]/members ─────────────────────────────────────────────
  * Stat KPI grid: 3 side-by-side cards (already 1fr 1fr 1fr in JS inline grid).
  * Member cards: 2-column grid so the list is less tall on desktop.
@@ -296,12 +330,6 @@
   /* Remove mobile list padding */
   .tm-team-list.tm-team-members-list {
     padding: 0 0 48px;
-  }
-
-  /* Stat grid: restore 3-up (overrides the narrow-screen 1-col from globals.css) */
-  .tm-team-members-list .tm-team-stat-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-    gap: 12px;
   }
 
   /* Desktop section wrapping tabs and member lists */
@@ -406,7 +434,7 @@
     flex-direction: column;
     gap: 12px;
     position: sticky;
-    top: 88px;
+    top: calc(var(--v1-desktop-nav-height) + 24px);
   }
 
   /* Belt-and-suspenders: the mobile fixed CTA already carries .tm-hide-desktop. */

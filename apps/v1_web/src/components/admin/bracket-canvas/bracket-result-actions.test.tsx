@@ -121,11 +121,11 @@ describe('BracketResultActions — 분기', () => {
     expect(screen.queryByRole('button', { name: '결과 무효' })).not.toBeInTheDocument();
   });
 
-  it('라이브 득점 기록이 있는 경기는 고치기·무효 대신 결과 고치기 화면 링크만 준다', () => {
+  it('라이브 득점 기록이 있는 경기는 고치기·무효 대신 결과 고치기 링크만 준다', () => {
     renderActions({ game: officialGame({ hasLiveRecords: true }) });
-    expect(screen.getByRole('link', { name: '결과 고치기 화면 열기' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '결과 고치기' })).toHaveAttribute(
       'href',
-      '/admin/live/t-1/records/corrections?fixtureId=f-1',
+      '/admin/live/t-1/results?fixtureId=f-1',
     );
     expect(screen.queryByRole('button', { name: '점수 고치기' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '결과 무효' })).not.toBeInTheDocument();
@@ -221,11 +221,35 @@ describe('BracketResultActions — 점수 고치기', () => {
 });
 
 describe('BracketResultActions — 결과 무효', () => {
+  it('무효 확인 창은 취소되는 것과 남는 기록만 말하고, 다음 경기가 시작된 경우는 서버 거절이 알린다', async () => {
+    renderActions();
+    fireEvent.click(screen.getByRole('button', { name: '결과 무효' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('공식 결과와 진출 배정을 취소하고 경기를 시작 전으로 돌려요. 기록은 이력으로 남아요.');
+    expect(dialog).not.toHaveTextContent('같은 팀·자리·시간·구장');
+    expect(dialog).not.toHaveTextContent('처리할 수 없어요');
+  });
+  it('사유만 입력하거나 확인 문구가 다르면 요청하지 않고 취소한다', async () => {
+    renderActions();
+    fireEvent.click(screen.getByRole('button', { name: '결과 무효' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('무효 사유'), { target: { value: '잘못 입력한 결과' } });
+    for (const value of ['', '결과무효', '결과 무효 ', ' 결과 무효']) {
+      fireEvent.change(within(dialog).getByLabelText('확인 문구: 결과 무효'), { target: { value } });
+      expect(within(dialog).getByRole('button', { name: '무효로 처리' })).toBeDisabled();
+    }
+    fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
+    expect(mocks.voidRevision).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '결과 무효' }));
+    expect(screen.getByLabelText('확인 문구: 결과 무효')).toHaveValue('');
+  });
   it('사유를 받아 현재 확정 리비전을 무효로 처리한다', async () => {
     const props = renderActions();
     fireEvent.click(screen.getByRole('button', { name: '결과 무효' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('무효 사유'), { target: { value: '다른 경기 결과였어요' } });
+    expect(within(dialog).getByRole('button', { name: '무효로 처리' })).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText('확인 문구: 결과 무효'), { target: { value: '결과 무효' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '무효로 처리' }));
     await waitFor(() =>
       expect(mocks.voidRevision).toHaveBeenCalledWith({ revisionId: 'rev-1', expectedVersion: 5, reason: '다른 경기 결과였어요' }),
@@ -239,6 +263,7 @@ describe('BracketResultActions — 결과 무효', () => {
     fireEvent.click(screen.getByRole('button', { name: '결과 무효' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('무효 사유'), { target: { value: '사유' } });
+    fireEvent.change(within(dialog).getByLabelText('확인 문구: 결과 무효'), { target: { value: '결과 무효' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '무효로 처리' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('다음 경기가 이미 시작돼서 바꿀 수 없어요.');
   });

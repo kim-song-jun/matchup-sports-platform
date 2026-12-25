@@ -310,4 +310,32 @@ describe('팀 컨택 전체 흐름', () => {
       .send({ content: '그래도 한 번만' })
       .expect(409);
   });
+
+  it('9) 만료 시각이 지난 대기 컨택 방은 DB 를 바꾸지 않고도 보관함에만 보이고 상세도 archived 다', async () => {
+    // Expiry has no cron and GET /chat/rooms no longer writes; the read path must treat it as archived.
+    const contact = await prisma.v1TeamContact.create({
+      data: { fromTeamId: ids.teamA, toTeamId: ids.teamC, requestedByUserId: ids.ownerA, message: '만료될 컨택', expiresAt: new Date(Date.now() - 60_000) },
+    });
+    const room = await prisma.v1ChatRoom.create({ data: { teamContactId: contact.id } });
+    await prisma.v1ChatRoomParticipant.createMany({
+      data: [ids.ownerA, ids.ownerB].map((userId) => ({ chatRoomId: room.id, userId, visibleFromAt: room.createdAt })),
+    });
+
+    const active = await request(app.getHttpServer()).get('/api/v1/chat/rooms?limit=50').set('x-v1-user-id', ids.ownerA).expect(200);
+    expect(active.body.data.items.map((r: { roomId: string }) => r.roomId)).not.toContain(room.id);
+
+    const archived = await request(app.getHttpServer())
+      .get('/api/v1/chat/rooms?roomType=team_contact&status=archived&limit=50')
+      .set('x-v1-user-id', ids.ownerA)
+      .expect(200);
+    const listed = archived.body.data.items.find((r: { roomId: string }) => r.roomId === room.id);
+    expect(listed).toMatchObject({ status: 'archived', teamContact: { status: 'expired', mySide: 'from' } });
+
+    const detail = await request(app.getHttpServer()).get(`/api/v1/chat/rooms/${room.id}`).set('x-v1-user-id', ids.ownerA).expect(200);
+    expect(detail.body.data.status).toBe('archived');
+
+    // The list read left the rows untouched.
+    expect((await prisma.v1ChatRoom.findUniqueOrThrow({ where: { id: room.id } })).status).toBe('active');
+    expect((await prisma.v1TeamContact.findUniqueOrThrow({ where: { id: contact.id } })).status).toBe('requested');
+  });
 });

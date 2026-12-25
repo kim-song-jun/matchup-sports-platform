@@ -65,7 +65,7 @@ export async function appendEventTimeCorrection(
   }
   const target = await tx.v1GameEvent.findFirst({ where: { id: input.eventId, gameId: input.gameId } });
   if (target === null) {
-    throw new NotFoundException({ code: 'GAME_EVENT_NOT_FOUND', message: 'Game resource was not found' });
+    throw new NotFoundException({ code: 'GAME_EVENT_NOT_FOUND', message: '경기 정보를 찾을 수 없어요.' });
   }
   // 레거시 백필 골은 원본에 전/후반이 없어 "같은 피리어드 안" 규칙을 지킬 수 없다.
   if (!TIME_CORRECTABLE_EVENT_TYPES.has(target.type) || isPeriodUnknown(target.payload)) {

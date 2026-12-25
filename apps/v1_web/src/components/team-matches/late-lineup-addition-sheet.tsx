@@ -6,7 +6,7 @@ import { PlusIcon } from '@/components/v1-ui/icons';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { GameRosterPlayerRow } from '@/components/game-roster/game-roster-player-row';
 import { useV1AddLateTeamMatchLineupParticipant } from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { randomUuid } from '@/lib/uuid';
 import type { V1TeamMatchLateAdditionPayload } from '@/types/api';
 
@@ -40,6 +40,9 @@ export function LateLineupAdditionSheet({ open, onClose, teamMatchId, candidates
     exitMs: 220, // .tm-filter-sheet.is-closing 과 같은 길이.
   });
   if (!mounted) return null;
+
+  // 게이트 오류는 안내 창이 따로 알려 줘서 null — 배너와 그 래퍼를 함께 그리지 않는다.
+  const errorMessage = mutation.isError ? extractErrorMessageUnlessGated(mutation.error, '선수를 추가하지 못했어요. 잠시 후 다시 시도해 주세요.') : null;
 
   function add(key: string, name: string, payload: V1TeamMatchLateAdditionPayload, then?: () => void) {
     setPendingKey(key);
@@ -89,9 +92,9 @@ export function LateLineupAdditionSheet({ open, onClose, teamMatchId, candidates
           <p role="status" aria-live="polite" className="tm-text-caption" style={{ color: 'var(--green700)', margin: '0 0 8px' }}>
             {announcement}
           </p>
-          {mutation.isError ? (
+          {errorMessage ? (
             <div style={{ marginBottom: 8 }}>
-              <AlertBanner message={extractErrorMessage(mutation.error, '선수를 추가하지 못했어요. 잠시 후 다시 시도해 주세요.')} />
+              <AlertBanner message={errorMessage} />
             </div>
           ) : null}
           {candidates.length === 0 ? (

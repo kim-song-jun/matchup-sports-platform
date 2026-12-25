@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { BadRequestException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { CHAT_FILE_MAX_BYTES, sanitizeChatFileName, UploadsService } from './uploads.service';
+import { CHAT_FILE_MAX_BYTES, readUploadImageDimensions, sanitizeChatFileName, UploadsService } from './uploads.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 describe('UploadsService file signature validation', () => {
@@ -335,5 +335,48 @@ describe('sanitizeChatFileName', () => {
     const name = sanitizeChatFileName(`${'가'.repeat(200)}.docx`);
     expect(name).toHaveLength(120);
     expect(name.endsWith('.docx')).toBe(true);
+  });
+});
+
+describe('readUploadImageDimensions', () => {
+  const originalUploadBase = UploadsService.UPLOAD_BASE;
+  const fixtureDir = path.join(__dirname, '../../test/fixtures/images');
+  let tempDir: string;
+
+  beforeEach(async () => {
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'teameet-upload-dimensions-'));
+    Object.defineProperty(UploadsService, 'UPLOAD_BASE', { configurable: true, value: path.join(tempDir, 'stored') });
+    await fs.mkdir(path.join(UploadsService.UPLOAD_BASE, '2026', '11'), { recursive: true });
+  });
+
+  afterEach(async () => {
+    Object.defineProperty(UploadsService, 'UPLOAD_BASE', { configurable: true, value: originalUploadBase });
+    await fs.rm(tempDir, { recursive: true, force: true });
+  });
+
+  const store = async (name: string, bytes: Buffer) => {
+    await fs.writeFile(path.join(UploadsService.UPLOAD_BASE, '2026', '11', name), bytes);
+    return `/uploads/2026/11/${name}`;
+  };
+
+  it('저장된 그림의 화면 크기를 읽는다(EXIF 방향 반영)', async () => {
+    const url = await store('a1.jpg', await fs.readFile(path.join(fixtureDir, 'stored-50x40-exif-orientation-6.jpg')));
+    await expect(readUploadImageDimensions(url)).resolves.toEqual({ width: 40, height: 50 });
+  });
+
+  it('프레임 머리가 앞 256KB 밖에 있는 JPEG 도 파일 전체에서 찾는다', async () => {
+    const jpeg = await fs.readFile(path.join(fixtureDir, 'portrait-40x50.jpg'));
+    const comment = Buffer.concat([Buffer.from([0xff, 0xfe, 0xff, 0xff]), Buffer.alloc(0xfffd, 0x20)]);
+    const padded = Buffer.concat([jpeg.subarray(0, 2), ...Array.from({ length: 5 }, () => comment), jpeg.subarray(2)]);
+    expect(padded.indexOf(Buffer.from([0xff, 0xc0]))).toBeGreaterThan(256 * 1024);
+    const url = await store('a2.jpg', padded);
+    await expect(readUploadImageDimensions(url)).resolves.toEqual({ width: 40, height: 50 });
+  });
+
+  it('없는 파일·업로드 폴더 밖 경로는 null', async () => {
+    await expect(readUploadImageDimensions('/uploads/2026/11/missing.webp')).resolves.toBeNull();
+    await fs.writeFile(path.join(tempDir, 'outside.png'), await fs.readFile(path.join(fixtureDir, 'portrait-40x50.png')));
+    await expect(readUploadImageDimensions('/uploads/../outside.png')).resolves.toBeNull();
+    await expect(readUploadImageDimensions('https://example.com/a.png')).resolves.toBeNull();
   });
 });

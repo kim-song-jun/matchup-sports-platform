@@ -1,5 +1,5 @@
 import { TIME_CORRECTION_ROW_FILTER, foldEventTimeCorrectionsInMatchOrder } from '../core/event-time-corrections';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { resolveResultCardEvents } from '../core/result-card-events';
 import { Prisma } from '@prisma/client';
 import type { V1VisibilityMode } from '@prisma/client';
@@ -26,7 +26,13 @@ import {
   resolveParticipantProfileHref,
 } from './participant-name-gating';
 import { classifyTeamRecordCategory, type TeamRecordCategory } from './team-record-category';
-import { PUBLIC_OFFICIAL_TEAM_FACT_FILTER, PUBLIC_OFFICIAL_TEAM_FACT_JOINS } from './team-record-public-sql';
+import {
+  PUBLIC_OFFICIAL_TEAM_FACT_FILTER,
+  PUBLIC_OFFICIAL_TEAM_FACT_JOINS,
+  teamRecordCategoryFilterSql,
+} from './team-record-public-sql';
+import { PUBLIC_COMPETITION_WHERE, publicCompetitionTeamMatchSql } from '../../common/competition/competition-visibility';
+import { KST_OFFSET_MS } from '../../common/kst-datetime';
 
 type GameSideRow = { readonly id: string; readonly sideKey: 'HOME' | 'AWAY'; readonly teamId: string | null };
 type GameParticipantRow = {
@@ -110,13 +116,18 @@ type TeamRecordEventRow = {
 export class PublicTeamRecordsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getRecords(teamId: string, query: TeamRecordsQueryDto) {
+  async getRecords(teamId: string, query: TeamRecordsQueryDto, viewerId?: string) {
     const team = await this.prisma.v1Team.findUnique({
       where: { id: teamId },
-      select: { id: true, name: true, profile: { select: { logoUrl: true } } },
+      select: { id: true, name: true, recordsVisible: true, profile: { select: { logoUrl: true } } },
     });
     if (team === null) {
-      throw new NotFoundException({ code: 'TEAM_NOT_FOUND', message: 'Team was not found' });
+      throw new NotFoundException({ code: 'TEAM_NOT_FOUND', message: '팀을 찾을 수 없어요.' });
+    }
+    // 팀이 기록 공개를 껐으면 활동 멤버(팀장·매니저·팀원)만 본다. 가려진 팀은 존재 여부도 숨기지 않는다
+    // (팀 상세 자체는 공개라서) — 대신 전용 코드로 거절해 화면이 "팀원에게만 공개돼요" 안내를 띄운다.
+    if (team.recordsVisible === false && !(await this.isActiveMember(teamId, viewerId))) {
+      throw new ForbiddenException({ code: 'TEAM_RECORDS_HIDDEN', message: '기록은 팀원에게만 공개돼요.' });
     }
 
     const limit = query.limit ?? 20;
@@ -132,11 +143,20 @@ export class PublicTeamRecordsService {
     // `availableSeasons`도 같은 이유로 `season`/`type` 둘 다와 무관하게 항상 팀
     // 전체 기준이다 -- 한 시즌을 고른 상태에서 드롭다운을 다시 열어도 선택지 자체가
     // 줄어들면 안 된다(그 시즌만 있는 것처럼 보이는 함정).
-    const [rawFacts, summary, availableSeasons] = await Promise.all([
+    //
+    // `seasonCounts`는 같은 시즌 목록에 시즌별 경기 수를 붙인 것이다(기록 탭의 시즌 고르기가 줄마다 경기 수를
+    // 보여 준다). 고르는 중에 구분을 바꿔도 다시 조회하지 않도록 종류별 수도 함께 준다.
+    const [rawFacts, summary, seasonRows] = await Promise.all([
       this.fetchRawFacts(teamId, limit, cursor, seasonRange, query.type),
       this.fetchSummary(teamId, seasonRange),
       this.fetchAvailableSeasons(teamId),
     ]);
+    const availableSeasons = seasonRows.map((row) => row.season);
+    const seasonCounts = seasonRows.map((row) => ({
+      season: row.season,
+      played: row.tournament + row.league + row.friendly,
+      byType: { tournament: row.tournament, league: row.league, friendly: row.friendly },
+    }));
 
     const hasMore = rawFacts.length > limit;
     const pageRows = rawFacts.slice(0, limit);
@@ -178,7 +198,7 @@ export class PublicTeamRecordsService {
           }),
       tournamentIds.length === 0
         ? []
-        : this.prisma.v1Tournament.findMany({ where: { id: { in: tournamentIds } }, select: { id: true, title: true } }),
+        : this.prisma.v1Tournament.findMany({ where: { id: { in: tournamentIds }, ...PUBLIC_COMPETITION_WHERE }, select: { id: true, title: true } }),
       // 리그 맥락(leagueId/leagueTitle)은 tournamentId 처럼 fact 에 직접 실려 있지
       // 않는다 -- 팀매치를 거쳐야만 얻어진다(game.teamMatchId -> V1TeamMatch.leagueId).
       // tournamentId 조회와 같은 "단일 IN 조회로 제목을 붙이는" 패턴을 그대로
@@ -202,7 +222,7 @@ export class PublicTeamRecordsService {
       leagueIds.length === 0
         ? []
         : await this.prisma.v1Tournament.findMany({
-            where: { id: { in: leagueIds }, kind: 'regular_league' },
+            where: { id: { in: leagueIds }, kind: 'regular_league', ...PUBLIC_COMPETITION_WHERE },
             select: { id: true, title: true },
           });
     const leagueTitleById = new Map(leagues.map((row) => [row.id, row.title]));
@@ -254,6 +274,7 @@ export class PublicTeamRecordsService {
       teamLogoUrl: team.profile?.logoUrl ?? null,
       summary,
       availableSeasons,
+      seasonCounts,
       items,
       nextCursor,
     };
@@ -265,15 +286,32 @@ export class PublicTeamRecordsService {
    * "그 게임의 현재 공식 리비전"만 센다(취소·구버전 리비전은 시즌 목록에 유령 연도를
    * 남기지 않는다). 내림차순(최신 시즌 먼저) -- 드롭다운 첫 항목이 최근 시즌이 되도록.
    */
-  private async fetchAvailableSeasons(teamId: string): Promise<readonly string[]> {
+  private async isActiveMember(teamId: string, viewerId: string | undefined): Promise<boolean> {
+    if (!viewerId) return false;
+    const membership = await this.prisma.v1TeamMembership.findFirst({
+      where: { teamId, userId: viewerId, status: 'active' },
+      select: { id: true },
+    });
+    return membership !== null;
+  }
+
+  private async fetchAvailableSeasons(teamId: string): Promise<readonly SeasonCountRow[]> {
     // finding #21: `played_at`(TIMESTAMP(3), without time zone)에는 UTC 벽시계 값이
     // 그대로 저장된다. 화면(`formatTournamentDateShort`)은 브라우저 로컬(KST)로
     // 날짜를 렌더하므로, 연도 집계도 KST 캘린더 연도 기준이어야 화면에서 보는
     // 날짜와 시즌 드롭다운이 어긋나지 않는다. `AT TIME ZONE 'UTC'`로 저장된 값을
     // 먼저 진짜 UTC 인스턴트로 인식시킨 뒤 `AT TIME ZONE 'Asia/Seoul'`로 KST
     // 벽시계 값으로 변환한다(Postgres의 이중 AT TIME ZONE 관용구).
-    const rows = await this.prisma.$queryRaw<{ readonly season: string }[]>(Prisma.sql`
-      SELECT DISTINCT to_char(trf.played_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Seoul', 'YYYY') AS season
+    //
+    // 시즌별 경기 수(종류별)도 같은 쿼리에서 센다. 수는 요약(`fetchSummary`)의 경기 수와 같은 기준이어야
+    // 시즌을 고른 뒤 요약 카드의 '경기'와 시즌 목록의 숫자가 맞는다 — 그래서 결과 비공개(STATUS_ONLY) 경기는
+    // 시즌 후보에는 남기되(목록 본문에 보이므로) 수에서는 뺀다. 종류 판정은 fetchSummary 와 같은 우선순위(대회 먼저).
+    const rows = await this.prisma.$queryRaw<SeasonCountRow[]>(Prisma.sql`
+      SELECT
+        to_char(trf.played_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Seoul', 'YYYY') AS season,
+        COUNT(*) FILTER (WHERE vp.mode IN ('LIVE', 'OFFICIAL_ONLY') AND trf.tournament_id IS NOT NULL)::int AS tournament,
+        COUNT(*) FILTER (WHERE vp.mode IN ('LIVE', 'OFFICIAL_ONLY') AND trf.tournament_id IS NULL AND tm.league_id IS NOT NULL)::int AS league,
+        COUNT(*) FILTER (WHERE vp.mode IN ('LIVE', 'OFFICIAL_ONLY') AND trf.tournament_id IS NULL AND tm.league_id IS NULL)::int AS friendly
       FROM v1_team_record_facts trf
       INNER JOIN v1_games g ON g.id = trf.game_id AND g.current_official_revision_id = trf.revision_id
       -- 목록 본문은 hidden 경기를 통째로 빼는데(위 visibleRows) 시즌 후보만 빼지 않으면,
@@ -286,12 +324,12 @@ export class PublicTeamRecordsService {
         ON vp.game_id = g.id
        AND vp.mode IN ('LIVE', 'STATUS_ONLY', 'OFFICIAL_ONLY')
       LEFT JOIN v1_team_matches tm ON tm.id = g.team_match_id
-      LEFT JOIN v1_tournaments league ON league.id = COALESCE(tm.league_id, tm.tournament_id)
       WHERE trf.team_id = ${teamId}
-        AND (league.id IS NULL OR league.is_public IS TRUE)
+        AND ${publicCompetitionTeamMatchSql('tm')}
+      GROUP BY season
       ORDER BY season DESC
     `);
-    return rows.map((row) => row.season);
+    return rows;
   }
 
   private async fetchRawFacts(
@@ -311,14 +349,7 @@ export class PublicTeamRecordsService {
     // `tm`(v1_team_matches) 은 leagueId 판정에만 쓴다 -- tournamentId 는 이미
     // trf 자체 컬럼이라 조인이 필요 없다. `classifyTeamRecordCategory` 와 동일한
     // 우선순위(tournamentId 우선)를 SQL에서도 그대로 지킨다.
-    const typeSql =
-      typeFilter === undefined
-        ? Prisma.empty
-        : typeFilter === 'tournament'
-          ? Prisma.sql`AND trf.tournament_id IS NOT NULL`
-          : typeFilter === 'league'
-            ? Prisma.sql`AND trf.tournament_id IS NULL AND tm.league_id IS NOT NULL`
-            : Prisma.sql`AND trf.tournament_id IS NULL AND tm.league_id IS NULL`;
+    const typeSql = teamRecordCategoryFilterSql(typeFilter);
     const pageKeys = await this.prisma.$queryRaw<PageKeyRow[]>(Prisma.sql`
       SELECT trf.id, trf.played_at AS "playedAt"
       FROM v1_team_record_facts trf
@@ -326,9 +357,8 @@ export class PublicTeamRecordsService {
         ON game.id = trf.game_id
        AND game.current_official_revision_id = trf.revision_id
       LEFT JOIN v1_team_matches tm ON tm.id = game.team_match_id
-      LEFT JOIN v1_tournaments league ON league.id = COALESCE(tm.league_id, tm.tournament_id)
       WHERE trf.team_id = ${teamId}
-      AND (league.id IS NULL OR league.is_public IS TRUE)
+      AND ${publicCompetitionTeamMatchSql('tm')}
       ${seasonSql}
       ${cursorSql}
       ${typeSql}
@@ -647,6 +677,14 @@ export class PublicTeamRecordsService {
 
 }
 
+/** 시즌 하나와 그 시즌의 공개·공식 경기 수(종류별). `fetchAvailableSeasons` 한 줄. */
+type SeasonCountRow = {
+  readonly season: string;
+  readonly tournament: number;
+  readonly league: number;
+  readonly friendly: number;
+};
+
 /** `fetchSummary`의 승-무-패-득실 한 구간. 전체 요약과 `byType`의 각 항목이 공유하는 모양. */
 type TeamRecordSummaryTotals = {
   played: number;
@@ -685,9 +723,6 @@ function resolveTeamPenalties(
     : { for: score.awayPenaltyScore, against: score.homePenaltyScore };
 }
 
-/** KST(UTC+9)는 서머타임이 없어 연중 상수 오프셋 -- `fetchAvailableSeasons`의 이중 `AT TIME ZONE` 변환과 짝을 이루는 상수. */
-const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
-
 /**
  * finding #21: `season`(KST 캘린더 연도 문자열)의 경계를 그 연도의 KST 자정
  * 인스턴트로 계산한 뒤, `played_at`(TIMESTAMP(3) without time zone -- UTC 벽시계
@@ -697,7 +732,7 @@ const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
  * 08:00 킥오프 -> 저장값 2026-12-31 23:00)을 갖게 되어 화면(브라우저 로컬=KST
  * 렌더)이 보여주는 연도와 시즌 필터가 어긋났다(`formatTournamentDateShort`).
  */
-function seasonBounds(season: string | undefined): { readonly gte: Date; readonly lt: Date } | null {
+export function seasonBounds(season: string | undefined): { readonly gte: Date; readonly lt: Date } | null {
   if (season === undefined) return null;
   const year = Number.parseInt(season, 10);
   return {

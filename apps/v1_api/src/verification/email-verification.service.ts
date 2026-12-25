@@ -63,7 +63,7 @@ export class EmailVerificationService {
     }
 
     try {
-      await this.dispatcher.send('email', email, code, 'password_reset');
+      await this.dispatcher.send('email', email, code, { emailPurpose: 'password_reset' });
     } catch (err) {
       // 발송 실패 시 방금 만든 챌린지를 정리해, 사용자가 재발송 쿨다운에 걸리지 않고 즉시 재요청할 수 있게 한다.
       await this.prisma.v1EmailVerificationChallenge.deleteMany({ where: { email } });
@@ -150,7 +150,7 @@ export class EmailVerificationService {
     const elapsed = Date.now() - (existing.expiresAt.getTime() - CODE_TTL_MS);
     if (elapsed < RESEND_COOLDOWN_MS) {
       const retryAfter = Math.ceil((RESEND_COOLDOWN_MS - elapsed) / 1000);
-      await this.recordFailure(SMS_EVENT_TYPE.RESEND_COOLDOWN, `재발송 쿨다운 ${retryAfter}초 남음`);
+      await this.recordFailure(SMS_EVENT_TYPE.RESEND_COOLDOWN, `재발송 대기 ${retryAfter}초`);
       throw new BadRequestException({
         code: 'VERIFICATION_RESEND_COOLDOWN',
         message: `잠시 후 다시 시도해 주세요. (${retryAfter}초 뒤에 다시 받을 수 있어요)`,
@@ -167,7 +167,7 @@ export class EmailVerificationService {
     await this.smsEventLog.record({
       eventType,
       phone: '',
-      detail: `channel=email-recovery ${detail}`,
+      detail: `이메일 찾기 · ${detail}`,
     });
   }
 }

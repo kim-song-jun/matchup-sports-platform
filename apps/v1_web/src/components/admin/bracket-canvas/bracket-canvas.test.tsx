@@ -308,3 +308,96 @@ describe('named finals are stacked in independent diagrams', () => {
     expect(within(sections[0]).getAllByText('A조').length).toBeGreaterThan(0);
   });
 });
+
+describe('BracketCanvas — 배율·전체화면 HUD', () => {
+  it('축소/확대, 100% 재설정, 맞춤, 전체화면 및 ESC 닫기가 동작한다', () => {
+    renderCanvas();
+    const toolbar = screen.getByRole('toolbar', { name: '대진 보기 배율' });
+    const stage = screen.getByTestId('bracket-canvas-stage');
+    expect(stage.style.transform).toBe('');
+
+    fireEvent.click(within(toolbar).getByRole('button', { name: '대진 축소' }));
+    expect(stage.style.transform).toBe('scale(0.85)');
+    expect(within(toolbar).getByRole('button', { name: '배율 100%로 재설정' })).toHaveTextContent('85%');
+
+    fireEvent.click(within(toolbar).getByRole('button', { name: '배율 100%로 재설정' }));
+    expect(stage.style.transform).toBe('');
+    expect(within(toolbar).getByRole('button', { name: '배율 100%로 재설정' })).toHaveTextContent('100%');
+
+    const fsBtn = within(toolbar).getByRole('button', { name: '대진 전체화면' });
+    fireEvent.click(fsBtn);
+    expect(screen.getByRole('button', { name: '전체화면 닫기' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: '대진 전체화면' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('Ctrl/Meta+휠은 non-passive 리스너로 브라우저 확대 기본 동작을 막고 캔버스 배율을 바꾼다', () => {
+    const addListenerSpy = vi.spyOn(HTMLDivElement.prototype, 'addEventListener');
+    renderCanvas();
+    const viewport = screen.getByTestId('bracket-canvas-viewport');
+    const wheelCalls = addListenerSpy.mock.calls.filter(([type]) => type === 'wheel');
+    expect(wheelCalls.some(([, , options]) => typeof options === 'object' && options !== null && options.passive === false)).toBe(true);
+    addListenerSpy.mockRestore();
+
+    const toolbar = screen.getByRole('toolbar', { name: '대진 보기 배율' });
+    const resetBtn = within(toolbar).getByRole('button', { name: '배율 100%로 재설정' });
+
+    const plainWheel = new WheelEvent('wheel', { deltaY: -100, cancelable: true });
+    fireEvent(viewport, plainWheel);
+    expect(plainWheel.defaultPrevented).toBe(false);
+    expect(resetBtn).toHaveTextContent('100%');
+
+    const ctrlZoomOut = new WheelEvent('wheel', { deltaY: 100, ctrlKey: true, cancelable: true });
+    fireEvent(viewport, ctrlZoomOut);
+    expect(ctrlZoomOut.defaultPrevented).toBe(true);
+    expect(resetBtn).toHaveTextContent('85%');
+
+    const metaZoomIn = new WheelEvent('wheel', { deltaY: -100, metaKey: true, cancelable: true });
+    fireEvent(viewport, metaZoomIn);
+    expect(metaZoomIn.defaultPrevented).toBe(true);
+    expect(resetBtn).toHaveTextContent('100%');
+  });
+
+  it('키보드 +/=/-/0 단축키로 확대·축소·초기화하고, 입력 요소에 포커스가 있으면 동작하지 않는다', () => {
+    render(
+      <div>
+        <input aria-label="테스트 입력" />
+        <textarea aria-label="테스트 메모" />
+        <select aria-label="테스트 선택"><option value="a">A</option></select>
+        <div role="textbox" aria-label="편집 영역" contentEditable suppressContentEditableWarning />
+        <BracketCanvas
+          groups={[third, final, semi]}
+          fixtures={fixtures}
+          slots={slots}
+          selectedFixtureId={null}
+          pendingRegistrationId={null}
+          canWrite
+          onSelectFixture={vi.fn()}
+          onAssignSlot={vi.fn()}
+          onAssignDirect={vi.fn()}
+        />
+      </div>,
+    );
+    const resetBtn = screen.getByRole('button', { name: '배율 100%로 재설정' });
+
+    fireEvent.keyDown(window, { key: '+' });
+    expect(resetBtn).toHaveTextContent('115%');
+    fireEvent.keyDown(window, { key: '=' });
+    expect(resetBtn).toHaveTextContent('130%');
+    fireEvent.keyDown(window, { key: '-' });
+    expect(resetBtn).toHaveTextContent('115%');
+    fireEvent.keyDown(window, { key: '0' });
+    expect(resetBtn).toHaveTextContent('100%');
+
+    for (const element of [
+      screen.getByLabelText('테스트 입력'),
+      screen.getByLabelText('테스트 메모'),
+      screen.getByLabelText('테스트 선택'),
+      screen.getByLabelText('편집 영역'),
+    ]) {
+      element.focus();
+      fireEvent.keyDown(element, { key: '-' });
+      expect(resetBtn).toHaveTextContent('100%');
+    }
+  });
+});

@@ -116,6 +116,12 @@ describe('PromotionCommitPanel', () => {
     await user.selectOptions(screen.getByLabelText('델타 승강 결정'), 'withdrawn');
     await user.type(screen.getByLabelText('델타 수정 사유'), '다음 시즌 불참 통보');
     await user.click(screen.getByRole('button', { name: '승강 최종 승인' }));
+    expect(onCommit).not.toHaveBeenCalled();
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('2시즌 승강을 최종 승인할까요?');
+    expect(dialog).toHaveTextContent('승격 1 · 강등 0 · 불참 1 · 규칙 수정 1건');
+    await user.click(within(dialog).getByRole('button', { name: '최종 승인' }));
 
     const entries = onCommit.mock.calls[0][0];
     // 서버가 "빠진 팀"을 422 로 막으므로 8팀 전부가 실려야 한다.
@@ -131,6 +137,30 @@ describe('PromotionCommitPanel', () => {
     expect(entries.find((e: { teamId: string }) => e.teamId === 't1')).not.toHaveProperty('overrideNote');
   });
 
+  it('확인 창에서 취소를 누르면 승강을 확정하지 않는다', async () => {
+    const user = userEvent.setup();
+    const onCommit = vi.fn();
+    render(<PromotionCommitPanel preview={PREVIEW} submitting={false} onCommit={onCommit} />);
+
+    await user.click(screen.getByRole('button', { name: '승강 최종 승인' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('승격 1 · 강등 1 · 불참 0 · 규칙 수정 0건');
+    await user.click(within(dialog).getByRole('button', { name: '취소' }));
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it('1부에서는 승격을, 최하위부에서는 강등을 선택지에서 제외한다', () => {
+    render(<PromotionCommitPanel preview={PREVIEW} submitting={false} onCommit={vi.fn()} />);
+
+    const tier1Select = screen.getByLabelText('알파 승강 결정');
+    expect(within(tier1Select).queryByRole('option', { name: '승격' })).not.toBeInTheDocument();
+    expect(within(tier1Select).getByRole('option', { name: '강등' })).toBeInTheDocument();
+
+    const tier2Select = screen.getByLabelText('호텔 승강 결정');
+    expect(within(tier2Select).queryByRole('option', { name: '강등' })).not.toBeInTheDocument();
+    expect(within(tier2Select).getByRole('option', { name: '승격' })).toBeInTheDocument();
+  });
+
   it('규칙과 다르게 정한 팀에만 사유 입력란이 열린다', async () => {
     const user = userEvent.setup();
     render(<PromotionCommitPanel preview={PREVIEW} submitting={false} onCommit={vi.fn()} />);
@@ -140,24 +170,25 @@ describe('PromotionCommitPanel', () => {
     expect(screen.getByLabelText('델타 수정 사유')).toBeInTheDocument();
   });
 
-  it('1부 팀을 승격으로 바꾸면 갈 곳이 없어 최종 승인이 막힌다', async () => {
-    const user = userEvent.setup();
-    render(<PromotionCommitPanel preview={PREVIEW} submitting={false} onCommit={vi.fn()} />);
-
-    await user.selectOptions(screen.getByLabelText('알파 승강 결정'), 'promoted');
+  it('1부 승격 같은 갈 곳 없는 계산 결과가 있으면 최종 승인이 막히고 팀 수에 새지 않는다', () => {
+    const invalidPreview: V1PromotionPreviewResponse = {
+      ...PREVIEW,
+      tiers: PREVIEW.tiers.map((tier) =>
+        tier.tier === 1
+          ? {
+              ...tier,
+              entries: tier.entries.map((item) =>
+                item.teamId === 't1' ? { ...item, computedKind: 'promoted' as const } : item,
+              ),
+            }
+          : tier,
+      ),
+    };
+    render(<PromotionCommitPanel preview={invalidPreview} submitting={false} onCommit={vi.fn()} />);
 
     expect(screen.getByText(/갈 곳이 없는 결정이 1개 있어요/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '승강 최종 승인' })).toBeDisabled();
-  });
-
-  it('갈 곳 없는 결정이 있어도 다른 티어 팀 수가 엉뚱하게 새지 않는다', async () => {
-    const user = userEvent.setup();
-    render(<PromotionCommitPanel preview={PREVIEW} submitting={false} onCommit={vi.fn()} />);
-
-    // 1부 1위를 승격(→ 0부)으로 바꾸면 존재하지 않는 티어로 카운트가 빠진다.
-    // 그 팀은 어느 티어에도 세지 않으므로 1부는 4팀에서 3팀이 된다.
-    await user.selectOptions(screen.getByLabelText('알파 승강 결정'), 'promoted');
-
+    // 1부 1위가 승격(→ 0부)으로 잡히면 존재하지 않는 티어로 카운트가 빠져 1부는 3팀이 된다.
     expect(within(tierSection('1부')).getByText('3팀')).toBeInTheDocument();
     // 2부는 영향을 받지 않는다.
     expect(within(tierSection('2부')).getByText('4팀')).toBeInTheDocument();

@@ -3,7 +3,9 @@ import { Prisma } from '@prisma/client';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { canonicalGameCommandPayloadHash } from '../games/games.service';
 import { PrismaService } from '../prisma/prisma.service';
-import type { SetAttendanceDto } from './dto/attendance.dto';
+import { findCoveringAbsence } from './absence-attendance';
+import { writeAttendance } from './attendance-write';
+import type { SetAttendanceDto, SetProxyAttendanceDto } from './dto/attendance.dto';
 
 const ACTION = 'SCHEDULE_SET_ATTENDANCE';
 const RESOURCE_TYPE = 'V1_SCHEDULE_ATTENDANCE';
@@ -11,13 +13,12 @@ const IDEMPOTENCY_RETENTION_MS = 30 * 24 * 60 * 60 * 1_000;
 
 interface AttendanceCounts {
   going: number;
-  maybe: number;
   notGoing: number;
   waitlisted: number;
 }
 
 export interface SetAttendanceResponse {
-  status: 'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED';
+  status: 'GOING' | 'NOT_GOING' | 'WAITLISTED' | 'NO_RESPONSE';
   version: number;
   waitlistPosition: number | null;
   counts: AttendanceCounts;
@@ -26,10 +27,9 @@ export interface SetAttendanceResponse {
 
 /**
  * Owns the "attendance" lane of Task 12 (team schedules): self-only RSVP with
- * capacity/waitlist enforcement under concurrent writers. Mirrors the optimistic-version
- * CAS + idempotency pattern established by
- * apps/v1_api/src/game-operations/result-escalation-mutation.service.ts (Task 9):
- * advisory-lock the idempotency scope, replay-check, then mutate under a row lock.
+ * capacity/waitlist enforcement under concurrent writers. Uses an optimistic-version CAS +
+ * idempotency pattern: advisory-lock the idempotency scope, replay-check, then mutate under a
+ * row lock.
  *
  * Capacity/waitlist race safety: the PARENT V1TeamSchedule row is locked FOR UPDATE at the
  * top of the transaction (mirrors teams.service.ts's leaveTeam lock-then-count pattern), which
@@ -52,7 +52,8 @@ export class ScheduleAttendanceService {
   }
 
   /**
-   * 팀장·매니저가 팀원의 참석을 **대신** 표시한다.
+   * 팀장·매니저가 팀원의 응답을 **대신** 정한다(참석·불참, 또는 미응답으로 되돌리기).
+   * 아직 답하지 않은 사람과, 팀장·매니저가 대신 정해 둔 사람만 된다 — 본인이 직접 답하면 그때부터 본인만 바꾼다.
    *
    * 리그 대진 생성이 팀일정을 함께 만들면서 라인업 저장에 출석 게이트가 걸리는데
    * (team-match-lineup.service.ts, "참석으로 응답한 팀원만"), 출석은 본인만 설정할 수
@@ -68,7 +69,7 @@ export class ScheduleAttendanceService {
     targetUserId: string,
     teamId: string,
     scheduleId: string,
-    dto: SetAttendanceDto,
+    dto: SetProxyAttendanceDto,
     idempotencyKey: string,
   ): Promise<SetAttendanceResponse> {
     // 본인 것을 이 경로로 부르는 것은 막지 않는다 — 결과가 같고, 화면이 자기 자신을
@@ -92,7 +93,7 @@ export class ScheduleAttendanceService {
     targetUserId: string,
     teamId: string,
     scheduleId: string,
-    dto: SetAttendanceDto,
+    dto: SetProxyAttendanceDto,
     idempotencyKey: string,
   ): Promise<SetAttendanceResponse> {
     return this.prisma.$transaction(async (tx) => {
@@ -142,7 +143,7 @@ export class ScheduleAttendanceService {
           if (replay.payloadHash !== payloadHash) {
             throw new ConflictException({
               code: 'IDEMPOTENCY_PAYLOAD_CONFLICT',
-              message: 'Idempotency key was already used with a different payload',
+              message: '같은 요청 키로 다른 내용을 이미 보냈어요. 새로고침한 뒤 다시 시도해 주세요.',
             });
           }
           return { ...(replay.responseBody as unknown as SetAttendanceResponse), replayed: true };
@@ -167,7 +168,7 @@ export class ScheduleAttendanceService {
         SELECT id FROM v1_teams WHERE id = ${teamId} AND status = 'active' AND deleted_at IS NULL FOR SHARE
       `;
       if (teamRows.length === 0) {
-        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Team was not found' });
+        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 팀이에요. 목록에서 다시 찾아 주세요.' });
       }
 
       // 대리 응답이면 **행위자의 팀장 권한**을 같은 트랜잭션에서, 대상자 멤버십보다
@@ -184,7 +185,7 @@ export class ScheduleAttendanceService {
       if (membershipRows.length === 0) {
         throw new ForbiddenException({
           code: 'PERMISSION_DENIED',
-          message: 'Only active team members can set attendance',
+          message: '현재 팀에 속한 팀원만 참석 여부를 정할 수 있어요.',
         });
       }
 
@@ -195,20 +196,31 @@ export class ScheduleAttendanceService {
         SELECT id FROM v1_team_schedules WHERE id = ${scheduleId} AND team_id = ${teamId} FOR UPDATE
       `;
       if (lock.length === 0) {
-        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
       }
       const schedule = await tx.v1TeamSchedule.findUniqueOrThrow({ where: { id: scheduleId } });
+
+      // 비공개(PRIVATE) 일정은 팀장·매니저만 응답할 수 있다 — 일반 팀원에게는 있는지도 알리지 않는다.
+      if (schedule.visibility === 'PRIVATE') {
+        const operator = await tx.v1TeamMembership.findFirst({
+          where: { teamId, userId: targetUserId, status: 'active', role: { in: ['owner', 'manager'] } },
+          select: { id: true },
+        });
+        if (operator === null) {
+          throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
+        }
+      }
 
       if (schedule.state !== 'SCHEDULED') {
         throw new ConflictException({
           code: 'SCHEDULE_NOT_ACTIVE',
-          message: 'Schedule is not accepting attendance changes',
+          message: '지금은 참석 여부를 바꿀 수 없는 일정이에요.',
         });
       }
       if (schedule.rsvpDeadlineAt !== null && schedule.rsvpDeadlineAt.getTime() < Date.now()) {
         throw new ConflictException({
           code: 'RSVP_DEADLINE_PASSED',
-          message: 'RSVP deadline has passed',
+          message: '참석 투표 마감 시간이 지났어요.',
         });
       }
 
@@ -216,34 +228,49 @@ export class ScheduleAttendanceService {
         where: { scheduleId_userId: { scheduleId, userId: targetUserId } },
       });
 
-      // 대리 응답은 "아직 답하지 않은 팀원을 대신 참석으로 표시한다"까지다 -- 이미 답한
-      // 사람의 의사를 팀장이 번복하는 것은 승인된 범위가 아니다. 화면은 미응답 줄에만
-      // 버튼을 내지만 화면만으로 지키면 반쪽이다: 출석은 라인업 자격을 결정하므로
-      // (team-match-lineup.service.ts 의 출석 게이트) 서버가 직접 막아야 한다.
+      const absence = await findCoveringAbsence(tx, teamId, targetUserId, schedule.startAt);
+
+      // 예전 「미정」 행은 미응답이다 — 행이 있어도 화면은 버전을 모른 채 0 을 보낸다.
+      const unanswered = existing === null || existing.status === 'MAYBE';
+
+      // 대리 응답은 아직 답하지 않은 팀원과, 팀장·매니저가 대신 정해 둔 팀원까지다 -- 본인이
+      // 직접 답한 의사를 팀장이 번복하는 것은 승인된 범위가 아니다(2026-12-24 사용자 확정).
+      // 화면은 그런 사람을 목록에 내지 않지만 화면만으로 지키면 반쪽이라 서버가 직접 막는다.
       //
       // 재시도로 이 분기에 걸리는 일은 없다 -- 같은 키의 재시도는 위 replay 분기에서
       // 이미 돌아갔고, 여기까지 온 것은 그 키로 처음 들어온 요청이다.
       if (targetUserId !== actor.id) {
-        if (dto.status !== 'GOING') {
+        if (absence !== null) {
           throw new ConflictException({
-            code: 'PROXY_ATTENDANCE_STATUS_NOT_ALLOWED',
-            message: 'Only GOING can be set on behalf of another member',
+            code: 'PROXY_ATTENDANCE_ABSENT',
+            message: '결장 기간인 팀원의 참석 여부는 대신 바꿀 수 없어요. 나올 수 있으면 멤버 관리에서 결장을 취소해 주세요.',
           });
         }
-        if (existing !== null) {
+        if (!unanswered && existing.source !== 'MANAGER') {
           throw new ConflictException({
             code: 'PROXY_ATTENDANCE_ALREADY_ANSWERED',
-            message: 'Member already answered; their response cannot be overwritten',
+            message: '본인이 직접 응답한 팀원의 참석 여부는 대신 바꿀 수 없어요.',
             details: { currentStatus: existing.status },
           });
         }
+      } else if (dto.status === 'NO_RESPONSE') {
+        throw new ConflictException({
+          code: 'ATTENDANCE_STATUS_NOT_ALLOWED',
+          message: '내 참석은 참석이나 불참으로만 정할 수 있어요.',
+        });
+      } else if (absence !== null && dto.status === 'GOING' && schedule.type === 'MATCH') {
+        // 결장 중에 본인이 되돌릴 수 있는 것은 훈련·이벤트·자체전뿐이다 — 경기 명단은 결장이면 빠진다.
+        throw new ConflictException({
+          code: 'ATTENDANCE_ABSENT_MATCH',
+          message: '결장 기간에는 경기에 참석으로 답할 수 없어요. 나올 수 있으면 팀장·매니저에게 알려 주세요.',
+        });
       }
 
       if (existing) {
-        if (existing.version !== dto.expectedVersion) {
+        if (existing.version !== dto.expectedVersion && !(unanswered && dto.expectedVersion === 0)) {
           throw new ConflictException({
             code: 'VERSION_CONFLICT',
-            message: 'Attendance version is stale',
+            message: '다른 곳에서 먼저 참석 여부가 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
             details: { expectedVersion: dto.expectedVersion, currentVersion: existing.version },
           });
         }
@@ -252,174 +279,23 @@ export class ScheduleAttendanceService {
         // with expectedVersion=0 (per the recon spec's literal invariant text).
         throw new ConflictException({
           code: 'VERSION_CONFLICT',
-          message: 'Attendance version is stale',
+          message: '다른 곳에서 먼저 참석 여부가 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
           details: { expectedVersion: dto.expectedVersion, currentVersion: null },
         });
       }
 
-      const previousStatus = existing?.status ?? null;
-      const previousWaitlistPosition = existing?.waitlistPosition ?? null;
-      let nextStatus: 'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED' = dto.status;
-      // Default to the row's current position; the branches below only ever narrow this
-      // to `null` (leaving the waitlist) or a freshly computed tail position (newly
-      // joining it) — see the WAITLISTED handling immediately after the capacity check.
-      let waitlistPosition: number | null = previousWaitlistPosition;
-
-      if (dto.status === 'GOING' && schedule.capacity !== null) {
-        // 정원 산정 일원화 (M-F-team-schedule-attendance-orphan-cleanup fix): 팀을 나가거나
-        // 추방된 멤버의 GOING 행은 v1_schedule_attendance에서 지워지지 않는다 — 이탈 경로가
-        // teams.service.ts(leaveTeam/removeMembership)·profile.service.ts(회원탈퇴)·
-        // admin.service.ts(관리자 비활성화) 4곳으로 흩어져 있어 매 경로마다 정리 훅을 심으면
-        // 새 경로가 생길 때마다 또 빠뜨리기 쉽다. 대신 "누가 정원을 차지하는가"를 active
-        // 멤버십으로 정의해 원시 행은 그대로 두고(백필 불필요) 판정 시점에만 걸러낸다 — 이
-        // 팀의 attendees 목록(team-schedules.service.ts detail())이 이미 쓰는 것과 동일한
-        // 조건이라, 화면에 뜨는 참석자 수와 정원 판정이 항상 같은 정의를 쓰게 된다.
-        const goingCountRows = await tx.$queryRaw<Array<{ count: bigint }>>`
-          SELECT COUNT(*)::bigint AS count
-          FROM v1_schedule_attendance a
-          INNER JOIN v1_team_memberships m ON m.team_id = ${teamId} AND m.user_id = a.user_id AND m.status = 'active'
-          INNER JOIN v1_users u ON u.id = a.user_id AND u.account_status = 'active'
-          WHERE a.schedule_id = ${scheduleId} AND a.status = 'GOING'::"V1AttendanceStatus" AND a.user_id != ${targetUserId}
-        `;
-        const goingCount = Number(goingCountRows[0]?.count ?? 0);
-        if (goingCount >= schedule.capacity) {
-          nextStatus = 'WAITLISTED';
-        }
-      }
-
-      if (nextStatus === 'WAITLISTED') {
-        if (previousStatus !== 'WAITLISTED') {
-          // Newly joining the waitlist. Assign the true tail position via
-          // MAX(waitlist_position), never a COUNT() over rows (Task 12 review W6): a prior
-          // waitlister who left without a still-pending compaction reaching them leaves a gap,
-          // and a COUNT-based position collides with a later row's already-assigned position
-          // (duplicate + out-of-order positions). This MAX() read is race-safe for the same
-          // reason the capacity COUNT() above is: the schedule row is locked FOR UPDATE at the
-          // top of this transaction, serializing every concurrent writer for this schedule.
-          const tail = await tx.$queryRaw<{ maxPosition: number | null }[]>`
-            SELECT MAX(waitlist_position) AS "maxPosition"
-            FROM v1_schedule_attendance
-            WHERE schedule_id = ${scheduleId} AND status = 'WAITLISTED'::"V1AttendanceStatus"
-          `;
-          waitlistPosition = Number(tail[0]?.maxPosition ?? 0) + 1;
-        }
-        // else: already WAITLISTED and still WAITLISTED (e.g. a repeat GOING request while the
-        // schedule is still full) — preserve the existing position (already the default above)
-        // instead of recomputing and potentially colliding with another row's position.
-      } else {
-        waitlistPosition = null;
-      }
-
-      let newVersion: number;
-      if (existing) {
-        const updated = await tx.$executeRaw`
-          UPDATE v1_schedule_attendance
-          SET status = ${nextStatus}::"V1AttendanceStatus",
-              waitlist_position = ${waitlistPosition},
-              version = version + 1,
-              updated_at = CURRENT_TIMESTAMP
-          WHERE id = ${existing.id} AND version = ${dto.expectedVersion}
-        `;
-        if (updated !== 1) {
-          throw new ConflictException({
-            code: 'VERSION_CONFLICT',
-            message: 'Attendance version changed during the write',
-          });
-        }
-        newVersion = dto.expectedVersion + 1;
-      } else {
-        await tx.v1ScheduleAttendance.create({
-          data: {
-            scheduleId,
-            userId: targetUserId,
-            status: nextStatus,
-            waitlistPosition,
-            version: 0,
-          },
-        });
-        newVersion = 0;
-      }
-
-      // Waitlist compaction on departure (Task 12 review W6): whenever the caller's own row
-      // LEAVES the waitlist — for any reason: switching to MAYBE/NOT_GOING while still
-      // waitlisted, or taking an already-open GOING slot directly — every remaining WAITLISTED
-      // row behind the departed position must shift down by one so positions stay contiguous
-      // and unique. Without this, a later join computed a tail position from MAX() (or the old
-      // COUNT()) against a queue with a hole in it and could collide with a position that was
-      // never vacated. This is unconditional on capacity because a row can only be WAITLISTED
-      // in the first place on a capacity-bounded schedule.
-      if (previousStatus === 'WAITLISTED' && nextStatus !== 'WAITLISTED' && previousWaitlistPosition !== null) {
-        // P1-1 fix: this UPDATE mutates OTHER users' rows (every WAITLISTED row behind the
-        // departed position) without bumping their own `version`/`updated_at` — so two genuinely
-        // different persisted states (pre- and post-compaction) shared the identical version
-        // number. A client holding a stale, pre-compaction snapshot of its own row (same version,
-        // different waitlistPosition) could submit that stale `expectedVersion` and have it
-        // silently accepted as current, defeating the whole point of the optimistic-concurrency
-        // token. Bumping version/updated_at here — exactly like every other mutation of this table
-        // already does — makes a compacted row's version genuinely reflect that its persisted
-        // state changed, so a caller's now-stale expectedVersion correctly 409s VERSION_CONFLICT.
-        await tx.$executeRaw`
-          UPDATE v1_schedule_attendance
-          SET waitlist_position = waitlist_position - 1,
-              version = version + 1,
-              updated_at = CURRENT_TIMESTAMP
-          WHERE schedule_id = ${scheduleId}
-            AND status = 'WAITLISTED'::"V1AttendanceStatus"
-            AND waitlist_position > ${previousWaitlistPosition}
-        `;
-      }
-
-      // Waitlist promotion on vacancy (design extension beyond the literal frozen contract —
-      // documented per user instruction #3, "pick the sensible option and document it"):
-      // when the caller's own prior status transitions AWAY from GOING (to MAYBE/NOT_GOING) on
-      // a capacity-bounded schedule, promote the lowest-waitlistPosition WAITLISTED row to
-      // GOING and compact the remaining WAITLISTED positions down by one, so a freed slot is
-      // never permanently stranded behind a waitlisted user.
-      if (previousStatus === 'GOING' && nextStatus !== 'GOING' && schedule.capacity !== null) {
-        // 승격 대상도 정원 산정과 **같은 정의**를 써야 한다: 위 goingCount 는 active
-        // 멤버십으로 자리를 세는데, 승격만 맨 findFirst 로 고르면 이미 팀을 나갔거나
-        // 추방된 사람(대기 행은 남아 있다)이 GOING 으로 올라와 자리를 차지한다 —
-        // 그 사람은 정원 계산에서는 안 세어지므로 정원이 조용히 한 자리 새는 셈이고,
-        // 정작 대기 중인 활성 멤버는 계속 밀린다. 이 배치가 고치려던 바로 그 결함이다.
-        const nextInLineRows = await tx.$queryRaw<Array<{ id: string; waitlistPosition: number | null }>>`
-          SELECT a.id, a.waitlist_position AS "waitlistPosition"
-          FROM v1_schedule_attendance a
-          INNER JOIN v1_team_memberships m ON m.team_id = ${teamId} AND m.user_id = a.user_id AND m.status = 'active'
-          INNER JOIN v1_users u ON u.id = a.user_id AND u.account_status = 'active'
-          WHERE a.schedule_id = ${scheduleId} AND a.status = 'WAITLISTED'::"V1AttendanceStatus"
-          ORDER BY a.waitlist_position ASC
-          LIMIT 1
-        `;
-        const nextInLine = nextInLineRows[0] ?? null;
-        if (nextInLine) {
-          await tx.v1ScheduleAttendance.update({
-            where: { id: nextInLine.id },
-            data: { status: 'GOING', waitlistPosition: null, version: { increment: 1 } },
-          });
-          // P1-1 fix: same defect as the departure-compaction UPDATE above, same fix — every
-          // remaining WAITLISTED row shifted down by this promotion must also have its own
-          // version/updated_at bumped, not just have its waitlist_position silently rewritten
-          // underneath an unchanged version.
-          await tx.$executeRaw`
-            UPDATE v1_schedule_attendance
-            SET waitlist_position = waitlist_position - 1,
-                version = version + 1,
-                updated_at = CURRENT_TIMESTAMP
-            WHERE schedule_id = ${scheduleId}
-              AND status = 'WAITLISTED'::"V1AttendanceStatus"
-              AND waitlist_position > ${nextInLine.waitlistPosition}
-          `;
-        }
-      }
+      const written = await writeAttendance(tx, {
+        teamId,
+        schedule,
+        userId: targetUserId,
+        existing,
+        status: dto.status,
+        source: targetUserId === actor.id ? 'SELF' : 'MANAGER',
+        absence,
+      });
 
       const counts = await this.computeCounts(tx, teamId, scheduleId);
-      const response: SetAttendanceResponse = {
-        status: nextStatus,
-        version: newVersion,
-        waitlistPosition,
-        counts,
-        replayed: false,
-      };
+      const response: SetAttendanceResponse = { ...written, counts, replayed: false };
 
       await tx.v1IdempotencyRecord.create({
         data: {
@@ -451,11 +327,10 @@ export class ScheduleAttendanceService {
       WHERE a.schedule_id = ${scheduleId}
       GROUP BY a.status
     `;
-    const counts: AttendanceCounts = { going: 0, maybe: 0, notGoing: 0, waitlisted: 0 };
+    const counts: AttendanceCounts = { going: 0, notGoing: 0, waitlisted: 0 };
     for (const row of grouped) {
       const n = Number(row.count);
       if (row.status === 'GOING') counts.going = n;
-      else if (row.status === 'MAYBE') counts.maybe = n;
       else if (row.status === 'NOT_GOING') counts.notGoing = n;
       else if (row.status === 'WAITLISTED') counts.waitlisted = n;
     }
@@ -495,7 +370,7 @@ export class ScheduleAttendanceService {
     if (managerRows.length === 0) {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Only team owners or managers can set attendance for others',
+        message: '팀장·매니저만 다른 팀원의 참석 여부를 대신 정할 수 있어요.',
       });
     }
   }

@@ -5,7 +5,10 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PopupsService } from '../popups/popups.service';
 import { countMonthlyGames } from '../profile/activity-counts';
 import { HomeTeamActivityService } from './home-team-activity.service';
-import { HomeQueryDto, HomeRecommendationsQueryDto } from './dto/home-query.dto';
+import { HomeQueryDto } from './dto/home-query.dto';
+
+const HOME_RECOMMENDATION_LIMIT = 5;
+const FEATURED_MATCH_REASON = '최근 모집 중인 매치';
 
 @Injectable()
 export class HomeService {
@@ -20,7 +23,7 @@ export class HomeService {
       await Promise.all([
         this.getViewer(user),
         this.getSummary(user),
-        this.getRecommendationItems({ ...query, limit: 5 }),
+        this.getRecommendationItems(query),
         this.popupsService.findActive('home'),
         this.getRecentNotices(),
         this.getUnreadCount(user),
@@ -38,7 +41,7 @@ export class HomeService {
         ? {
             matchId: featured.matchId,
             title: featured.title,
-            reason: featured.recommendationReason,
+            reason: FEATURED_MATCH_REASON,
             participantCount: featured.participantCount,
             capacity: featured.capacity,
           }
@@ -69,17 +72,6 @@ export class HomeService {
       popup,
       notices,
       notifications: { unreadCount },
-    };
-  }
-
-  async getRecommendations(user: V1AuthUser | null, query: HomeRecommendationsQueryDto) {
-    return {
-      items: await this.getRecommendationItems({
-        ...query,
-        limit: query.limit ?? 5,
-        userId: user?.id,
-      }),
-      derived: true,
     };
   }
 
@@ -134,8 +126,7 @@ export class HomeService {
     };
   }
 
-  private async getRecommendationItems(input: HomeRecommendationsQueryDto & { userId?: string }) {
-    const limit = Math.min(Math.max(input.limit ?? 5, 1), 20);
+  private async getRecommendationItems(input: HomeQueryDto) {
     const where: Prisma.V1MatchWhereInput = {
       status: 'recruiting',
       // v1에는 만료를 자동으로 다른 status로 넘기는 cron이 없어 시작 시각이 지나도 status는
@@ -154,18 +145,12 @@ export class HomeService {
     const matches = await this.prisma.v1Match.findMany({
       where,
       orderBy: [{ startAt: 'asc' }, { createdAt: 'desc' }],
-      take: limit,
+      take: HOME_RECOMMENDATION_LIMIT,
       include: {
         sport: { select: { name: true } },
         region: { select: { name: true } },
-        participants: { select: { id: true } },
-        hostUser: {
-          include: {
-            reputationSummary: {
-              select: { trustState: true },
-            },
-          },
-        },
+        // Count in SQL; loading every participant row only to take `.length` grows with the match size.
+        _count: { select: { participants: true } },
       },
     });
 
@@ -175,10 +160,8 @@ export class HomeService {
       sportName: match.sport.name,
       regionName: match.region?.name ?? null,
       startsAt: match.startAt,
-      participantCount: match.participants.length,
+      participantCount: match._count.participants,
       capacity: match.maxParticipants,
-      recommendationReason: input.userId ? '선호 정보 기반 추천' : '최근 모집 중인 매치',
-      trustState: match.hostUser.reputationSummary?.trustState ?? 'none',
     }));
   }
 

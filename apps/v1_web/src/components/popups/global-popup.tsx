@@ -4,14 +4,23 @@ import { Suspense } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { HOME_AD_POPUP_PATH, useNoticeAllowsHomeAd } from '@/components/ads/home-ad-popup-notice-gate';
+import { useSessionWaiting } from '@/components/auth/session-wait';
 import { HomePopupDialog } from '@/components/home/home-notice-popup';
-import { useV1ActivePopup } from '@/hooks/use-v1-api';
+import { usePrivacyNoticeTurn } from '@/components/popups/privacy-notice-sheet';
+import { useV1ActivePopup } from '@/hooks/use-v1-app-shell';
 import { isSafePopupTargetPath, resolvePopupTargetScreen } from '@/lib/popup-targets';
+import { isScoreboardPath } from '@/lib/scoreboard-route';
 
 // This component mounts on every route, but the ad popup is only for `/home`: its chunk loads when it is first rendered there.
 const HomeAdPopup = dynamic(() => import('@/components/ads/home-ad-popup').then((module) => module.HomeAdPopup), { ssr: false });
 
 export function GlobalPopup() {
+  const pathname = usePathname();
+  // The shell stays mounted while the session is checked; a popup that opens by itself in that window would take
+  // focus, lock scroll and push a history entry behind the cover, even for an account about to be redirected.
+  const sessionWaiting = useSessionWaiting();
+  // TV 전광판은 화면을 가리는 것이 하나도 없어야 한다 — 아래를 마운트하지 않으니 팝업 조회도 나가지 않는다.
+  if (sessionWaiting || isScoreboardPath(pathname)) return null;
   return (
     <Suspense fallback={null}>
       <GlobalPopupForLocation />
@@ -32,12 +41,14 @@ function GlobalPopupForLocation() {
   // 광고 팝업은 홈에서만, 공지 조회가 끝나 띄울 공지가 없을 때만 순서가 온다(공지 우선).
   const onHome = pathname === HOME_AD_POPUP_PATH;
   const noticeAllowsAd = useNoticeAllowsHomeAd({ onHome, notice: popupQuery });
+  // 순서: 처리방침 변경 안내 → 관리자 공지 → 광고. 안내를 고르는 동안·떠 있는 동안 둘 다 기다린다.
+  const privacy = usePrivacyNoticeTurn(pathname);
 
   return (
     <>
       <HomePopupDialog
         location={pathname ? `${pathname}${search ? `?${search}` : ''}` : pathname}
-        popup={popup ? {
+        popup={privacy.done && popup ? {
           id: popup.popupId,
           title: popup.title,
           body: popup.body,
@@ -49,7 +60,8 @@ function GlobalPopupForLocation() {
           linkLabel: popup.linkLabel,
         } : null}
       />
-      {onHome ? <HomeAdPopup noticeAllowsAd={noticeAllowsAd} /> : null}
+      {onHome ? <HomeAdPopup noticeAllowsAd={noticeAllowsAd && privacy.done} /> : null}
+      {privacy.sheet}
     </>
   );
 }

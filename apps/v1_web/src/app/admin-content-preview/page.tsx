@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { HomePopupDialog } from '@/components/home/home-notice-popup';
 import { NoticeDetailPageView } from '@/components/notices/notices-page';
-import { useV1AdminMe } from '@/hooks/use-v1-api';
+import { useV1AdminMe } from '@/hooks/admin/use-v1-admin-console';
 import { richContentPlainText } from '@/lib/rich-content';
 import type { AdminContentPreviewPayload } from '@/components/admin/admin-content-preview';
 
@@ -66,5 +66,5 @@ export default function AdminContentPreviewPage() {
 }
 
 function PreviewStatus({ label }: { label: string }) {
-  return <main className="grid min-h-screen place-items-center bg-[var(--surface-soft)] p-6 text-sm text-[var(--text-muted)]">{label}</main>;
+  return <main className="grid min-h-screen place-items-center bg-[var(--surface-soft)] p-6 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">{label}</main>;
 }

@@ -1,22 +1,23 @@
 'use client';
 
 import { Suspense, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Eye } from 'lucide-react';
+import { InfoDisclosure } from '@/components/v1-ui/info-disclosure';
 import {
   useV1AdminUsers,
   useV1ChangeUserStatus,
-} from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+} from '@/hooks/admin/use-v1-admin-moderation';
+import { adminErrorMessage } from '@/lib/admin-error-messages';
 import { formatAuthProviders, formatGender, formatUserTitleWithRealName } from '@/lib/format-user';
 import { formatAdminDate } from '@/lib/date-utils';
 import { ADMIN_USER_MULTI_FILTERS, ADMIN_USER_PROVIDER_OPTIONS, ADMIN_USER_SIGNUP_OPTIONS, adminUserSignupLabel } from '@/lib/admin-user-filters';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useAdminUrlListQuery } from '../use-admin-url-list-query';
 import {
+  AdminButton,
   AdminPageHeader,
   AdminFilterBar,
+  AdminListFilterBar,
   AdminDataTable,
   AdminStatusPill,
   AdminReasonModal,
@@ -80,13 +81,12 @@ function AdminUsersPageContent() {
     activeStatus,
     setActiveStatus,
     filters,
-    resetToFirstPage,
     buildPagination,
     selectedFilters,
     setMultiFilter,
   } = useAdminUrlListQuery(USER_STATUS_FILTER_OPTIONS, PAGE_SIZE, ADMIN_USER_MULTI_FILTERS);
 
-  // Modal state
+  // Modal & detail filter popover state
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedRow, setSelectedRow] = useState<V1AdminUserRow | null>(null);
 
@@ -123,32 +123,33 @@ function AdminUsersPageContent() {
         onSuccess: () => {
           setModalOpen(false);
           setSelectedRow(null);
-          // 방금 바꾼 행이 최신 상태로 다시 그려지도록 첫 페이지부터 받아온다.
-          resetToFirstPage();
           showToast('회원 상태를 변경했어요.', 'success');
         },
         onError: (err) => {
-          showToast(extractErrorMessage(err, '상태 변경에 실패했어요.'), 'error');
+          showToast(adminErrorMessage(err, '상태 변경에 실패했어요.'), 'error');
         },
       },
     );
   }
 
   const errorMessage = isError
-    ? extractErrorMessage(error, '회원 목록을 불러오지 못했어요.')
+    ? adminErrorMessage(error, '회원 목록을 불러오지 못했어요.')
     : undefined;
+
+  const selectedSignupValues = selectedFilters.signup?.split(',').filter(Boolean) ?? [];
+  const selectedProviderValues = selectedFilters.providers?.split(',').filter(Boolean) ?? [];
+  const activeDetailCount = selectedSignupValues.length + selectedProviderValues.length;
+  const hasAnyFilter = Boolean(search.trim() || activeStatus || activeDetailCount > 0);
 
   return (
     <>
       <AdminPageHeader
         eyebrow="플랫폼"
         title="회원 관리"
-        description="플랫폼 전체 회원의 상태를 검색하고 관리해요."
       />
 
       <div className="tm-content-enter flex flex-col gap-4">
-        {/* Filter bar */}
-        <AdminFilterBar
+        <AdminListFilterBar
           searchLabel="닉네임·이메일·전화번호 검색"
           searchPlaceholder="닉네임·이메일·전화번호 검색"
           searchValue={search}
@@ -156,40 +157,64 @@ function AdminUsersPageContent() {
           statusOptions={statusOptions}
           activeStatus={activeStatus}
           onStatusChange={(v) => setActiveStatus(v)}
-          rightSlot={<button type="button" className="min-h-[44px] px-3 text-[length:var(--font-size-label)] text-[var(--text-muted)] hover:text-[var(--text-strong)]" onClick={() => {
-            setSearch(''); setActiveStatus(''); setMultiFilter('signup', []); setMultiFilter('providers', []);
-          }}>필터 초기화</button>}
+          detailLabel="회원 상세 필터"
+          tags={[
+            ...selectedSignupValues.map((val) => ({
+              key: `signup-${val}`,
+              label: `가입 상태: ${ADMIN_USER_SIGNUP_OPTIONS.find((opt) => opt.value === val)?.label ?? val}`,
+              onRemove: () => setMultiFilter('signup', selectedSignupValues.filter((item) => item !== val)),
+            })),
+            ...selectedProviderValues.map((val) => ({
+              key: `provider-${val}`,
+              label: `로그인: ${ADMIN_USER_PROVIDER_OPTIONS.find((opt) => opt.value === val)?.label ?? val}`,
+              onRemove: () => setMultiFilter('providers', selectedProviderValues.filter((item) => item !== val)),
+            })),
+          ]}
+          hasAnyFilter={hasAnyFilter}
+          onReset={() => {
+            setSearch('');
+            setActiveStatus('');
+            setMultiFilter('signup', []);
+            setMultiFilter('providers', []);
+          }}
+          panelNote={
+            <InfoDisclosure lead="여러 개 고를 수 있어요 · 숫자는 겹쳐서 더해도 전체와 달라요">
+              <div className="flex flex-col gap-1">
+                <p>필수정보 완료는 가입 시 약관·기본 프로필 기준이며, 온보딩 완료자를 포함해요. 가입 미완료에는 입력 보류도 포함해요.</p>
+                <p>복수 선택할 수 있어요. 같은 그룹은 하나라도, 다른 그룹은 모두 일치하는 회원을 표시해요. 여러 수단을 연결한 회원은 목록에서 한 명으로 세요.</p>
+                <p>필터 숫자는 검색어와 다른 그룹 조건을 적용한 인원이에요. 완료 상태와 로그인 수단이 겹칠 수 있어 숫자를 더한 값은 전체와 다를 수 있어요.</p>
+              </div>
+            </InfoDisclosure>
+          }
+          panel={
+            <>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-4">
+                <span className="shrink-0 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] sm:w-20 sm:pt-3">가입 상태</span>
+                <div className="min-w-0 flex-1">
+                  <AdminFilterBar
+                    hideSearch searchValue="" onSearchChange={() => {}}
+                    statusGroupLabel="가입 상태 필터"
+                    statusOptions={ADMIN_USER_SIGNUP_OPTIONS.map((option) => ({ ...option, count: option.value ? firstPage?.summary.bySignup?.[option.value] : firstPage?.summary.signupTotal }))}
+                    selectedStatuses={selectedSignupValues}
+                    onStatusesChange={(values) => setMultiFilter('signup', values)}
+                  />
+                </div>
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-4">
+                <span className="shrink-0 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] sm:w-20 sm:pt-3">로그인 수단</span>
+                <div className="min-w-0 flex-1">
+                  <AdminFilterBar
+                    hideSearch searchValue="" onSearchChange={() => {}}
+                    statusGroupLabel="로그인 수단 필터"
+                    statusOptions={ADMIN_USER_PROVIDER_OPTIONS.map((option) => ({ ...option, count: option.value ? firstPage?.summary.byProvider?.[option.value] : firstPage?.summary.providerTotal }))}
+                    selectedStatuses={selectedProviderValues}
+                    onStatusesChange={(values) => setMultiFilter('providers', values)}
+                  />
+                </div>
+              </div>
+            </>
+          }
         />
-
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-4">
-            <span className="shrink-0 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] sm:w-20 sm:pt-3">가입 상태</span>
-            <div className="min-w-0 flex-1">
-              <AdminFilterBar
-                hideSearch searchValue="" onSearchChange={() => {}}
-                statusGroupLabel="가입 상태 필터"
-                statusOptions={ADMIN_USER_SIGNUP_OPTIONS.map((option) => ({ ...option, count: option.value ? firstPage?.summary.bySignup?.[option.value] : firstPage?.summary.signupTotal }))}
-                selectedStatuses={selectedFilters.signup?.split(',').filter(Boolean) ?? []}
-                onStatusesChange={(values) => setMultiFilter('signup', values)}
-              />
-              <p className="mt-2 text-[length:var(--font-size-micro)] text-[var(--text-muted)]">필수정보 완료는 가입 시 약관·기본 프로필 기준이며, 온보딩 완료자를 포함해요. 가입 미완료에는 입력 보류도 포함해요.</p>
-            </div>
-          </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-4">
-            <span className="shrink-0 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] sm:w-20 sm:pt-3">로그인 수단</span>
-            <div className="min-w-0 flex-1">
-              <AdminFilterBar
-                hideSearch searchValue="" onSearchChange={() => {}}
-                statusGroupLabel="로그인 수단 필터"
-                statusOptions={ADMIN_USER_PROVIDER_OPTIONS.map((option) => ({ ...option, count: option.value ? firstPage?.summary.byProvider?.[option.value] : firstPage?.summary.providerTotal }))}
-                selectedStatuses={selectedFilters.providers?.split(',').filter(Boolean) ?? []}
-                onStatusesChange={(values) => setMultiFilter('providers', values)}
-              />
-              <p className="mt-2 text-[length:var(--font-size-micro)] text-[var(--text-muted)]">복수 선택할 수 있어요. 같은 그룹은 하나라도, 다른 그룹은 모두 일치하는 회원을 표시해요. 여러 수단을 연결한 회원은 목록에서 한 명으로 세요.</p>
-            </div>
-          </div>
-          <p className="text-[length:var(--font-size-micro)] text-[var(--text-muted)]">필터 숫자는 검색어와 다른 그룹 조건을 적용한 인원이에요. 완료 상태와 로그인 수단이 겹칠 수 있어 숫자를 더한 값은 전체와 다를 수 있어요.</p>
-        </div>
 
         {/* Card list */}
         {/* 회원 한 명에 8개 지표가 붙는데 카드 2열로는 값이 서로 붙어 읽히지 않았다.
@@ -202,6 +227,7 @@ function AdminUsersPageContent() {
           onRowClick={(row) => router.push(`/admin/users/${encodeURIComponent(row.userId)}`)}
           rowClickLabel={(row) => `${formatUserTitleWithRealName(row)} 상세 보기`}
           tableMaxWidth="max-w-none"
+          stickyActions={false}
           rowTone={(row) =>
             row.accountStatus === 'blocked' || row.accountStatus === 'deleted'
               ? 'danger'
@@ -209,12 +235,44 @@ function AdminUsersPageContent() {
                 ? 'warning'
                 : undefined
           }
+          renderMobileCard={(row) => {
+            const teamRoles = getTeamRoleCounts(row);
+            return (
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <AdminStatusPill status={row.accountStatus} label={row.accountStatus === 'deleted' ? (row.deletedAt ? '최종 삭제 완료' : '이용 중지(삭제 상태)') : undefined} />
+                    {row.adminRole ? (
+                      <span className="shrink-0 rounded bg-[var(--blue50)] px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--blue700)]">
+                        운영자
+                      </span>
+                    ) : null}
+                  </div>
+                  <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+                    가입 {formatAdminDate(row.createdAt)}
+                  </span>
+                </div>
+                <p className="truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
+                  {formatUserTitleWithRealName(row)}
+                  {row.email ? (
+                    <span className="ml-1.5 font-normal text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                      {row.email}
+                    </span>
+                  ) : null}
+                </p>
+                <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)] tabular-nums">
+                  {adminUserSignupLabel(row.signupStage)} · {formatAuthProviders(row.authProviders)} · 소속 {row.membershipCount} ({teamRoles.owner}/{teamRoles.manager}/{teamRoles.member})
+                </p>
+              </div>
+            );
+          }}
           columns={[
             {
               key: 'user',
               header: '회원',
+              width: 'min-w-[200px]',
               render: (row) => (
-                <div className="min-w-0">
+                <div className="flex min-w-0 flex-col gap-0.5">
                   <span className="flex items-center gap-2">
                     <span className="truncate font-medium text-[var(--text-strong)]">{formatUserTitleWithRealName(row)}</span>
                     {row.adminRole ? (
@@ -305,39 +363,18 @@ function AdminUsersPageContent() {
               ),
             },
           ]}
-          renderActions={(row) => (
-            <>
-              <Link
-                href={`/admin/users/${row.userId}`}
-                className={[
-                  'inline-flex items-center justify-center gap-2 min-h-[44px] px-3 rounded-lg text-[length:var(--font-size-label)] font-medium',
-                  'text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors whitespace-nowrap',
-                  'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                ].join(' ')}
-                aria-label={`${row.nickname ?? row.displayName ?? '회원'} 상세 보기`}
-              >
-                <Eye size={15} aria-hidden="true" />
-                상세
-              </Link>
-              {canWrite ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedRow(row);
-                      setModalOpen(true);
-                    }}
-                    className={[
-                      'inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-[length:var(--font-size-label)] font-medium',
-                      'tm-on-tint text-[var(--text-muted)] bg-[var(--surface-soft)] hover:bg-[var(--border)] transition-colors whitespace-nowrap',
-                      'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                    ].join(' ')}
-                    aria-label={`${row.nickname ?? row.displayName ?? '회원'} 상태 변경`}
-                  >
-                    상태 변경
-                  </button>
-              ) : null}
-            </>
-          )}
+          renderActions={canWrite ? (row) => (
+            <AdminButton
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setSelectedRow(row);
+                setModalOpen(true);
+              }}
+            >
+              상태 변경
+            </AdminButton>
+          ) : undefined}
           loading={isPending && rows.length === 0}
           empty={
             <AdminEmpty

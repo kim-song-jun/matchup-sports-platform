@@ -228,6 +228,16 @@ export interface GameEventAppendResult extends GameMutationResult {
     revisionState: 'SUBMITTED' | 'OFFICIAL';
     supersedesRevisionId: string;
   };
+  /** 기록의 선수 바꾸기 응답에만 있다. 감사 기록(`after: response`)에도 그대로 남는다. */
+  eventPlayerChange?: {
+    eventId: string;
+    previousParticipantId: string | null;
+    participantId: string;
+    clearedAssistParticipantId?: string;
+    changedAt: string;
+  };
+  /** 카드의 팀 파울 여부를 바꾼 결과. */
+  cardTeamFoulChange?: { eventId: string; teamFoul: boolean; previousTeamFoul: boolean | null; changedAt: string };
   revisionAssistSync?: {
     revisionId: string;
     revision: number;
@@ -237,6 +247,7 @@ export interface GameEventAppendResult extends GameMutationResult {
 }
 
 export interface GameRevisionMutationResult extends GameMutationResult {
+  replacement?: { fixtureId: string; gameId: string };
   revisionId: string;
   revision: number;
   revisionState: GameRevisionState;

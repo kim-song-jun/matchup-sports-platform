@@ -9,6 +9,7 @@ import {
   toLeaguePlacePayload,
   toMatchPlacePayload,
   toVenuePayload,
+  toSchedulePlacePayload,
   type PlaceValue,
 } from './place';
 
@@ -244,5 +245,14 @@ describe('detectPlaceNavPlatform', () => {
     vi.stubGlobal('navigator', { ...navigator, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' });
     (window as { TeameetNative?: unknown }).TeameetNative = { postMessage: () => undefined };
     expect(detectPlaceNavPlatform()).toBe('android');
+  });
+});
+
+describe('toSchedulePlacePayload', () => {
+  it('비우면 placeName null 만 보낸다(장소 미정)', () => {
+    expect(toSchedulePlacePayload(null)).toEqual({ placeName: null });
+  });
+  it('직접 입력은 좌표 없이 이름만 보낸다', () => {
+    expect(toSchedulePlacePayload({ kind: 'manual', name: ' 학교 운동장 ' })).toEqual({ placeName: '학교 운동장', placeAddress: null });
   });
 });

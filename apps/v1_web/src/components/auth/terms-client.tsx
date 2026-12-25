@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
 import { TermsDocumentSubtitleAndCard } from '@/components/auth/terms-document-body';
 import { Button } from '@/components/v1-ui/button';
+import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import {
   useV1AcceptSignupTerms,
   useV1CompleteSocialTerms,
@@ -28,9 +29,11 @@ const AGREEMENT_TITLE_STYLE = { fontSize: 15, lineHeight: '20px', overflowWrap: 
 export type FooterTermsFirstValue = { readonly data: V1CurrentTerms; readonly fetchedAt: number };
 
 export function TermsClient({ initialFooterTerms }: { initialFooterTerms?: FooterTermsFirstValue }) {
-  const model = getTermsViewModel();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const signupRedirect = sanitizeRedirectPath(searchParams.get('redirect'));
+  const model = getTermsViewModel(signupRedirect);
+  const origin = useBackOrigin();
   const socialTerms = useV1CompleteSocialTerms();
   const acceptTerms = useV1AcceptSignupTerms();
   // 이 화면의 가입 그만두기 출구는 social 모드에만 있고, 그 모드는 약관 미동의 가입 대기 계정만 들어온다.
@@ -56,7 +59,11 @@ export function TermsClient({ initialFooterTerms }: { initialFooterTerms?: Foote
   // 서버 약관 문서가 아니라 소셜 가입 전용 로컬 확인 — ageConfirmed 로 따로 전송한다.
   const [ageConfirmed, setAgeConfirmed] = useState(false);
 
-  const agreements = useMemo(() => currentTerms.data?.items ?? [], [currentTerms.data?.items]);
+  // 기존 회원 재동의에는 광고성 정보 수신 항목을 묻지 않는다 — 알림 설정에서만 켠다(서버도 거부한다).
+  const agreements = useMemo(
+    () => (currentTerms.data?.items ?? []).filter((item) => !(isRenewalMode && item.marketingConsent)),
+    [currentTerms.data?.items, isRenewalMode],
+  );
   const requiredAgreements = agreements.filter((agreement) => agreement.requirement === 'required');
   const requiredAccepted = requiredAgreements.length > 0
     && requiredAgreements.every(
@@ -175,7 +182,7 @@ export function TermsClient({ initialFooterTerms }: { initialFooterTerms?: Foote
 
     trackEvent('sign_up_start', { method: 'email' });
     saveSignupTermsDocumentIds(acceptedTermsDocumentIds);
-    router.push('/signup');
+    router.push(signupRedirect ? `/signup?redirect=${encodeURIComponent(signupRedirect)}` : '/signup');
   };
 
   // 재동의 대상(compliance=false)은 예외로 남긴다 — pending-social-signup-gate 는 /terms 에서
@@ -203,7 +210,7 @@ export function TermsClient({ initialFooterTerms }: { initialFooterTerms?: Foote
       // the document's own title here duplicated it: AuthFrame renders topTitle in both the
       // mobile topbar and the desktop nav, and the h1 (unlike topTitle) is never hidden at
       // either width, so a matching value doubled the same text on screen.
-      <AuthFrame topTitle="약관" backHref={sanitizeRedirectPath(searchParams.get('from')) ?? '/login'} appBack={Boolean(sanitizeRedirectPath(searchParams.get('from')))}>
+      <AuthFrame topTitle="약관" backHref={origin ?? '/login'} appBack={Boolean(origin)}>
         <div className="tm-auth-body">
           <h1 className="tm-text-heading tm-auth-heading">{managedDocument?.title ?? legalDocument.title}</h1>
           {footerTerms.isPending ? <p className="tm-text-body tm-auth-sub">약관을 불러오고 있어요.</p> : null}
@@ -264,11 +271,11 @@ export function TermsClient({ initialFooterTerms }: { initialFooterTerms?: Foote
         <h1 className="tm-text-heading tm-auth-heading">
           {isRenewalMode ? '새 필수 약관을 확인해 주세요' : model.title}
         </h1>
-        <p className="tm-text-body tm-auth-sub">
-          {isRenewalMode
-            ? '기존에 동의한 약관은 그대로 유지돼요. 새로 추가되거나 재동의가 필요한 항목만 확인하면 돼요.'
-            : model.sub}
-        </p>
+        {isRenewalMode ? (
+          <p className="tm-text-body tm-auth-sub">
+            기존에 동의한 약관은 그대로 유지돼요. 새로 추가되거나 재동의가 필요한 항목만 확인하면 돼요.
+          </p>
+        ) : null}
         {currentTerms.isPending ? (
           <div className="tm-auth-soft-card"><div className="tm-text-caption">현재 약관을 불러오고 있어요.</div></div>
         ) : null}

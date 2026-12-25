@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryImageBySrc } from '@/test/next-image';
 import { ScheduleListPageView } from '../team-schedules/team-schedules-page';
 import type { ScheduleListViewModel } from '../team-schedules/team-schedules.types';
-import { MyTeamsPageClient } from '../my/my-api-clients';
+import { MyTeamsPageClient } from '../my/my-teams-page-client';
 import { TeamListPageView } from './teams-page';
 import { TeamEditPageClient } from './teams-form-client';
 import { deriveTeamScope } from './teams.card-model';
@@ -91,9 +91,8 @@ function buildScheduleListModel(overrides: Partial<ScheduleListViewModel>): Sche
     view: 'list',
     onViewChange: () => undefined,
     typeFilter: 'all',
-    onTypeFilterChange: () => undefined,
     stateFilter: 'all',
-    onStateFilterChange: () => undefined,
+    onFilterApply: () => undefined,
     typeOptions: [{ value: 'all', label: '전체' }],
     stateOptions: [{ value: 'all', label: '전체' }],
     calendar: { monthLabel: '', weeks: [] },
@@ -101,8 +100,11 @@ function buildScheduleListModel(overrides: Partial<ScheduleListViewModel>): Sche
     onSelectDate: () => undefined,
     onPrevMonth: () => undefined,
     onNextMonth: () => undefined,
-    items: [],
-    visibleItems: [],
+    sections: [],
+    hasNextPage: false,
+    loadMorePending: false,
+    loadMoreError: false,
+    onLoadMore: () => undefined,
     loading: false,
     error: false,
     onRetry: () => undefined,

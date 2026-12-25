@@ -3,16 +3,21 @@ import { NextResponse } from 'next/server';
 import { NOTICES_FEED_PATH } from '@/lib/seo';
 import { isServerFetchTimeout, serverFetchSignal } from '@/lib/server-fetch-timeout';
 
+// API 가 내려 주는 세션 쿠키 이름(`apps/v1_api/src/auth/v1-session.ts`)이다.
+const SESSION_COOKIE_NAME = 'teameet_v1_session';
 const CAMPAIGN_PATH_PREFIX = '/tournaments/campaigns/';
 const PUBLIC_DETAIL_PATH =
   /^\/(matches|teams|team-matches|tournaments|notices)\/([^/]+)(?:\/(bracket|results|awards|reviews))?$/;
 const TOURNAMENT_FIXTURE_PATH = /^\/tournaments\/([^/]+)\/matches\/([^/]+)$/;
 // 리그 경기 페이지는 주소의 leagueId 가 틀려도 경기가 속한 실제 리그로 열린다 — 판정에는 경기 id 만 쓴다.
 const LEAGUE_FIXTURE_PATH = /^\/league-matches\/[^/]+\/fixtures\/([^/]+)$/;
+// `/:id` 매처에 같이 걸리는 정적 라우트. 빠뜨리면 UUID 가 아니라는 이유로 화면이 있는데도 404 가 된다.
+const STATIC_SIBLING_PATHS = new Set(['/matches/new', '/teams/new', '/team-matches/new', NOTICES_FEED_PATH]);
 const UUID_PATH_SEGMENT = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const pathname = request.nextUrl.pathname;
+  if (pathname === '/') return routeRoot(request);
   const tournamentFixture = pathname.match(TOURNAMENT_FIXTURE_PATH);
   if (tournamentFixture) return judgeTournamentFixture(tournamentFixture[1], tournamentFixture[2]);
   const leagueFixture = pathname.match(LEAGUE_FIXTURE_PATH);
@@ -26,16 +31,12 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     ));
   }
 
-  // `/notices/:id` 매처에 같이 걸리는 정적 라우트 — UUID 가 아니라고 404 로 찍으면 안 된다.
-  if (pathname === NOTICES_FEED_PATH) return NextResponse.next();
+  if (STATIC_SIBLING_PATHS.has(pathname)) return NextResponse.next();
 
   const detailMatch = pathname.match(PUBLIC_DETAIL_PATH);
   if (!detailMatch) return NextResponse.next();
   const [, resource, id, subroute] = detailMatch;
   if (subroute && resource !== 'tournaments') return NextResponse.next();
-  if ((resource === 'matches' || resource === 'teams' || resource === 'team-matches') && id === 'new') {
-    return NextResponse.next();
-  }
   if (!UUID_PATH_SEGMENT.test(id)) return NextResponse.next({ status: 404 });
 
   return verdict(await probeStatus(`${getInternalApiOrigin()}/api/v1/${resource}/${id}`, 'GET'));
@@ -55,8 +56,18 @@ export const config = {
     '/notices/:id',
     '/tournaments/:id/matches/:fixtureId',
     '/league-matches/:leagueId/fixtures/:fixtureId',
+    '/',
   ],
 };
+
+// 로그인 쿠키가 없는 `/` 는 검색 제외인 빈 문지기 화면 대신 랜딩으로 보낸다(로봇·사람 구분 없음). 쿠키가 있으면 문지기가 /home 으로 보낸다.
+// 308 은 브라우저가 기억해 로그인한 뒤에도 랜딩으로 가므로 임시 이동(307)이다.
+function routeRoot(request: NextRequest): NextResponse {
+  if (request.cookies.get(SESSION_COOKIE_NAME)?.value.trim()) return NextResponse.next();
+  const landing = request.nextUrl.clone();
+  landing.pathname = '/landing';
+  return NextResponse.redirect(landing, 307);
+}
 
 // 없는 경기 id 는 loading.tsx 가 먼저 흘러 나가 상태 코드가 200 으로 굳는다 — 여기서 404 로 정한다.
 // 숨긴 경기와 없는 경기는 서버가 같은 404 를 내므로 이 판정도 둘을 가르지 않는다. 429·5xx 는 통과시킨다.

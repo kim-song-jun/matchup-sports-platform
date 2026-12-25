@@ -28,7 +28,7 @@
  *
  * .tm-tournament-rail
  *   Right sticky panel within .tm-tournament-detail-grid. Mobile: static block.
- *   Desktop ≥1024: position sticky, top 88px (64px nav + 24px breathing).
+ *   Desktop ≥1024: position sticky, top nav height + 24px breathing.
  *
  * .tm-tournament-bleed
  *   A child of any tournament grid that must span the full width.
@@ -55,11 +55,8 @@
   transition: opacity var(--duration-fast);
 }
 
-/* 세부 탭(kind=all/tournament/league) 재클릭이 useV1Tournaments 를 client-side 재요청한다.
- * placeholderData: keepPreviousData 라 카드 목록은 스크롤 보존을 위해 그대로 유지되는데(의도된
- * 설계), 그동안 아무 신호도 없으면 화면이 멈춘 것처럼 보인다(motion-audit 그룹3, F1 subtab).
- * route-progress.tsx 는 kind==='tab' 에서 진행바를 켜지 않으므로 이 opacity dim 이 유일한
- * 재요청 신호다 — isFetching 이 켜져 있는 동안만 살짝 흐려진다. */
+/* 페이지 번호를 누르면 새 페이지가 올 때까지 직전 카드를 그대로 두고(placeholderData) 흐리게 한다 —
+ * 진행바가 없는 이동이라 이 표시가 유일한 신호다. 30초마다 도는 배경 재요청에는 켜지지 않는다. */
 .tm-tournament-list-grid[aria-busy='true'] {
   opacity: 0.6;
 }
@@ -129,7 +126,7 @@
 /* The live entry shares the detail grid's outer edge; mobile keeps its gutters. */
 .tm-tournament-detail-entry {
   position: sticky;
-  top: 0;
+  top: var(--v1-sticky-top, 0px);
   z-index: 15;
   background: var(--bg);
   padding: 8px 20px 12px;
@@ -178,7 +175,7 @@
 @media (min-width: 1024px) {
   .tm-tournament-detail-aside {
     position: sticky;
-    top: 88px; /* 64px desktop nav + 24px breathing */
+    top: calc(var(--v1-desktop-nav-height) + 24px); /* desktop nav + 24px breathing */
     margin-top: 0;
     padding: 0;
     gap: 20px;
@@ -264,7 +261,7 @@
   /* Right column (desktop only — .tm-show-desktop or explicit display). */
   .tm-tournament-form-rail {
     position: sticky;
-    top: 88px;
+    top: calc(var(--v1-desktop-nav-height) + 24px);
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: var(--radius-container);
@@ -294,12 +291,6 @@
   .tm-tournament-form-main h2,
   .tm-tournament-form-main h3 {
     margin-left: 0;
-  }
-
-  /* Roster form page: cap content to readable width and centre on wide viewports. */
-  .tm-tournament-roster-body {
-    max-width: 640px;
-    margin-inline: auto;
   }
 }
 
@@ -378,7 +369,8 @@
   padding: 2px 0;
 }
 
-.tm-tournament-list-section > .tm-tournament-list-grid {
+.tm-tournament-list-section > .tm-tournament-list-grid,
+.tm-tournament-list-section > .tm-list-hold {
   margin-top: 4px;
 }
 
@@ -856,7 +848,7 @@
    * 들어오도록 한다(모바일/태블릿은 건드리지 않음 — 그쪽은 스크롤이 기본 탐색이라
    * 이 문제가 없다).
    *
-   * 고정 비율(dvh)만 쓰면 뷰포트가 낮을수록 위쪽 고정 chrome(데스크톱 nav 64px +
+   * 고정 비율(dvh)만 쓰면 뷰포트가 낮을수록 위쪽 고정 chrome(데스크톱 nav +
    * 하단 고정 CTA 87px + 헤더·카드·섹션타이틀 ~304px)이 차지하는 "비율"이 커져
    * 똑같은 dvh 비율로는 짧은 뷰포트에서 다시 겹친다 — calc로 그 고정 chrome을
    * 뷰포트 높이에서 직접 빼서 뷰포트 높이와 무관하게 항상 CTA 위에서 끝나도록
@@ -870,11 +862,43 @@
        빼고 폭을 거기에 연동해, 높이가 잘리는 만큼 폭도 함께 줄어 비율이 항상 유지되게
        한다. 폭은 인라인 style 이 var(--tm-pitch-max-width) 로 읽어 간다 — 인라인이
        클래스보다 우선하므로 CSS 가 값을 넘겨주는 형태여야 덮어쓸 수 있다. */
-    --tm-pitch-max-h: clamp(260px, calc(100dvh - 64px - 304px - 87px - 24px), 560px);
+    --tm-pitch-max-h: clamp(260px, calc(100dvh - var(--v1-desktop-nav-height) - 304px - 87px - 24px), 560px);
     --tm-pitch-max-width: min(420px, calc(var(--tm-pitch-max-h) / 1.54412));
     /* 풋살 코트(1:2, 전술보드)도 같은 높이 상한에 폭을 묶는다. 인라인 flex-basis 가 읽는다. */
     --tm-court-max-width: min(320px, calc(var(--tm-pitch-max-h) / 2));
     max-height: var(--tm-pitch-max-h);
+  }
+}
+
+/* ─── 전술보드 대기 줄: 「출전 대기」와 「출전 안 함」 나란히 (≥1024) ─────────────
+   세로로 쌓으면 코트 높이(~420px)에서 「출전 안 함」이 줄 밖으로 잘려 스크롤해야 보였다.
+   두 묶음이 있을 때만 두 칸(108px × 2 + 간격 8px)으로 나누고, 칸마다 제목을 위에 고정한 채
+   목록만 따로 스크롤한다. 칩 간격 6px 이면 8명(8×44 + 7×6 = 394px)과 제목 24px 이 코트 안에 든다. */
+@media (min-width: 1024px) {
+  .tm-waiting-rail[data-groups="two"] {
+    flex-basis: 224px;
+    --tm-waiting-chip-gap: 6px;
+  }
+
+  .tm-waiting-rail[data-groups="two"] .tm-waiting-rail-scroll {
+    display: flex;
+    gap: 8px;
+    overflow: visible;
+  }
+
+  .tm-waiting-rail[data-groups="two"] .tm-waiting-group {
+    display: flex;
+    flex: 0 0 108px;
+    flex-direction: column;
+    min-height: 0;
+    margin-top: 0;
+  }
+
+  .tm-waiting-rail[data-groups="two"] .tm-waiting-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 }
 

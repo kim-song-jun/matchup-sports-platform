@@ -3,9 +3,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { trackEvent } from '@/lib/analytics';
+import { V1ApiError } from '@/lib/api-client';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
 import { v1Keys } from '@/lib/query-keys';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import type { V1TeamMatch, V1TeamMatchViewerState } from '@/types/api';
-import type { TeamMatchDetailViewModel, TeamMatchListViewModel, TeamMatchModel } from './team-matches.types';
+import type { TeamMatchDetailViewModel, TeamMatchListViewModel, TeamMatchModel, TeamMatchStateViewModel } from './team-matches.types';
 import { TeamMatchDetailPageClient, TeamMatchListPageClient } from './team-matches-client';
 import { toTeamMatch } from './team-matches.card-model';
 
@@ -48,7 +51,7 @@ const {
     useV1TeamMatchMock: vi.fn(),
     useV1TeamMatchEligibilityMock: vi.fn(),
     useV1TeamMatchesMock: vi.fn(),
-    // 기본값은 빈 파라미터라 기존 테스트 동작은 그대로다 — `?from=` 테스트만 갈아끼운다.
+    // 기본값은 빈 파라미터다 — 목록 필터 테스트만 갈아끼운다.
     searchParamsRef: { current: new URLSearchParams() },
   };
 });
@@ -84,8 +87,13 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1WithdrawTeamMatchApplication: useV1WithdrawTeamMatchApplicationMock,
   useV1TeamMatches: useV1TeamMatchesMock,
   useV1MasterSports: () => ({ data: [] }),
+  useV1MasterRegions: () => ({ data: [], isPending: false }),
+  useV1Profile: () => ({ data: undefined, isPending: false, isError: false }),
   useV1RecentSearches: () => ({ data: { items: [] }, isLoading: false }),
   useV1RecordSearch: () => ({ mutate: vi.fn() }),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
+  useV1AuthMe: () => ({ data: undefined, isPending: false }),
 }));
 
 vi.mock('./team-matches-page', () => ({
@@ -118,6 +126,8 @@ vi.mock('./team-matches-page', () => ({
       <span data-testid="team-match-progress">{JSON.stringify(model.progress ?? null)}</span>
       <span data-testid="team-match-my-application-team" data-logo={model.myApplicationTeam?.logoUrl ?? ''}>{model.myApplicationTeam?.name}</span>
       <span data-testid="team-match-viewer-applicant-side">{String(model.viewerOnApplicantSide === true)}</span>
+      <span data-testid="team-match-viewer-participant">{String(model.viewerIsParticipant)}</span>
+      <span data-testid="team-match-reportable">{String(Boolean(model.reportable))}</span>
       {model.applicationsError ? <button onClick={model.applicationsError.retry}>신청 목록 다시 불러오기</button> : null}
       <span data-testid="team-match-applicants">{JSON.stringify(model.match.applicantTeams.map(({ name, applicationStatus, appliedByName, message }) => ({ name, applicationStatus, appliedByName, message })))}</span>
       {model.applyTeamPicker ? (
@@ -153,7 +163,13 @@ vi.mock('./team-matches-page', () => ({
       {model.hasNext && model.onLoadMore ? <button onClick={model.onLoadMore}>더 보기</button> : null}
     </div>
   ),
-  TeamMatchStatePageView: () => null,
+  TeamMatchStatePageView: ({ model }: { model: TeamMatchStateViewModel }) => (
+    <div data-testid="state-view">
+      <h1>{model.title}</h1>
+      <p>{model.description}</p>
+      {model.retry ? <button onClick={model.retry}>다시 불러오기</button> : null}
+    </div>
+  ),
 }));
 
 describe('TeamMatchDetailPageClient — GA events', () => {
@@ -467,6 +483,50 @@ describe('TeamMatchDetailPageClient — 매칭 뒤 신청 팀 편 판정 (W4-V3)
     mockMatch(viewer, matched);
     render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
     expect(screen.getByTestId('team-match-viewer-applicant-side')).toHaveTextContent('false');
+  });
+});
+
+// 신고 ⋯ 는 호스트 팀을 운영하지 않는 사람에게만 보인다 — 신청 팀 운영진은 상대 팀을 신고할 수 있어야 한다.
+describe('TeamMatchDetailPageClient — 신고 진입 노출', () => {
+  function mockViewer(viewer: Record<string, unknown>, isPlaceholderData = false) {
+    useV1TeamMatchMock.mockReturnValue({
+      data: {
+        id: 'team-match-1',
+        teamMatchId: 'team-match-1',
+        title: '풋살 팀매치',
+        sportName: '풋살',
+        placeName: '서울 풋살장',
+        startsAt: '2026-10-01T10:00:00.000Z',
+        status: 'recruiting',
+        displayState: 'recruiting',
+        viewer,
+        hostTeam: { teamId: 'team-host', name: '호스트 팀' },
+        approvedOpponentTeam: null,
+      },
+      isError: false,
+      isPlaceholderData,
+    });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useV1TeamMatchEligibilityMock.mockReturnValue({ data: undefined, isSuccess: false });
+  });
+
+  it.each([
+    ['무관한 방문자', { state: 'none', manageableHostTeam: false, manageableOpponentTeam: false }, 'true'],
+    ['신청 팀 운영진', { state: 'requested', manageableHostTeam: false, manageableOpponentTeam: true }, 'true'],
+    ['호스트 팀 운영진', { state: 'host_team', manageableHostTeam: true, manageableOpponentTeam: false }, 'false'],
+  ])('%s → %s', (_who, viewer, expected) => {
+    mockViewer(viewer);
+    render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
+    expect(screen.getByTestId('team-match-reportable')).toHaveTextContent(expected);
+  });
+
+  it('뷰어를 아직 모르는 승계 데이터에서는 숨긴다', () => {
+    mockViewer({ state: 'none', manageableHostTeam: false, manageableOpponentTeam: false }, true);
+    render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
+    expect(screen.getByTestId('team-match-reportable')).toHaveTextContent('false');
   });
 });
 
@@ -859,7 +919,7 @@ describe('TeamMatchDetailPageClient — 채팅 게이트는 팀 멤버십 기준
     render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
     expect(screen.getByRole('button', { name: '채팅 열기' })).toBeInTheDocument();
     expect(resolveChatRoomMutateMock).toHaveBeenCalledWith(
-      { targetType: 'team_match', targetId: 'team-match-1' },
+      { targetType: 'team_match', targetId: 'team-match-1', automatic: true },
       expect.objectContaining({ onError: expect.any(Function) }),
     );
   });
@@ -917,15 +977,30 @@ describe('TeamMatchDetailPageClient — 채팅 게이트는 팀 멤버십 기준
     expect(screen.getByTestId('team-match-chat-label')).toHaveTextContent('승인 후 채팅');
   });
 
-  it('상대팀이 확정되면 상세 진입에서 채팅방을 자동으로 연결한다', () => {
+  // 자동 연결은 휴대폰·활동 정보 게이트에 막혀도 안내 창을 띄우면 안 되는 요청이라 표시를 단다.
+  // 직접 누른 채팅 열기는 그 표시가 없어야 막혔을 때 창이 뜬다.
+  it('상대팀이 확정되면 상세 진입에서 채팅방을 자동으로 연결한다 — 안내 창을 띄우지 않는 자동 요청으로', () => {
     mockTeamMatchForChat({ state: 'host_team', manageableHostTeam: true }, 'matched');
 
     render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
 
     expect(resolveChatRoomMutateMock).toHaveBeenCalledWith(
-      { targetType: 'team_match', targetId: 'team-match-1' },
+      { targetType: 'team_match', targetId: 'team-match-1', automatic: true },
       expect.anything(),
     );
+  });
+
+  it('채팅 열기를 직접 누르면 자동 표시 없이 요청한다', () => {
+    mockTeamMatchForChat({ state: 'host_team', manageableHostTeam: true }, 'matched');
+    render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
+    resolveChatRoomMutateMock.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: '채팅 열기' }));
+
+    expect(resolveChatRoomMutateMock).toHaveBeenCalledTimes(1);
+    const [variables] = resolveChatRoomMutateMock.mock.calls[0] as [Record<string, unknown>];
+    expect(variables).toEqual({ targetType: 'team_match', targetId: 'team-match-1' });
+    expect(variables).not.toHaveProperty('automatic');
   });
 });
 
@@ -940,7 +1015,7 @@ describe('toTeamMatch — legacy/unmigrated condition fields never show mock dat
   const mockFallback: TeamMatchModel = {
     id: 'team-match-1', title: 'FC 발빠른놈들 vs 상대팀 구합니다', imageUrl: '/mock/generated/team-huddle.webp',
     sport: '축구', hostTeam: 'FC 발빠른놈들', venue: '상암 월드컵 A구장', region: '서울 마포',
-    date: '5월 11일 일', time: '09:00', endTime: '11:00',
+    date: '5월 11일 일', time: '09:00', startsAt: '2025-05-11T00:00:00.000Z', endTime: '11:00',
     format: '11:11', grade: 'A', style: '친선', cost: 280000, opponentCost: 140000, uniform: '빨강',
     closed: false,
     gender: '성별 무관', manner: 4.8, wins: 23, opponentTeam: null, status: 'open',
@@ -1294,14 +1369,14 @@ describe('TeamMatchDetailPageClient — 신청 마감된 매치는 로그인/팀
   });
 });
 
-// 팀이 없는 사람이 모집 중인 팀매치에서 "팀 만들고 신청하기"를 누르면 이 팀매치 주소와 종목을 들고 팀 만들기로
-// 간다 — 만든 뒤 새 팀 상세가 아니라 이 팀매치로 돌아와 새 팀으로 바로 신청한다.
+// 팀이 없는 사람이 모집 중인 팀매치에서 "팀 만들고 신청하기"를 누르면 이 팀매치 종목을 들고 팀 만들기로
+// 간다 — 팀 만들기는 들어온 화면(이 팀매치)으로 돌아와 새 팀으로 바로 신청하게 한다.
 describe('TeamMatchDetailPageClient — 팀 만들고 신청하기', () => {
   afterEach(() => window.history.replaceState({}, '', '/'));
 
-  it('팀 만들기로 이 팀매치 주소(from)와 경기 종목(sportId)을 넘긴다', async () => {
+  it('팀 만들기로 경기 종목(sportId)만 넘기고 돌아올 곳 꼬리는 붙이지 않는다', async () => {
     vi.clearAllMocks();
-    window.history.replaceState({}, '', '/team-matches/tm-open?from=%2Fteam-matches');
+    window.history.replaceState({}, '', '/team-matches/tm-open');
     useV1TeamMatchMock.mockReturnValue({
       data: {
         id: 'tm-open',
@@ -1325,9 +1400,7 @@ describe('TeamMatchDetailPageClient — 팀 만들고 신청하기', () => {
     expect(screen.getByTestId('team-match-apply-label')).toHaveTextContent('팀 만들고 신청하기');
     fireEvent.click(screen.getByRole('button', { name: '상대팀 신청' }));
 
-    await waitFor(() => expect(routerPush).toHaveBeenCalledWith(
-      `/teams/new?sportId=sport-futsal&from=${encodeURIComponent('/team-matches/tm-open?from=%2Fteam-matches')}`,
-    ));
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith('/teams/new?sportId=sport-futsal'));
   });
 });
 
@@ -1764,6 +1837,26 @@ describe('TeamMatchListPageClient — 커서 페이지네이션 누적', () => {
     expect(screen.getByTestId('team-match-count')).toHaveTextContent('1');
     expect(screen.getByTestId('team-match-sport-counts')).toHaveTextContent('전체:1|풋살:1');
   });
+
+  // 훅의 기본값은 폴링 없음이다(use-v1-api.team-match-expiry-refresh.test.tsx) — 이 화면만 직접 켠다.
+  it.each([
+    ['필터 없는 목록', '', (filters?: { includeFacets?: boolean }) => filters === undefined],
+    ['필터를 건 목록', 'sportId=futsal-id', (filters?: { sportId?: string; includeFacets?: boolean }) => filters?.sportId === 'futsal-id' && !filters.includeFacets],
+  ])('%s 조회는 15초마다 다시 받고, 건수 조회는 폴링하지 않는다', (_label, query, isVisibleList) => {
+    searchParamsRef.current = new URLSearchParams(query);
+    useV1TeamMatchesMock.mockImplementation(() => page([{ id: 'tm1', title: '풋살 팀매치' }], null));
+
+    render(<TeamMatchListPageClient />);
+
+    type Call = [{ includeFacets?: boolean; sportId?: string } | undefined, { enabled?: boolean; refetchInterval?: number | false } | undefined];
+    const calls = useV1TeamMatchesMock.mock.calls as Call[];
+    const visible = calls.filter(([filters, options]) => isVisibleList(filters) && options?.enabled !== false);
+    expect(visible.length).toBeGreaterThan(0);
+    for (const [, options] of visible) expect(options?.refetchInterval).toBe(15_000);
+    const counts = calls.filter(([filters]) => filters?.includeFacets === true);
+    expect(counts.length).toBeGreaterThan(0);
+    for (const [, options] of counts) expect(options?.refetchInterval).toBeUndefined();
+  });
 });
 
 describe('TeamMatchDetailPageClient — 로딩 중 목업 노출 방지', () => {
@@ -1779,12 +1872,12 @@ describe('TeamMatchDetailPageClient — 로딩 중 목업 노출 방지', () => 
   });
 });
 
-// alpha 실측(2026-09-24): /team-matches/:id는 topBar:false라 셸 뒤로가기가 없고 페이지가
-// 직접 모바일·데스크톱 링크를 그린다 — 둘 다 "/team-matches"로 하드코딩돼 있었고, 셸의
-// ?from= 읽기 로직 자체도 없었다(MD-QA #15 후속).
-describe('TeamMatchDetailPageClient — 뒤로가기 출처(?from=)', () => {
+// /team-matches/:id는 topBar:false라 셸 뒤로가기가 없고 페이지가 직접 모바일 링크를 그린다 —
+// 목적지는 이 탭에서 들어온 화면이고, 없으면 전체 팀매치 목록이다(MD-QA #15 후속).
+describe('TeamMatchDetailPageClient — 뒤로가기 목적지(들어온 화면)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    openColdTab('/team-matches/team-match-1');
     useV1TeamMatchMock.mockReturnValue({
       data: {
         id: 'team-match-1',
@@ -1806,25 +1899,25 @@ describe('TeamMatchDetailPageClient — 뒤로가기 출처(?from=)', () => {
   });
 
   afterEach(() => {
-    searchParamsRef.current = new URLSearchParams();
+    __resetNavigationHistoryForTests();
   });
 
-  it('?from=이 있으면 그 화면으로 돌아가도록 model.detailBackHref에 실어 보낸다', () => {
-    searchParamsRef.current = new URLSearchParams('from=%2Fteams%2Fteam-host');
+  it('다른 화면에서 들어왔으면 그 화면으로 돌아가도록 model.detailBackHref에 실어 보낸다', () => {
+    enterFrom('/teams/team-host', '/team-matches/team-match-1');
 
     render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
 
     expect(screen.getByTestId('team-match-detail-back-href')).toHaveTextContent('/teams/team-host');
   });
 
-  it('?from=이 없으면 전체 팀매치 목록으로 돌아간다', () => {
+  it('들어온 화면이 없으면(새 탭·공유 링크) 전체 팀매치 목록으로 돌아간다', () => {
     render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
 
     expect(screen.getByTestId('team-match-detail-back-href')).toHaveTextContent('/team-matches');
   });
 
   it('알림에서 들어오면 알림 화면으로 돌아간다', () => {
-    searchParamsRef.current = new URLSearchParams('from=%2Fnotifications');
+    enterFrom('/notifications', '/team-matches/team-match-1');
 
     render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
 
@@ -2166,5 +2259,96 @@ describe('TeamMatchDetailPageClient — 여러 팀 팀장의 신청 팀 선택 (
 
     expect(screen.getByTestId('team-match-my-application-team')).toHaveTextContent('A팀');
     expect(screen.queryByTestId('team-match-apply-picker')).not.toBeInTheDocument();
+  });
+});
+
+// The detail drops the "other matches" pitch for the match's own teams, so the client has to say who counts as one.
+describe('TeamMatchDetailPageClient — 경기 당사자 판정(viewerIsParticipant)', () => {
+  function mockViewer(viewer: Record<string, unknown>, viewerState: V1TeamMatchViewerState = 'none', isPlaceholderData = false) {
+    useV1TeamMatchMock.mockReturnValue({
+      data: {
+        id: 'team-match-1',
+        teamMatchId: 'team-match-1',
+        title: '풋살 팀매치',
+        sportName: '풋살',
+        startsAt: '2026-10-01T10:00:00.000Z',
+        status: 'matched',
+        displayState: 'matched',
+        viewerState,
+        viewer: { state: viewerState, manageableHostTeam: false, manageableOpponentTeam: false, participantMember: false, ...viewer },
+        hostTeam: { teamId: 'team-host', name: '호스트 팀' },
+        approvedOpponentTeam: { teamId: 'team-away', name: '상대 팀' },
+      },
+      isError: false,
+      isPlaceholderData,
+    });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useV1TeamMatchEligibilityMock.mockReturnValue({ data: { teamMatchId: 'team-match-1', requiresApproval: true, requiresPayment: false, teams: [] }, isSuccess: true });
+  });
+
+  it.each([
+    ['참가팀 멤버', { participantMember: true }, 'none'],
+    ['호스트 팀 관리자', { manageableHostTeam: true }, 'host_team'],
+    ['상대 팀 관리자', { manageableOpponentTeam: true }, 'approved'],
+    ['승인된 신청자', {}, 'approved'],
+  ] as const)('%s 는 경기 당사자다', (_name, viewer, viewerState) => {
+    mockViewer(viewer, viewerState);
+    render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
+
+    expect(screen.getByTestId('team-match-viewer-participant')).toHaveTextContent('true');
+  });
+
+  it.each(['none', 'guest', 'requested', 'rejected', 'withdrawn'] as const)('대조군 — 관계가 %s 인 사람은 당사자가 아니다', (viewerState) => {
+    mockViewer({}, viewerState);
+    render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
+
+    expect(screen.getByTestId('team-match-viewer-participant')).toHaveTextContent('false');
+  });
+
+  it('목록에서 가져온 임시 데이터에는 뷰어가 없으므로 당사자인지 모른다고 둔다', () => {
+    mockViewer({ participantMember: true }, 'none', true);
+    render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
+
+    expect(screen.getByTestId('team-match-viewer-participant')).toHaveTextContent('undefined');
+  });
+});
+
+describe('TeamMatchDetailPageClient — 상세를 못 불러왔을 때 안내', () => {
+  function apiError(statusCode: number, code: string) {
+    return new V1ApiError({ status: 'error', statusCode, code, message: 'x', timestamp: '2026-12-20T00:00:00.000Z' });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    openColdTab('/team-matches/team-match-1');
+    useV1TeamMatchEligibilityMock.mockReturnValue({ data: undefined });
+  });
+
+  afterEach(() => {
+    __resetNavigationHistoryForTests();
+  });
+
+  it('서버가 잠깐 실패하면 목록이 아니라 이 팀매치를 못 불렀다고 말하고 재시도를 준다', () => {
+    const refetch = vi.fn();
+    useV1TeamMatchMock.mockReturnValue({ data: undefined, isError: true, error: apiError(503, 'SERVICE_UNAVAILABLE'), refetch });
+
+    render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
+
+    expect(screen.getByRole('heading')).toHaveTextContent('팀매치 정보를 불러오지 못했어요');
+    expect(screen.queryByText(/목록/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('404 면 삭제·비공개 안내를 하고 재시도 버튼을 주지 않는다', () => {
+    useV1TeamMatchMock.mockReturnValue({ data: undefined, isError: true, error: apiError(404, 'NOT_FOUND'), refetch: vi.fn() });
+
+    render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
+
+    expect(screen.getByRole('heading')).toHaveTextContent('삭제됐거나 볼 수 없는 팀매치예요');
+    expect(screen.queryByRole('button', { name: '다시 불러오기' })).toBeNull();
   });
 });

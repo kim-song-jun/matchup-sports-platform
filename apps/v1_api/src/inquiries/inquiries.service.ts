@@ -76,13 +76,13 @@ export class InquiriesService {
     const contact = dto.contact?.trim();
     const relatedId = dto.relatedId?.trim();
     if (!title || !body) {
-      throw new BadRequestException({ code: 'INVALID_INQUIRY', message: 'Title and body are required' });
+      throw new BadRequestException({ code: 'INVALID_INQUIRY', message: '제목과 내용을 입력해 주세요.' });
     }
     if (dto.relatedType && !relatedId) {
-      throw new BadRequestException({ code: 'INVALID_INQUIRY_RELATED_TARGET', message: 'relatedId is required when relatedType is provided' });
+      throw new BadRequestException({ code: 'INVALID_INQUIRY_RELATED_TARGET', message: '문의할 대상을 골라 주세요.' });
     }
     if (!dto.relatedType && relatedId) {
-      throw new BadRequestException({ code: 'INVALID_INQUIRY_RELATED_TARGET', message: 'relatedType is required when relatedId is provided' });
+      throw new BadRequestException({ code: 'INVALID_INQUIRY_RELATED_TARGET', message: '문의할 대상의 종류를 골라 주세요.' });
     }
     if (dto.reportReason && dto.category !== 'report') {
       // 이 파일의 다른 메시지는 영어지만 이건 한국어다 — 프론트의 extractErrorMessage 가
@@ -92,6 +92,9 @@ export class InquiriesService {
         code: 'INVALID_INQUIRY_REPORT_REASON',
         message: '신고 사유는 신고하기에서만 보낼 수 있어요.',
       });
+    }
+    if (dto.relatedType === 'review' && relatedId) {
+      await this.assertReviewReceivedByReporter(user.id, relatedId);
     }
     // 신고 대상 팀을 신고 시점에 확정한다. 조회 때 추론하면 신고자가 팀을 옮겼을 때 답이 달라진다.
     // 대상을 못 정해도 신고 접수는 실패시키지 않는다 — 신고를 막는 것보다 대상 미상으로 받는 편이 낫다.
@@ -221,6 +224,30 @@ export class InquiriesService {
     });
   }
 
+  /** A review can only be attached by the person it is about (or an active member of the reviewed team). Missing and foreign reviews answer the same. */
+  private async assertReviewReceivedByReporter(userId: string, reviewId: string): Promise<void> {
+    const review = await this.prisma.v1PostEventReview.findUnique({
+      where: { id: reviewId },
+      select: { targetUserId: true, targetTeamId: true },
+    });
+    const received =
+      review !== null &&
+      (review.targetUserId === userId ||
+        (review.targetTeamId !== null &&
+          Boolean(
+            await this.prisma.v1TeamMembership.findFirst({
+              where: { teamId: review.targetTeamId, userId, status: 'active' },
+              select: { id: true },
+            }),
+          )));
+    if (!received) {
+      throw new BadRequestException({
+        code: 'INVALID_INQUIRY_RELATED_TARGET',
+        message: '내가 받은 후기만 신고할 수 있어요.',
+      });
+    }
+  }
+
   private async resolveReportedTeamId(userId: string, dto: CreateInquiryDto): Promise<string | null> {
     if (dto.category !== 'report' || dto.relatedType !== 'team_contact' || !dto.relatedId) return null;
 
@@ -261,10 +288,10 @@ export class InquiriesService {
       },
     });
     if (!inquiry) {
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Inquiry was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND', message: '문의를 찾을 수 없어요.' });
     }
     if (inquiry.userId !== user.id) {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Inquiry access is denied' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '이 문의에는 접근할 수 없어요.' });
     }
 
     return serializeInquiry(inquiry);

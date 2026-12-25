@@ -18,17 +18,23 @@ const row = {
   | 'entryFee' | 'registrationCount' | 'venue'>;
 
 vi.mock('next/navigation', () => ({
+  usePathname: () => '/admin/tournaments',
   useSearchParams: () => new URLSearchParams(),
 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
+const listStatus = vi.hoisted(() => ({ value: 'in_progress' }));
+
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminMe: () => ({ data: { capabilities: [] } }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1UpdateTournamentVisibility: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useV1MockSeedAvailability: () => ({ data: { enabled: false } }),
   useV1CreateMockTournament: () => ({ mutate: vi.fn(), isPending: false }),
   useV1AdminTournaments: () => ({
     data: {
-      items: [row],
+      items: [{ ...row, status: listStatus.value }],
       pageInfo: { page: 1, limit: 20, totalPages: 1, total: 1 },
       summary: { total: 1, byStatus: { in_progress: 1 } },
     },
@@ -41,6 +47,7 @@ vi.mock('@/hooks/use-v1-api', () => ({
 }));
 
 beforeEach(() => {
+  listStatus.value = 'in_progress';
   window.history.replaceState(null, '', '/admin/tournaments');
 });
 
@@ -66,5 +73,27 @@ describe('AdminTournamentsPage 실제 날짜 열 · MD-QA #27', () => {
     const table = within(screen.getByRole('table'));
     expect(table.getByRole('cell', { name: '10.12 01:24 ~ 10.12 09:24' })).toBeInTheDocument();
     expect(table.getByRole('cell', { name: '10.5 00:24' })).toBeInTheDocument();
+  });
+});
+
+describe('AdminTournamentsPage 머리', () => {
+  it('제목과 상태 필터가 말하는 것을 설명 줄로 되풀이하지 않는다', () => {
+    render(<AdminTournamentsPage />);
+
+    expect(screen.getByRole('heading', { name: '대회 관리' })).toBeInTheDocument();
+    expect(screen.queryByText(/필터링하고 관리해요/)).not.toBeInTheDocument();
+  });
+});
+
+describe('AdminTournamentsPage 상태 이름', () => {
+  it('접수 마감 대회의 알약과 상태 필터가 상세 머리와 같은 「접수 마감」 이름을 쓴다', () => {
+    listStatus.value = 'closed';
+    render(<AdminTournamentsPage />);
+
+    // 표의 알약과 상태 필터 칸이 같은 이름을 쓴다.
+    const inTable = within(screen.getByRole('table')).getAllByText('접수 마감').length;
+    expect(inTable).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('접수 마감').length).toBeGreaterThan(inTable);
+    expect(screen.queryByText('마감', { exact: true })).not.toBeInTheDocument();
   });
 });

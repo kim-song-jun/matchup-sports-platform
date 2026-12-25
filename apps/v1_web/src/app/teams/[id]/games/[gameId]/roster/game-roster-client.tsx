@@ -28,7 +28,7 @@ import {
   type V1GameRosterView,
 } from '@/hooks/use-v1-game-roster';
 import { V1ApiError } from '@/lib/api-client';
-import { gameRosterErrorMessage, isStaleGameRosterWrite } from '@/lib/game-roster-errors';
+import { gameRosterErrorMessage, gameRosterErrorMessageUnlessGated, isStaleGameRosterWrite } from '@/lib/game-roster-errors';
 import { gameRosterEditStateLabel } from '@/lib/v1-status-labels';
 import { disciplineWarningChip } from '@/lib/competition-status';
 import { StatusChip } from '@/components/v1-ui/status-chip';
@@ -95,10 +95,9 @@ export function GameRosterClient({ teamId, gameId }: { teamId: string; gameId: s
         void roster.refetch();
         void history.refetch();
       }
-      setNotice({
-        tone: 'error',
-        message: gameRosterErrorMessage(caught, '명단을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'),
-      });
+      // 게이트 오류는 안내 창이 알려 준다 — 초안은 그대로 둬 창을 닫고 다시 저장할 수 있다.
+      const message = gameRosterErrorMessageUnlessGated(caught, '명단을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+      if (message !== null) setNotice({ tone: 'error', message });
       return false;
     }
   }
@@ -163,7 +162,7 @@ export function GameRosterClient({ teamId, gameId }: { teamId: string; gameId: s
   );
 
   // 통합 명단에서 GK는 참가 선수 탭이 맡지만, 그 탭은 팀 전용이다. 팀원이 아닌 운영진은 여기서 바로 GK를 정한다.
-  // 결장 기간은 경기 명단 관리(팀 화면)에서 고친다 — 그 화면을 열 수 있는 팀장·매니저에게만 길을 준다.
+  // 결장 기간은 출전·결장 기간 화면(대회·리그 관리 맨 위 [결장 기간])에서 고친다 — 그 화면을 열 수 있는 팀장·매니저에게만 길을 준다.
   const canManageUnavailability = data.viewerRole === 'TEAM_MANAGER';
   const goalkeeperInPlayersTab = managerNavigation !== null && (data.viewerRole === 'TEAM_MANAGER' || data.viewerRole === 'TEAM_MEMBER');
 
@@ -265,7 +264,7 @@ export function GameRosterClient({ teamId, gameId }: { teamId: string; gameId: s
       </div>
 
       {started ? (
-        <AlertBanner tone="info" message="현장 변동은 운영진에게 알려 주세요. 경기 중 바뀐 출전은 운영진이 결과 정정으로 고쳐요." />
+        <AlertBanner tone="info" message="현장 변동은 운영진에게 알려 주세요. 경기 중 바뀐 출전은 운영진이 결과 고치기로 고쳐요." />
       ) : !canEdit ? (
         <AlertBanner
           tone="info"
@@ -411,7 +410,7 @@ export function GameRosterClient({ teamId, gameId }: { teamId: string; gameId: s
       {data.unavailable.length > 0 ? (
         <RosterSection
           title={`결장 ${data.unavailable.length}명`}
-          sub={`결장 기간 안의 경기에서는 자동으로 빠져요. ${canManageUnavailability ? '기간은 경기 명단 관리에서 바꿔요.' : '결장 기간은 팀장·매니저가 바꿀 수 있어요.'}`}
+          sub={`결장 기간 안의 경기에서는 자동으로 빠져요. ${canManageUnavailability ? '기간은 대회·리그 관리의 결장 기간에서 바꿔요.' : '결장 기간은 팀장·매니저가 바꿀 수 있어요.'}`}
           action={canManageUnavailability ? (
             <Link
               href={`/teams/${encodeURIComponent(teamId)}/game-rosters`}
@@ -541,12 +540,12 @@ function RosterSection({
 
 function RosterLoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   const status = error instanceof V1ApiError ? error.statusCode : null;
-  // 서버는 "이 팀이 뛰지 않는 경기"·친선·명단 없음을 같은 404 로 준다 — 셋을 함께 안내한다.
+  // 서버는 "이 팀이 뛰지 않는 경기"·친선·명단 없음을 같은 404 로 준다 — 한 문장으로 함께 안내한다.
   if (status === 404) {
     return (
       <EmptyState
         title="이 경기는 경기 명단이 없어요"
-        sub="이 팀이 뛰는 대회·리그 경기가 아니거나, 대진이 바뀌었거나, 참가 신청이 아직 확정되지 않았어요. 친선 경기는 참석명단에서 출전 선수를 정해요."
+        sub="이 팀의 경기가 아니거나 아직 확정 전이에요. 친선 경기는 참석명단에서 정해요."
       />
     );
   }

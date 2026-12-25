@@ -5,7 +5,6 @@ import { useId, useState, type FormEvent } from 'react';
 import { AlertBanner, TextField } from '@/components/v1-ui/primitives';
 import { Button } from '@/components/v1-ui/button';
 import { InfoCircleIcon } from '@/components/v1-ui/icons';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import {
   useV1UpdateGameRosterJersey,
@@ -13,10 +12,9 @@ import {
   type V1GameRosterView,
 } from '@/hooks/use-v1-game-roster';
 import { extractErrorCode } from '@/lib/error-message';
-import { DUPLICATE_JERSEY_CODE, gameRosterErrorMessage, isStaleGameRosterWrite } from '@/lib/game-roster-errors';
+import { DUPLICATE_JERSEY_CODE, gameRosterErrorMessageUnlessGated, isStaleGameRosterWrite } from '@/lib/game-roster-errors';
 import { parseJerseyInput } from '@/lib/jersey-number';
 import { josa } from '@/lib/korean';
-import { withFromPath } from '@/lib/session-storage';
 
 /**
  * "저장하고 다음 선수"가 가리킬 사람 — 번호가 없는 다음 선수(현재 선수 뒤부터, 끝이면 앞쪽). 저장하면 명단이
@@ -164,7 +162,7 @@ function JerseyForm({
           setDuplicateOf(value);
         } else {
           if (isStaleGameRosterWrite(caught)) onStale();
-          setError(gameRosterErrorMessage(caught, '등번호를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'));
+          setError(gameRosterErrorMessageUnlessGated(caught, '등번호를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'));
         }
         return;
       }
@@ -258,7 +256,6 @@ function NoRosterNotice({
   kind: CompetitionKind;
   onClose: () => void;
 }) {
-  const currentHref = useCurrentHref();
   const noun = competitionNoun(kind);
   return (
     <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -267,7 +264,7 @@ function NoRosterNotice({
         있어요.
       </p>
       <Link
-        href={withFromPath(`/tournaments/${competitionId}/my`, currentHref)}
+        href={`/tournaments/${competitionId}/my`}
         className="tm-btn tm-btn-primary tm-btn-lg tm-btn-block"
       >
         참가 명단 내러 가기

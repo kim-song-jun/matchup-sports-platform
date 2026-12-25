@@ -84,21 +84,22 @@ describe('AccountExistsGuide', () => {
     expect(peekPendingSocialLink()).toMatchObject({ provider: 'kakao', expired: true });
   });
 
-  it('이메일 로그인·계정 찾기·비밀번호 재설정으로 가는 길을 주고 돌아갈 경로를 싣는다', () => {
+  it('이메일 로그인·계정 찾기·비밀번호 재설정으로 가는 길을 주고 돌아갈 경로(redirect)만 싣는다', () => {
     storeToken('kakao');
     renderGuide({ provider: 'kakao', redirectPath: '/teams/new' });
     expect(screen.getByRole('link', { name: '이메일로 로그인하기' })).toHaveAttribute('href', '/login/email?redirect=%2Fteams%2Fnew');
-    const guide = encodeURIComponent('/auth/account-conflict?provider=kakao&redirect=%2Fteams%2Fnew');
-    expect(screen.getByRole('link', { name: '계정 찾기' })).toHaveAttribute('href', `/auth/find-account?from=${guide}&redirect=%2Fteams%2Fnew`);
+    expect(screen.getByRole('link', { name: '계정 찾기' })).toHaveAttribute('href', '/auth/find-account?redirect=%2Fteams%2Fnew');
     expect(screen.getByRole('link', { name: '비밀번호 재설정' })).toHaveAttribute(
       'href',
-      `/auth/find-account?mode=reset-password&from=${guide}&redirect=%2Fteams%2Fnew`,
+      '/auth/find-account?mode=reset-password&redirect=%2Fteams%2Fnew',
     );
   });
 
-  it('돌아갈 경로가 없으면 쿼리 없이 이메일 로그인으로 보낸다', () => {
+  it('돌아갈 경로가 없으면 쿼리 없이 이메일 로그인·계정 찾기로 보낸다', () => {
     renderGuide({ provider: 'kakao', redirectPath: null });
     expect(screen.getByRole('link', { name: '이메일로 로그인하기' })).toHaveAttribute('href', '/login/email');
+    expect(screen.getByRole('link', { name: '계정 찾기' })).toHaveAttribute('href', '/auth/find-account');
+    expect(screen.getByRole('link', { name: '비밀번호 재설정' })).toHaveAttribute('href', '/auth/find-account?mode=reset-password');
   });
 
   it('원래 수단이 카카오일 수도 있어 카카오 로그인 버튼도 준다', () => {

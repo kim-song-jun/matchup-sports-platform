@@ -1,17 +1,16 @@
 import { NotFoundException } from '@nestjs/common';
 import { Prisma, V1GameSideKey, V1GameSourceType } from '@prisma/client';
 import { canonicalGameCommandPayloadHash, GamesService } from '../games/games.service';
-import { createTeamMatchScheduleInTx, syncTeamMatchScheduleInTx } from '../team-schedules/team-schedules.service';
+import { createTeamMatchScheduleInTx, syncTeamMatchSchedulesBatchInTx } from '../team-schedules/team-schedules.service';
 import { kstWeekKey, leagueWeekCounter, leagueWeekOrdinals } from './league-week-number';
 import { lockLeagueRowForFixtureTitlesInTx } from './league-fixture-generation-guard';
 import { scheduleLeagueResultEntryReminder } from '../jobs/league-reminders/league-result-entry-reminder.service';
-import { parseLineupCatalog } from '../tournaments/competition-config/competition-config.parse';
+import { parseLineupCatalog, regulationMinutes } from '../tournaments/competition-config/competition-config.parse';
 import { participantDisplayName } from '../tournaments/participant-display-name';
 import type { GameRosterBaseEntry } from '../games/roster/game-roster-computation';
 import { toPlaceColumns, type PlaceSnapshot } from '../places/place-snapshot';
 import { registerCompetitionPlace } from '../places/competition-field-place';
 import { findTournamentOnSurfaceOrThrow } from '../tournaments/tournament-surface-lookup';
-import { defaultFixtureEndAt } from '../tournaments/competition-config/fixture-end-at';
 import {
   fillLeagueTeamRoster,
   notifyLeagueRosterFillOutcomes,
@@ -50,7 +49,7 @@ export interface LeagueFixtureCreationInput {
   /** 이 경기의 제목. 자동·수동 모두 `leagueFixtureTitle()` 로 만든다. */
   title: string;
   place: PlaceSnapshot;
-  startAt: Date;
+  startAt: Date | null;
   /** 슬롯 계산이 있을 때만. 없으면 종료 시각을 저장하지 않는다. */
   endAt: Date | null;
   /** null = 아직 팀이 정해지지 않은 사이드(정규 리그 템플릿의 빈 경기). */
@@ -59,6 +58,30 @@ export interface LeagueFixtureCreationInput {
   /** 자리(`V1TournamentSlot`) 연결. 팀이 null 이어도 자리 id 는 채운다. */
   homeSlotId?: string | null;
   awaySlotId?: string | null;
+  /** 루프 밖에서 한 번만 읽어 내려줄 경기 규칙 스냅샷(피리어드·골키퍼 코드). */
+  preloadedConfig?: PreloadedLeagueFixtureConfig;
+}
+
+export interface PreloadedLeagueFixtureConfig {
+  goalkeeperCode: string;
+  regulationMinutes: number | null;
+}
+
+export async function loadLeagueFixtureConfig(
+  tx: Prisma.TransactionClient,
+  competitionConfigId: string,
+): Promise<PreloadedLeagueFixtureConfig> {
+  const config = await tx.v1CompetitionConfigVersion.findUnique({
+    where: { id: competitionConfigId },
+    select: { lineup: true, periods: true },
+  });
+  if (config === null) {
+    throw new NotFoundException({ code: 'COMPETITION_CONFIG_NOT_FOUND', message: '경기 규칙을 찾을 수 없어요.' });
+  }
+  return {
+    goalkeeperCode: parseLineupCatalog(config.lineup).positions.find((position) => position.goalkeeper)?.code ?? 'GK',
+    regulationMinutes: regulationMinutes(config.periods),
+  };
 }
 
 type ParticipantProfile = { nickname: string | null; displayName: string | null };
@@ -103,6 +126,19 @@ export function leagueFixtureTitles(leagueTitle: string, startAts: readonly Date
   return startAts.map((_, index) =>
     leagueFixtureTitle({ leagueTitle, week: weeks[index], orderInWeek: ordinals[index] }),
   );
+}
+
+/** 날짜가 아직 없는 템플릿 대진의 기본 제목 — 라운드 번호와 라운드 내 순번을 붙인다. */
+export function leagueTemplateTbdTitles(
+  leagueTitle: string,
+  fixtures: ReadonlyArray<{ round: number }>,
+): string[] {
+  const seenByRound = new Map<number, number>();
+  return fixtures.map((fixture) => {
+    const orderInRound = (seenByRound.get(fixture.round) ?? 0) + 1;
+    seenByRound.set(fixture.round, orderInRound);
+    return `${leagueTitle} ${fixture.round}라운드 ${orderInRound}경기`;
+  });
 }
 
 /**
@@ -158,10 +194,19 @@ export async function syncLeagueFixtureWeekTitles(tx: Prisma.TransactionClient, 
   if (changes.length === 0) return;
   // 다른 경기 행을 고치기 전에 리그 행을 기다리지 않고 잡는다 — 교착 대신 재시도 가능한 409(이유는 그 함수 주석).
   await lockLeagueRowForFixtureTitlesInTx(tx, leagueId);
+  const matchIdsByTitle = new Map<string, string[]>();
   for (const row of changes) {
-    await tx.v1TeamMatch.update({ where: { id: row.id }, data: { title: row.title } });
-    await syncTeamMatchScheduleInTx(tx, row.id, row.title, row.startAt, row.endAt);
+    const bucket = matchIdsByTitle.get(row.title);
+    if (bucket) bucket.push(row.id);
+    else matchIdsByTitle.set(row.title, [row.id]);
   }
+  for (const [title, ids] of matchIdsByTitle) {
+    await tx.v1TeamMatch.updateMany({ where: { id: { in: ids } }, data: { title } });
+  }
+  await syncTeamMatchSchedulesBatchInTx(
+    tx,
+    changes.map((row) => ({ teamMatchId: row.id, title: row.title, startAt: row.startAt, endAt: row.endAt })),
+  );
 }
 
 export interface LeagueRosterEntry {
@@ -328,9 +373,14 @@ export async function createLeagueFixture(
   input: LeagueFixtureCreationInput,
 ): Promise<string> {
   const { home, away, title, startAt } = input;
+  const resolvedConfig = input.preloadedConfig ?? (await loadLeagueFixtureConfig(tx, input.competitionConfigId));
   // 종료 시각을 안 받았으면(대진 생성에서 경기 시간을 비움·수동 대진 길이 미입력) 시작 + 경기 설정의
   // 정규 시간(연장 제외 피리어드 합계)으로 채운다 — 비워 두면 일정·캘린더가 끝을 모르는 경기가 된다.
-  const endAt = input.endAt ?? await defaultFixtureEndAt(tx, input.competitionConfigId, startAt);
+  const endAt =
+    input.endAt ??
+    (startAt === null || resolvedConfig.regulationMinutes === null
+      ? null
+      : new Date(startAt.getTime() + resolvedConfig.regulationMinutes * 60_000));
   const fieldId = await registerCompetitionPlace(tx, input.leagueId, input.place);
 
   // ① 팀매치. 리그 대진은 생성 시점에 곧바로 matched 다 — 팀이 비어 있어도 같다(대회 빈 경기와 같은 규칙).
@@ -359,17 +409,14 @@ export async function createLeagueFixture(
     },
   });
 
-  // ② 양 팀의 팀 일정. 두 팀이 **모두** 정해졌을 때만 만든다 — 반쪽 경기는 공개 게이트로 숨겨져
-  //    일정 링크가 404 가 되기 때문이다(자리 배정이 양 팀이 찬 순간 만든다: league-fixture-side-assignment.ts).
-  //    title/startAt/endAt 은 방금 create 에 넘긴 것과 **같은 로컬 변수**를 재사용한다.
-  if (home !== null && away !== null) {
+  // ② 양 팀의 팀 일정. 두 팀과 시작 시각이 **모두** 정해졌을 때만 만든다 — 반쪽 경기·날짜 미정 경기는
+  //    공개 게이트로 숨겨지며, V1TeamSchedule 은 유효한 시작/종료 시각이 필수다.
+  if (home !== null && away !== null && startAt !== null) {
     await createTeamMatchScheduleInTx(tx, home.id, teamMatch.id, title, startAt, endAt);
     await createTeamMatchScheduleInTx(tx, away.id, teamMatch.id, title, startAt, endAt);
   }
 
-  const rosterConfig = await tx.v1CompetitionConfigVersion.findUnique({ where: { id: input.competitionConfigId }, select: { lineup: true } });
-  if (rosterConfig === null) throw new NotFoundException({ code: 'COMPETITION_CONFIG_NOT_FOUND', message: '경기 규칙을 찾을 수 없어요.' });
-  const goalkeeperCode = parseLineupCatalog(rosterConfig.lineup).positions.find((position) => position.goalkeeper)?.code ?? 'GK';
+  const goalkeeperCode = resolvedConfig.goalkeeperCode;
   // ③ 게임 + 사이드 2개 + 자동 로스터. 팀이 없는 사이드는 참가자 없이 '미정' 이름으로 둔다.
   await games.createFromSourceInTransaction(
     tx,
@@ -412,8 +459,10 @@ export async function createLeagueFixture(
   }
 
   // ⑤ 결과 입력 리마인더. 사용자 확정: 경기 시작 +24시간에도 결과 미입력이면 운영자
-  //    리마인더 1회. updateFixture() 가 시작 시각을 바꾸면 새 세대로 다시 스케줄한다.
-  await scheduleLeagueResultEntryReminder(tx, { teamMatchId: teamMatch.id, startAt });
+  //    리마인더 1회. 시작 시각이 있을 때만 예약하고, updateFixture() 가 시작 시각을 넣거나 바꾸면 새 세대로 스케줄한다.
+  if (startAt !== null) {
+    await scheduleLeagueResultEntryReminder(tx, { teamMatchId: teamMatch.id, startAt });
+  }
 
   return teamMatch.id;
 }

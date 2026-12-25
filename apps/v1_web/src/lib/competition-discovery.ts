@@ -77,6 +77,12 @@ export function switchCompetitionKind(filters: CompetitionDiscoveryFilters, kind
   return { ...common, kind };
 }
 
+/** 유형을 바꾸면 대회 전용 필터가 풀리는가 — 실제로 빠지는 값을 본다. '준비 중' 상태는 대회 전용이 아니라 세지 않는다. */
+export function clearsTypeFilters(filters: CompetitionDiscoveryFilters, kind: CompetitionKind): boolean {
+  const next = switchCompetitionKind(filters, kind);
+  return DISCOVERY_FILTER_KEYS.some((key) => key !== 'stage' && filters[key] !== undefined && next[key] === undefined);
+}
+
 /** 어느 칸의 범위가 틀렸는지 함께 돌려줘 시트가 그 칸 바로 밑에 안내를 띄운다. */
 export function discoveryRangeError(filters: CompetitionDiscoveryFilters): { field: 'date' | 'fee'; message: string } | null {
   if (filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo) return { field: 'date', message: '종료 날짜는 시작 날짜 이후로 선택해 주세요.' };
@@ -85,12 +91,18 @@ export function discoveryRangeError(filters: CompetitionDiscoveryFilters): { fie
 }
 
 
+/**
+ * 공개 대회 목록 한 페이지 크기 — 서버 seed 와 클라이언트(데스크톱 page·모바일 cursor)가 같은 값을 쓴다.
+ * 카드 그리드가 2열·3열이라 둘 다로 나누어떨어지는 24다(20이면 3열에서 마지막 줄이 빈다).
+ */
+export const TOURNAMENT_LIST_PAGE_SIZE = 24;
+
 /** 서버 seed와 클라이언트가 같은 정규화된 필터로 첫 페이지를 요청한다(정렬은 서버가 상태 그룹으로 고정한다). */
 export function competitionDiscoverySeedPath(filters: CompetitionDiscoveryFilters, sports: ReadonlyArray<{ id: string }>): string | null {
   if (filters.sportId && sports.length === 0) return null;
   const params = new URLSearchParams();
   params.set('kind', filters.kind);
-  params.set('limit', '20');
+  params.set('limit', String(TOURNAMENT_LIST_PAGE_SIZE));
   for (const key of DISCOVERY_FILTER_KEYS) {
     const value = filters[key];
     if (key === 'sportId' && !sports.some((sport) => sport.id === value)) continue;

@@ -99,10 +99,6 @@ class SettingsNotificationsDto {
   @IsOptional()
   @IsBoolean()
   noticeEnabled?: boolean;
-
-  @IsOptional()
-  @IsBoolean()
-  marketingEnabled?: boolean;
 }
 
 export class UpdateSettingsDto {

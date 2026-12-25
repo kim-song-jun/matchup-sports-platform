@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __resetNavigationHistoryForTests, installNavigationHistory } from '@/lib/navigation-history';
 import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
 import { settleHistory } from '@/test/history-router';
-import { SimpleModal } from './tournament-detail-shared';
+import { SimpleModal, substitutionPolicyLabel } from './tournament-detail-shared';
 
 beforeEach(() => {
   __resetOverlayHistoryForTests();
@@ -143,5 +143,40 @@ describe('SimpleModal 높이 제한', () => {
     const body = screen.getByText('본문').parentElement!;
     expect(body.className).toContain('overflow-y-auto');
     expect(body.className).toContain('min-h-0');
+  });
+});
+
+describe('SimpleModal 제목 아래 선', () => {
+  it('본문이 제목 밑으로 스크롤됐을 때만 그어진다', () => {
+    render(
+      <SimpleModal open title="명단 검토" onClose={vi.fn()}>
+        <p>본문</p>
+      </SimpleModal>,
+    );
+    const header = screen.getByRole('heading', { name: '명단 검토' }).parentElement!;
+    const body = screen.getByText('본문').parentElement!;
+    expect(header.style.borderBottomColor).toBe('transparent');
+
+    Object.defineProperty(body, 'scrollHeight', { configurable: true, value: 1000 });
+    Object.defineProperty(body, 'clientHeight', { configurable: true, value: 400 });
+    body.scrollTop = 120;
+    fireEvent.scroll(body);
+    expect(header.style.borderBottomColor).toBe('var(--border)');
+
+    body.scrollTop = 0;
+    fireEvent.scroll(body);
+    expect(header.style.borderBottomColor).toBe('transparent');
+  });
+});
+
+describe('substitutionPolicyLabel', () => {
+  it.each([
+    ['rolling' as const, null, '자유 교체'],
+    ['limited' as const, 3, '횟수 제한 3회'],
+    ['limited' as const, 0, '횟수 제한 0회'],
+    ['limited' as const, null, '횟수 제한 (횟수 미설정)'],
+    [null, null, '정하지 않음'],
+  ])('%s · %s → %s', (mode, max, label) => {
+    expect(substitutionPolicyLabel(mode, max)).toBe(label);
   });
 });

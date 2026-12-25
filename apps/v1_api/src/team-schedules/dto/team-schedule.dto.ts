@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   IsDateString,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -10,6 +11,8 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { IsTimestampWithOffset } from '../../common/timestamp-with-offset';
+import { PlaceFieldsDto } from '../../places/dto/place-fields.dto';
 
 export class ScheduleListQueryDto {
   @IsOptional()
@@ -24,27 +27,37 @@ export class ScheduleListQueryDto {
   limit?: number;
 
   @IsOptional()
-  @IsDateString()
+  @IsTimestampWithOffset()
   from?: string;
 
   @IsOptional()
-  @IsDateString()
+  @IsTimestampWithOffset()
   to?: string;
 
   @IsOptional()
-  @IsEnum(V1ScheduleType)
-  type?: V1ScheduleType;
+  /** INTERNAL 은 저장 종류가 아니라 「팀 내 경기가 만든 일정」을 고르는 값이에요. */
+  @IsOptional()
+  @IsIn([...Object.values(V1ScheduleType), 'INTERNAL'])
+  type?: V1ScheduleType | 'INTERNAL';
 
   @IsOptional()
   @IsEnum(V1ScheduleState)
   state?: V1ScheduleState;
+
+  /**
+   * `sections` = 팀 일정 전체 보기의 순서. 첫 쪽에 아직 안 끝난 예정 전부(가까운 순)와 지난 일정 `limit` 건(최근 순)을 주고,
+   * 커서는 지난 일정만 이어 받는다. 안 보내면 시작 시각 순(팀 상세 일정 탭·캘린더).
+   */
+  @IsOptional()
+  @IsIn(['sections'])
+  sort?: 'sections';
 }
 
 // 매치 ↔ 팀일정 연동(레인 schedule): `type: MATCH`는 TeamMatchesService가 트랜잭션 안에서만 만들 수
 // 있다(TeamSchedulesService.create()가 SCHEDULE_MATCH_TYPE_SYSTEM_ONLY로 거부). 이 DTO는 이제
 // MATCH 스케줄을 절대 만들지 못하므로 `teamMatchId` 필드는 두지 않는다 — 남겨두면 어떤 값을 넣어도
 // 항상 거부만 되는 죽은 입력 경로가 된다.
-export class CreateScheduleDto {
+export class CreateScheduleDto extends PlaceFieldsDto {
   @IsString()
   @MaxLength(120)
   title!: string;
@@ -77,7 +90,7 @@ export class CreateScheduleDto {
   visibility?: V1ScheduleVisibility;
 }
 
-export class UpdateScheduleDto {
+export class UpdateScheduleDto extends PlaceFieldsDto {
   @Type(() => Number)
   @IsInt()
   @Min(0)

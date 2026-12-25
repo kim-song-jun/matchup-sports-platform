@@ -7,11 +7,10 @@ import { Card } from '@/components/v1-ui/primitives';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { isUnauthenticatedError, retryTransientFailure } from '@/lib/api-client';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { getCurrentRedirectPath, getLoginPathForRedirect } from '@/lib/session-storage';
 import { InlineChevronLink } from './inline-chevron-link';
 import {
-  useV1AuthMe,
   useV1ClaimableParticipants,
   useV1LeagueClaimableParticipants,
   useV1LeagueRequestIdentityLink,
@@ -19,6 +18,7 @@ import {
   useV1TeamMatchClaimableParticipants,
   useV1TeamMatchRequestIdentityLink,
 } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 
 /**
  * "이 경기에 뛰었는데 내 기록이 없나요?" (Task 154 P0-5, 사용자 선택 B안).
@@ -370,8 +370,9 @@ function ClaimMyRecordView({
                         onOpenChange(false);
                         setDone(true);
                       },
+                      // 게이트(휴대폰 인증·활동 정보) 오류는 전역 안내 창이 알려 주므로 null — 대화상자에 오류를 겹쳐 그리지 않는다.
                       onError: (mutationError) =>
-                        setError(extractErrorMessage(mutationError, '신청하지 못했어요. 잠시 후 다시 시도해 주세요.')),
+                        setError(extractErrorMessageUnlessGated(mutationError, '신청하지 못했어요. 잠시 후 다시 시도해 주세요.')),
                     },
                   );
                 }}

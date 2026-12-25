@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { BracketPageClient } from './bracket-page-client';
 import { JsonLd } from '@/components/seo/json-ld';
 import { isBracketPublished } from '@/lib/bracket-visibility';
+import { hasTournamentFixturePages } from '@/lib/public-competition-discovery';
 import { buildNoIndexMetadata, buildPublicMetadata, buildTournamentSubpageDescription, fetchPublicV1 } from '@/lib/seo';
 import { buildTournamentSubpageBreadcrumbLd } from '@/lib/structured-data';
 import { fetchTournamentScheduleSeed } from '@/lib/tournament-schedule-seed';
@@ -30,7 +31,7 @@ export default async function TournamentBracketPage({
   const tournament = await fetchPublicV1<V1TournamentDetail>(`/tournaments/${encodeURIComponent(id)}`, { cache: 'no-store' });
   if (!tournament) notFound();
   // 기본 탭인 경기 일정도 서버 HTML 에 실린다 — 경기 상세로 가는 링크가 크롤러가 받는 첫 HTML 에 들어간다.
-  const scheduleSeed = tournament.kind !== 'regular_league'
+  const scheduleSeed = hasTournamentFixturePages(tournament.kind)
     && isBracketPublished(tournament.bracketPublishedAt, tournament.bracketPublishScheduledAt)
     ? await fetchTournamentScheduleSeed(id, tournament.stagePlan ? 1 : undefined)
     : null;

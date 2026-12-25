@@ -1,4 +1,4 @@
-import { tournamentRoundLabel } from '@/lib/tournament-round-label';
+import { isKnockoutRound, tournamentRoundLabel } from '@/lib/tournament-round-label';
 import { compareTournamentGroupNames, compareTournamentRounds } from '@/lib/tournament-display-order';
 import type { PublicScheduleEntry } from './types';
 
@@ -63,7 +63,7 @@ function isGroupStage(entry: PublicScheduleEntry): boolean {
   if (roundLabel.startsWith('조별')) return true;
   // A configured knockout group may also end in "조" (for example "우승조").
   // The known round is authoritative; the name is only a fallback.
-  if (/^(\d+강|준결승|결승|3·4위전)$/.test(roundLabel)) return false;
+  if (isKnockoutRound(entry.round)) return false;
   const name = entry.groupName?.trim() ?? '';
   return name.endsWith('조');
 }

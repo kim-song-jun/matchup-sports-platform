@@ -17,14 +17,18 @@ vi.mock('@/lib/uuid', () => ({ randomUuid: () => '00000000-0000-4000-8000-000000
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1PlaceSearch: () => ({ data: undefined, error: null, isFetching: false, isError: false, refetch: vi.fn() }),
   useV1PublicKakaoMapsKey: () => ({ data: undefined }),
-  useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
-  useV1AdminTeamMatch: () => hooks.detail,
   useV1MasterRegions: () => ({ data: [
     { id: 'seoul', name: '서울', parentId: null, level: 1 },
     { id: 'gangnam', name: '강남구', parentId: 'seoul', level: 2 },
   ] }),
-  useV1UpdateAdminTeamMatchRecruitment: () => update,
   useV1UploadImages: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
+  useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
+  useV1AdminTeamMatch: () => hooks.detail,
+  useV1UpdateAdminTeamMatchRecruitment: () => update,
 }));
 
 const DETAIL: V1AdminTeamMatchDetail = {
@@ -132,6 +136,7 @@ describe('AdminTeamMatchEditPage', () => {
     hooks.detail = { ...hooks.detail, data: { ...DETAIL, status: 'matched' } };
     render(<AdminTeamMatchEditPage />);
     expect(screen.getByText('수정할 수 없는 팀매치예요')).toBeInTheDocument();
+    expect(screen.getByText('모집 중·마감된 팀매치만 고칠 수 있어요.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '수정 내용 저장' })).not.toBeInTheDocument();
   });
 

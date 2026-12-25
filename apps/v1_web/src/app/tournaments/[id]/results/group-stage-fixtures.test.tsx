@@ -1,18 +1,11 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type {
   V1TournamentDetail,
   V1TournamentFixture,
   V1TournamentGroup,
 } from '@/types/api';
 import { ResultsPageContent } from './results-page-client';
-
-// 경기 상세 링크는 이 화면 자신의 URL 을 from 으로 싣는다 — 이 파일의 고정 경로.
-vi.mock('next/navigation', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('next/navigation')>()),
-  usePathname: () => '/tournaments/tournament-1/results',
-  useSearchParams: () => new URLSearchParams(),
-}));
 
 /**
  * 최종결과 화면의 조별리그 블록 회귀 테스트.
@@ -207,11 +200,8 @@ describe('최종결과 — 조별리그 경기 블록', () => {
     expandGroupBlock();
 
     const link = screen.getByRole('link', { name: /성수 FC 3 대 1 왕십리 유나이티드/ });
-    // 뒤로가기가 이 결과 화면으로 돌아오도록 이 화면 자신의 경로가 from 으로 실린다.
-    expect(link).toHaveAttribute(
-      'href',
-      `/tournaments/tournament-1/matches/fixture-a1?from=${encodeURIComponent('/tournaments/tournament-1/results')}`,
-    );
+    // 돌아오는 길은 앱 기록이 정하므로 주소에 출처를 싣지 않는다.
+    expect(link).toHaveAttribute('href', '/tournaments/tournament-1/matches/fixture-a1');
   });
 
   it('같은 화면에 조별 경기 목록이 두 벌 생기지 않는다', () => {
@@ -225,16 +215,19 @@ describe('최종결과 — 조별리그 경기 블록', () => {
     expect(screen.getAllByText('성수 FC')).toHaveLength(1);
   });
 
-  it('접기 상태에서는 경기 목록을 렌더하지 않는다', () => {
+  it('접기 상태에서는 경기 목록이 문서에는 있되 보이지 않고 접근성 트리에서도 빠진다', () => {
     render(<ResultsPageContent tournament={twoGroupTournament()} />);
 
     const toggle = screen.getByRole('button', { name: /조별리그 경기/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText('성수 FC')).toBeNull();
+    expect(document.getElementById(toggle.getAttribute('aria-controls')!)).toHaveAttribute('hidden');
+    expect(screen.getByText('성수 FC')).not.toBeVisible();
+    expect(screen.queryByRole('link', { name: /성수 FC/ })).toBeNull();
 
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('성수 FC')).toBeInTheDocument();
+    expect(screen.getByText('성수 FC')).toBeVisible();
+    expect(screen.getByRole('link', { name: /성수 FC/ })).toBeVisible();
   });
 
   it('결과가 아직 없는 경기도 목록에 남기고 상태를 텍스트로 알린다', () => {
@@ -243,7 +236,7 @@ describe('최종결과 — 조별리그 경기 블록', () => {
 
     expect(screen.getByRole('link', { name: /연남 스포츠 경기 결과 미정 망원 FC/ })).toHaveAttribute(
       'href',
-      `/tournaments/tournament-1/matches/fixture-b1?from=${encodeURIComponent('/tournaments/tournament-1/results')}`,
+      '/tournaments/tournament-1/matches/fixture-b1',
     );
     expect(screen.getByText('경기 예정')).toBeInTheDocument();
   });
@@ -278,9 +271,13 @@ describe('최종결과 — 조별리그 경기 블록', () => {
         })}
       />,
     );
-    expandGroupBlock();
+    const toggle = screen.getByRole('button', { name: /조별리그 경기/ });
+    // 접힘 상태에서도 aria-controls 가 가리키는 패널이 있고, 빈 상태 안내는 펼쳤을 때만 그린다.
+    expect(document.getElementById(toggle.getAttribute('aria-controls')!)).toHaveAttribute('hidden');
+    expect(screen.queryByText('조별리그 경기가 아직 등록되지 않았어요.')).toBeNull();
 
-    expect(screen.getByText('조별리그 경기가 아직 등록되지 않았어요.')).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(screen.getByText('조별리그 경기가 아직 등록되지 않았어요.')).toBeVisible();
   });
 
   it('조별리그가 없는 순수 토너먼트에서는 블록을 내지 않는다', () => {

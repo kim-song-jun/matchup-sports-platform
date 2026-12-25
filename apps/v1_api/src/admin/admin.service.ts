@@ -13,7 +13,7 @@ import {
   OnModuleInit,
   Optional,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type V1ContentAsset } from '@prisma/client';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { KakaoUnlinkService } from '../auth/kakao-unlink.service';
 import { V1AuthUser } from '../auth/v1-auth-user';
@@ -27,8 +27,8 @@ import { emitTeamDissolutionNotifications } from '../teams/team-dissolution.serv
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { isSafePopupLink, isSafePopupTargetPath } from '../popups/popup-screen';
 import { computeRevealedTeamTrustBatch } from '../reviews/team-trust-aggregation';
-import { normalizeRichContent } from '../content/rich-content';
-import { UploadedFile, UploadsService } from '../uploads/uploads.service';
+import { normalizeRichContent, withImageDimensions } from '../content/rich-content';
+import { readUploadImageDimensions, UploadedFile, UploadsService } from '../uploads/uploads.service';
 import { formatLevelRange } from '../sports/level-range';
 import {
   assertNoTeamAuthority,
@@ -211,19 +211,28 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     const stored = await this.uploadsService.storeFiles(files, user.id);
     const url = stored.urls[0];
     if (!url) throw new BadRequestException({ code: 'CONTENT_ASSET_REQUIRED', message: '이미지 파일을 선택해 주세요.' });
+    let asset: V1ContentAsset;
     try {
-      const asset = await this.prisma.v1ContentAsset.create({
+      asset = await this.prisma.v1ContentAsset.create({
         data: {
           url,
           storagePath: url.slice(`${UploadsService.SERVE_PREFIX}/`.length),
           uploadedByAdminUserId: admin.id,
         },
       });
-      return { assetId: asset.id, url: asset.url, status: asset.status };
     } catch (error) {
       await this.uploadsService.removeStoredUrl(url);
       throw error;
     }
+    // 편집기가 이 크기를 이미지 노드에 실어 저장한다. 읽지 못하면 null — 화면이 크기 없는 그림으로 그린다.
+    const dimensions = await readUploadImageDimensions(asset.url);
+    return {
+      assetId: asset.id,
+      url: asset.url,
+      status: asset.status,
+      width: dimensions?.width ?? null,
+      height: dimensions?.height ?? null,
+    };
   }
 
   async deleteContentAsset(user: V1AuthUser, assetId: string) {
@@ -241,43 +250,57 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
 
   async overview(user: V1AuthUser, _query: AdminOverviewQueryDto) {
     await this.getActiveAdmin(user.id);
-    const [
-      activeUsers,
-      suspendedUsers,
-      blockedUsers,
-      withdrawalPendingUsers,
-      recruitingMatches,
-      cancelledMatches,
-      completedMatches,
-      activeTeams,
-      suspendedTeams,
-      archivedTeams,
-      recruitingTeamMatches,
-      matchedTeamMatches,
-      cancelledTeamMatches,
-      recentActions,
-    ] = await Promise.all([
-      this.prisma.v1User.count({ where: { accountStatus: 'active' } }),
-      this.prisma.v1User.count({ where: { accountStatus: 'suspended' } }),
-      this.prisma.v1User.count({ where: { accountStatus: 'blocked' } }),
-      this.prisma.v1User.count({ where: { accountStatus: 'withdrawal_pending' } }),
-      this.prisma.v1Match.count({ where: { status: 'recruiting', deletedAt: null } }),
-      this.prisma.v1Match.count({ where: { status: 'cancelled', deletedAt: null } }),
-      this.prisma.v1Match.count({ where: { status: 'completed', deletedAt: null } }),
-      this.prisma.v1Team.count({ where: { status: 'active' } }),
-      this.prisma.v1Team.count({ where: { status: 'suspended' } }),
-      this.prisma.v1Team.count({ where: { status: 'archived' } }),
-      this.prisma.v1TeamMatch.count({ where: { status: 'recruiting' } }),
-      this.prisma.v1TeamMatch.count({ where: { status: 'matched' } }),
-      this.prisma.v1TeamMatch.count({ where: { status: 'cancelled' } }),
+    const [userGroups, matchGroups, teamGroups, teamMatchGroups, recentActions] = await Promise.all([
+      this.prisma.v1User.groupBy({
+        by: ['accountStatus'],
+        where: { accountStatus: { in: ['active', 'suspended', 'blocked', 'withdrawal_pending'] } },
+        _count: { _all: true },
+      }),
+      this.prisma.v1Match.groupBy({
+        by: ['status'],
+        where: { deletedAt: null, status: { in: ['recruiting', 'cancelled', 'completed'] } },
+        _count: { _all: true },
+      }),
+      this.prisma.v1Team.groupBy({
+        by: ['status'],
+        where: { status: { in: ['active', 'suspended', 'archived'] } },
+        _count: { _all: true },
+      }),
+      this.prisma.v1TeamMatch.groupBy({
+        by: ['status'],
+        where: { status: { in: ['recruiting', 'matched', 'cancelled'] } },
+        _count: { _all: true },
+      }),
       this.prisma.v1AdminActionLog.findMany({ orderBy: { createdAt: 'desc' }, take: 10 }),
     ]);
 
+    const userCounts = buildCountMap(
+      ['active', 'suspended', 'blocked', 'withdrawal_pending'] as const,
+      userGroups.map((group) => ({ key: group.accountStatus, count: group._count._all })),
+    );
+    const matches = buildCountMap(
+      ['recruiting', 'cancelled', 'completed'] as const,
+      matchGroups.map((group) => ({ key: group.status, count: group._count._all })),
+    );
+    const teams = buildCountMap(
+      ['active', 'suspended', 'archived'] as const,
+      teamGroups.map((group) => ({ key: group.status, count: group._count._all })),
+    );
+    const teamMatches = buildCountMap(
+      ['recruiting', 'matched', 'cancelled'] as const,
+      teamMatchGroups.map((group) => ({ key: group.status, count: group._count._all })),
+    );
+
     return {
-      users: { active: activeUsers, suspended: suspendedUsers, blocked: blockedUsers, withdrawalPending: withdrawalPendingUsers },
-      matches: { recruiting: recruitingMatches, cancelled: cancelledMatches, completed: completedMatches },
-      teams: { active: activeTeams, suspended: suspendedTeams, archived: archivedTeams },
-      teamMatches: { recruiting: recruitingTeamMatches, matched: matchedTeamMatches, cancelled: cancelledTeamMatches },
+      users: {
+        active: userCounts.active,
+        suspended: userCounts.suspended,
+        blocked: userCounts.blocked,
+        withdrawalPending: userCounts.withdrawal_pending,
+      },
+      matches,
+      teams,
+      teamMatches,
       recentActions: recentActions.map((log) => ({
         actionLogId: log.id,
         actionType: log.action,
@@ -874,6 +897,27 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  async gameStartReverts(user: V1AuthUser, query: AdminLogsQueryDto) {
+    await this.getActiveAdmin(user.id);
+    const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
+    const where = { action: 'GAME_REVERT_START', resourceType: 'GAME' };
+    const [rows, total] = await Promise.all([
+      this.prisma.v1OperationAudit.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: limit + 1, ...paginationArgs(query, limit),
+        include: { teamMatch: { select: { title: true } } },
+      }),
+      this.prisma.v1OperationAudit.count({ where }),
+    ]);
+    const items = rows.slice(0, limit).map(row => ({
+      actionLogId: row.id, adminUserId: null, actorUserId: row.actorUserId, actionType: row.action,
+      targetType: 'game', targetId: row.resourceId, reason: row.teamMatch?.title ?? null,
+      beforeState: row.before, afterState: row.after, createdAt: row.createdAt,
+    }));
+    const hasNext = rows.length > limit;
+    return { items, pageInfo: buildPageInfo({ page: query.page, limit, total, hasNext,
+      nextCursor: hasNext ? items.at(-1)?.actionLogId ?? null : null }) };
+  }
+
   async statusChangeLogs(user: V1AuthUser, query: AdminLogsQueryDto) {
     await this.getActiveAdmin(user.id);
     const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
@@ -930,7 +974,9 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     // Each facet excludes only its own selection so operators can add another OR option.
     const signupBase: Prisma.V1UserWhereInput = { AND: [searchWhere, accountWhere, providerWhere] };
     const providerBase: Prisma.V1UserWhereInput = { AND: [searchWhere, accountWhere, signupWhere] };
-    const [rows, statusGroups, total, signupTotal, providerTotal, signupCounts, providerCounts] = await Promise.all([this.prisma.v1User.findMany({
+    const hasSignupFilter = Boolean(query.signup?.length);
+    const hasProviderFilter = Boolean(query.providers?.length);
+    const [rows, statusGroups, total, signupTotalMaybe, providerTotalMaybe, signupCounts, providerGroups] = await Promise.all([this.prisma.v1User.findMany({
       where,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
@@ -966,15 +1012,28 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       where: { AND: [searchWhere, signupWhere, providerWhere] },
       _count: { _all: true },
     }), this.prisma.v1User.count({ where }),
-    this.prisma.v1User.count({ where: signupBase }),
-    this.prisma.v1User.count({ where: providerBase }),
+    hasSignupFilter ? this.prisma.v1User.count({ where: signupBase }) : Promise.resolve<number | null>(null),
+    hasProviderFilter ? this.prisma.v1User.count({ where: providerBase }) : Promise.resolve<number | null>(null),
     Promise.all(USER_SIGNUP_FILTERS.map((key) => this.prisma.v1User.count({
       where: { AND: [signupBase, USER_SIGNUP_WHERE[key]] },
     }))),
-    Promise.all(USER_AUTH_PROVIDERS.map((key) => this.prisma.v1User.count({
-      where: { AND: [providerBase, authProviderWhere([key])] },
-    }))),
+    this.prisma.v1AuthIdentity.groupBy({
+      by: ['provider'],
+      where: {
+        status: 'active',
+        provider: { in: [...USER_AUTH_PROVIDERS] },
+        user: providerBase,
+      },
+      _count: { _all: true },
+    }),
     ]);
+
+    const signupTotal = signupTotalMaybe ?? total;
+    const providerTotal = providerTotalMaybe ?? total;
+    const byProvider = buildCountMap(
+      USER_AUTH_PROVIDERS,
+      providerGroups.map((group) => ({ key: group.provider, count: group._count._all })),
+    );
 
     const pageItems = rows.slice(0, limit);
     const hasNext = rows.length > limit;
@@ -1022,7 +1081,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
         signupTotal,
         providerTotal,
         bySignup: Object.fromEntries(USER_SIGNUP_FILTERS.map((key, index) => [key, signupCounts[index]])),
-        byProvider: Object.fromEntries(USER_AUTH_PROVIDERS.map((key, index) => [key, providerCounts[index]])),
+        byProvider,
       },
     };
   }
@@ -1461,19 +1520,19 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
   // ─── Team list / detail ────────────────────────────────────────────────────
 
   /**
-   * 전역 검색 (커맨드 팔레트용) — 회원/팀/매치 3도메인을 도메인당 최대 5건으로 가볍게 조회한다.
+   * 전역 검색 (커맨드 팔레트용) — 회원/팀/대회/매치 4도메인을 도메인당 최대 5건으로 가볍게 조회한다.
    * 목록 API들과 동일한 검색 필드를 쓰되(list* 메서드의 q where 절과 동일 계약),
    * summary groupBy·상세 select 없이 팔레트에 필요한 최소 필드만 내려준다.
    */
   async globalSearch(user: V1AuthUser, query: AdminGlobalSearchQueryDto) {
     await this.getActiveAdmin(user.id);
     const q = query.q.trim();
-    if (!q) return { users: [], teams: [], matches: [] };
+    if (!q) return { users: [], teams: [], tournaments: [], matches: [] };
 
     const contains = { contains: q, mode: 'insensitive' as const };
     const TAKE = 5;
 
-    const [users, teams, matches] = await Promise.all([
+    const [users, teams, tournaments, matches] = await Promise.all([
       this.prisma.v1User.findMany({
         where: {
           OR: [
@@ -1498,6 +1557,13 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
         take: TAKE,
         select: { id: true, name: true, status: true },
       }),
+      // 대회 목록(TournamentsAdminService.list)과 같은 범위 — 정규 리그와 지운 대회는 빼고, 숨긴 대회는 찾는다.
+      this.prisma.v1Tournament.findMany({
+        where: { ...TOURNAMENT_SURFACE_KIND, deletedAt: null, title: contains },
+        orderBy: { createdAt: 'desc' },
+        take: TAKE,
+        select: { id: true, title: true, venue: true, status: true },
+      }),
       this.prisma.v1Match.findMany({
         where: { OR: [{ title: contains }, { placeName: contains }] },
         orderBy: { createdAt: 'desc' },
@@ -1514,6 +1580,12 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
         status: row.accountStatus,
       })),
       teams: teams.map((row) => ({ teamId: row.id, label: row.name, status: row.status })),
+      tournaments: tournaments.map((row) => ({
+        tournamentId: row.id,
+        label: row.title,
+        sublabel: row.venue,
+        status: row.status,
+      })),
       matches: matches.map((row) => ({
         matchId: row.id,
         label: row.title,
@@ -1827,7 +1899,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     );
 
     return {
-      items: pageItems.map((row) => this.toAdminPopupRow(row)),
+      items: await Promise.all(pageItems.map((row) => this.toAdminPopupRow(row))),
       pageInfo: buildPageInfo({
         page: query.page,
         limit,
@@ -1845,7 +1917,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     if (!row) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Popup was not found' });
     }
-    return { popup: this.toAdminPopupRow(row) };
+    return { popup: await this.toAdminPopupRow(row) };
   }
 
   async createPopup(user: V1AuthUser, dto: CreateAdminPopupDto) {
@@ -1906,7 +1978,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       return popup;
     });
 
-    return { popup: this.toAdminPopupRow(row) };
+    return { popup: await this.toAdminPopupRow(row) };
   }
 
   async updatePopup(user: V1AuthUser, popupId: string, dto: UpdateAdminPopupDto) {
@@ -1985,7 +2057,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     });
 
     await this.removeAssetUrls(result.removedAssetUrls);
-    return { popup: this.toAdminPopupRow(result.popup) };
+    return { popup: await this.toAdminPopupRow(result.popup) };
   }
 
   async deletePopup(user: V1AuthUser, popupId: string) {
@@ -2073,7 +2145,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     // groupBy 는 status 를 제외한 같은 필터로 집계하므로 추가 쿼리 없이 정확하다.
     const total = query.status ? summary.byStatus[query.status] ?? 0 : summary.total;
     return {
-      items: pageItems.map((row) => this.toAdminNoticeRow(row)),
+      items: await Promise.all(pageItems.map((row) => this.toAdminNoticeRow(row))),
       pageInfo: buildPageInfo({
         page: query.page,
         limit,
@@ -2097,7 +2169,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     if (!row) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Notice was not found' });
     }
-    return { notice: this.toAdminNoticeRow(row) };
+    return { notice: await this.toAdminNoticeRow(row) };
   }
 
   async createNotice(user: V1AuthUser, dto: CreateAdminNoticeDto) {
@@ -2146,7 +2218,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       return notice;
     });
 
-    return { notice: this.toAdminNoticeRow(row) };
+    return { notice: await this.toAdminNoticeRow(row) };
   }
 
   async updateNotice(user: V1AuthUser, noticeId: string, dto: UpdateAdminNoticeDto) {
@@ -2208,7 +2280,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     });
 
     await this.removeAssetUrls(result.removedAssetUrls);
-    return { notice: this.toAdminNoticeRow(result.notice) };
+    return { notice: await this.toAdminNoticeRow(result.notice) };
   }
 
   async deleteNotice(user: V1AuthUser, noticeId: string) {
@@ -2422,7 +2494,31 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Inquiry was not found' });
     // 대상 팀이 없으면 집계 쿼리를 돌리지 않는다 — 신고가 아닌 문의 상세가 비용을 치를 이유가 없다.
     const reportedTeam = row.reportedTeam ? await this.buildReportedTeamSummary(row.reportedTeam) : null;
-    return this.toAdminInquiryDetail(row, reportedTeam);
+    const relatedReview = row.relatedType === 'review' && row.relatedId ? await this.buildRelatedReviewSummary(row.relatedId) : null;
+    return this.toAdminInquiryDetail(row, reportedTeam, relatedReview);
+  }
+
+  /** Who wrote the reported review, so the detail can link to their admin pages. Null when the review no longer exists. */
+  private async buildRelatedReviewSummary(reviewId: string) {
+    const review = await this.prisma.v1PostEventReview.findUnique({
+      where: { id: reviewId },
+      select: {
+        id: true,
+        reviewerUserId: true,
+        reviewerUser: { select: { email: true, profile: { select: { nickname: true, displayName: true } } } },
+        reviewerTeamId: true,
+        reviewerTeam: { select: { name: true } },
+      },
+    });
+    if (!review) return null;
+    return {
+      reviewId: review.id,
+      reviewerUser: {
+        userId: review.reviewerUserId,
+        name: review.reviewerUser.profile?.nickname ?? review.reviewerUser.profile?.displayName ?? review.reviewerUser.email ?? null,
+      },
+      reviewerTeam: review.reviewerTeamId && review.reviewerTeam ? { teamId: review.reviewerTeamId, name: review.reviewerTeam.name } : null,
+    };
   }
 
   /**
@@ -2892,6 +2988,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
 
     const [rows, statusGroups] = await Promise.all([this.prisma.v1AdminUser.findMany({
       where: {
+        rosterRemovedAt: null,
         ...(query.status ? { status: query.status } : {}),
       },
       orderBy: { grantedAt: 'desc' },
@@ -2907,6 +3004,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       },
     }), this.prisma.v1AdminUser.groupBy({
       by: ['status'],
+      where: { rosterRemovedAt: null },
       _count: { _all: true },
     })]);
 
@@ -2973,6 +3071,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
               adminRole: dto.adminRole,
               status: 'active',
               revokedAt: null,
+              rosterRemovedAt: null,
               grantedByAdminUserId: actor.userId,
               grantedAt: now,
             },
@@ -3024,6 +3123,32 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  async removeAdminFromRoster(user: V1AuthUser, targetUserId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockActiveOwnerRows(tx);
+      const actor = await this.getTransactionOwnerAdmin(tx, user.id);
+      await lockUserRow(tx, targetUserId);
+      const target = await tx.v1AdminUser.findUnique({ where: { userId: targetUserId } });
+      if (!target || target.rosterRemovedAt) {
+        throw new NotFoundException({ code: 'NOT_FOUND', message: '관리자 명단에서 찾을 수 없어요.' });
+      }
+      if (target.status !== 'revoked' || target.adminRole === 'owner') {
+        throw new ConflictException({ code: 'ADMIN_ROSTER_REMOVE_DENIED', message: '권한이 회수된 운영자나 지원 담당자만 삭제할 수 있어요.' });
+      }
+      const removedAt = new Date();
+      await tx.v1AdminUser.update({ where: { id: target.id }, data: { rosterRemovedAt: removedAt } });
+      await tx.v1AdminActionLog.create({ data: {
+        adminUserId: actor.id,
+        action: 'admin.roster.remove',
+        targetType: 'admin',
+        targetId: targetUserId,
+        beforeJson: { adminRole: target.adminRole, status: target.status },
+        afterJson: { rosterRemovedAt: removedAt.toISOString() },
+      } });
+      return { userId: targetUserId };
+    });
+  }
+
   async updateAdmin(user: V1AuthUser, targetUserId: string, dto: UpdateAdminDto) {
     const now = new Date();
 
@@ -3037,7 +3162,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       }
 
       const existing = await tx.v1AdminUser.findUnique({ where: { userId: targetUserId } });
-      if (!existing) {
+      if (!existing || existing.rosterRemovedAt) {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Admin was not found' });
       }
 
@@ -3404,7 +3529,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     return { targetScreens, targetPaths, linkUrl, linkLabel };
   }
 
-  private toAdminPopupRow(row: {
+  private async toAdminPopupRow(row: {
     id: string;
     audience: string;
     title: string;
@@ -3428,7 +3553,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       audience: row.audience,
       title: row.title,
       body: row.body,
-      content: row.contentJson,
+      content: await withImageDimensions(row.contentJson, readUploadImageDimensions),
       contentVersion: row.contentVersion,
       targetScreens: row.targetScreens,
       targetPaths: row.targetPaths ?? [],
@@ -3444,7 +3569,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  private toAdminNoticeRow(row: {
+  private async toAdminNoticeRow(row: {
     id: string;
     audience: string;
     category: string;
@@ -3464,7 +3589,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       category: row.category,
       title: row.title,
       body: row.body,
-      content: row.contentJson,
+      content: await withImageDimensions(row.contentJson, readUploadImageDimensions),
       contentVersion: row.contentVersion,
       status: row.status,
       publishedAt: row.publishedAt,
@@ -3549,6 +3674,10 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     windowDays: number;
     recentReportCount: number;
     reasonBreakdown: Record<string, number>;
+  } | null, relatedReview: {
+    reviewId: string;
+    reviewerUser: { userId: string; name: string | null };
+    reviewerTeam: { teamId: string; name: string } | null;
   } | null) {
     return {
       ...this.toAdminInquiryRow({
@@ -3585,6 +3714,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
         updatedAt: reply.updatedAt,
       })),
       reportedTeam,
+      relatedReview,
     };
   }
 

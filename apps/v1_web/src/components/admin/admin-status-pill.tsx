@@ -13,21 +13,26 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { PreResultMatchPhase } from '@/lib/competition-status';
+import type { V1InquiryStatus } from '@/types/api';
 import { leagueLifecycleLabel, leagueStateLabel, matchPhaseLabel, type LeagueStateKey } from '@/lib/v1-status-labels';
 
 // ── Tone → classes ────────────────────────────────────────────────────────
 type Tone = 'blue' | 'green' | 'amber' | 'red' | 'gray';
 
-const TONE_CLASSES: Record<Tone, string> = {
-  blue: 'bg-[var(--blue50)] text-[var(--blue700)]',
-  // --green700 토큰이 globals.css에 없어 중립 강조 토큰(--text-strong)으로 대체 — 배경만 토큰화
-  green: 'bg-[var(--green50)] text-[var(--text-strong)]',
-  amber: 'bg-[var(--tint-orange)] text-[var(--orange700)]',
-  red: 'bg-[var(--red50)] text-[var(--red700)]',
-  // --surface-soft 배경만으로는 흰색 카드/행(--card-surface)과 대비가 거의 없어(~1.10:1)
-  // border-strong 테두리를 더해 컨테이너와 무관하게 경계가 보이도록 함 (기존 P1 패턴 재사용)
-  // tm-on-tint: grey600-on-grey100 은 4.19:1 로 AA 미달 — 이 톤에서만 캡션색을 grey700 으로 올린다
-  gray: 'tm-on-tint bg-[var(--surface-soft)] text-[var(--text-muted)] border border-[var(--border-strong)]',
+const TONE_DOT: Record<Tone, string> = {
+  blue: 'bg-[var(--blue500)]',
+  green: 'bg-[var(--green500)]',
+  amber: 'bg-[var(--orange500)]',
+  red: 'bg-[var(--red500)]',
+  gray: 'bg-[var(--grey400)]',
+};
+
+const TONE_TEXT: Record<Tone, string> = {
+  blue: 'text-[var(--text-strong)]',
+  green: 'text-[var(--text-strong)]',
+  amber: 'text-[var(--orange700)]',
+  red: 'text-[var(--red700)]',
+  gray: 'text-[var(--text-muted)]',
 };
 
 // ── Status meta map ───────────────────────────────────────────────────────
@@ -63,6 +68,11 @@ export const STATUS_META: Record<string, StatusMeta> = {
   blocked: {
     label: '차단',
     tone: 'red',
+    icon: <Ban size={12} aria-hidden="true" />,
+  },
+  revoked: {
+    label: '회수됨',
+    tone: 'gray',
     icon: <Ban size={12} aria-hidden="true" />,
   },
   withdrawal_pending: {
@@ -239,6 +249,18 @@ export const STATUS_META: Record<string, StatusMeta> = {
     icon: <PauseCircle size={12} aria-hidden="true" />,
   },
 
+  // ── 문의 — `closed` 는 모집 마감(주황)과 키가 겹쳐 문의 전용 키를 쓴다. 답할 문의만 눈에 띄게 한다 ──
+  inquiry_received: {
+    label: '접수',
+    tone: 'amber',
+    icon: <AlertCircle size={12} aria-hidden="true" />,
+  },
+  inquiry_closed: {
+    label: '종결',
+    tone: 'gray',
+    icon: <CheckCircle2 size={12} aria-hidden="true" />,
+  },
+
 };
 
 // ── Component ─────────────────────────────────────────────────────────────
@@ -246,9 +268,11 @@ interface AdminStatusPillProps {
   status: string;
   /** Override the derived label */
   label?: string;
+  /** 폰 폭(768px 미만)에서만 아이콘을 감춘다. 좁은 머리 한 줄에서 글자 칸을 넓힌다 — 글자는 그대로다. */
+  hideIconOnPhone?: boolean;
 }
 
-export function AdminStatusPill({ status, label }: AdminStatusPillProps) {
+export function AdminStatusPill({ status, label, hideIconOnPhone = false }: AdminStatusPillProps) {
   const meta = STATUS_META[status];
   const displayLabel = label ?? meta?.label ?? status;
   const tone: Tone = meta?.tone ?? 'gray';
@@ -256,14 +280,27 @@ export function AdminStatusPill({ status, label }: AdminStatusPillProps) {
   return (
     <span
       className={[
-        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[length:var(--font-size-caption)] font-medium whitespace-nowrap',
-        TONE_CLASSES[tone],
+        'inline-flex items-center gap-1.5 text-[length:var(--font-size-caption)] font-semibold whitespace-nowrap',
+        TONE_TEXT[tone],
       ].join(' ')}
     >
-      {meta?.icon ?? <CircleDot size={12} aria-hidden="true" />}
+      <span
+        aria-hidden="true"
+        className={[
+          'h-1.5 w-1.5 shrink-0 rounded-full',
+          hideIconOnPhone ? 'hidden md:inline-block' : 'inline-block',
+          TONE_DOT[tone],
+        ].join(' ')}
+      />
       {displayLabel}
     </span>
   );
+}
+
+/** 문의 상태 알약. 답해야 할 '접수'만 주황, 끝난 '종결'은 회색이다. */
+export function AdminInquiryStatusPill({ status, label }: { status: V1InquiryStatus; label: string }) {
+  const pillKey = status === 'received' || status === 'closed' ? `inquiry_${status}` : status;
+  return <AdminStatusPill status={pillKey} label={label} />;
 }
 
 /**
@@ -280,14 +317,19 @@ const LEAGUE_STATE_PILL_KEY: Record<LeagueStateKey, string> = {
   on_hold: 'league_on_hold',
 };
 
+/** `AdminLeagueStatePill` 이 알약에 쓰는 글자 — 알약 옆에서 같은 상태를 읽어 줘야 하는 곳이 쓴다. */
+export function leagueStatePillLabel(state: LeagueStateKey, status?: string): string {
+  return status !== undefined ? leagueLifecycleLabel(status) : leagueStateLabel(state);
+}
+
 export function AdminLeagueStatePill({ state, status }: { state: LeagueStateKey; status?: string }) {
   if (status !== undefined) {
     const pillKey = status === 'on_hold' ? 'league_on_hold' : status === 'cancelled' ? 'completed' : status;
-    return <AdminStatusPill status={pillKey} label={leagueLifecycleLabel(status)} />;
+    return <AdminStatusPill status={pillKey} label={leagueStatePillLabel(state, status)} />;
   }
   return <AdminStatusPill
     status={LEAGUE_STATE_PILL_KEY[state]}
-    label={leagueStateLabel(state)}
+    label={leagueStatePillLabel(state)}
   />;
 }
 

@@ -275,6 +275,34 @@ export async function paginateByStatePriority<T extends StatePriorityPageRow>(in
 }
 
 /**
+ * `paginateByStatePriority` with id-only group queries: `fetchGroupIds` decides the page (same order and cursor
+ * contract as `fetchGroup`), then `loadByIds` reads the heavy rows once for that page and they come back in page order.
+ * `loadByIds` must not filter beyond the ids, or rows vanish from a page whose cursor was already decided.
+ */
+export async function paginateIdsByStatePriority<T extends { id: string }>(input: {
+  stateGroups: readonly string[];
+  limit: number;
+  cursor?: string;
+  fetchGroupIds: (state: string, page: { cursorId?: string; take: number }) => Promise<string[]>;
+  loadByIds: (ids: string[]) => Promise<T[]>;
+}): Promise<{ items: Array<T & { state: string }>; hasNext: boolean; nextCursor: string | null }> {
+  const page = await paginateByStatePriority({
+    stateGroups: input.stateGroups,
+    limit: input.limit,
+    cursor: input.cursor,
+    fetchGroup: async (state, args) => (await input.fetchGroupIds(state, args)).map((id) => ({ id, state })),
+  });
+  if (page.items.length === 0) return { items: [], hasNext: page.hasNext, nextCursor: page.nextCursor };
+  const byId = new Map((await input.loadByIds(page.items.map((item) => item.id))).map((row) => [row.id, row]));
+  // A row hard-deleted between the two reads drops out; the cursor still points past it.
+  const items = page.items.flatMap(({ id, state }) => {
+    const row = byId.get(id);
+    return row ? [{ ...row, state }] : [];
+  });
+  return { items, hasNext: page.hasNext, nextCursor: page.nextCursor };
+}
+
+/**
  * 이미 확정된 몰수 결과를 **저장된 값 그대로** 되읽는다 (멱등 응답용).
  *
  * 요청 dto 로 계산한 값을 돌려주면, 운영자가 몰수팀을 반대로 지정해 재호출했을 때

@@ -25,7 +25,7 @@ export const terms = (accepted: boolean): TermsSnapshot => ({
   items: [{
     policyId: '77777777-7777-4777-8777-777777777777', code: 'service_terms', documentId: DOCUMENT, title: '서비스 이용약관',
     version: 'v2', subtitle: null, content: '필수 약관 본문', changeSummary: '약관 갱신',
-    requirement: 'required', displayOrder: 1, requiresReconsent: true, enforcementAt: null,
+    requirement: 'required', marketingConsent: false, displayOrder: 1, requiresReconsent: true, enforcementAt: null,
     effectiveAt: null, accepted, requiresAction: !accepted,
   }],
   compliance: compliance(accepted),
@@ -36,6 +36,8 @@ export const makeAuth = (status: FixtureStatus, id = PENDING, phoneVerified = fa
   verification: { emailVerified: false, phoneVerified },
   socialSignupPrefill: null,
   socialSignupCanDefer: false,
+  analyticsUserId: null,
+  memberAccess: false,
   termsCompliance: compliance(true),
 });
 export const authSession = (auth: V1AuthMe, nextRoute?: string): V1AuthSessionResponse => ({
@@ -91,7 +93,7 @@ function currentTerms(state: RedirectFixtureState): TermsSnapshot {
   return { ...current, items: [...current.items, {
     policyId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', code: 'privacy_policy', documentId: ADDED_DOCUMENT,
     title: '추가 필수 약관', version: 'v2', subtitle: null, content: '새로 적용된 필수 문서', changeSummary: '동의 대상 추가',
-    requirement: 'required', displayOrder: 2, requiresReconsent: true, enforcementAt: null, effectiveAt: null,
+    requirement: 'required', marketingConsent: false, displayOrder: 2, requiresReconsent: true, enforcementAt: null, effectiveAt: null,
     accepted: state.additionalTermsAccepted, requiresAction: !state.additionalTermsAccepted,
   }], compliance: state.additionalTermsAccepted ? compliance(true)
     : { compliant: false, pendingRequiredDocumentIds: [ADDED_DOCUMENT], nextRoute: '/terms?mode=renewal' } };
@@ -156,7 +158,7 @@ export function createRedirectFixture() {
     }),
     http.post('*/api/v1/onboarding/complete', () => {
       state.completeRequests += 1;
-      if (state.onboarding.missing.length > 0) return failure('Onboarding completion requirements are not met');
+      if (state.onboarding.missing.length > 0) return failure('온보딩을 마치려면 종목과 실력 단계를 먼저 골라 주세요.');
       state.auth = { ...state.auth, user: { ...state.auth.user, onboardingStatus: 'completed' } };
       state.onboarding = { ...state.onboarding, status: 'completed', currentStep: 'done', canResume: false, missing: [] };
       return success({ status: 'completed', missing: [], limited: false, next: { route: '/home', reason: 'onboarding_completed' } });

@@ -18,10 +18,8 @@ function render(ui: Parameters<typeof rtlRender>[0]) {
   return rtlRender(createElement(QueryClientProvider, { client }, ui));
 }
 
-// 데스크톱 뒤로가기(AppBackLink)가 ?from= 을 읽는다 — 라우터 없이 뷰만 렌더하므로 빈 쿼리를 준다.
 vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
-  useSearchParams: () => new URLSearchParams(),
   // AppBackLink 가 클릭 때 router.back/replace 를 쓴다 — 렌더만 하는 테스트라 빈 라우터면 된다.
   useRouter: () => ({ back: vi.fn(), forward: vi.fn(), push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
 }));
@@ -266,11 +264,13 @@ describe('getTournamentVenuePrepItems', () => {
     expect(getTournamentVenuePrepItems({ venue: '청라', parkingInfo: null })).toEqual([]);
   });
 
-  it('venue 없음 + 공지 없음(edge case): 기존 운영진 공지 확인 폴백을 유지한다', () => {
-    const items = getTournamentVenuePrepItems({});
+  // 운영진이 적지 않은 주차 안내를 화면이 대신 지어내지 않는다 — 지도가 없는 장소에 「지도에서 확인해요」가 뜨던 원인이다.
+  it('venue 있음 + 주차 안내 값이 없음(undefined): 문구를 지어내지 않고 행을 만들지 않는다', () => {
+    expect(getTournamentVenuePrepItems({ venue: '청라' })).toEqual([]);
+  });
 
-    expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ key: 'parking', label: '주차', status: 'operator_update', actionLabel: null, href: null });
+  it('venue 없음 + 공지 없음(edge case): 채울 내용이 없으니 행을 만들지 않는다', () => {
+    expect(getTournamentVenuePrepItems({})).toEqual([]);
   });
 
   it('venue 없음 + 공지 있음(edge case): 기존처럼 공지 링크로 폴백한다', () => {
@@ -784,7 +784,7 @@ describe('TournamentDetailView — completed vs non-completed section rendering'
     render(createElement(TournamentDetailView, { tournament, myRegistration: null }));
 
     expect(screen.getByText('대회 진행 방식')).toBeInTheDocument();
-    expect(screen.getByText('참가한 모든 팀이 서로 맞붙어요. 몇 번씩 맞붙는지는 대진표에서 확인할 수 있어요.')).toBeInTheDocument();
+    expect(screen.getByText('모든 팀이 서로 맞붙어요.')).toBeInTheDocument();
     expect(screen.queryByText(/시즌 주차 수/)).not.toBeInTheDocument();
   });
 
@@ -800,7 +800,7 @@ describe('TournamentDetailView — completed vs non-completed section rendering'
 
     render(createElement(TournamentDetailView, { tournament, myRegistration: null }));
 
-    expect(screen.getByText('참가한 모든 팀이 서로 맞붙어요. 몇 번씩 맞붙는지는 대진표에서 확인할 수 있어요.')).toBeInTheDocument();
+    expect(screen.getByText('모든 팀이 서로 맞붙어요.')).toBeInTheDocument();
     expect(screen.queryByText('결선 진출')).not.toBeInTheDocument();
     expect(screen.getByText('시즌 종료')).toBeInTheDocument();
     expect(screen.queryByText(/최종 순위에 따라 상금/)).not.toBeInTheDocument();

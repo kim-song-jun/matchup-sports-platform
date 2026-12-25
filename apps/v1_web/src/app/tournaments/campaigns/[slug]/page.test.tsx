@@ -29,7 +29,7 @@ describe('TournamentCampaignPage', () => {
     expect(notFound).toHaveBeenCalledOnce();
   });
 
-  it('preserves a safe events filter in the campaign back link', async () => {
+  it('sends the back link to the tournaments list when there is no screen to return to', async () => {
     const campaign = createV1PublicTournamentCampaignFixture(
       createV1TournamentCampaignFixture('published'),
     );
@@ -42,9 +42,8 @@ describe('TournamentCampaignPage', () => {
 
     const page = await TournamentCampaignPage({
       params: Promise.resolve({ slug: 'seoul-futsal-open' }),
-      searchParams: Promise.resolve({ from: 'events', sport: 'futsal' }),
     });
 
-    expect((page.props as { backHref: string }).backHref).toBe('/events?sport=futsal');
+    expect((page.props as { backHref: string }).backHref).toBe('/tournaments');
   });
 });

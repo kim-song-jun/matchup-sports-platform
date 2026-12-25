@@ -1,6 +1,7 @@
-import { Transform } from 'class-transformer';
-import { IsDateString, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsDateString, IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { TOURNAMENT_GENDER_CATEGORIES, type TournamentGenderCategory } from '../../tournaments/dto/admin-tournament.dto';
+import { ScoreboardDisplayOptionsDto } from '../../tournaments/scoreboard-display-options';
 
 /** Full editable settings snapshot. UI-only state is never part of this contract. */
 export class UpdateLeagueSettingsDto {
@@ -47,8 +48,35 @@ export class UpdateLeagueSettingsDto {
   @Max(2147483647)
   maxTeams?: number | null;
 
-  /** 생략은 기존 성별 유지. 미지정으로 되돌리는 길은 두지 않는다(대회 정보 수정과 같다). */
+  /** 팀 명단 최소 인원. 생략하면 기존 값을 유지한다. */
+  @Transform(({ obj }) => obj.minPlayers, { toClassOnly: true })
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  minPlayers?: number;
+
+  /** 팀 명단 최대 인원. 생략은 기존 유지, null은 제한 없음으로 변경한다. */
+  @Transform(({ obj }) => obj.maxPlayers, { toClassOnly: true })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  maxPlayers?: number | null;
+
+  /** 생략은 기존 성별 유지. 이 화면에는 미지정으로 되돌리는 길을 두지 않는다. */
   @IsOptional()
   @IsIn(TOURNAMENT_GENDER_CATEGORIES, { message: '성별 카테고리가 올바르지 않아요.' })
   genderCategory?: TournamentGenderCategory;
+
+  /**
+   * 어드민이 허용한 전광판 표시 항목(standing/fouls/cards/scorers/clock).
+   * 생략 = 기존 유지, null = 제한 없음(공개 범위 기본값).
+   */
+  @IsOptional()
+  @ValidateIf((_object, value: unknown) => value !== null)
+  @IsObject({ message: '전광판 표시 항목은 객체 형태여야 해요.' })
+  @ValidateNested()
+  @Type(() => ScoreboardDisplayOptionsDto)
+  scoreboardDisplayOptions?: ScoreboardDisplayOptionsDto | null;
 }

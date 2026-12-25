@@ -270,10 +270,19 @@ describe('선수 카드·활동 기록 메타', () => {
     const meta = await userCardMetadata({ params: Promise.resolve({ id: 'u-1' }) });
 
     expect(meta.robots).toMatchObject({ index: false });
-    expect(meta.openGraph?.title).toBe('민수 · 77 | Teameet');
+    expect(meta.openGraph?.title).toBe('민수 · 77 | 팀밋');
     expect(meta.openGraph?.description).toContain('12경기');
     // images 를 직접 지정하면 같은 폴더의 opengraph-image 규약이 덮인다.
     expect(meta.openGraph).not.toHaveProperty('images');
+  });
+
+  it('선수 카드: 이름에 상호가 들어 있으면 탭 제목도 og 제목도 꼬리를 붙이지 않는다', async () => {
+    mocks.fetchPublicProfileForOg.mockResolvedValue({ displayName: '팀밋팬', playerCard: null });
+
+    const meta = await userCardMetadata({ params: Promise.resolve({ id: 'u-1' }) });
+
+    expect(meta.title).toEqual({ absolute: '팀밋팬의 선수 카드' });
+    expect(meta.openGraph?.title).toBe('팀밋팬의 선수 카드');
   });
 
   it('활동 기록: 검색 제외로 맞추되 og 제목·이미지는 그대로 둔다', async () => {
@@ -282,7 +291,7 @@ describe('선수 카드·활동 기록 메타', () => {
     const meta = await userRecordsMetadata({ params: Promise.resolve({ id: 'u-1' }) });
 
     expect(meta.robots).toMatchObject({ index: false });
-    expect(meta.openGraph?.title).toBe('민수 님의 활동 기록 | Teameet');
+    expect(meta.openGraph?.title).toBe('민수 님의 활동 기록 | 팀밋');
     expect(ogImageUrl(meta)).toBe('/opengraph-image');
   });
 });

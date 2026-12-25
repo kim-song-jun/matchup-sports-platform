@@ -283,9 +283,18 @@ describe('V1 email login step-up', () => {
       ],
     });
 
+    const kstDay = (count: number) => new Date(`${new Date(days(count).getTime() + 9 * 60 * 60_000).toISOString().slice(0, 10)}T00:00:00.000Z`);
+    await prisma.v1SmsDailySendCount.createMany({
+      data: [
+        { scope: 'phone', keyHash: 'old', kstDate: kstDay(31), sendCount: 2 },
+        { scope: 'ip', keyHash: 'new', kstDate: kstDay(29), sendCount: 2 },
+      ],
+    });
+
     const purged = await prisma.$transaction((tx) => purgeLoginSecurityRecords(tx, now));
 
-    expect(purged).toEqual({ attempts: 1, challenges: 1 });
+    expect(purged).toEqual({ attempts: 1, challenges: 1, smsSendCounts: 1 });
+    expect((await prisma.v1SmsDailySendCount.findMany()).map((row) => row.keyHash)).toEqual(['new']);
     expect((await prisma.v1LoginAttempt.findMany()).map((row) => row.emailKey)).toEqual(['new']);
     expect((await prisma.v1LoginStepUpChallenge.findMany()).map((row) => row.tokenHash)).toEqual(['expired-recent']);
   });

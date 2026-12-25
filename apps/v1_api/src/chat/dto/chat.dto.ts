@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsBoolean, IsDateString, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { CHAT_SHARE_PICKABLE_KINDS, ChatSharePickableKind } from '../share-cards/share-card.types';
 
 export class ChatRoomsQueryDto {
   @IsOptional()
@@ -9,6 +10,11 @@ export class ChatRoomsQueryDto {
   @IsOptional()
   @IsIn(['active', 'archived'])
   status?: 'active' | 'archived';
+
+  /** Splits the active list: `ended` is the match rooms that are over and quiet, `active` is everything else. */
+  @IsOptional()
+  @IsIn(['active', 'ended'])
+  section?: 'active' | 'ended';
 
   @IsOptional()
   @IsString()
@@ -28,6 +34,11 @@ export class ResolveChatRoomDto {
 
   @IsUUID()
   targetId!: string;
+
+  /** True for opens the user did not ask for (page-entry resolves): a room the user left stays left. */
+  @IsOptional()
+  @IsBoolean()
+  keepLeft?: boolean;
 }
 
 export class ChatMessagesQueryDto {
@@ -45,15 +56,20 @@ export class ChatMessagesQueryDto {
   @IsOptional()
   @IsIn(['before', 'after'])
   direction?: 'before' | 'after';
+
+  /**
+   * With `direction=after` and `cursor`: also return `receipts`, the unread counts of the viewer's own messages from this
+   * message through the cursor, so a client catching up from the cursor refreshes the counts it already shows.
+   */
+  @IsOptional()
+  @IsString()
+  receiptsFrom?: string;
 }
 
-export const CHAT_SHARE_KINDS = ['team_schedule', 'match'] as const;
-export type ChatShareKind = (typeof CHAT_SHARE_KINDS)[number];
-
-/** 공유할 대상 — 서버가 보내는 사람의 열람 권한을 확인하고 제목·일시·장소를 스냅숏한다(Task 181 ②). */
+/** 공유할 대상 — 서버가 보내는 사람의 열람 권한을 확인하고 제목·일시·장소를 스냅숏한다(Task 181 ②). 대회·경기·초대·선수 카드는 주소 붙여넣기로만 만들어진다. */
 export class ChatShareTargetDto {
-  @IsIn(CHAT_SHARE_KINDS)
-  kind!: ChatShareKind;
+  @IsIn(CHAT_SHARE_PICKABLE_KINDS)
+  kind!: ChatSharePickableKind;
 
   @IsUUID()
   targetId!: string;

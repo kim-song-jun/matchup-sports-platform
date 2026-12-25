@@ -3,6 +3,7 @@ import {
   ExecutionContext,
   ForbiddenException,
   Injectable,
+  Optional,
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
@@ -10,6 +11,7 @@ import {
   getPendingSocialSignupRoute,
   isPendingSocialSignupRequestAllowed,
 } from './social-signup-access';
+import { DailyActivityRecorder } from '../metrics/daily-activity.recorder';
 import type { V1AuthUser } from './v1-auth-user';
 import { currentRuntimeConfiguration, resolveV1RequestIdentity, v1IdentityUserWhere } from './v1-session';
 
@@ -17,7 +19,10 @@ type V1Request = Request & { v1User?: V1AuthUser };
 
 @Injectable()
 export class OptionalV1AuthGuard implements CanActivate {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly dailyActivity?: DailyActivityRecorder,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<V1Request>();
@@ -55,12 +60,13 @@ export class OptionalV1AuthGuard implements CanActivate {
     ) {
       throw new ForbiddenException({
         code: 'SIGNUP_INCOMPLETE',
-        message: 'Social signup must be completed before accessing this resource',
+        message: '소셜 가입을 먼저 마쳐 주세요.',
         details: { next: { route: pendingSignupRoute } },
       });
     }
 
     request.v1User = user;
+    void this.dailyActivity?.record(user.id);
     return true;
   }
 }

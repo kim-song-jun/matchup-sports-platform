@@ -2,6 +2,7 @@
 
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 
+import { useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { v1Get, v1Patch } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
@@ -44,7 +45,7 @@ export interface TournamentPeriodSettingsResponse {
 
 export type TournamentPeriodPhase =
   | 'group' | 'round64' | 'round32' | 'round16' | 'round12'
-  | 'quarter' | 'semi' | 'final' | 'third_place';
+  | 'quarter' | 'semi' | 'final' | 'third_place' | 'fifth_place';
 
 /** 경기 하나의 경기 시간 — 지금 쓰는 값과, 따로 정하지 않았다면 이어받을 위 설정. */
 export interface TournamentMatchPeriodsResponse {
@@ -116,7 +117,35 @@ export function useUpdateTournamentPeriodSettings(tournamentId: string) {
   });
 }
 
-/** 대회 생성 마법사용 — 대회 id 가 생성 직후에야 생기므로 변수로 받는다. */
+/**
+ * 저장 직전에 설정을 다시 읽어 그 버전으로 보낸다. 버전은 대회 행의 수정 시각이라 같은 시트의 앞선 저장이나
+ * 다른 설정 변경만으로도 낡는다.
+ */
+export function usePatchPeriods(
+  tournamentId: string,
+  options?: {
+    getExpectedVersion?: () => string | undefined;
+    onVersionChange?: (nextVersion: string | null) => void;
+  },
+) {
+  const { refetch } = useTournamentPeriodSettings(tournamentId, { enabled: false });
+  const { mutateAsync } = useUpdateTournamentPeriodSettings(tournamentId);
+  const getExpectedVersion = options?.getExpectedVersion;
+  const onVersionChange = options?.onVersionChange;
+
+  return useCallback(
+    async (change: Omit<UpdateTournamentPeriodSettingsPayload, 'expectedVersion'>): Promise<void> => {
+      const providedVersion = getExpectedVersion?.();
+      const expectedVersion = providedVersion ?? (await refetch({ throwOnError: true })).data?.expectedVersion;
+      if (!expectedVersion) throw new Error('현재 설정 버전을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
+      const saved = await mutateAsync({ ...change, expectedVersion });
+      if (saved?.expectedVersion) onVersionChange?.(saved.expectedVersion);
+    },
+    [getExpectedVersion, mutateAsync, onVersionChange, refetch],
+  );
+}
+
+/** 리그 생성용 — 리그 id 가 생성 직후에야 생기므로 변수로 받는다. */
 export function useSaveTournamentPeriodSettings() {
   const queryClient = useQueryClient();
 

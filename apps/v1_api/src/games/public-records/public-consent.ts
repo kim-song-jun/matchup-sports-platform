@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { PUBLIC_COMPETITION_GAME_WHERE } from '../../common/competition/competition-visibility';
 import type { PrismaService } from '../../prisma/prisma.service';
 
 /**
@@ -183,7 +184,7 @@ export async function countOwnerVisibleParticipations(
   const eligibility = await loadParticipantConsentEligibility(prisma, participantIds);
 
   const rows = await prisma.v1GameResultParticipant.findMany({
-    where: { participantId: { in: participantIds } },
+    where: { participantId: { in: participantIds }, resultRevision: { game: PUBLIC_COMPETITION_GAME_WHERE } },
     select: {
       participantId: true,
       resultRevisionId: true,
@@ -249,7 +250,7 @@ export async function findLatestPublicParticipation(
   if (publiclyVisible.length === 0) return null;
 
   const rows = await prisma.v1GameResultParticipant.findMany({
-    where: { participantId: { in: publiclyVisible } },
+    where: { participantId: { in: publiclyVisible }, resultRevision: { game: PUBLIC_COMPETITION_GAME_WHERE } },
     select: {
       participantId: true,
       resultRevision: {

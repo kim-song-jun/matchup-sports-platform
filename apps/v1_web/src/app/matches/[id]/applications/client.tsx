@@ -16,9 +16,8 @@ import { AlertBanner, Card, EmptyState, ErrorState } from '@/components/v1-ui/pr
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { ChevronLeftIcon } from '@/components/v1-ui/icons';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { optimizedCssUrl } from '@/lib/assets';
-import { sanitizeRedirectPath, withFromPath } from '@/lib/session-storage';
 import { displayInitials } from '@/lib/display-initials';
 import type { V1MatchApplication } from '@/types/api';
 
@@ -29,9 +28,7 @@ const APPLICANT_AVATAR_SIZE = 44;
 export function MatchApplicationsPageClient({ matchId }: { matchId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const matchDetailPath = `/matches/${matchId}`;
-  // 상세로 돌아가는 버튼은 받은 출처를 잇는다(상세가 넘긴 출처면 그대로 접힌다).
-  const matchDetailHref = withFromPath(matchDetailPath, sanitizeRedirectPath(searchParams.get('from')));
+  const matchDetailHref = `/matches/${matchId}`;
   const matchQuery = useV1Match(matchId);
   const eligibility = useV1MatchApplicationEligibility(matchId, { enabled: Boolean(matchQuery.data) });
   const viewerState = matchQuery.data?.viewer?.state ?? matchQuery.data?.viewerState ?? 'none';
@@ -39,12 +36,6 @@ export function MatchApplicationsPageClient({ matchId }: { matchId: string }) {
   const requestedTab = searchParams.get('tab');
   const [tab, setTab] = useState<'requested' | 'approved' | 'all'>(
     requestedTab === 'approved' || requestedTab === 'all' ? requestedTab : 'requested',
-  );
-  // 프로필의 공용 뒤로가기가 이 신청자 목록과 현재 탭으로 돌아오도록 자기 경로를 출처로 넘긴다.
-  // 신청자 목록이 상세에서 받은 from 체인도 함께 보존해 목록 → 상세 → 최초 진입점 순서가 이어진다.
-  const applicationsSelfHref = withFromPath(
-    `/matches/${matchId}/applications?tab=${tab}`,
-    sanitizeRedirectPath(searchParams.get('from')),
   );
   // Fetch once we know user is host — avoids 403 for non-hosts.
   // Cursor-paginated: a match can hold up to 100 participants while the API caps each
@@ -58,6 +49,7 @@ export function MatchApplicationsPageClient({ matchId }: { matchId: string }) {
   const rejectApplication = useV1RejectMatchApplication(matchId);
   const changeParticipant = useV1ChangeMatchParticipant();
   const completeMatch = useV1CompleteMatch(matchId);
+  // 휴대폰 인증·활동 정보 게이트 오류는 전역 안내 창이 설명하므로 null 로 두어 배너를 그리지 않는다.
   const [actionError, setActionError] = useState<string | null>(null);
   const [attendance, setAttendance] = useState<Attendance>({});
   const { confirm, ConfirmModal } = useConfirm();
@@ -145,7 +137,7 @@ export function MatchApplicationsPageClient({ matchId }: { matchId: string }) {
       { applicationId: application.applicationId, note: null },
       {
         onError: (err) => {
-          setActionError(extractErrorMessage(err, '승인하지 못했어요. 잠시 후 다시 시도해 주세요.'));
+          setActionError(extractErrorMessageUnlessGated(err, '승인하지 못했어요. 잠시 후 다시 시도해 주세요.'));
         },
       },
     );
@@ -164,7 +156,7 @@ export function MatchApplicationsPageClient({ matchId }: { matchId: string }) {
       { applicationId: application.applicationId, reason: 'rejected_by_host_from_applications_page' },
       {
         onError: (err) => {
-          setActionError(extractErrorMessage(err, '거절하지 못했어요. 잠시 후 다시 시도해 주세요.'));
+          setActionError(extractErrorMessageUnlessGated(err, '거절하지 못했어요. 잠시 후 다시 시도해 주세요.'));
         },
       },
     );
@@ -176,14 +168,14 @@ export function MatchApplicationsPageClient({ matchId }: { matchId: string }) {
     const label = action === 'cancel-approval' ? '승인 취소' : '불참 처리';
     const ok = await confirm({
       title: label,
-      message: `${application.displayName}님을 ${label}할까요? 참가 인원에서 제외되며 채팅과 참여 리뷰를 이용할 수 없어요. 사유: ${reason.trim()}`,
+      message: `${application.displayName}님을 ${label}할까요? 참가 인원에서 제외되며 채팅과 참여 리뷰를 이용할 수 없어요. 아래 사유는 ${application.displayName}님에게 알림으로 전달돼요. 사유: ${reason.trim()}`,
       confirmLabel: label,
       tone: 'danger',
     });
     if (!ok) return;
     setActionError(null);
     changeParticipant.mutate({ participantId: application.participantId, action, reason: reason.trim() }, {
-      onError: (err) => setActionError(extractErrorMessage(err, `${label}하지 못했어요. 상태를 확인하고 다시 시도해 주세요.`)),
+      onError: (err) => setActionError(extractErrorMessageUnlessGated(err, `${label}하지 못했어요. 상태를 확인하고 다시 시도해 주세요.`)),
     });
   }
 
@@ -204,7 +196,7 @@ export function MatchApplicationsPageClient({ matchId }: { matchId: string }) {
       },
       {
         onSuccess: () => router.push(`/matches/${matchId}`),
-        onError: (error) => setActionError(extractErrorMessage(error, '경기 완료를 확정하지 못했어요.')),
+        onError: (error) => setActionError(extractErrorMessageUnlessGated(error, '경기 완료를 확정하지 못했어요.')),
       },
     );
   }
@@ -268,7 +260,7 @@ export function MatchApplicationsPageClient({ matchId }: { matchId: string }) {
               <ApplicationRow
                 key={application.applicationId}
                 application={application}
-                profileHref={withFromPath(`/users/${application.applicantUserId}`, applicationsSelfHref)}
+                profileHref={`/users/${application.applicantUserId}`}
                 actionPending={actionPending}
                 isFull={isFull}
                 onApprove={() => handleApprove(application)}
@@ -521,8 +513,12 @@ function ApplicationRow({
           {actionsOpen && canChangeParticipant ? (
             <div style={{ marginTop: 12 }}>
               <label className="tm-text-caption" htmlFor={`participant-reason-${application.applicationId}`}>처리 사유 (필수)</label>
+              <p className="tm-text-caption" id={`participant-reason-hint-${application.applicationId}`} style={{ marginTop: 4, color: 'var(--text-muted)' }}>
+                적은 사유는 {application.displayName}님에게 알림으로 전달돼요.
+              </p>
               <textarea
                 id={`participant-reason-${application.applicationId}`}
+                aria-describedby={`participant-reason-hint-${application.applicationId}`}
                 className="tm-input"
                 style={{ width: '100%', marginTop: 8 }}
                 rows={3}

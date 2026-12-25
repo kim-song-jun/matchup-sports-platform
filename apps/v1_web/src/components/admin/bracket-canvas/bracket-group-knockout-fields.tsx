@@ -10,6 +10,7 @@ export type GroupKnockoutTemplateValue = {
   legs: 1 | 2;
   thirdPlace: boolean;
   lowerBracket: boolean;
+  fifthPlace?: boolean;
   qualificationMode?: 'cross_group_round12';
 };
 
@@ -155,6 +156,13 @@ export function GroupKnockoutFields({
         ) : null}
       </div>
 
+      {value.groupCount === 2 && value.advancePerGroup === 2 && !value.lowerBracket && (
+        <label className="tm-text-label flex min-h-[44px] items-center gap-2">
+          <input type="checkbox" className="size-5" disabled={disabled} checked={Boolean(value.fifthPlace)}
+            onChange={(e) => onChange({ ...value, fifthPlace: e.target.checked })} />
+          5·6위전도 만들기 (각 조 3위)
+        </label>
+      )}
       {allowLowerBracket ? (
         <label htmlFor={`${id}-lower-bracket`} className="tm-text-label flex min-h-[44px] items-center gap-2" style={{ color: 'var(--text-strong)' }}>
           <input
@@ -163,7 +171,7 @@ export function GroupKnockoutFields({
             className="size-5"
             checked={value.lowerBracket}
             disabled={disabled || value.qualificationMode === 'cross_group_round12'}
-            onChange={(e) => onChange({ ...value, lowerBracket: e.target.checked })}
+            onChange={(e) => onChange({ ...value, lowerBracket: e.target.checked, fifthPlace: false })}
           />
           상위·하위 결선도 만들기
         </label>

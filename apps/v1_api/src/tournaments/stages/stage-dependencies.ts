@@ -7,7 +7,11 @@ export function stagePoolDependsOn(plan: StagePlanDto, poolKey: string, upstream
   const visit = (key: string): boolean => {
     if (seen.has(key)) return false;
     seen.add(key);
-    return (pools.get(key)?.sources ?? []).some(source => (source.comparisonPoolKeys ?? [source.poolKey]).some(origin => origin === upstreamKey || visit(origin)));
+    return (pools.get(key)?.sources ?? []).some(source => {
+      if (source.directEntry) return false;
+      const origins = source.comparisonPoolKeys ?? (source.poolKey ? [source.poolKey] : []);
+      return origins.some(origin => origin === upstreamKey || visit(origin));
+    });
   };
   return visit(poolKey);
 }

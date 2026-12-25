@@ -5,7 +5,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
-import { useV1ActivePopup, useV1CreateLeagueMatch, useV1MasterRegions, useV1MasterSports, useV1Teams } from '@/hooks/use-v1-api';
+import { useV1MasterRegions, useV1MasterSports, useV1Teams } from '@/hooks/use-v1-api';
+import { useV1CreateLeagueMatch } from '@/hooks/admin/use-v1-admin-leagues';
+import { useV1ActivePopup } from '@/hooks/use-v1-app-shell';
 import { LeagueCreateWizard, type LeagueCreatePrefill } from './league-create-wizard';
 
 const { pushMock, savePeriodsMock, v1GetMock } = vi.hoisted(() => ({ pushMock: vi.fn(), savePeriodsMock: vi.fn(), v1GetMock: vi.fn() }));
@@ -26,15 +28,24 @@ vi.mock('@/components/auth/pending-social-signup-gate', () => ({
   PendingSocialSignupGate: ({ children }: { children: React.ReactNode }) => children,
 }));
 vi.mock('@/hooks/use-v1-api', () => ({
-  useV1ActivePopup: vi.fn(),
-  useV1CreateLeagueMatch: vi.fn(),
   useV1MasterRegions: vi.fn(),
   useV1MasterSports: vi.fn(),
   useV1Teams: vi.fn(),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
+  useV1CreateLeagueMatch: vi.fn(),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1LineupSizeOptions: vi.fn(() => ({
     data: { sportId: 'sport-futsal', supported: true, options: [], defaultMaxPlayers: null, substitutionModes: [], defaultSubstitutionMode: null,
       defaultMaxSubstitutions: null, defaultPeriods: [{ label: '전반', durationMinutes: 20 }, { label: '후반', durationMinutes: 20 }] },
   })),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
+  useV1ActivePopup: vi.fn(),
+  // GlobalPopup in Providers also asks whether the privacy policy change notice is due.
+  useV1AuthMe: vi.fn(() => ({ data: undefined })),
+  useV1PrivacyNotice: vi.fn(() => ({ data: undefined })),
   useV1Settings: vi.fn(() => ({ data: undefined, isError: false, refetch: vi.fn() })),
   useV1UpdateSettings: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
 }));
@@ -71,7 +82,8 @@ describe('LeagueCreateWizard — 다음 시즌 만들기', () => {
     setup();
     expect(screen.getByRole('heading', { name: '다음 시즌 만들기' })).toBeInTheDocument();
     expect(screen.getByRole('note')).toHaveTextContent('"가을 풋살 리그"의 다음 시즌으로 이어져요.');
-    expect(screen.queryByRole('link', { name: '리그 체계 만들기' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /리그 체계 만들기/ })).not.toBeInTheDocument();
+    expect(screen.getByText('지난 시즌 설정을 채워 뒀어요. 기간·신청 마감만 정해 주세요.')).toBeInTheDocument();
     expect(screen.getByLabelText('리그 이름')).toHaveValue('가을 풋살 리그 다음 시즌');
     expect(screen.getByLabelText('종목')).toBeDisabled();
     expect(screen.getByText('다음 시즌은 지난 시즌과 같은 종목이에요')).toBeInTheDocument();
@@ -93,6 +105,8 @@ describe('LeagueCreateWizard — 다음 시즌 만들기', () => {
       title: '가을 풋살 리그 다음 시즌',
       sportId: 'sport-futsal',
       regionId: 'region-1',
+      startsOn: '2027-02-28T15:00:00.000Z',
+      endsOn: '2027-05-31T14:59:59.999Z',
       genderCategory: 'mixed',
       previousLeagueId: 'league-0',
       entryFee: 30000,

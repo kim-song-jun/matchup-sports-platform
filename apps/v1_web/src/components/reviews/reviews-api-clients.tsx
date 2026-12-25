@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useV1MyTeams, useV1ReceivedReviews, useV1ReceivedReviewSummary, useV1Reviews, useV1ReviewSource, useV1SubmitReview } from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import type { V1ReviewSourceType } from '@/types/api';
 import { ReviewSourcePageView, ReviewsPageView, ReviewSubmitCompleteView } from './reviews-page';
 import type { ReviewMetricDraft, ReviewTargetDraft, ReviewsTab } from './reviews.types';
@@ -134,7 +134,8 @@ export function ReviewSourcePageClient({
         setMessage(null);
       } else router.replace(`/my/reviews/${sourceType}/${sourceId}?complete=1`);
     } catch (error) {
-      setMessage(extractErrorMessage(error, '리뷰 전송에 실패했어요. 다시 시도해 주세요.'));
+      // 게이트(휴대폰 인증·활동 정보) 오류는 전역 안내 창이 알려 주므로 null — 화면에 오류를 겹쳐 그리지 않는다.
+      setMessage(extractErrorMessageUnlessGated(error, '리뷰 전송에 실패했어요. 다시 시도해 주세요.'));
     }
   };
 

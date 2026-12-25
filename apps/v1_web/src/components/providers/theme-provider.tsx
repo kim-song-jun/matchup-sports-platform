@@ -1,7 +1,7 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useV1Settings, useV1UpdateSettings } from '@/hooks/use-v1-api';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useV1Settings, useV1UpdateSettings } from '@/hooks/use-v1-app-shell';
 import { hasStoredV1Session } from '@/lib/session-storage';
 import {
   DEFAULT_THEME_PREFERENCE,
@@ -20,6 +20,9 @@ type ThemeContextValue = {
 };
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
+
+type ForcedTheme = 'light' | 'dark';
+const ForcedThemeContext = createContext<((next: ForcedTheme | null) => void) | null>(null);
 
 // 프라이빗 모드·스토리지 접근이 차단된 WebView(Capacitor 포함) 등에서는 localStorage
 // 접근 자체가 throw할 수 있다 — FOUC 방지 인라인 스크립트(theme.ts)와 동일하게 방어한다.
@@ -75,7 +78,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const hasSession = safeHasStoredV1Session();
   const settings = useV1Settings({ enabled: hasSession });
-  const updateSettings = useV1UpdateSettings();
+  // The mutation object is new on every render; only `mutate` is stable. Depending on the object would change the context
+  // value on every render, which makes React drop the server HTML of a page that has not hydrated yet.
+  const { mutate: saveSettings, isPending: isSaving } = useV1UpdateSettings();
 
   // ThemeProvider는 지금은 앱 루트에서 한 번만 마운트되지만, 저장 실패 알림을 3초
   // setTimeout으로 지우는 로직이 언마운트 이후에도 setState를 시도하지 않도록 방어한다.
@@ -136,10 +141,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [serverSynced, hasSession, settings.data?.theme]);
 
   const effectiveTheme = useMemo(() => resolveEffectiveTheme(preference, prefersDarkOS), [preference, prefersDarkOS]);
+  // 강제값은 state 와 ref 를 함께 둔다. 자식의 layout effect 가 ref 를 먼저 채워야 첫 마운트의 아래 effect 가
+  // 강제 전 값(저장 light)으로 .dark 를 한 번 떼었다 붙이지 않는다 — 전광판 TV 가 열릴 때 흰 번쩍임이 된다.
+  const forcedThemeRef = useRef<ForcedTheme | null>(null);
+  const [forcedTheme, setForcedThemeState] = useState<ForcedTheme | null>(null);
+  const setForcedTheme = useCallback((next: ForcedTheme | null) => {
+    forcedThemeRef.current = next;
+    setForcedThemeState(next);
+  }, []);
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', effectiveTheme === 'dark');
-  }, [effectiveTheme]);
+    document.documentElement.classList.toggle('dark', (forcedThemeRef.current ?? effectiveTheme) === 'dark');
+  }, [effectiveTheme, forcedTheme]);
 
   const setPreference = useCallback(
     (next: ThemePreference) => {
@@ -155,7 +168,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       // 이후 다른 기기에서도 이 값을 그대로 불러온다.
       if (safeHasStoredV1Session()) {
         setSaveError(false);
-        updateSettings.mutate(
+        saveSettings(
           { theme: next },
           {
             onError: () => {
@@ -169,15 +182,29 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         );
       }
     },
-    [preference, updateSettings],
+    [preference, saveSettings],
   );
 
   const value = useMemo<ThemeContextValue>(
-    () => ({ preference, effectiveTheme, setPreference, isSaving: updateSettings.isPending, saveError }),
-    [preference, effectiveTheme, setPreference, updateSettings.isPending, saveError],
+    () => ({ preference, effectiveTheme, setPreference, isSaving, saveError }),
+    [preference, effectiveTheme, setPreference, isSaving, saveError],
   );
 
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+  return (
+    <ThemeContext.Provider value={value}>
+      <ForcedThemeContext.Provider value={setForcedTheme}>{children}</ForcedThemeContext.Provider>
+    </ThemeContext.Provider>
+  );
+}
+
+/** 마운트되어 있는 동안만 화면 테마를 강제한다. 선호도 저장·서버 동기화는 건드리지 않는다. */
+export function useForcedTheme(theme: ForcedTheme) {
+  const setForcedTheme = useContext(ForcedThemeContext);
+  if (!setForcedTheme) throw new Error('useForcedTheme must be used within ThemeProvider');
+  useLayoutEffect(() => {
+    setForcedTheme(theme);
+    return () => setForcedTheme(null);
+  }, [setForcedTheme, theme]);
 }
 
 export function useTheme() {

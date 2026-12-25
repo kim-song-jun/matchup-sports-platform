@@ -7,10 +7,13 @@ import { formatMatchClock } from '@/lib/game-operations-clock';
 import type { FrozenEventCapture } from '@/lib/game-operations-clock';
 import type { SentOffRedCard } from '@/lib/on-pitch-state';
 import { recordNounOf } from './confirm-copy';
-import { LineupGrid } from './lineup-grid';
+import { LineupGrid, rosterForSide } from './lineup-grid';
 import { participantIdentityName } from './participant-identity';
 import { periodPrefix } from './period-label';
+import { formatPlayerLabel } from './player-label';
 import { SentOffConfirmPanel } from './sent-off-confirm-panel';
+import { SendOffPanel } from './send-off-panel';
+import { TeamFoulQuestion } from './team-foul-choice';
 import { FOCUSABLE_SELECTOR, useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import type {
   GameCardColor,
@@ -50,8 +53,8 @@ export interface ActionTargetPickerProps {
   readonly periodCount?: number | null;
   readonly sides: readonly GameSide[];
   readonly lineups: readonly GameLineup[];
-  /** 팀 단위 기록 경로. GOAL/OWN_GOAL은 `payload.anonymous=true`를 함께
-   * 보내 의도적인 익명 기록과 실수로 누락된 득점자를 구분한다. */
+  /** 팀 칸 끝의 「선수 모름」 경로. GOAL/OWN_GOAL은 `payload.anonymous=true`를 함께
+   * 보내 일부러 선수 없이 남긴 기록과 실수로 빠뜨린 득점자를 구분한다. */
   readonly allowTeamOnly: boolean;
   /** SUBSTITUTION 전용 — 지금 피치 위에 있는 참가자 id 집합(`on-pitch-state.
    * ts`가 `started` + 확정 이벤트 로그를 접어 만든 파생값). 1단계("나갈
@@ -74,26 +77,48 @@ export interface ActionTargetPickerProps {
   readonly sentOffParticipantIds?: ReadonlySet<string>;
   /** 퇴장한 선수가 레드카드를 받은 시각 — 확인 문구에 "후반 8:12에 퇴장"을 보여 준다. 없으면 시각 없이 묻는다. */
   readonly sentOffRedCards?: ReadonlyMap<string, SentOffRedCard>;
+  /** 카드 전용 — 있으면 선수를 고른 뒤 팀 파울에 넣을지 묻고, 답을 `payload.teamFoul` 로 함께 저장한다(풋살). */
+  readonly teamFoulChoice?: {
+    /** 이 팀의 지금 팀 파울 개수. */
+    readonly foulsOf: (sideId: string) => number;
+    /** 이 선수의 이 카드는 묻지 않는가 — 경고 누적 퇴장 레드는 팀 파울로 세지 않는다. */
+    readonly skipFor: (participantId: string) => boolean;
+  };
+  /**
+   * 옐로 전용 — 레드 없이 이미 받은 옐로 장수(없으면 null). 1이면 이 옐로로 퇴장이라 저장 전에 알리고(호출부가 레드를
+   * 이어서 기록한다), 2 이상이면 옐로를 더 받지 않고 레드만 기록한다.
+   */
+  readonly yellowsHeld?: (participantId: string) => number | null;
+  /** 카드 전용 — 이미 퇴장한 선수라 이 색 카드를 더 받지 않는가. */
+  readonly cardBlocked?: (participantId: string, color: 'YELLOW' | 'RED') => boolean;
   readonly lineupPositions?: readonly V1LineupConfigPosition[];
   readonly onCommit: (input: EventCaptureCommitInput) => void;
   readonly onCancel: () => void;
 }
 
+const TARGET_QUESTION: Partial<Record<GameEventType, string>> = {
+  GOAL: '누가 넣었나요?',
+  OWN_GOAL: '누구의 자책골인가요?',
+  CARD: '누가 받았나요?',
+  FOUL: '누가 했나요?',
+};
+
 /**
  * 액션 우선 흐름(선수 우선 → 액션 우선 리오더)의 대상 선택 화면: 이미 골/카드/
  * 파울/교체 중 하나가 정해진 상태에서 "누구에게"를 고른다.
  *
- * 팀 구분: 예전 흐름은 선수를 먼저 골라서 팀이 자명했다. 뒤집으면 그 정보가
- * 사라져 "액션 후 양 팀 선수가 다 뜨면 헷갈린다"는 문제가 생긴다 — 이 화면은
- * `LineupGrid`를 그대로 재사용해서 푼다: 그 컴포넌트는 이미 홈/원정을 별도
- * 카드 + 팀명 헤더로 좌우 분리해서 보여주고 있었으므로(옆 팀과 섞이지 않는
- * 시각적 경계가 이미 있다), 별도의 팀 선택 스텝을 추가하지 않고 그 경계를
- * 그대로 물려받는다.
+ * 팀 구분: 골·카드·파울은 `LineupGrid` 의 `columns` 배치로 두 팀을 나란히 놓아(팀 제목 + 칸 경계)
+ * 팀 고르기 단계 없이 한 번에 고른다. 교체는 기존 탭 배치 그대로다.
  *
  * SUBSTITUTION만 내부에 2단계를 더 갖는다: "나갈 선수"(피치 위)를 고르면
  * 팀이 정해지고, 그다음 "들어올 선수"(같은 팀 후보)를 고르면 커밋한다. 시각은
  * 액션을 탭한 순간에 이미 고정돼 있고 두 단계 내내 다시 얼지 않는다.
  */
+/** "옐로카드 · 7 박민재". */
+function pickedSummary(actionLabel: string, participant: GameLineupParticipant): string {
+  return `${actionLabel} · ${formatPlayerLabel(participant.jerseyNumber, participantIdentityName(participant))}`;
+}
+
 export function ActionTargetPicker({
   open,
   actionLabel,
@@ -110,6 +135,9 @@ export function ActionTargetPicker({
   substitutionUsedBySideId,
   sentOffParticipantIds,
   sentOffRedCards,
+  teamFoulChoice,
+  yellowsHeld,
+  cardBlocked,
   lineupPositions,
   onCommit,
   onCancel,
@@ -124,6 +152,19 @@ export function ActionTargetPicker({
     readonly participant: GameLineupParticipant;
   } | null>(null);
 
+  // 카드 선수를 고른 뒤 "팀 파울에도 넣을까요?"의 답을 기다리는 선택. 답하기 전에는 아무것도 저장하지 않는다.
+  const [teamFoulPending, setTeamFoulPending] = useState<{
+    readonly sideId: string;
+    readonly participant: GameLineupParticipant;
+  } | null>(null);
+
+  // 이 옐로로 퇴장인 선택. `held` 는 이미 받은 옐로 장수다.
+  const [sendOffPending, setSendOffPending] = useState<{
+    readonly sideId: string;
+    readonly participant: GameLineupParticipant;
+    readonly held: number;
+  } | null>(null);
+
   // 부모(operate-console)는 pendingAction이 null이 아닌 동안 이 컴포넌트를
   // 계속 마운트해 둔 채 새 액션으로 교체할 수 있다(모달이 열린 채로 다른
   // 액션 버튼을 다시 누르는 경우) — 그때 이전 SUBSTITUTION 1단계 선택이
@@ -132,6 +173,8 @@ export function ActionTargetPicker({
   useEffect(() => {
     setSubstitutionOut(null);
     setSentOffPending(null);
+    setTeamFoulPending(null);
+    setSendOffPending(null);
   }, [actionType, frozen.occurredAt]);
 
   // focus 저장/복원 · ESC 닫기 · Tab focus trap · 스크롤 잠금 · backdrop 클릭 닫기를
@@ -161,12 +204,12 @@ export function ActionTargetPicker({
   // 여기서는 건너뛰고, 패널이 닫혀 목록으로 돌아올 때만 첫 focusable 로 옮긴다.
   const lastFocusKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    const currentKey = sentOffPending?.participant.id ?? substitutionOut?.participant.id ?? null;
+    const currentKey = sendOffPending?.participant.id ?? teamFoulPending?.participant.id ?? sentOffPending?.participant.id ?? substitutionOut?.participant.id ?? null;
     if (lastFocusKeyRef.current === currentKey) return;
     lastFocusKeyRef.current = currentKey;
-    if (!open || sentOffPending !== null) return;
+    if (!open || sentOffPending !== null || teamFoulPending !== null || sendOffPending !== null) return;
     dialogRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus();
-  }, [open, substitutionOut, sentOffPending, dialogRef]);
+  }, [open, substitutionOut, sentOffPending, teamFoulPending, sendOffPending, dialogRef]);
 
   if (!open) return null;
 
@@ -179,7 +222,7 @@ export function ActionTargetPicker({
       ? (sides.find((side) => side.id !== targetSideId)?.id ?? targetSideId)
       : targetSideId;
 
-  const commitPlayer = (input: { sideId: string; participant: GameLineupParticipant }) => {
+  const commitPlayer = (input: { sideId: string; participant: GameLineupParticipant }, answer: Record<string, unknown> = {}) => {
     onCommit({
       type: actionType,
       participantId: input.participant.id,
@@ -187,8 +230,22 @@ export function ActionTargetPicker({
       period: frozen.period,
       clockMs: frozen.clockMs,
       occurredAt: frozen.occurredAt,
-      payload,
+      payload: { ...payload, ...answer },
     });
+  };
+
+  /** 두 번째 옐로는 퇴장을 알리고, 나머지 카드는 팀 파울 여부를 묻고 나서, 그 밖에는 바로 저장한다. */
+  const askOrCommit = (input: { sideId: string; participant: GameLineupParticipant }) => {
+    const held = actionType === 'CARD' && cardColor === 'YELLOW' ? (yellowsHeld?.(input.participant.id) ?? null) : null;
+    if (held !== null) {
+      setSendOffPending({ ...input, held });
+      return;
+    }
+    if (actionType === 'CARD' && teamFoulChoice !== undefined && !teamFoulChoice.skipFor(input.participant.id)) {
+      setTeamFoulPending(input);
+      return;
+    }
+    commitPlayer(input);
   };
 
   // 퇴장한 선수(레드카드가 기록된 선수)를 골랐으면 바로 기록하지 않고 확인 패널을 먼저 띄운다.
@@ -198,7 +255,7 @@ export function ActionTargetPicker({
       setSentOffPending(input);
       return;
     }
-    commitPlayer(input);
+    askOrCommit(input);
   };
 
   const commitTeamOnly = (targetSideId: string) => {
@@ -243,14 +300,47 @@ export function ActionTargetPicker({
   const sentOffWhen =
     sentOffRed === undefined ? null : `${periodPrefix(sentOffRed.period, periodCount)}${formatMatchClock(sentOffRed.clockMs)}`;
 
-  let titleText = `${actionLabel} · 누구인가요?`;
+  let titleText = `${actionLabel} · ${TARGET_QUESTION[actionType] ?? '누구인가요?'}`;
   if (isSubstitution) {
     titleText = substitutionOut === null ? `${actionLabel} · 나가는 선수` : `${actionLabel} · 들어오는 선수`;
   }
+  if (teamFoulPending !== null) titleText = '팀 파울에도 넣을까요?';
+  // 이 단계에서 선수를 누르면 곧바로 저장되는가 — 교체 1단계와 퇴장 확인 중, 팀 파울 질문이 남은 카드는 아니다.
+  const asksTeamFoulNext = actionType === 'CARD' && teamFoulChoice !== undefined && teamFoulPending === null && sendOffPending === null;
+  const tapSaves = sentOffPending === null && !asksTeamFoulNext && (!isSubstitution || substitutionOut !== null);
+
+  const sendOffTitle =
+    sendOffPending === null
+      ? null
+      : sendOffPending.held === 1
+        ? '옐로 2장째라 퇴장이에요'
+        : `이미 옐로 ${sendOffPending.held}장이에요`;
+
+  const unknownPlayerButton = (side: GameSide) => {
+    const creditedSide = sides.find((candidate) => candidate.id !== side.id);
+    const ownGoalNote = `${creditedSide?.displayNameSnapshot ?? '상대 팀'} 득점으로 기록`;
+    return (
+      <button
+        type="button"
+        onClick={() => commitTeamOnly(side.id)}
+        aria-label={
+          actionType === 'OWN_GOAL'
+            ? `${side.displayNameSnapshot} 자책골 · ${ownGoalNote} (선수 모름)`
+            : `${side.displayNameSnapshot} · 선수 모름`
+        }
+        className="flex min-h-12 w-full flex-col items-center justify-center rounded-lg border border-dashed border-[var(--border)] px-2 py-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+      >
+        <span className="text-[length:var(--font-size-body-sm)] font-medium">선수 모름</span>
+        {actionType === 'OWN_GOAL' ? (
+          <span className="break-keep text-center text-[length:var(--font-size-caption)] font-normal">{ownGoalNote}</span>
+        ) : null}
+      </button>
+    );
+  };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-gray-900/50 p-0 sm:items-center sm:p-4"
+      className="tm-modal-scrim fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim-dark-32)] p-0 sm:items-center sm:p-4"
       onClick={onBackdropClick}
     >
       <div
@@ -258,27 +348,27 @@ export function ActionTargetPicker({
         role="dialog"
         aria-modal="true"
         aria-labelledby="action-target-picker-title"
-        className="flex max-h-[85vh] w-full max-w-[560px] flex-col rounded-t-2xl bg-[var(--card-surface)] pb-[var(--v1-shell-safe-bottom,0px)] shadow-[0_8px_32px_rgba(20,28,45,0.2)] sm:rounded-2xl"
+        className="tm-modal-panel flex max-h-[calc(100dvh-48px)] w-full max-w-[560px] flex-col rounded-t-2xl bg-[var(--card-surface)] pb-[var(--v1-shell-safe-bottom,0px)] shadow-[var(--shadow-modal)] sm:rounded-2xl"
       >
         <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
           <div>
             <h2 id="action-target-picker-title" className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">
-              {titleText}
+              {sendOffTitle ?? titleText}
             </h2>
             {isSubstitution && substitutionOut !== null ? (
-              <p className="mt-0.5 text-xs font-medium text-[var(--text-muted)]">
+              <p className="mt-0.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">
                 {participantIdentityName(substitutionOut.participant)} 선수와 교체
               </p>
             ) : null}
             {/* 액션 탭 시점을 얼린 값 — 선수를 고르는 동안 흘러가지 않는다. */}
-            <p className="mt-0.5 text-xs font-medium tabular-nums text-[var(--blue700)]" aria-live="polite">
-              {periodPrefix(frozen.period, periodCount) && `${periodPrefix(frozen.period, periodCount)}· `}{formatMatchClock(frozen.clockMs)} 시점 기록 (고정됨)
+            <p className="mt-0.5 text-[length:var(--font-size-caption)] font-medium tabular-nums text-[var(--blue700)]" aria-live="polite">
+              {periodPrefix(frozen.period, periodCount)}{formatMatchClock(frozen.clockMs)}로 기록돼요{tapSaves ? ' · 누르면 바로 저장돼요' : ''}
             </p>
           </div>
           <button
             type="button"
             onClick={onCancel}
-            aria-label="이벤트 기록 취소"
+            aria-label="기록 그만두기"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-body)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
           >
             <X size={18} aria-hidden="true" />
@@ -286,16 +376,45 @@ export function ActionTargetPicker({
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          {sentOffPending !== null ? (
+          {sendOffPending !== null ? (
+            sendOffPending.held === 1 && teamFoulChoice !== undefined ? (
+              <TeamFoulQuestion
+                sendsOff
+                summary={pickedSummary(actionLabel, sendOffPending.participant)}
+                otherFouls={teamFoulChoice.foulsOf(sendOffPending.sideId)}
+                onBack={() => setSendOffPending(null)}
+                onSelect={(teamFoul) => commitPlayer(sendOffPending, { teamFoul })}
+              />
+            ) : (
+              <SendOffPanel
+                summary={pickedSummary(sendOffPending.held === 1 ? actionLabel : '레드카드', sendOffPending.participant)}
+                message={
+                  sendOffPending.held === 1
+                    ? '옐로카드와 레드카드를 함께 기록해요.'
+                    : `옐로를 더 넣을 수 없어요. 빠진 퇴장을 레드카드로 기록해요.${teamFoulChoice === undefined ? '' : ' 이 레드는 팀 파울로 세지 않아요.'}`
+                }
+                onBack={() => setSendOffPending(null)}
+                onConfirm={() => commitPlayer(sendOffPending, sendOffPending.held === 1 ? {} : { card: 'RED' })}
+              />
+            )
+          ) : teamFoulPending !== null && teamFoulChoice !== undefined ? (
+            <TeamFoulQuestion
+              summary={pickedSummary(actionLabel, teamFoulPending.participant)}
+              otherFouls={teamFoulChoice.foulsOf(teamFoulPending.sideId)}
+              onBack={() => setTeamFoulPending(null)}
+              onSelect={(teamFoul) => commitPlayer(teamFoulPending, { teamFoul })}
+            />
+          ) : sentOffPending !== null ? (
             <SentOffConfirmPanel
               playerName={participantIdentityName(sentOffPending.participant)}
               sentOffWhen={sentOffWhen}
               noun={recordNounOf({ type: actionType, payload })}
+              blocked={actionType === 'CARD' && cardColor !== undefined && cardBlocked?.(sentOffPending.participant.id, cardColor) === true}
               onBack={() => setSentOffPending(null)}
               onContinue={() => {
                 const chosen = sentOffPending;
                 setSentOffPending(null);
-                commitPlayer(chosen);
+                askOrCommit(chosen);
               }}
             />
           ) : isSubstitution ? (
@@ -311,7 +430,7 @@ export function ActionTargetPicker({
             ) : (
               <div className="flex flex-col gap-3">
                 {remainingSubstitutionsLabel(substitutionOut.sideId) ? (
-                  <p className="text-xs font-semibold text-[var(--text-muted)]">
+                  <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">
                     {remainingSubstitutionsLabel(substitutionOut.sideId)}
                   </p>
                 ) : null}
@@ -325,7 +444,7 @@ export function ActionTargetPicker({
                   filterParticipantIds={
                     onPitchParticipantIds &&
                       new Set(
-                        (lineups.find((lineup) => lineup.sideId === substitutionOut.sideId)?.participants ?? [])
+                        rosterForSide(lineups, substitutionOut.sideId)
                           .filter((participant) => !onPitchParticipantIds.has(participant.id))
                           .filter((participant) => !substitutionOutParticipantIds?.has(participant.id))
                           .map((participant) => participant.id),
@@ -338,36 +457,26 @@ export function ActionTargetPicker({
               </div>
             )
           ) : (
-            <LineupGrid
-              sides={sides}
-              lineups={lineups}
-              onSelectPlayer={selectPlayer}
-              sentOffParticipantIds={sentOffParticipantIds}
-              lineupPositions={lineupPositions}
-            />
+            <>
+              {actionType === 'OWN_GOAL' ? (
+                <p
+                  role="note"
+                  className="tm-on-tint mb-3 rounded-xl border border-[var(--tint-orange-border)] bg-[var(--tint-orange)] px-3 py-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--orange700)]"
+                >
+                  자책골 넣은 팀 선수를 선택하면 반대 팀에 +1점이 기록돼요
+                </p>
+              ) : null}
+              <LineupGrid
+                layout="columns"
+                sides={sides}
+                lineups={lineups}
+                onSelectPlayer={selectPlayer}
+                sentOffParticipantIds={sentOffParticipantIds}
+                lineupPositions={lineupPositions}
+                renderSideFooter={allowTeamOnly ? unknownPlayerButton : undefined}
+              />
+            </>
           )}
-
-          {allowTeamOnly && sentOffPending === null ? (
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {sides.map((side) => {
-                const creditedSide = sides.find((candidate) => candidate.id !== side.id);
-                return (
-                  <button
-                    key={side.id}
-                    type="button"
-                    onClick={() => commitTeamOnly(side.id)}
-                    className="min-h-[44px] rounded-lg border border-dashed border-[var(--border)] px-3 text-sm font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
-                  >
-                    {actionType === 'OWN_GOAL'
-                      ? `${side.displayNameSnapshot} 자책골 · ${creditedSide?.displayNameSnapshot ?? '상대 팀'} 득점으로 기록`
-                      : actionType === 'GOAL'
-                        ? `${side.displayNameSnapshot} · 익명 골로 기록`
-                        : `${side.displayNameSnapshot} · 선수 지정 없이 기록`}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
         </div>
       </div>
     </div>

@@ -2,14 +2,14 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { V1PushPlatform } from '@prisma/client';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { FcmAccessTokenProvider } from './fcm-access-token-provider';
-import { NativePushAdapter, NativeDeliverySummary, NativePushPayload, PushTarget } from './native-push.types';
+import { NativePushAdapter, NativeDeliverySummary, NativePushPayload, PUSH_REQUEST_TIMEOUT_MS, PushTarget } from './native-push.types';
 import { PushDeviceService } from './push-device.service';
 import { resolvePushEnvironment } from './push-environment';
 
 const PERMANENT_TOKEN_ERRORS = new Set(['UNREGISTERED', 'SENDER_ID_MISMATCH']);
 const FCM_HTTP_CONCURRENCY = 50;
 
-type DeliveryOutcome = 'delivered' | 'permanent' | 'transient';
+type DeliveryOutcome = 'delivered' | 'permanent' | 'transient' | 'aborted';
 
 @Injectable()
 export class FcmPushService implements NativePushAdapter, OnModuleInit {
@@ -50,20 +50,22 @@ export class FcmPushService implements NativePushAdapter, OnModuleInit {
     this.accessTokens = new FcmAccessTokenProvider(privateKey!, clientEmail!);
   }
 
-  async send(devices: PushTarget[], payload: NativePushPayload): Promise<NativeDeliverySummary> {
+  async send(devices: PushTarget[], payload: NativePushPayload, signal?: AbortSignal): Promise<NativeDeliverySummary> {
     if (!this.isConfigured) return { devices: 0, delivered: 0, failed: 0, disabled: true };
     if (devices.length === 0) return { devices: 0, delivered: 0, failed: 0, disabled: false };
 
     const successfulIds: string[] = [];
     const permanentFailureIds: string[] = [];
     const transientFailureIds: string[] = [];
+    let aborted = 0;
     for (let offset = 0; offset < devices.length; offset += FCM_HTTP_CONCURRENCY) {
       const group = devices.slice(offset, offset + FCM_HTTP_CONCURRENCY);
-      const outcomes = await Promise.all(group.map((device) => this.deliver(device, payload)));
+      const outcomes = await Promise.all(group.map((device) => this.deliver(device, payload, signal)));
       outcomes.forEach((outcome, index) => {
         const id = group[index]!.id;
         if (outcome === 'delivered') successfulIds.push(id);
         else if (outcome === 'permanent') permanentFailureIds.push(id);
+        else if (outcome === 'aborted') aborted += 1;
         else transientFailureIds.push(id);
       });
     }
@@ -80,7 +82,7 @@ export class FcmPushService implements NativePushAdapter, OnModuleInit {
       }, 'FCM device failure state update failed');
     });
 
-    const failed = permanentFailureIds.length + transientFailureIds.length;
+    const failed = permanentFailureIds.length + transientFailureIds.length + aborted;
     if (failed > 0) {
       this.logger.warn({ deviceCount: devices.length, failureCount: failed },
         'Android FCM HTTP delivery partially failed');
@@ -91,37 +93,46 @@ export class FcmPushService implements NativePushAdapter, OnModuleInit {
   private async deliver(
     device: PushTarget,
     payload: NativePushPayload,
+    signal: AbortSignal | undefined,
     authorizationRetry = false,
   ): Promise<DeliveryOutcome> {
     try {
+      if (signal?.aborted) return 'aborted';
       const accessToken = await this.accessTokens!.current();
+      if (signal?.aborted) return 'aborted';
       const endpoint = 'https://fcm.googleapis.com/v1/projects/'
         + encodeURIComponent(this.projectId!) + '/messages:send';
+      const timeout = AbortSignal.timeout(PUSH_REQUEST_TIMEOUT_MS);
       const response = await fetch(endpoint, {
         method: 'POST',
+        signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
         headers: { authorization: 'Bearer ' + accessToken, 'content-type': 'application/json' },
         body: JSON.stringify({
-          message: {
-            token: device.token,
-            notification: { title: payload.title, body: payload.body ?? '' },
-            data: {
-              notificationId: payload.notificationId,
-              route: payload.route ?? '/notifications',
-            },
-            android: {
-              priority: 'high',
-              notification: {
-                channel_id: 'teameet_general',
-                tag: payload.notificationId,
+          message: payload.dataOnly
+            // 경기 중 점수 갱신이라 높은 우선순위 — 일반 우선순위는 절전 중인 폰에서 늦게 도착해 1분 예비 갱신에 의존하게 된다.
+            // 상태가 바뀔 때만 보내고(10초 틱의 지문 비교), 받은 앱은 실시간 카드·위젯을 바꾼다.
+            ? { token: device.token, data: payload.dataOnly, android: { priority: 'high' } }
+            : {
+                token: device.token,
+                notification: { title: payload.title, body: payload.body ?? '' },
+                data: {
+                  notificationId: payload.notificationId,
+                  route: payload.route ?? '/notifications',
+                },
+                android: {
+                  priority: 'high',
+                  notification: {
+                    channel_id: 'teameet_general',
+                    tag: payload.notificationId,
+                  },
+                },
               },
-            },
-          },
         }),
       });
       if (response.ok) return 'delivered';
       if (response.status === 401 && !authorizationRetry) {
         this.accessTokens!.invalidate(accessToken);
-        return this.deliver(device, payload, true);
+        return this.deliver(device, payload, signal, true);
       }
       const errorCode = await this.errorCode(response);
       if (PERMANENT_TOKEN_ERRORS.has(errorCode)) return 'permanent';
@@ -129,6 +140,7 @@ export class FcmPushService implements NativePushAdapter, OnModuleInit {
         'FCM HTTP request was rejected');
       return 'transient';
     } catch (error) {
+      if (signal?.aborted) return 'aborted';
       this.logger.warn({ deviceId: device.id, err: error }, 'FCM HTTP request failed');
       return 'transient';
     }

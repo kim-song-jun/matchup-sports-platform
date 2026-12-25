@@ -1,10 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useV1AuthMe, useV1ChatRooms, useV1Home } from '@/hooks/use-v1-api';
+import { useToast } from '@/components/v1-ui/toast';
+import { useV1ChatRooms, useV1Home } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { useV1ChatListSocket } from '@/hooks/use-v1-realtime-socket';
-import { hasMemberAccessHint, useMemberAccessStatus } from '@/hooks/use-member-access';
+import { hasMemberAccessHint, useMemberAccessExpected, useMemberAccessStatus } from '@/hooks/use-member-access';
 import { v1Post } from '@/lib/api-client';
 import { trackEvent } from '@/lib/analytics';
 import { observeHomeNavigation } from '@/lib/home-analytics';
@@ -12,10 +14,14 @@ import { buildPhoneVerifyHref } from '@/components/auth/phone-verification/phone
 import { buildActivityProfileHref } from '@/lib/activity-profile-required';
 import type { V1ResolveLocationResponse } from '@/types/api';
 import { HomePageView } from './home-page';
-import { EMPTY_WEATHER, toHomeChatRooms, toHomeModel, withoutHomeContent } from './home-client-model';
+import { EMPTY_WEATHER, getIdleWeather, toHomeChatRooms, toHomeModel, withoutHomeContent } from './home-client-model';
 import type { HomeViewModel } from './home.types';
 import { getHomeViewModel } from './home.view-model';
+import { useHomeHoldExpired } from './use-home-block-height';
 import { useRecordConsentNudge } from './use-record-consent-nudge';
+import { HOME_CHAT_ROW_LIMIT, refreshHomeBlockHeights, SESSION_ATTRIBUTE, writeHomeTopCardsMemory, type HomeTopCardsMemory } from '@/lib/home-layout-hint';
+import { hasStoredV1Session } from '@/lib/session-storage';
+import { writeTeamsMyTeamsMemory } from '@/lib/teams-my-teams-hint';
 import { decideHomeBanners } from '@/lib/home-banner-policy';
 import { usePendingReviewsSummary } from '@/components/tournaments/pending-review-card';
 
@@ -30,12 +36,28 @@ export function HomePageClient() {
   const query = useV1Home();
   const isAuthenticated = query.data?.viewer?.authenticated === true;
   const onboardingCompleted = query.data?.viewer?.onboardingStatus === 'completed';
-  const authMe = useV1AuthMe({ enabled: isAuthenticated });
-  const memberAccess = useMemberAccessStatus();
+  // 요청을 켤지는 마운트 뒤 읽은 세션 힌트로 정한다(서버 렌더에는 저장소가 없다). 화면 모양은 <html> 속성 CSS 가 정한다.
+  const [sessionHint, setSessionHint] = useState<boolean | null>(null);
+  useEffect(() => {
+    const hint = hasStoredV1Session();
+    setSessionHint(hint);
+    // 첫 페인트 스크립트는 문서를 처음 열 때만 돈다 — 다른 탭에서 로그인·로그아웃한 뒤 이 탭에서 홈으로 넘어오면 속성이 낡아 있다.
+    document.documentElement.setAttribute(SESSION_ATTRIBUTE, hint ? 'member' : 'guest');
+  }, []);
+  useLayoutEffect(() => {
+    if (hasStoredV1Session()) refreshHomeBlockHeights();
+  }, []);
+  // 로그인만 알면 되는 요청은 홈 응답을 기다리지 않고 세션 힌트로 바로 출발한다. 응답이 오면 응답이 이긴다.
+  const signedIn = query.data ? isAuthenticated : sessionHint === true;
+  const authPending = !query.data;
+  const authMe = useV1AuthMe({ enabled: signedIn });
+  const memberAccess = useMemberAccessStatus({ enabled: useMemberAccessExpected() });
   const [memberAccessHint, setMemberAccessHint] = useState(false);
   useEffect(() => { setMemberAccessHint(hasMemberAccessHint()); }, []);
   const chatRestricted = memberAccessHint || memberAccess.data?.active === true;
-  const chatRooms = useV1ChatRooms({ enabled: isAuthenticated && !chatRestricted });
+  // 힌트만 보고 먼저 부르므로 쿠키가 만료됐으면 401 이 온다 — 예상한 답이라 오류로 보고하지 않는다(힌트는 앱 셸 게이트가 지운다).
+  // The unread badge sums these rows, so ask for the server's largest page instead of its default 20.
+  const chatRooms = useV1ChatRooms({ enabled: signedIn && !chatRestricted, expectUnauthenticated: !query.data }, { limit: 50 });
   useV1ChatListSocket(isAuthenticated);
   const {
     weather,
@@ -43,9 +65,12 @@ export function HomePageClient() {
     refreshing: weatherRefreshing,
     refresh: refreshWeather,
   } = useCurrentLocationWeather();
-  const recordConsentNudge = useRecordConsentNudge({
+  const { showToast, toast } = useToast();
+  const recordConsent = useRecordConsentNudge({
     enabled: isAuthenticated && onboardingCompleted,
     userId: authMe.data?.user.id ?? null,
+    onGranted: () => showToast('공개했어요 · 설정의 경기 기록 공개에서 언제든 끌 수 있어요'),
+    onDeclined: () => showToast('공개하지 않기로 했어요. 설정에서 바꿀 수 있어요'),
   });
 
   // 인증을 마칠 때까지 계속 보이는 상시 배너 — 닫을 수 있게 두면 한 번 닫은 사용자는
@@ -72,16 +97,41 @@ export function HomePageClient() {
   // 자리를 내주면 그 방문엔 유도 배너가 하나도 안 보이므로, 같은 훅으로 총계를 먼저
   // 확인한다(React Query 가 dedupe 하므로 요청은 늘지 않는다).
   const pendingReviews = usePendingReviewsSummary();
+  const pendingReviewsKnown = !pendingReviews.loading;
+  const recordConsentKnown = !authMe.isPending && !recordConsent.pending;
+  // 홈 응답 뒤에도 맨 위 카드를 정하는 답이 남아 있으면 자리표시를 두고 기다린다. 상한을 넘기면 온 답만으로 그린다.
+  const topCardsUnknown = isAuthenticated && !(pendingReviewsKnown && recordConsentKnown);
+  const holdExpired = useHomeHoldExpired(topCardsUnknown);
+  const holdTopCards = topCardsUnknown && !holdExpired;
   const teamActivity = query.data?.teamActivity ?? null;
   const bannerDecision = decideHomeBanners({
     phoneVerify: phoneVerifyNudge !== undefined || activityProfileNudge !== undefined,
-    teamInvitation: Boolean(teamActivity?.pendingInvitations),
-    joinRequests: Boolean(teamActivity?.pendingJoinRequests),
-    recordConsent: recordConsentNudge !== undefined,
-    pendingReviews: pendingReviews.total > 0,
+    teamInvitation: authPending ? 'unknown' : Boolean(teamActivity?.pendingInvitations),
+    joinRequests: authPending ? 'unknown' : Boolean(teamActivity?.pendingJoinRequests),
+    recordConsent: holdTopCards && !recordConsentKnown ? 'unknown' : recordConsent.nudge !== undefined,
+    pendingReviews: holdTopCards && !pendingReviewsKnown ? 'unknown' : pendingReviews.total > 0,
   });
 
-  const chatStatus: HomeViewModel['chatStatus'] = chatRestricted ? 'restricted' : !isAuthenticated ? 'ready' : chatRooms.isPending ? 'loading' : chatRooms.isError ? 'error' : 'ready';
+  const canRememberLayout = isAuthenticated && !topCardsUnknown;
+  const topCards: HomeViewModel['topCards'] = authPending || holdTopCards ? 'pending' : canRememberLayout ? 'settled' : undefined;
+  const shownNextGame = Boolean(teamActivity?.nextGame);
+  const shownNudgeShape = nudgeSkeletonShape(bannerDecision.nudge, pendingReviews.eventRemaining > 0 && pendingReviews.tournamentItems.length > 0);
+  useEffect(() => {
+    if (canRememberLayout) writeHomeTopCardsMemory({ nextGame: shownNextGame, pendingReviews: shownNudgeShape });
+  }, [canRememberLayout, shownNextGame, shownNudgeShape]);
+  // 팀 목록의 「내 팀」 줄 자리도 여기서 기억한다 — 대개 홈을 먼저 열어서, 이 기기의 첫 팀 목록도 자리를 잡고 뜬다.
+  // `teamActivity` 가 null 이면 팀이 없는 게 아니라 서버가 계산하지 못한 것이라 기억을 바꾸지 않는다.
+  const hasTeam = isAuthenticated ? teamActivity?.hasTeam : undefined;
+  useEffect(() => {
+    if (hasTeam !== undefined) writeTeamsMyTeamsMemory(hasTeam);
+  }, [hasTeam]);
+  // 채팅 줄 수는 방 목록이 실제로 도착했을 때만 기억한다 — 조회가 실패하거나 제한된 계정은 「방이 0개」가 아니다.
+  const shownChatRooms = chatRooms.data ? Math.min(chatRooms.data.items.length, HOME_CHAT_ROW_LIMIT) : null;
+  useEffect(() => {
+    if (isAuthenticated && !chatRestricted && shownChatRooms !== null) writeHomeTopCardsMemory({ chatRooms: shownChatRooms });
+  }, [isAuthenticated, chatRestricted, shownChatRooms]);
+
+  const chatStatus: HomeViewModel['chatStatus'] = chatRestricted ? 'restricted' : !(signedIn || authPending) ? 'ready' : chatRooms.isPending ? 'loading' : chatRooms.isError ? 'error' : 'ready';
   const chatRoomSummaries = !chatRestricted && chatRooms.data?.items ? toHomeChatRooms(chatRooms.data.items) : [];
   const nonDataFallback = withoutHomeContent(fallback);
 
@@ -91,6 +141,8 @@ export function HomePageClient() {
         <HomePageView
           model={{
             ...nonDataFallback,
+            // 홈 요약이 실패해도 채팅은 세션 힌트로 따로 온다 — 로그인한 사람에게 손님 안내를 띄우지 않는다.
+            signedOut: !signedIn,
             network: true,
             hasNewNotification: false,
             chatUnreadCount,
@@ -122,17 +174,25 @@ export function HomePageClient() {
                 weatherPermission,
                 weatherRefreshing,
                 refreshWeather,
-                recordConsentNudge,
+                recordConsentNudge: recordConsent.nudge,
                 bannerDecision,
+                topCards,
                 phoneVerifyNudge,
                 activityProfileNudge,
                 chatRetry: () => void chatRooms.refetch(),
               }
-            : { ...nonDataFallback, statsLoading: true, chatUnreadCount, chatStatus, chatRooms: chatRoomSummaries, weather: weather ?? EMPTY_WEATHER, weatherPermission, weatherRefreshing, refreshWeather, phoneVerifyNudge, activityProfileNudge, chatRetry: () => void chatRooms.refetch() }
+            : { ...nonDataFallback, statsLoading: true, authPending, bannerDecision, topCards, chatUnreadCount, chatStatus, chatRooms: chatRoomSummaries, weather: weather ?? EMPTY_WEATHER, weatherPermission, weatherRefreshing, refreshWeather, phoneVerifyNudge, activityProfileNudge, chatRetry: () => void chatRooms.refetch() }
         }
       />
+      {toast}
     </>
   );
+}
+
+/** 지금 뜬 유도 배너와 같은 높이의 뼈대. 기록 공개 카드는 더 길지만 윗부분이 `double` 과 같고, 모자란 높이는 재어 둔 값이 채운다. */
+function nudgeSkeletonShape(nudge: HomeViewModel['bannerDecision']['nudge'], bothReviewKinds: boolean): HomeTopCardsMemory['pendingReviews'] {
+  if (nudge === null || nudge === 'undecided') return null;
+  return nudge === 'recordConsent' || (nudge === 'pendingReviews' && bothReviewKinds) ? 'double' : 'single';
 }
 
 function useCurrentLocationWeather() {
@@ -220,7 +280,7 @@ function useCurrentLocationWeather() {
               wind: roundOne(current.wind_speed_10m),
               feelsLike: Math.round(current.apparent_temperature),
               icon: weatherCodeIcon(current.weather_code),
-              status: region ? '현재 위치 기준' : '현재 위치 기준 · 지역 확인 전',
+              status: region ? '현재 위치 기준' : undefined,
             });
           }
         } catch {
@@ -254,13 +314,6 @@ function useCurrentLocationWeather() {
     refreshing,
     refresh: () => void refresh(),
   };
-}
-
-function getIdleWeather(permission: NonNullable<HomeViewModel['weatherPermission']>): HomeViewModel['weather'] {
-  if (permission === 'denied') return { city: '내 위치', temp: '-', cond: '위치 사용이 꺼져 있어요', wind: '-' };
-  if (permission === 'unsupported') return { city: '내 위치', temp: '-', cond: '위치 기능을 지원하지 않아요', wind: '-' };
-  if (permission === 'granted') return { city: '내 위치', temp: '-', cond: '날씨를 확인해 주세요', wind: '-' };
-  return { city: '내 위치', temp: '-', cond: '위치 확인이 필요해요', wind: '-' };
 }
 
 type OpenMeteoCurrentWeatherResponse = {

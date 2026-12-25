@@ -4,7 +4,10 @@ import { useV1DataSource } from '@/components/providers/v1-data-source';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { v1Get, v1Post } from '@/lib/api-client';
-import { publicGameRecordsKeys } from '@/components/public-game-records/use-public-game-records';
+import { publicGameRecordsKeys } from '@/components/public-game-records/public-game-records-keys';
+import { mergeByFixtureId } from '@/lib/merge-board-pages';
+import { OPERATIONS_BOARD_PAGE_LIMIT, readOperationsBoardPages } from '@/lib/operations-board-pages';
+import { OPERATIONS_BOARD_POLL_INTERVAL_MS } from '@/lib/operations-board-polling';
 import { v1Keys } from '@/lib/query-keys';
 import { randomUuid } from '@/lib/uuid';
 import type { GameActorRole as FullGameActorRole, GamePeriod, GamePeriodDuration } from '@/types/game-operations';
@@ -181,6 +184,8 @@ export type TournamentOperationsBoardItem = {
   awayRegistrationId: string | null;
   scheduledAt: string | null;
   currentScore: GameResultScore | null;
+  /** 공식 결과 포인터의 상태(`OFFICIAL`·`VOID`). 확정 결과가 없으면 `null`. */
+  currentRevisionState?: string | null;
   warnings: TournamentOperationsBoardWarning[];
   version: number | null;
   revisionId: string | null;
@@ -210,41 +215,40 @@ export const resultReviewKeys = {
 /**
  * 보드 API 한 페이지 상한(100)에서 멈추면 101번째 경기부터 검토·정정 목록과 `?fixtureId=` 딥링크에서
  * 사라져 어드민이 그 결과를 고칠 수 없다 — 다음 커서가 없을 때까지 읽어 한 목록으로 합친다.
+ * 커서가 없거나, 이미 쓴 커서가 다시 오거나, 빈 페이지가 오면 거기서 멈춘다.
  */
 async function fetchAllEndedFixtures(tournamentId: string): Promise<TournamentOperationsBoardResponse> {
   const path = `/tournament-ops/tournaments/${encodeURIComponent(tournamentId)}/operations`;
-  const items: TournamentOperationsBoardItem[] = [];
-  const liveWarnings: TournamentOperationsBoardResponse['liveWarnings'] = [];
-  let cursor: string | null = null;
-  let page: TournamentOperationsBoardResponse;
-  do {
-    page = await v1Get<TournamentOperationsBoardResponse>(path, {
+  const pages = await readOperationsBoardPages((cursor) =>
+    v1Get<TournamentOperationsBoardResponse>(path, {
       status: 'ENDED',
-      limit: 100,
+      limit: OPERATIONS_BOARD_PAGE_LIMIT,
       ...(cursor === null ? {} : { cursor }),
-    });
-    items.push(...page.items);
-    liveWarnings.push(...page.liveWarnings);
-    cursor = page.nextCursor;
-  } while (cursor !== null);
-  return { ...page, items, liveWarnings, nextCursor: null };
+    }),
+  );
+  return {
+    ...pages[pages.length - 1],
+    items: mergeByFixtureId(pages.flatMap((page) => page.items)),
+    liveWarnings: mergeByFixtureId(pages.flatMap((page) => page.liveWarnings)),
+    nextCursor: null,
+  };
 }
 
 /**
  * Ended fixtures for a tournament, via the Task 18 operations board
  * (`GET /tournament-ops/tournaments/:tournamentId/operations?status=ENDED`).
- * A "review" candidate is `gameState === 'ENDED' && revisionId === null`
- * (nothing officialized yet) or carries `RESULT_REVIEW_OVERDUE`; a
- * "correction" candidate is `revisionId !== null` (has an official result).
- * Pages filter this same list for their own purpose -- see
- * `components/tournament-result-review/fixture-picker-list.tsx`.
+ * A "pending" candidate is `gameState === 'ENDED' && revisionId === null`
+ * (nothing officialized yet) or carries `RESULT_REVIEW_OVERDUE`; the rest with
+ * `revisionId !== null` are confirmed. See `components/tournament-ops/result-partition.ts`.
  */
-export function useTournamentEndedFixtures(tournamentId: string) {
+export function useTournamentEndedFixtures(tournamentId: string, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: resultReviewKeys.board(tournamentId, 'ENDED'),
     queryFn: () => fetchAllEndedFixtures(tournamentId),
-    enabled: Boolean(tournamentId),
+    enabled: Boolean(tournamentId) && (options?.enabled ?? true),
     staleTime: 15_000,
+    // 보드 카드가 「결과 확정 대기」로 바뀌는 주기와 같다 — 메뉴 숫자와 결과 목록이 보드보다 늦지 않게.
+    refetchInterval: OPERATIONS_BOARD_POLL_INTERVAL_MS,
   });
 }
 
@@ -418,7 +422,6 @@ export function useOfficializeResultRevision(gameId: string, tournamentId?: stri
 }
 
 export type VoidResultInput = {
-  resetToScheduled?: boolean;
   revisionId: string;
   expectedVersion: number;
   reason: string;
@@ -437,7 +440,7 @@ export function useVoidResultRevision(gameId: string, tournamentId?: string) {
     mutationFn: (input: VoidResultInput) =>
       postGameCommand<GameRevisionMutationResult>(
         `/games/${encodeURIComponent(gameId)}/result-revisions/${encodeURIComponent(input.revisionId)}/void`,
-        { expectedVersion: input.expectedVersion, reason: input.reason, ...(input.resetToScheduled ? { resetToScheduled: true } : {}) },
+        { expectedVersion: input.expectedVersion, reason: input.reason, confirmationText: '결과 무효', resetToScheduled: true },
       ),
     onSuccess: () => invalidateGame(queryClient, gameId, tournamentId),
   });

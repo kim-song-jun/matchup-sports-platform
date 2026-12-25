@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { browserAppRoute } from '@/lib/app-route';
+import { closeOverlayThenNavigate } from '@/lib/overlay-history';
 import { subscribePhoneVerificationRequired } from '@/lib/phone-verification-required';
 import { PHONE_VERIFY_PATH, buildPhoneVerifyHref } from './phone-verify-route';
 
@@ -32,16 +33,18 @@ export function PhoneVerificationRequiredModal() {
   );
 
   const handleConfirm = () => {
-    setOpen(false);
     const returnTo = `${window.location.pathname}${window.location.search}`;
-    window.location.assign(browserAppRoute(buildPhoneVerifyHref(returnTo)));
+    const href = browserAppRoute(buildPhoneVerifyHref(returnTo));
+    // 닫기가 모달 히스토리 항목을 back 으로 걷는다 — 그 전에 assign 하면 그 back 이 이동을 취소한다.
+    void closeOverlayThenNavigate(() => setOpen(false), () => window.location.assign(href));
   };
 
   return (
     <ConfirmModal
       open={open}
+      topmost
       title="휴대폰 본인인증이 필요해요"
-      message="안전한 이용을 위해 본인인증을 마쳐야 신청·등록 같은 기능을 쓸 수 있어요. 1분이면 끝나요."
+      message="신청·등록 전에 한 번, 1분이면 끝나요."
       confirmLabel="인증하러 가기"
       cancelLabel="나중에"
       onConfirm={handleConfirm}

@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatListPageClient, ChatRoomPageClient } from '@/components/community/community-api-clients';
 import { createV1QueryClient } from '@/lib/query-client';
+import { v1Keys } from '@/lib/query-keys';
 import type { V1ChatRoomDetail } from '@/types/api';
 import {
   api, archived, deferredMatchCategoryHandler, failedRead, matchRoom, message, messages, room,
@@ -56,8 +57,10 @@ const server = setupServer(
       roomId: room.roomId, roomType: room.roomType, title: serverTitle, status: room.status,
       teamContact: room.teamContact, linkedTarget: room.linkedTarget,
       composer: { canSend: true, blockedReason: null },
+      canLeave: false,
+      leaveBlockedReason: 'TEAM_CHAT_LEAVE_NOT_ALLOWED',
       me: { participantId: 'participant-1', status: 'active', pinned: serverPinned,
-        mutedUntil: null, lastReadMessageId: message.messageId }, participants: [],
+        mutedUntil: null, lastReadMessageId: message.messageId },
     };
     return HttpResponse.json({ status: 'success', data });
   }),
@@ -75,6 +78,8 @@ function renderConsumer(children: ReactNode) {
   const client = createV1QueryClient();
   const defaults = client.getDefaultOptions();
   client.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, staleTime: Infinity, retry: false } });
+  // The signed-in viewer is known, as when the app shell fetched it; a chat room sends nothing until it is.
+  client.setQueryData(v1Keys.authMe(), { user: { id: 'user-1' } });
   clients.push(client);
   return { ...render(<QueryClientProvider client={client}>{children}</QueryClientProvider>), client };
 }
@@ -108,6 +113,7 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class {
     constructor(callback: () => void) { resizeThread = callback; }
     observe() {}
+    unobserve() {}
     disconnect() {}
   });
   focusManager.setFocused(undefined);
@@ -196,18 +202,20 @@ describe('chat list refresh failure with cached rooms', () => {
     server.use(deferredMatchCategoryHandler((release) => { releaseFiltered = release; }));
     const { container, client } = renderConsumer(<ChatListPageClient />);
     const pane = mobilePane(container);
-    await waitFor(() => expect(pane.getByRole('button', { name: '전체 50' })).toBeVisible());
+    await waitFor(() => expect(pane.getByRole('button', { name: '전체 50+' })).toBeVisible());
     await waitFor(() => expect(client.isFetching()).toBe(0));
 
     // When: the category's first actual HTTP response remains pending without fallback rows.
     fireEvent.click(pane.getByRole('button', { name: /^개인매치(?: \d+)?$/ }));
     await waitFor(() => expect(releaseFiltered).toBeTypeOf('function'));
 
-    // Then: the list stays undecided until the server returns its real category rows.
+    // Then: the list and the chip's count stay undecided until the server returns its real category rows.
+    expect(pane.getByRole('button', { name: /^개인매치/ })).toHaveTextContent(/^개인매치$/);
     expect(pane.queryByText('개인매치 채팅방이 없어요')).not.toBeInTheDocument();
     expect(pane.queryByRole('link', { name: '매치 찾아보기' })).not.toBeInTheDocument();
     await act(async () => { releaseFiltered?.(); });
     await waitFor(() => expect(pane.getByText(matchRoom.title)).toBeVisible());
+    expect(pane.getByRole('button', { name: '개인매치 1' })).toBeVisible();
     expect(pane.queryByText('개인매치 채팅방이 없어요')).not.toBeInTheDocument();
     expect(pane.queryByRole('link', { name: '매치 찾아보기' })).not.toBeInTheDocument();
   });

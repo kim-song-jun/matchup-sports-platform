@@ -1,5 +1,5 @@
-export type StageSource = { poolKey: string; rank: number; comparisonPoolKeys?: string[]; comparisonPosition?: number };
-export type StagePool = { key: string; name: string; format: 'league' | 'knockout'; capacity: number; legs: 1 | 2; sources: StageSource[]; thirdPlace?: boolean; overallRankStart?: number; seeding?: 'fixed' | 'cross_group_top_three'; sixTeamFinalBye?: boolean; sixTeamDirectFinalOrder?: Array<'goals_for' | 'goal_difference' | 'fewest_goals_against'> };
+export type StageSource = { poolKey: string; rank: number; directEntry?: boolean; comparisonPoolKeys?: string[]; comparisonPosition?: number };
+export type StagePool = { key: string; name: string; format: 'league' | 'knockout'; capacity: number; legs: 1 | 2; sources: StageSource[]; thirdPlace?: boolean; knockoutStopAt?: number; overallRankStart?: number; seeding?: 'fixed' | 'cross_group_top_three'; sixTeamFinalBye?: boolean; sixTeamDirectFinalOrder?: Array<'goals_for' | 'goal_difference' | 'fewest_goals_against'> };
 export type CompetitionStage = { key: string; name: string; pools: StagePool[] };
 export type StagePlan = { version: 1; stages: CompetitionStage[]; autoAdvance?: boolean };
 export type StagePoolView = StagePool & {

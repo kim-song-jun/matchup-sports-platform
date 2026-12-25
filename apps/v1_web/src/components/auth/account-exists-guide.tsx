@@ -7,7 +7,6 @@ import { usableWithdrawalDate } from '@/lib/withdrawal-grace';
 import { AppleLoginButton } from './apple-login-button';
 import { AUTH_NOTICE_STAGE, AuthFrame } from './auth-page';
 import { buildKakaoAuthUrl } from './auth.view-model';
-import { ACCOUNT_CONFLICT_PATH, buildAccountConflictPath } from './login-recovery-route';
 import { KakaoLoginButton } from './kakao-login-button';
 import { RecycledNumberHelp } from './recycled-number-help';
 import { LINK_TOKEN_WINDOW_MINUTES, linkProviderLabel, settingsLinkInstruction } from './sign-in-then-link-copy';
@@ -69,8 +68,8 @@ export function AccountExistsGuide({ provider, redirectPath }: { provider: V1Lin
   const hasWays = usableWithdrawalDate(withdrawalPendingUntil) !== null;
   const redirectQuery = redirectPath ? `redirect=${encodeURIComponent(redirectPath)}` : '';
   const emailHref = redirectQuery ? `/login/email?${redirectQuery}` : '/login/email';
-  const guidePath = provider ? buildAccountConflictPath(provider, redirectPath) : ACCOUNT_CONFLICT_PATH;
-  const recoveryQuery = [`from=${encodeURIComponent(guidePath)}`, redirectQuery].filter(Boolean).join('&');
+  const findAccountHref = redirectQuery ? `/auth/find-account?${redirectQuery}` : '/auth/find-account';
+  const resetPasswordHref = `/auth/find-account?mode=reset-password${redirectQuery ? `&${redirectQuery}` : ''}`;
   const kakaoHref = buildKakaoAuthUrl();
 
   return (
@@ -86,8 +85,8 @@ export function AccountExistsGuide({ provider, redirectPath }: { provider: V1Lin
             <KakaoLoginButton className="tm-btn tm-btn-lg tm-btn-block tm-auth-kakao tm-pressable" href={kakaoHref} />
           ) : null}
           <div className="tm-auth-guide-links">
-            <Link className="tm-btn tm-btn-sm tm-btn-ghost" href={`/auth/find-account?${recoveryQuery}`}>계정 찾기</Link>
-            <Link className="tm-btn tm-btn-sm tm-btn-ghost" href={`/auth/find-account?mode=reset-password&${recoveryQuery}`}>비밀번호 재설정</Link>
+            <Link className="tm-btn tm-btn-sm tm-btn-ghost" href={findAccountHref}>계정 찾기</Link>
+            <Link className="tm-btn tm-btn-sm tm-btn-ghost" href={resetPasswordHref}>비밀번호 재설정</Link>
           </div>
         </div>
       )}

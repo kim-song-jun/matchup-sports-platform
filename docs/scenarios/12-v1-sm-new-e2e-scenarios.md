@@ -119,7 +119,7 @@ Source design no: `02`
 Design section: `home-discovery-sm-final`
 
 Primary contracts:
-`GET /home`, `GET /home/recommendations`, `GET /search`, `GET /notices`, `GET /notices/:noticeId`.
+`GET /home`, `GET /search`, `GET /notices`, `GET /notices/:noticeId`.
 
 DB evidence:
 `v1_matches`, `v1_match_participants`, `v1_sports`, `v1_regions`, `v1_notices`,

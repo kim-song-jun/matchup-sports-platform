@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Sparkles } from 'lucide-react';
 import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { extractErrorMessage } from '@/lib/error-message';
-import { withFromPath } from '@/lib/session-storage';
+import { gaClick } from '@/lib/click-analytics';
 import { useV1TournamentCampaignsInfinite } from '@/hooks/use-v1-tournament-campaign';
 import { useV1MasterSports } from '@/hooks/use-v1-api';
 import { EventCampaignCard } from '@/components/tournaments/event-campaign-card';
@@ -87,7 +87,7 @@ export function EventsPageClient({ seed }: { readonly seed?: EventCampaignSeed }
     if (!validSyntax || !validMasterSport) {
       setActiveSportCode(undefined);
       pendingLocalSportCode.current = NO_LOCAL_SPORT_DRAFT;
-      router.replace(withFromPath('/events', searchParams.get('from')), { scroll: false });
+      router.replace('/events', { scroll: false });
       return;
     }
     setActiveSportCode(requestedSport ?? undefined);
@@ -100,9 +100,8 @@ export function EventsPageClient({ seed }: { readonly seed?: EventCampaignSeed }
       : undefined;
     setActiveSportCode(nextCode);
     pendingLocalSportCode.current = nextCode;
-    // 종목을 바꿔도 들어온 곳(`?from=`)은 지키지 않으면 뒤로가기가 바로 전 화면 대신 고정 목적지로 간다.
     const eventsPath = nextCode ? `/events?sport=${encodeURIComponent(nextCode)}` : '/events';
-    router.replace(withFromPath(eventsPath, searchParams.get('from')), { scroll: false });
+    router.replace(eventsPath, { scroll: false });
   };
 
   return (
@@ -125,6 +124,7 @@ export function EventsPageClient({ seed }: { readonly seed?: EventCampaignSeed }
             type="button"
             onClick={() => updateSportFilter(undefined)}
             className={`tm-chip ${styles.filter} ${effectiveSportCode === undefined ? 'tm-chip-active' : ''}`}
+            {...gaClick('sport_chip', { option: 'all' })}
           >
             전체
           </button>
@@ -135,6 +135,7 @@ export function EventsPageClient({ seed }: { readonly seed?: EventCampaignSeed }
               type="button"
               onClick={() => updateSportFilter(effectiveSportCode === s.code ? undefined : s.code)}
               className={`tm-chip ${styles.filter} ${effectiveSportCode === s.code ? 'tm-chip-active' : ''}`}
+              {...gaClick('sport_chip', { option: s.code })}
             >
               {s.label}
             </button>
@@ -164,13 +165,14 @@ export function EventsPageClient({ seed }: { readonly seed?: EventCampaignSeed }
             sub="진행 예정 대회가 캠페인으로 등록되면 여기에 나타나요."
             cta="대회 목록 보기"
             ctaHref="/tournaments"
+            ctaTracking={gaClick('empty_cta')}
           />
         ) : (
           <>
             <ul role="list" className={styles.grid} aria-label={`이벤트 목록, ${items.length}개`}>
-              {items.map((item) => (
+              {items.map((item, index) => (
                 <li key={item.id} role="listitem">
-                  <EventCampaignCard item={item} activeSportCode={effectiveSportCode} />
+                  <EventCampaignCard item={item} position={index + 1} />
                 </li>
               ))}
             </ul>
@@ -186,6 +188,7 @@ export function EventsPageClient({ seed }: { readonly seed?: EventCampaignSeed }
                 disabled={isFetchingNextPage}
                 onClick={() => void fetchNextPage()}
                 className={`tm-btn tm-btn-md tm-btn-neutral tm-btn-block ${styles.moreButton}`}
+                {...gaClick('load_more')}
               >
                 {isFetchingNextPage ? '불러오는 중…' : '더 보기'}
               </button>

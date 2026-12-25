@@ -110,11 +110,24 @@ export interface LoginSecurityFakeState {
   identities: Row[];
   /** `{ id, email, accountStatus, authIdentities }` — `authIdentities` entries should be the same objects as in `identities`. */
   users: Row[];
+  /** `{ scope, keyHash, kstDate, sendCount }` — SMS daily cap counters. */
+  smsSendCounts: Row[];
+  /** `{ id, userId, kind, revokedAt }` — read-only personal tokens. */
+  accessTokens: Row[];
 }
 
 /** `identities` rows are `{ id, userId, provider, providerUserKey, passwordHash, status, user }`. */
 export function createLoginSecurityFakePrisma() {
-  const state: LoginSecurityFakeState = { attempts: [], challenges: [], anomalies: [], outbox: [], identities: [], users: [] };
+  const state: LoginSecurityFakeState = {
+    attempts: [],
+    challenges: [],
+    anomalies: [],
+    outbox: [],
+    identities: [],
+    users: [],
+    smsSendCounts: [],
+    accessTokens: [],
+  };
 
   const challengeDelegate = delegate(state.challenges, () => ({
     attemptCount: 0,
@@ -139,6 +152,8 @@ export function createLoginSecurityFakePrisma() {
       })),
     },
     v1SecurityAnomaly: delegate(state.anomalies, () => ({ startedAt: new Date(), lastDetectedAt: new Date() })),
+    v1SmsDailySendCount: delegate(state.smsSendCounts, () => ({ sendCount: 0 })),
+    v1AccessToken: delegate(state.accessTokens, () => ({ revokedAt: null })),
     v1OutboxEvent: {
       ...outboxDelegate,
       create: jest.fn(async ({ data }: { data: Row }) => {

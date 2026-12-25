@@ -11,15 +11,12 @@ export function normalizeNotificationHref(route?: string | null, type?: string |
     return normalizeLeagueDetailHref(route);
   })();
 
-  if (normalized === '/notifications') return normalized;
+  // 알림 목록에서 눌러 들어가므로 출처는 추적기가 남긴다 — 주소에는 `from` 을 붙이지 않고 딥링크가 가진 쿼리는 그대로 둔다.
+  const isLeagueRoute = !!route && /^\/(?:league-matches|leagues)\/[^/?#]+(?:[?#]|$)/.test(route);
+  if (!isLeagueRoute || normalized === '/notifications') return normalized;
 
-  // 딥링크에 이미 `from` 이 있어도(예: 기록 동의 `from=tournament`) 알림 출처로 덮어써 하나만 남긴다 —
-  // append 로 두 개가 되면 get('from') 이 앞의 값을 읽어 알림으로 돌아가지 못한다.
   const url = new URL(normalized, 'https://teameet.internal');
-  if (route && /^\/(?:league-matches|leagues)\/[^/?#]+(?:[?#]|$)/.test(route)) {
-    url.searchParams.set('kind', 'league');
-  }
-  url.searchParams.set('from', '/notifications');
+  url.searchParams.set('kind', 'league');
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
@@ -28,7 +25,8 @@ function isSafeInternalRoute(route: string): boolean {
 
   try {
     const parsed = new URL(route, 'https://teameet.internal');
-    return parsed.origin === 'https://teameet.internal' && parsed.pathname.startsWith('/');
+    // `/..//host` 는 정규화하면 pathname 이 `//host`(프로토콜 상대 주소)가 된다.
+    return parsed.origin === 'https://teameet.internal' && parsed.pathname.startsWith('/') && !parsed.pathname.startsWith('//');
   } catch {
     return false;
   }

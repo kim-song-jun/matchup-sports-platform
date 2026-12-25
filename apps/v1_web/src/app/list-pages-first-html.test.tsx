@@ -91,7 +91,7 @@ function healthyApi(path: string): Response {
   return new Response('unexpected', { status: 500 });
 }
 
-// 실제 앱은 PersistQueryClientProvider 라 서버·첫 렌더에서 isRestoring=true 다(fetchStatus 'idle',
+// 실제 앱은 PersistedQueryProvider 라 서버·첫 렌더에서 isRestoring=true 다(fetchStatus 'idle',
 // isLoading=false). 그 상태를 재현하지 않으면 로딩/빈 상태 단언이 실서버와 다르게 통과한다.
 type ListPage = (props: { searchParams: Promise<Record<string, string>> }) => Promise<ReactNode>;
 
@@ -175,7 +175,7 @@ describe('공개 목록 첫 HTML — seed 성공', () => {
     expect(html).toContain('주말 풋살 친선전 상대 구해요');
     expect(html).toContain('href="/team-matches/tm-1"');
     expect(html).toContain('sportId=sport-futsal-uuid');
-    expect(html).not.toContain('tm-skeleton-page');
+    expect(html).not.toContain('tm-team-match-schedule-skeleton');
     expect(ldPaths(html)).toEqual(['/team-matches/tm-1']);
     expect(ldPaths(html)).toEqual(detailPaths(html, '/team-matches'));
     // 이름은 팀매치 제목만 — 호스트 팀 이름 같은 다른 입력이 섞이지 않는다.
@@ -220,8 +220,8 @@ describe('공개 목록 첫 HTML — seed 성공', () => {
   it('/teams 는 필터된 첫 페이지 카드를 렌더하고 필터 URL 에 ItemList 를 내지 않는다', async () => {
     const html = await serverHtml(TeamsPage, 'sportId=sport-futsal-uuid');
 
-    expect(requested).toContain('/teams?sportId=sport-futsal-uuid&sort=activity&limit=20&includeFacets=true');
-    expect(html).toContain('href="/teams/team-1?from=');
+    expect(requested).toContain('/teams?sportId=sport-futsal-uuid&sort=activity&limit=24&includeFacets=true');
+    expect(html).toContain('href="/teams/team-1"');
     expect(html).toContain('강남 유나이티드');
     expect(itemList(html)).toBeNull();
   });
@@ -273,7 +273,7 @@ describe('공개 목록 첫 HTML — API 실패', () => {
   it('/team-matches 는 빈 상태 대신 로딩 스켈레톤을 낸다', async () => {
     const html = await serverHtml(TeamMatchesPage);
 
-    expect(html).toContain('tm-skeleton-page');
+    expect(html).toContain('tm-team-match-schedule-skeleton');
     expect(html).not.toContain('조건에 맞는 팀매치가 없어요');
     expect(html).not.toContain('application/ld+json');
   });

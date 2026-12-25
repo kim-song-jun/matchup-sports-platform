@@ -51,7 +51,7 @@ describe('PersonalMatchRecordsSection — 활동 기록 개인 탭', () => {
       };
     });
 
-    render(<PersonalMatchRecordsSection fromHref="/users/user-1/records" />);
+    render(<PersonalMatchRecordsSection />);
 
     // 참여 2회 — 참여 매치(joined) + 내가 만든 매치(created, hostParticipates 기본 true)
     expect(screen.getByText('참여')).toBeInTheDocument();
@@ -64,17 +64,35 @@ describe('PersonalMatchRecordsSection — 활동 기록 개인 탭', () => {
     expect(screen.queryByText('불참 매치')).not.toBeInTheDocument();
     expect(screen.queryByText('아직 안 끝난 매치')).not.toBeInTheDocument();
     expect(screen.queryByText('운영만 한 매치')).not.toBeInTheDocument();
-    // 뒤로가기가 이 활동 기록으로 돌아오도록 출처를 함께 싣는다.
-    expect(screen.getByRole('link', { name: /참여 매치/ })).toHaveAttribute(
-      'href',
-      '/matches/j1?from=%2Fusers%2Fuser-1%2Frecords',
-    );
+    expect(screen.getByRole('link', { name: /참여 매치/ })).toHaveAttribute('href', '/matches/j1');
+  });
+
+  it('시즌을 고르면 그 해(KST) 개인매치만 보여주고, 없으면 시즌을 짚어 알린다', () => {
+    const items = [
+      match({ id: 's1', title: '올해 매치', startsAt: '2026-09-20T09:00:00.000Z' }),
+      match({ id: 's2', title: '작년 매치', startsAt: '2025-06-01T09:00:00.000Z' }),
+      // UTC 로는 2025-12-31 이지만 KST 로는 2026-01-01 이다 — 시즌은 사용자가 사는 날짜(KST)로 센다.
+      match({ id: 's3', title: '새해 첫 매치', startsAt: '2025-12-31T16:00:00.000Z' }),
+    ];
+    mocks.query.mockImplementation((mode: 'joined' | 'created') => ({
+      isLoading: false,
+      isError: false,
+      data: { pages: [{ items: mode === 'joined' ? items : [] }] },
+    }));
+
+    const { rerender } = render(<PersonalMatchRecordsSection season="2026" />);
+    expect(screen.getByText('올해 매치')).toBeInTheDocument();
+    expect(screen.getByText('새해 첫 매치')).toBeInTheDocument();
+    expect(screen.queryByText('작년 매치')).not.toBeInTheDocument();
+
+    rerender(<PersonalMatchRecordsSection season="2024" />);
+    expect(screen.getByText('2024 시즌에 참여한 개인매치가 없어요')).toBeInTheDocument();
   });
 
   it('참여한 개인매치가 없으면 빈 상태를 보여준다', () => {
     mocks.query.mockReturnValue({ isLoading: false, isError: false, data: { pages: [{ items: [] }] } });
 
-    render(<PersonalMatchRecordsSection fromHref="/users/user-1/records" />);
+    render(<PersonalMatchRecordsSection />);
 
     expect(screen.getByText('아직 참여한 개인매치가 없어요')).toBeInTheDocument();
   });
@@ -91,7 +109,7 @@ describe('PersonalMatchRecordsSection — 활동 기록 개인 탭', () => {
       data: { pages: [{ items: [match({ id: mode, title: `${mode} 매치` })] }] },
     }));
 
-    render(<PersonalMatchRecordsSection fromHref="/users/user-1/records" />);
+    render(<PersonalMatchRecordsSection />);
     fireEvent.click(screen.getByRole('button', { name: '더 보기' }));
 
     expect(fetchJoined).toHaveBeenCalledOnce();
@@ -108,7 +126,7 @@ describe('PersonalMatchRecordsSection — 활동 기록 개인 탭', () => {
       refetch: mode === 'joined' ? refetchJoined : refetchCreated,
     }));
 
-    render(<PersonalMatchRecordsSection fromHref="/users/user-1/records" />);
+    render(<PersonalMatchRecordsSection />);
     fireEvent.click(screen.getByRole('button', { name: '다시 시도하기' }));
 
     expect(refetchJoined).toHaveBeenCalledOnce();

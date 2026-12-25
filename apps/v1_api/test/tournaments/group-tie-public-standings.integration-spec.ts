@@ -11,12 +11,14 @@ import { runTournamentStandingsRecalculation } from '../../src/tournaments/tourn
 import { competitionConfigFixture as ids, seedCompetitionConfigFixture } from '../fixtures/competition-config.fixture';
 import { seedBracketTournament } from '../helpers/bracket-canvas-fixture';
 
+import { noopNotifications } from '../helpers/noop-notifications';
+
 const prisma = new PrismaService();
 const user = { id: ids.adminUserId, email: 'group-tie@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 const games = new GamesService(prisma, new OperationAuditWriterService(), new GameTakeoverService(), new TournamentStaffAccessService(prisma));
 const adminContext = new AdminContextService(prisma);
 const templates = new BracketTemplateService(prisma, adminContext, games);
-const slots = new TournamentSlotService(prisma, adminContext, games);
+const slots = new TournamentSlotService(prisma, adminContext, games, noopNotifications);
 const read = new TournamentsReadService(prisma, new TournamentStaffAccessService(prisma));
 
 /** 확정 결과 하나를 직접 만든다 — 결과 입력 경로가 아니라 "끝난 조" 라는 전제가 필요하다. */

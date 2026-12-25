@@ -1,3 +1,7 @@
+import { clearHomeTopCardsMemory, SESSION_ATTRIBUTE } from './home-layout-hint';
+import { clearListRegionMemory, readListRegionMemory } from './list-region-memory';
+import { writeTeamsMyTeamsMemory } from './teams-my-teams-hint';
+
 export const V1_USER_ID_KEY = 'teameet.v1.userId';
 export const V1_USER_EMAIL_KEY = 'teameet.v1.userEmail';
 export const V1_SESSION_HINT_KEY = 'teameet.v1.session';
@@ -31,6 +35,11 @@ export function shouldProbeV1Session() {
 
 export function saveStoredV1Session(session: { userId: string; userEmail?: string | null }) {
   window.localStorage.setItem(V1_SESSION_HINT_KEY, 'active');
+  // Another account's remembered province must not order this one's lists while /auth/me is pending.
+  const regionMemory = readListRegionMemory();
+  if (regionMemory && regionMemory.userId !== session.userId) clearListRegionMemory();
+  // The home page's pre-hydration markup is chosen by this attribute (HOME_LAYOUT_INIT_SCRIPT sets it on load).
+  document.documentElement.setAttribute(SESSION_ATTRIBUTE, 'member');
   if (process.env.NODE_ENV === 'production') {
     window.localStorage.removeItem(V1_USER_ID_KEY);
     window.localStorage.removeItem(V1_USER_EMAIL_KEY);
@@ -50,6 +59,10 @@ export function clearStoredV1Session() {
   window.localStorage.removeItem(V1_SESSION_HINT_KEY);
   window.localStorage.removeItem(V1_USER_ID_KEY);
   window.localStorage.removeItem(V1_USER_EMAIL_KEY);
+  document.documentElement.setAttribute(SESSION_ATTRIBUTE, 'guest');
+  clearHomeTopCardsMemory();
+  writeTeamsMyTeamsMemory(false);
+  clearListRegionMemory();
 }
 
 /**
@@ -93,56 +106,6 @@ export function sanitizeRedirectPath(value: string | null | undefined) {
   // 갈릴 여지가 남는다. 파서가 이미 정규화한 경로를 돌려주면 "검증한 값 == 쓰는 값"이
   // 되어 그 틈 자체가 없어진다.
   return `${resolved.pathname}${resolved.search}${resolved.hash}`;
-}
-
-const FROM_CHAIN_MAX_DEPTH = 4;
-
-function appendFrom(path: string, from: string | null) {
-  if (!from) return path;
-  const hashAt = path.indexOf('#');
-  const base = hashAt === -1 ? path : path.slice(0, hashAt);
-  const hash = hashAt === -1 ? '' : path.slice(hashAt);
-  return `${base}${base.includes('?') ? '&' : '?'}from=${encodeURIComponent(from)}${hash}`;
-}
-
-function splitFrom(url: string) {
-  const parsed = new URL(url, REDIRECT_BASE);
-  const from = parsed.searchParams.get('from');
-  parsed.searchParams.delete('from');
-  return { base: `${parsed.pathname}${parsed.search}`, hash: parsed.hash, from };
-}
-
-/**
- * `path` 에 `?from=` 을 붙인다. `from` 이 없으면 `path` 그대로.
- * 받은 `from` 까지 담은 자기 URL 을 다음 화면의 출처로 넘기면 여러 단계를 거쳐도 처음 출처가 남는다.
- * 이미 지나온 화면으로 가면(팀 → 리그 → 팀) 새로 감싸지 않고 그때의 URL 을 돌려주고,
- * 체인은 FROM_CHAIN_MAX_DEPTH 단계까지만 남긴다 — 안 그러면 오갈 때마다 URL 이 끝없이 길어진다.
- */
-export function withFromPath(path: string, from: string | null | undefined) {
-  // 체인의 각 단계는 사용자가 조작할 수 있는 값이다 — 매 단계 sanitizeRedirectPath 으로 거르고,
-  // 통과하지 못하면 그 아래는 버린다(파싱할 수 없는 값·표식이 경로처럼 섞이지 않게).
-  const first = sanitizeRedirectPath(from);
-  if (!first) return path;
-  let target: string;
-  try {
-    target = splitFrom(path).base;
-  } catch {
-    // 서버가 준 경로(채팅 연결 화면 등)가 URL 로 읽히지 않으면 출처를 붙이지 않고 원래 경로 그대로 둔다.
-    return path;
-  }
-  const bases: string[] = [];
-  let cursor: string | null = first;
-  while (cursor) {
-    const level = splitFrom(cursor);
-    if (level.base === target) return cursor;
-    if (bases.length === FROM_CHAIN_MAX_DEPTH) break;
-    // 같은 화면인지는 hash 없이 가리고, 다시 엮을 때는 hash 를 되살린다.
-    bases.push(`${level.base}${level.hash}`);
-    cursor = sanitizeRedirectPath(level.from);
-  }
-  let rebuilt: string | null = null;
-  for (let index = bases.length - 1; index >= 0; index -= 1) rebuilt = appendFrom(bases[index], rebuilt);
-  return appendFrom(path, rebuilt);
 }
 
 // 소셜 로그인은 외부 화면을 거쳐 돌아오므로 `?redirect=` 가 주소에서 사라진다. 로그인 버튼이 눌린 시점에

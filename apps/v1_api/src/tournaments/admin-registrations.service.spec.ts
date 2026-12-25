@@ -7,6 +7,9 @@
  * Tests assert observable behaviour (return shape or thrown error), never mocks
  * for their own sake.
  */
+import 'reflect-metadata';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma } from '@prisma/client';
@@ -14,6 +17,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AdminContextService } from '../common/admin-context.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { TournamentSlotService } from './slots/tournament-slot.service';
+import { AdminRegistrationListQueryDto } from './dto/admin-registration.dto';
 import { AdminRegistrationsService } from './admin-registrations.service';
 import { kindAwareFindFirst } from '../../test/helpers/kind-aware-find-first';
 import { teamMembershipCountFake, teamProfileGenderRuleFake, type FakeTeamMember } from '../../test/helpers/team-membership-gender-fake';
@@ -913,6 +917,37 @@ describe('AdminRegistrationsService', () => {
       payment: { method: 'bank_transfer', status: 'paid', amount: 120000 },
     });
     expect(result.pageInfo).toMatchObject({ hasNext: false, nextCursor: null });
+  });
+
+  it('list: defaults to limit 20, accepts limit=200, and caps internal limit at 200', async () => {
+    prisma.v1AdminUser.findUnique.mockResolvedValue(opsAdminRecord);
+    prisma.v1Tournament.findFirst.mockResolvedValue({ id: 'tournament-1' });
+    prisma.v1TournamentRegistration.findMany.mockResolvedValue([]);
+
+    await service.list(opsAuth, 'tournament-1', {});
+    expect(prisma.v1TournamentRegistration.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({ take: 21 }),
+    );
+
+    await service.list(opsAuth, 'tournament-1', { limit: 200 });
+    expect(prisma.v1TournamentRegistration.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({ take: 201 }),
+    );
+
+    await service.list(opsAuth, 'tournament-1', { limit: 250 });
+    expect(prisma.v1TournamentRegistration.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({ take: 201 }),
+    );
+  });
+
+  it('AdminRegistrationListQueryDto: accepts limit=200 and rejects limit=201', async () => {
+    const valid = plainToInstance(AdminRegistrationListQueryDto, { limit: '200' });
+    await expect(validate(valid)).resolves.toHaveLength(0);
+    expect(valid.limit).toBe(200);
+
+    const tooLarge = plainToInstance(AdminRegistrationListQueryDto, { limit: '201' });
+    const errors = await validate(tooLarge);
+    expect(errors.some((error) => error.property === 'limit')).toBe(true);
   });
 
   // ─── notification emissions ──────────────────────────────────────────────────

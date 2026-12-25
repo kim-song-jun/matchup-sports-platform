@@ -41,8 +41,10 @@ vi.mock('@/hooks/use-v1-api', () => ({
     data: options?.seed ?? [{ id: SWIMMING_ID, name: '수영' }, { id: BASKETBALL_ID, name: '농구' }],
   }),
   useV1MasterRegions: () => ({ data: [], isPending: false }),
-  useV1AuthMe: () => ({ data: undefined, isPending: false }),
   useV1Profile: () => ({ data: undefined, isPending: false, isError: false }),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
+  useV1AuthMe: () => ({ data: undefined, isPending: false }),
 }));
 
 beforeEach(() => {
@@ -54,6 +56,17 @@ beforeEach(() => {
     isError: false,
     isFetching: false,
     refetch: vi.fn(),
+  });
+});
+
+describe('대회 목록 — 팀밋이 여는 대회 진입 카드', () => {
+  it('제목과 바로가기만 있고 꾸밈말 줄은 없다. 누르면 /events 로 간다', () => {
+    render(<TournamentsPage />);
+
+    const entry = screen.getByRole('link', { name: '팀밋이 여는 대회 바로가기' });
+    expect(entry).toHaveAttribute('href', '/events');
+    expect(entry).toHaveTextContent(/^팀밋이 여는 대회바로가기 →$/);
+    expect(screen.queryByText(/모았어요/)).not.toBeInTheDocument();
   });
 });
 
@@ -118,9 +131,7 @@ describe('#1543 대회 목록 — 상태와 모순되지 않는 영역 이름', 
         expect(detailUrl.origin).toBe('https://teameet.test');
         expect(detailUrl.pathname).toBe('/tournaments/swimming-control');
         expect(detailUrl.hash).toBe('');
-        expect([...detailUrl.searchParams.entries()]).toEqual([
-          ['from', `/tournaments?${params.toString()}`],
-        ]);
+        expect([...detailUrl.searchParams.entries()]).toEqual([]);
         expect(within(region).queryByText('선택한 조건에 맞는 대회가 없어요')).not.toBeInTheDocument();
       } else {
         expect(within(region).getByText('선택한 조건에 맞는 대회가 없어요')).toBeInTheDocument();

@@ -125,6 +125,15 @@ export function parseCertDaysLeft(text, nowMs) {
   return Math.floor((end - nowMs) / 86_400_000);
 }
 
+/** `last-success` of deploy/nginx-log-archive.sh: one line of epoch seconds -> epoch ms. */
+export function parseArchiveSuccess(text, nowMs) {
+  const m = /^(\d{9,11})\n?$/.exec(text);
+  if (!m) throw new Error('nginx log archive success file is not one epoch-seconds line');
+  const ms = Number(m[1]) * 1000;
+  if (ms > nowMs + 5 * 60_000) throw new Error('nginx log archive success time is in the future');
+  return ms;
+}
+
 export const DEPLOY_WINDOW_MS = 3 * 60_000;
 
 /**

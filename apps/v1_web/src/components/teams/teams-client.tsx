@@ -4,50 +4,51 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   useV1ApproveTeamJoinApplication,
-  useV1AuthMe,
-  useV1CancelTeamInvitation,
   useV1ChangeMembershipJersey,
   useV1ChangeTeamMembershipRole,
   useV1CreateTeamJoinApplication,
   useV1LeagueMatches,
   useV1LeaveTeam,
-  useV1MasterRegions,
   useV1MasterSports,
   useV1MyTeams,
-  useV1Profile,
+  useV1RecruitingTeams,
   useV1RecentSearches,
   useV1RecordSearch,
   useV1RejectTeamJoinApplication,
   useV1RemoveTeamMembership,
   useV1ResolveChatRoom,
-  useV1SendTeamInvitation,
   useV1TeamCompetitionEntries,
   useV1TeamContactSummary,
   useV1TeamDetail,
-  useV1TeamInvitations,
   useV1TeamJoinEligibility,
   useV1TeamJoinApplications,
   useV1TeamMatches,
   useV1TeamMembers,
   useV1TeamPages,
+  useV1Tournaments,
+  useV1UpdateTeam,
+  useV1UploadImages,
   useV1WithdrawTeamJoinApplication,
 } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { usePendingIds } from '@/hooks/use-pending-ids';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated, isGloballyHandledError } from '@/lib/error-message';
 import { trackEvent } from '@/lib/analytics';
 import { isUnauthenticatedError, retryTransientFailure, V1ApiError } from '@/lib/api-client';
 import { chatRoomHref } from '@/lib/chat-route';
-import { formatTournamentDateShort } from '@/lib/date-utils';
+import { formatTournamentDateMedium, formatTournamentDateShort } from '@/lib/date-utils';
+import { competitionDetailHref } from '@/lib/fixture-detail-route';
+import { getTournamentStatusConfig } from '@/lib/v1-tournament-status';
 import { teamErrorMessage } from '@/lib/team-error-messages';
 import { isTeamOperatorRole, normalizeMyTeamsResponse, TEAM_MANAGER_LIMIT } from '@/lib/team-role';
-import { getLoginPathForRedirect, withFromPath, sanitizeRedirectPath } from '@/lib/session-storage';
+import { getLoginPathForRedirect } from '@/lib/session-storage';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useCurrentHref } from '@/components/v1-ui/use-current-href';
 import { teamSharePath } from '@/lib/team-share-route';
 import { V1_LEVELS, levelRangeMatches, toLevelCodes, toggleLevelCode } from '@/lib/v1-levels';
-import { sentInvitationStatusLabel, teamGenderRuleLabel, teamRecruitmentLabel, teamRoleLabel } from '@/lib/v1-status-labels';
-import type { CursorPage, V1Team, V1TeamDetail, V1TeamJoinApplication, V1TeamMember } from '@/types/api';
+import { leagueStateLabel, teamGenderRuleLabel, teamRecruitmentLabel, teamRoleLabel } from '@/lib/v1-status-labels';
+import type { CursorPage, V1Team, V1TeamDetail, V1TeamJoinApplication, V1TeamMember, V1RecruitingSort } from '@/types/api';
 import { firstSearchParam, TEAM_LIST_PAGE_SIZE, teamListContinuationPath, teamListQueryFilters, teamListSeedPath, toTeamSort, type CursorListSeed } from '@/lib/public-list-seed';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { TOAST_DURATION_MS, useToast } from '@/components/v1-ui/toast';
@@ -55,21 +56,41 @@ import { JerseyNumberDialog } from './jersey-number-dialog';
 import { DissolvedTeamView } from './dissolved-team-view';
 import { toCompetitionEntryRows } from './team-competition-entries-section';
 import { MemberUnavailabilitySheet } from '@/components/game-roster/member-unavailability-sheet';
+import { TeamAbsenceSection } from '@/components/game-roster/team-absence-section';
+import { useV1TeamUpcomingUnavailability } from '@/hooks/use-v1-game-roster';
+import { shortKstDate } from '@/lib/kst-calendar';
 import { MyUnavailabilityNotice } from '@/components/game-roster/my-unavailability-notice';
-import { INVITE_MESSAGE_MAX_LENGTH, TeamDetailPageSkeleton, TeamDetailPageView, TeamListPageView, TeamMembersPageView, TeamStatePageView } from './teams-page';
-import type { TeamDetailViewModel, TeamListViewModel, TeamMemberAction, TeamMemberRowModel, TeamMembersViewModel, TeamModel } from './teams.types';
+import { buildTeamRecruitStrip, RECRUITING_LIST_PAGE_SIZE, RECRUITING_STRIP_LIMIT, recruitingPreferences, recruitingPreferencesLoading, toRecruitingCard, type RecruitingCardModel } from './team-recruiting';
+import type { MyTeamRegion } from '@/lib/list-region-preference';
+import { LOCATION_SETTINGS_HREF, useListRegionPreference } from '@/hooks/use-list-region-preference';
+import { useListRegionHold } from '@/hooks/use-list-region-hold';
+import { listViewKey } from '@/lib/list-view-key';
+import { writeTeamsMyTeamsMemory } from '@/lib/teams-my-teams-hint';
+import { writeRecruitStripMemory } from '@/lib/teams-recruit-strip-hint';
+import { buildCoverOnlyUpdatePayload } from './teams-form-client';
+import { TeamDetailPageSkeleton, TeamDetailPageView, TeamListPageView, TeamMembersPageView, TeamStatePageView } from './teams-page';
+import type { TeamDetailViewModel, TeamListViewModel, TeamMemberAction, TeamMemberRowModel, TeamMembersViewModel, TeamModel, TeamShareResult } from './teams.types';
 import { getTeamDetailViewModel, getTeamListViewModel, getTeamMembersViewModel, getTeamStateViewModel } from './teams.view-model';
 import {
   buildTeamHref as buildBaseTeamHref,
   buildTeamSportChips,
   deriveTeamScope,
   formatTeamRegion,
+  isNewTeam,
   splitTeamRegion,
   toTeam,
 } from './teams.card-model';
 
 type TeamListSeed = CursorListSeed<V1Team> & {
   readonly metadata?: CursorPage<V1Team>;
+};
+
+/** 공개 리그 상태 → 배지 색. 글자는 `leagueStateLabel` 이 정하고, 색은 대회 배지(`getTournamentStatusConfig`)와 같은 뜻으로 맞춘다. */
+const LEAGUE_STATE_BADGE: Record<'draft' | 'active' | 'completed' | 'on_hold', string> = {
+  draft: 'tm-badge-grey',
+  active: 'tm-badge-green',
+  completed: 'tm-badge-grey',
+  on_hold: 'tm-badge-orange',
 };
 
 export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = {}) {
@@ -80,11 +101,21 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
   const selectedGenderRule = toGenderRuleFilter(searchParams.get('genderRule'));
   const selectedLevels = toLevelCodes(searchParams.get('levelCodes') ?? searchParams.get('levels'));
   const selectedRegionId = searchParams.get('regionId') ?? undefined;
+  // 이어 보기 주소가 싣고 온 "내 지역 먼저"의 기준 지역 — 첫 페이지를 읽을 때 쓴 기준을 그대로 이어야 커서가 같은 순서에서 이어진다.
+  const urlNear = firstSearchParam(searchParams.get('near') ?? undefined) ?? undefined;
   const initialCursor = firstSearchParam(searchParams.get('cursor') ?? undefined) ?? undefined;
+  // '모집 중' 보기(전체 보기·필터에서 켠다). 켜면 팀 목록 자리에 모집 목록이 온다 — 화면은 옮기지 않는다.
+  const recruitingOnly = searchParams.get('recruiting') === '1';
+  const recruitPositions = recruitingOnly ? (searchParams.get('positions') ?? '').split(',').filter(Boolean) : [];
+  const recruitDeadline = recruitingOnly && searchParams.get('deadline') === 'within_7_days' ? 'within_7_days' as const : undefined;
+  const recruitSort = recruitingOnly ? toRecruitingSort(searchParams.get('sort')) : 'my_position';
   const filterSearchParams = new URLSearchParams(searchParams.toString());
   filterSearchParams.delete('cursor');
+  // 종목을 바꾸면 그 종목에 없는 포지션이 남지 않게 비운다.
+  filterSearchParams.delete('positions');
   const filterOpen = searchParams.get('filter') === '1';
-  const activeFilterCount = countTeamFilters(selectedSort, selectedGenderRule, selectedLevels, selectedRegionId);
+  const activeFilterCount = countTeamFilters(selectedSort, selectedGenderRule, selectedLevels, selectedRegionId)
+    + (recruitingOnly ? 1 + (recruitPositions.length ? 1 : 0) + (recruitDeadline ? 1 : 0) + (recruitSort === 'my_position' ? 0 : 1) : 0);
   const initialQuery = searchParams.get('q') ?? '';
   const [searchValue, setSearchValue] = useState(initialQuery);
   const [submittedQuery, setSubmittedQuery] = useState(initialQuery);
@@ -94,18 +125,67 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     setSubmittedQuery(initialQuery);
   }, [initialQuery]);
   const sports = useV1MasterSports({ seed: seed?.sports });
-  const regions = useV1MasterRegions();
-  // 위치 권한 없이 저장해 둔 활동 지역만 쓴다 — 미로그인은 프로필을 묻지 않는다.
-  const authMe = useV1AuthMe({ enabled: true, retry: retryTransientFailure });
-  const signedIn = Boolean(authMe.data?.user?.id);
-  const profile = useV1Profile({ enabled: signedIn });
-  const myRegion = resolveMyTeamRegion({
-    unresolved: authMe.isPending || (signedIn && (profile.isPending || profile.isError)) || regions.isPending,
-    saved: signedIn ? profile.data?.regions : undefined,
-    master: regions.data ?? [],
+  // 활동 많은순에서는 내 지역 팀을 앞 무리로 올린다(걸러 내지 않는다). 판정은 다른 목록과 같은 훅이다.
+  const { preferRegionId, hold, notice: regionPriorityNotice, myRegion, authMe, signedIn, profile, regions } = useListRegionPreference({
+    listId: 'teams',
+    applicable: selectedSort === '' && !selectedRegionId,
+    noun: '팀',
+    linkRegionId: urlNear,
+    isContinuation: Boolean(initialCursor),
+    viewKey: listViewKey(searchParams),
   });
-  // 목록 맨 위 "내 팀" 줄 — 검색·필터·이어 보기 중에는 결과를 좁힌 화면이라 내 팀 줄을 걷는다.
+  // 목록 맨 위 줄(내 팀 · 팀원 모집 중) — 검색·필터·이어 보기 중에는 결과를 좁힌 화면이라 걷는다.
+  const topRowsApplicable = activeFilterCount === 0 && !submittedQuery && !initialCursor;
   const myTeamsQuery = useV1MyTeams(undefined, { enabled: signedIn });
+  const myTeamList = normalizeMyTeamsResponse(myTeamsQuery.data);
+  // 속한 팀이 있었는지 기억해 다음 방문이 「내 팀」 줄 자리를 첫 페인트부터 잡게 한다(lib/teams-my-teams-hint.ts). 답이 온 뒤에만 쓴다.
+  const myTeamsAnswered = signedIn && myTeamsQuery.isSuccess;
+  const hasMyTeams = myTeamList.length > 0;
+  useEffect(() => {
+    if (myTeamsAnswered) writeTeamsMyTeamsMemory(hasMyTeams);
+  }, [myTeamsAnswered, hasMyTeams]);
+  // '팀원 모집 중' 가로 줄 — 종목 필터는 그 아래 목록만 거르므로 전체 종목을 읽는다. 추천 → 내 지역 → 나머지, 각 안에서 활동 많은 순이다.
+  // 내 지역·포지션을 읽는 중이면 기다리고(한 번만 읽게), 못 읽었으면 그 기준 없이 읽는다.
+  const recruitingPrefs = recruitingPreferences({
+    profileSports: signedIn ? profile.data?.sports : undefined,
+    birthDate: signedIn ? profile.data?.profile?.birthDate : undefined,
+    gender: signedIn ? profile.data?.profile?.gender : undefined,
+    provinceId: myRegion.status === 'ready' ? myRegion.provinceId : undefined,
+  });
+  // 같은 조회를 가로 줄(맨 위 몇 팀)과 '모집 중' 목록(팀 목록과 같은 검색어·필터)이 나눠 쓴다.
+  const recruitingPrefsReady = !recruitingPreferencesLoading({
+    authPending: authMe.isPending,
+    signedIn,
+    profilePending: profile.isPending,
+    regionsPending: regions.isPending,
+  });
+  const recruitingQuery = useV1RecruitingTeams({
+    ...(recruitingOnly ? {
+      sportId: selectedSportId,
+      regionId: selectedRegionId,
+      genderRule: selectedGenderRule,
+      levelCodes: selectedLevels.join(','),
+      query: submittedQuery,
+      positions: recruitPositions.join(','),
+      deadline: recruitDeadline,
+    } : {}),
+    sort: recruitSort,
+    preferPositions: recruitingPrefs.preferPositions,
+    preferSportIds: recruitingPrefs.preferSportIds,
+    preferAgeGroup: recruitingPrefs.preferAgeGroup,
+    preferGender: recruitingPrefs.preferGender,
+    preferRegionId: recruitingPrefs.preferRegionId,
+    limit: recruitingOnly ? RECRUITING_LIST_PAGE_SIZE : RECRUITING_STRIP_LIMIT,
+  }, { enabled: (recruitingOnly || topRowsApplicable) && recruitingPrefsReady });
+  const recruitingStrip = topRowsApplicable
+    ? buildRecruitingStrip(recruitingQuery.data?.pages[0], sports.data ?? [], searchParams)
+    : undefined;
+  // 비어 있었는지 기억해 다음 방문이 빈 자리를 잡지 않게 한다.
+  const recruitingAnswered = topRowsApplicable && recruitingQuery.isSuccess && !recruitingQuery.isPlaceholderData;
+  const recruitingPresent = Boolean(recruitingStrip);
+  useEffect(() => {
+    if (recruitingAnswered) writeRecruitStripMemory(recruitingPresent);
+  }, [recruitingAnswered, recruitingPresent]);
   const teamFilters = useMemo(() => {
     const filters = teamListQueryFilters({
       sportId: selectedSportId,
@@ -113,18 +193,22 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
       genderRule: selectedGenderRule,
       levelCodes: selectedLevels.join(','),
       regionId: selectedRegionId,
+      near: preferRegionId,
       q: submittedQuery,
     });
     return Object.keys(filters).length ? filters : undefined;
-  }, [selectedGenderRule, selectedLevels, selectedRegionId, selectedSort, selectedSportId, submittedQuery]);
+  }, [preferRegionId, selectedGenderRule, selectedLevels, selectedRegionId, selectedSort, selectedSportId, submittedQuery]);
   const listFilters = useMemo(() => ({ ...(teamFilters ?? {}), limit: TEAM_LIST_PAGE_SIZE }), [teamFilters]);
   // Seed query identity prevents a prior route's first-page response from appearing after filters change.
+  // 내 지역 기준은 URL 의 near 만 싣는다 — 서버가 받아 둔 시드는 로그인 정보 없이 읽은 순서라, 개인 지역을 알아낸 뒤에도
+  // 같은 시드로 인식해 새 순서가 올 때까지 시드를 보여 주고(빈 화면·깜빡임 없이) 도착하면 바꿔 끼운다.
   const seedQuery = teamListSeedPath({
     sportId: selectedSportId,
     sort: selectedSort,
     genderRule: selectedGenderRule,
     levelCodes: selectedLevels.join(','),
     regionId: selectedRegionId,
+    near: urlNear,
     q: submittedQuery,
     cursor: initialCursor,
   });
@@ -134,16 +218,22 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     genderRule: selectedGenderRule,
     levelCodes: selectedLevels.join(','),
     regionId: selectedRegionId,
+    near: urlNear,
     q: initialQuery,
     cursor: initialCursor,
   });
   const cursorForCurrentFilters = seedQuery === urlSeedQuery ? initialCursor : undefined;
   const seedMatchesCurrentQuery = seed?.query === seedQuery && seedQuery === urlSeedQuery;
+  // 카드를 보여 준 뒤의 화면에서 지역 순서를 받을 때는, 다른 순서로 읽은 seed 를 먼저 보여 주지 않는다.
+  const defaultStandIn = hold.revealed && Boolean(preferRegionId) && preferRegionId !== (urlNear ?? undefined);
   const query = useV1TeamPages(listFilters, {
-    seed: seedMatchesCurrentQuery ? seed.page : undefined,
+    seed: seedMatchesCurrentQuery && !defaultStandIn ? seed.page : undefined,
+    // The seed was read with the URL's region order; once the saved region changes the request it is only a stand-in.
+    seedFetchedAt: seedMatchesCurrentQuery && (preferRegionId ?? null) === (urlNear ?? null) ? seed.fetchedAt : undefined,
     initialCursor: cursorForCurrentFilters,
     metadataSeed: seedMatchesCurrentQuery ? seed.metadata : undefined,
   });
+  const regionHold = useListRegionHold(hold, query.isPending || query.isPlaceholderData, Boolean(query.data));
   const recentSearches = useV1RecentSearches();
   const recordSearch = useV1RecordSearch();
   const selectedSportName = selectedSportId ? sports.data?.find((sport) => sport.id === selectedSportId)?.name : undefined;
@@ -187,6 +277,8 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
       genderRule: selectedGenderRule,
       levelCodes: selectedLevels.join(','),
       regionId: selectedRegionId,
+      // 시드를 보여 주는 동안의 커서는 기본 순서의 것이라 기준을 싣지 않는다. 새 순서가 도착한 뒤의 커서에는 그 기준을 싣는다.
+      near: query.isPlaceholderData ? urlNear : preferRegionId,
       q: submittedQuery,
       cursor: continuationCursor,
     })
@@ -218,8 +310,8 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     ...base,
     query: submittedQuery,
     filterCount: activeFilterCount,
-    myTeams: activeFilterCount === 0 && !submittedQuery && !initialCursor
-      ? normalizeMyTeamsResponse(myTeamsQuery.data).map((team) => ({
+    myTeams: topRowsApplicable
+      ? myTeamList.map((team) => ({
         id: team.teamId,
         name: team.name,
         logoUrl: team.logoUrl,
@@ -227,9 +319,21 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
         roleLabel: teamRoleLabel(team.role) ?? '멤버',
       }))
       : undefined,
+    myTeamsPlaceholder: topRowsApplicable && (authMe.isPending || (signedIn && myTeamsQuery.isPending)),
+    recruitingStrip,
+    recruitingStripPlaceholder: topRowsApplicable && recruitingQuery.isPending,
     search: searchModel,
     filterHref: buildTeamHref(searchParams, { filter: '1' }),
-    filterSheet: buildTeamFilterSheet(searchParams, selectedSort, selectedGenderRule, selectedLevels, selectedRegionId, regions.data ?? [], myRegion, filterOpen),
+    filterSheet: buildTeamFilterSheet(searchParams, selectedSort, selectedGenderRule, selectedLevels, selectedRegionId, regions.data ?? [], myRegion, filterOpen, {
+      on: recruitingOnly,
+      sort: recruitSort,
+      positions: recruitPositions,
+      deadline: recruitDeadline,
+      positionOptions: recruitingOnly ? sports.data?.find((sport) => sport.id === selectedSportId)?.positionOptions ?? [] : [],
+      sportSelected: Boolean(selectedSportId),
+    }),
+    regionPriorityNotice,
+    regionHold,
     chips: buildTeamSportChips(
       visibleItems,
       base,
@@ -244,12 +348,12 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     hasNextPage,
     loadMoreHref,
     isFetchingNextPage: query.isFetchingNextPage,
-    loadMoreLocked,
+    loadMoreLocked: loadMoreLocked || regionHold.state === 'on',
     loadMoreBusy: query.isFetching || query.isPlaceholderData,
     loadMoreError,
     onLoadMore: () => {
       // Infinite queries share one fetch: append must not cancel seed validation or a background refresh.
-      if (query.isFetching || query.isPlaceholderData) return;
+      if (regionHold.state === 'on' || query.isFetching || query.isPlaceholderData) return;
       void query.fetchNextPage();
     },
     summary: {
@@ -266,9 +370,30 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     },
   };
 
-  // 기본 뒤로가기는 이미 /teams다. 검색·필터·중첩 출처가 있는 확정 URL만 상세에 이어 준다.
-  const listHref = sanitizeRedirectPath(buildTeamHref(searchParams, { filter: null }));
-  return <TeamListPageView model={model} fromHref={listHref?.includes('?') ? listHref : undefined} />;
+  if (recruitingOnly) {
+    const now = new Date();
+    const cards = (recruitingQuery.data?.pages ?? [])
+      .flatMap((page) => page.items ?? [])
+      .map((item) => toRecruitingCard(item, sports.data ?? [], now))
+      .filter((card): card is RecruitingCardModel => card !== null);
+    model.recruitingList = {
+      total: recruitingQuery.data?.pages[0]?.pageInfo?.totalCount,
+      cards,
+      recommendedFirst: recruitSort === 'my_position' && cards.some((card) => card.myPosition),
+      loading: recruitingQuery.isPending,
+      error: recruitingQuery.isError && cards.length === 0,
+      onRetry: () => void recruitingQuery.refetch(),
+      hasNextPage: Boolean(recruitingQuery.hasNextPage),
+      loadingMore: recruitingQuery.isFetchingNextPage,
+      loadMoreError: recruitingQuery.isFetchNextPageError,
+      onLoadMore: () => void recruitingQuery.fetchNextPage(),
+      collapseHref: buildTeamHref(searchParams, { ...RECRUITING_OFF, filter: null }),
+    };
+    // 칩의 팀 수는 전체 팀 기준이라 모집 중 보기에서는 뺀다.
+    model.chips = model.chips.map((chip) => ({ ...chip, count: undefined }));
+  }
+
+  return <TeamListPageView model={model} />;
 
   function submitSearch(value: string, options?: { source?: string }) {
     const nextQuery = value.trim();
@@ -311,7 +436,6 @@ function buildTeamHref(params: URLSearchParams, overrides: Record<string, string
  */
 export function TeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V1TeamDetail | null }) {
   const query = useV1TeamDetail(teamId, { seed, refetchOnWindowFocus: 'always' });
-  const fromPath = sanitizeRedirectPath(useSearchParams().get('from'));
   // 실패된 캐시는 현재 접근 권한이 아니다 — 활동 팀 하위 컴포넌트와 운영 요청도 함께 멈춘다.
   if (query.isError && isTeamReadAccessError(query.error)) {
     return <TeamDetailLoadError error={query.error} isFetching={query.isFetching} onRetry={() => void query.refetch({ cancelRefetch: false })} />;
@@ -321,7 +445,6 @@ export function TeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: 
     return (
       <DissolvedTeamView
         team={query.data}
-        selfHref={withFromPath(`/teams/${teamId}`, fromPath)}
         refreshError={query.isError ? <TeamDetailLoadError error={query.error} isFetching={query.isFetching} cached onRetry={() => void query.refetch({ cancelRefetch: false })} /> : undefined}
       />
     );
@@ -357,11 +480,7 @@ function TeamDetailLoadError({ error, isFetching, onRetry, cached = false }: {
 
 function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V1TeamDetail | null }) {
   const router = useRouter();
-  // 내 팀 목록 등 특정 화면에서 들어왔으면 뒤로가기를 그 화면으로 되돌린다(`?from=`).
-  // route-chrome 테이블의 backHref(fragments/teams.ts)는 검색 파라미터를 못 받아
-  // 기본값 '/teams'로 고정돼 있었다 — public-profile-client.tsx와 동일한 ShellOverride로 메운다.
   const searchParams = useSearchParams();
-  const fromPath = sanitizeRedirectPath(searchParams.get('from'));
   // 팀 만들기가 성공 뒤 붙여 보낸다 — 만든 직후 첫 화면에만 성공·다음 할 일을 보인다. 처음 값을 붙잡고 URL 에선
   // 지운다(히스토리 교체) — 남겨 두면 새로고침·뒤로가기·공유 링크마다 안내가 다시 뜬다.
   const [justCreatedParam] = useState(() => searchParams.get('created') === '1');
@@ -372,8 +491,6 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
     const rest = next.toString();
     router.replace(rest ? `/teams/${teamId}?${rest}` : `/teams/${teamId}`, { scroll: false });
   }, [router, searchParams, teamId]);
-  // 이 화면에서 나가는 링크의 출처 — 받은 출처까지 담아야 하위 화면에서 돌아와도 처음 출처가 남는다.
-  const selfHref = withFromPath(`/teams/${teamId}`, fromPath);
   // The current /auth/me result is the only authority for protected actions. A
   // local hint can be stale, while a cold HttpOnly cookie has no local hint.
   const authMe = useV1AuthMe({ enabled: true, retry: retryTransientFailure });
@@ -394,25 +511,64 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
   // 일시적 재조회 실패는 캐시와 실제 오류를 함께 표시한다. 접근 차단은 부모 경계가 처리한다.
   const loadFailed = !query.data && (query.isError || retainedFirstLoadFailure !== null);
   const stateTitle = loadFailed ? '팀 정보를 불러오지 못했어요' : undefined;
-  // 뒤로가기는 AppBackLink 가 `?from=` 을 직접 읽으므로 여기서 backHref 로 따로 넘기지 않는다.
+  // 뒤로가기 목적지는 AppBackLink 가 정하므로 여기서 backHref 로 따로 넘기지 않는다.
   useShellOverride(stateTitle ? { title: stateTitle } : {});
   const eligibility = useV1TeamJoinEligibility(teamId, { enabled: Boolean(query.data) && authVerified });
   const join = useV1CreateTeamJoinApplication(teamId);
+  // 팀장·매니저가 팀 상세에서 상단 이미지만 바로 바꾼다 — 수정 API 가 프로필 전체를 받으므로 지금 값을 싣고 이미지만 바꾼다.
+  const updateTeam = useV1UpdateTeam(teamId);
+  const uploadCoverImages = useV1UploadImages();
+  const [coverError, setCoverError] = useState<string | null>(null);
+  const saveCover = async (coverImageUrl: string | null) => {
+    const payload = query.data ? buildCoverOnlyUpdatePayload(query.data, coverImageUrl) : null;
+    if (!payload) {
+      setCoverError('팀 정보를 다시 불러온 뒤 시도해 주세요. 활동 지역이 비어 있다면 팀 정보 수정에서 먼저 골라 주세요.');
+      return false;
+    }
+    setCoverError(null);
+    try {
+      await updateTeam.mutateAsync(payload);
+      return true;
+    } catch (err) {
+      if (!isGloballyHandledError(err)) setCoverError(teamErrorMessage(err, '상단 이미지를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'));
+      return false;
+    }
+  };
+  const uploadCover = async (file: File) => {
+    setCoverError(null);
+    try {
+      const result = await uploadCoverImages.mutateAsync([file]);
+      const url = result.urls[0];
+      if (!url) throw new Error('이미지를 올리지 못했어요. 다시 시도해 주세요.');
+      return saveCover(url);
+    } catch (err) {
+      if (!isGloballyHandledError(err)) setCoverError(extractErrorMessage(err, '이미지를 올리지 못했어요. 다시 시도해 주세요.'));
+      return false;
+    }
+  };
   const withdraw = useV1WithdrawTeamJoinApplication(teamId, eligibility.data?.applicationId);
   const resolveChat = useV1ResolveChatRoom();
   const autoResolvedChatRef = useRef<string | null>(null);
   const openMatchesQuery = useV1TeamMatches(
-    { teamId, status: 'recruiting', limit: 5 },
-    { enabled: Boolean(query.data) },
+    { teamId, limit: 10 },
+    // Rows are grouped by upcoming/live/ended, so they are re-read while the page is open.
+    { enabled: Boolean(query.data), refetchInterval: 60_000, refetchOnWindowFocus: true },
   );
-  const openMatches = (openMatchesQuery.data?.items ?? []).map((match) => ({
-    id: match.teamMatchId ?? match.id,
-    title: match.title,
-    dateLabel: formatTournamentDateShort(match.startsAt) ?? '',
-    venue: match.place?.name ?? match.placeName ?? '',
-  }));
+  // 취소된 매치는 뺀다. 시작 전(모집 중·확정)이 위, 진행 중·끝난 매치는 아래로 — 서버가 준 순서는 묶음 안에서 그대로 둔다.
+  const matchRows = (openMatchesQuery.data?.items ?? [])
+    .filter((match) => match.status !== 'cancelled')
+    .map((match) => ({
+      id: match.teamMatchId ?? match.id,
+      title: match.title,
+      dateLabel: formatTournamentDateShort(match.startsAt) ?? '',
+      venue: match.place?.name ?? match.placeName ?? '',
+      phase: match.status === 'completed' || match.status === 'expired' ? ('ended' as const) : match.isLive ? ('live' as const) : undefined,
+    }));
+  const openMatches = [...matchRows.filter((row) => !row.phase), ...matchRows.filter((row) => row.phase === 'live'), ...matchRows.filter((row) => row.phase === 'ended')];
   // 공개 팀 정보와 달리 내 팀·컨택은 현재 세션 확인이 끝난 뒤에만 조회한다.
   const myTeamsQuery = useV1MyTeams(undefined, { enabled: authVerified });
+  // 방문자 모집 카드 — 포지션 이름은 마스터 종목에서, '내 포지션'은 내 프로필의 그 종목 주 포지션에서 읽는다.
+  const recruitSports = useV1MasterSports();
   const operatorTeamCount = authVerified
     ? normalizeMyTeamsResponse(myTeamsQuery.data).filter((team) => isTeamOperatorRole(team.role)).length
     : 0;
@@ -420,6 +576,13 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
   const contactSummary = useV1TeamContactSummary({ enabled: authVerified && isTeamOperatorRole(query.data?.viewer.role) });
   const pendingInboundContacts =
     contactSummary.data?.byTeam.find((row) => row.teamId === teamId)?.pendingInbound ?? 0;
+  // ⋯ 팀 관리 배지에 쓸 기다리는 가입 신청 수 — 멤버 관리 화면과 같은 조회라 캐시를 같이 쓴다.
+  const joinApplicationsQuery = useV1TeamJoinApplications(
+    teamId,
+    { status: 'requested', limit: 50 },
+    { enabled: authVerified && isTeamOperatorRole(query.data?.viewer.role) },
+  );
+  const pendingJoinApplications = joinApplicationsQuery.data?.items.length ?? 0;
   /* R4: "내 리그" — 리그 목록 API 의 teamId 필터로 직접 가져온다.
    * 원래는 이 팀의 팀매치 목록에서 league 필드를 distinct 로 역산했는데, 그러면
    * **대진이 생기기 전에는 아무것도 안 뜬다** — 운영자가 팀을 리그에 넣은 시점부터
@@ -436,15 +599,34 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
   const myLeagues = (myLeaguesQuery.data?.items ?? []).map((item) => ({
     leagueId: item.leagueId,
     title: item.title,
-    // profileHref와 같은 이유로 출처를 넘긴다 — 뒤로가기가 리그 목록이 아니라 이 팀으로.
-    href: withFromPath(`/tournaments/${item.leagueId}`, selfHref),
+    href: `/tournaments/${item.leagueId}`,
+    // 리그는 시즌 내내 경기장이 바뀌어 지역을 장소 자리에 쓴다.
+    sub: [[formatTournamentDateMedium(item.startsOn), formatTournamentDateMedium(item.endsOn)].filter(Boolean).join(' ~ '), item.region?.name].filter(Boolean).join(' · '),
+    status: { label: leagueStateLabel(item.state), badgeClass: LEAGUE_STATE_BADGE[item.state] },
+    past: item.state === 'completed',
   }));
+  // 비회원의 "참가 중인 경기 > 대회" — 팀원은 신청 줄(competitionEntries)로 같은 대회를 이미 본다.
+  const publicTournamentsQuery = useV1Tournaments(
+    { kind: 'tournament', teamId, limit: 10 },
+    { enabled: Boolean(query.data) && !memberView },
+  );
+  const publicTournaments = (publicTournamentsQuery.data?.items ?? []).map((item) => {
+    const status = getTournamentStatusConfig(item.status);
+    return {
+      id: item.id,
+      title: item.title,
+      href: competitionDetailHref({ isRegularLeague: false, competitionId: item.id }),
+      sub: [formatTournamentDateMedium(item.scheduledAt), item.venue].filter(Boolean).join(' · '),
+      status: { label: status.label, badgeClass: status.badgeClass },
+      past: item.status === 'completed' || item.status === 'cancelled',
+    };
+  });
   const fallback = getTeamDetailViewModel();
 
   useEffect(() => {
     if (!authVerified || !query.data || !isTeamMemberRole(query.data.viewer.role) || autoResolvedChatRef.current === teamId) return;
     autoResolvedChatRef.current = teamId;
-    resolveChat.mutate({ targetType: 'team', targetId: teamId });
+    resolveChat.mutate({ targetType: 'team', targetId: teamId, automatic: true });
   }, [authVerified, query.data, resolveChat, teamId]);
 
   if (loadFailed) {
@@ -474,10 +656,29 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
   const detailMode = authVerified
     ? toDetailMode(query.data, eligibility.data)
     : query.data.profile.joinPolicy === 'closed' ? 'closed' : 'default';
+  // 팀원 모집 띠(2026-12-21 사용자 결정) — 가입하지 않은 사람은 나이대·한 줄 소개 전문까지,
+  // 팀장·매니저는 예전처럼 포지션·지원 수 한 줄이고 누르면 가입 신청 관리로 간다. 일반 팀원에게는 띠가 없다.
+  // 로그인 확인·seed 를 기다리는 동안은 그리지 않는다 — 팀원에게 띠가 잠깐 떴다 사라지지 않게.
+  const recruitStripBase = authPending || seeding ? undefined : buildTeamRecruitStrip(query.data, recruitSports.data ?? []);
+  const recruitStrip = !recruitStripBase
+    ? undefined
+    : authVerified && isTeamOperatorRole(query.data.viewer.role)
+      ? { ...recruitStripBase, ageLabel: null, genderLabel: null, message: '', href: `/teams/${teamId}/members?tab=requests` }
+      : detailMode === 'mine' ? undefined : recruitStripBase;
   const canViewMembers = query.data.canViewMembers && (query.data.membersVisibilityEnabled || authVerified);
 
   // 컨택 진입점 자체가 보이는 조건 — 여기서 서버의 canSendContact 로 보낼 수 있는지가 갈린다.
   const contactEntry = authVerified && !seeding && detailMode !== 'mine' && operatorTeamCount > 0;
+  const ctaLabel = seeding
+    ? '불러오는 중'
+    : teamDetailCtaLabel(query.data, eligibility.data, {
+      authPending,
+      authUnauthorized,
+      authError,
+      authRetryable,
+      eligibilityError: eligibility.isError,
+      eligibilityUnauthorized: isUnauthenticatedError(eligibility.error),
+    });
   const model: TeamDetailViewModel = {
     ...fallback,
     team: {
@@ -489,6 +690,16 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
       condition: formatTeamDetailLevel(query.data),
       schedule: '',
       membershipFee: query.data.profile.membershipFee ?? null,
+      isNew: isNewTeam(query.data.createdAt),
+      sportCode: query.data.sport.code ?? '',
+      activityProfile: {
+        days: query.data.profile.activityDays ?? [],
+        timeSlots: query.data.profile.activityTimeSlots ?? [],
+        frequency: query.data.profile.activityFrequency ?? null,
+        types: query.data.profile.activityTypes ?? [],
+        area: query.data.profile.activityAreaText?.trim() || null,
+        homePlace: query.data.profile.homePlace ?? null,
+      },
       city: regionParts.city,
       county: regionParts.county,
       level: formatTeamDetailLevel(query.data) || '레벨 미설정',
@@ -497,10 +708,13 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
         userId: member.userId,
         name: member.displayName,
         role: teamRoleLabel(member.role) ?? '멤버',
-        // 834행 TeamMembersPageClient의 프로필 링크 패턴과 동일 — 새 규칙을 만들지 않는다.
-        // 뒤로가기가 팀 목록이 아니라 이 팀 상세로 돌아오도록 출처를 함께 넘긴다.
-        profileHref: withFromPath(`/users/${member.userId}`, selfHref),
+        profileHref: `/users/${member.userId}`,
       })),
+      // 팀이 기록 공개를 껐으면(false) 활동 멤버만 본다. 값이 없는 옛 응답은 공개로 본다.
+      recordsAccess: {
+        enabled: query.data.recordsVisibilityEnabled !== false,
+        canView: query.data.recordsVisibilityEnabled !== false || isTeamMemberRole(query.data.viewer.role),
+      },
       memberAccess: {
         canView: canViewMembers,
         enabled: query.data.membersVisibilityEnabled,
@@ -514,21 +728,10 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
       },
     },
     mode: detailMode,
-    // 데스크톱 뒤로가기 헤더(AppBackLink)의 fallback — `?from=` 이 있을 때는 AppBackLink가
-    // 직접 읽어 쓰므로 여기엔 출처 없을 때의 고정 목적지만 둔다.
+    // 데스크톱 뒤로가기 헤더(AppBackLink)의 fallback — 들어온 화면이 없을 때의 목적지.
     backHref: '/teams',
-    selfHref,
-    subPageFrom: fromPath ? selfHref : null,
-    ctaLabel: seeding
-      ? '불러오는 중'
-      : teamDetailCtaLabel(query.data, eligibility.data, {
-        authPending,
-        authUnauthorized,
-        authError,
-        authRetryable,
-        eligibilityError: eligibility.isError,
-        eligibilityUnauthorized: isUnauthenticatedError(eligibility.error),
-      }),
+    ctaLabel,
+    joinStart: teamJoinStart(ctaLabel),
     ctaPending: join.isPending || withdraw.isPending || resolveChat.isPending,
     // ctaPending 에 seeding·authPending 을 넣지 않는다 — 렌더 쪽이 그걸 '처리 중'(= 내
     // 신청 처리 중)으로 읽어 ctaLabel 을 덮는다. 둘 다 onCta 를 비워 이미 disabled 다.
@@ -592,14 +795,18 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
         : undefined,
     canManageGameRosters: authVerified && isTeamOperatorRole(query.data.viewer.role),
     canManageInternalMatches: authVerified && isTeamOperatorRole(query.data.viewer.role),
-    operations: authVerified ? buildTeamOperations(query.data, pendingInboundContacts, selfHref) : undefined,
+    manageMenu: authVerified ? buildTeamManageMenu(query.data, pendingJoinApplications, pendingInboundContacts) : undefined,
+    recruitStrip,
     justCreated: authVerified && justCreatedParam && query.data.viewer.role === 'owner',
-    manageShortcuts:
+    reportable: !seeding && !isTeamOperatorRole(query.data.viewer.role),
+    coverEditor:
       authVerified && isTeamOperatorRole(query.data.viewer.role)
         ? {
-            membersHref: withFromPath(`/teams/${teamId}/members`, fromPath ? selfHref : null),
-            editHref: withFromPath(`/teams/${teamId}/edit`, selfHref),
-            inviteHref: `/teams/${teamId}/invite`,
+            coverImageUrl: query.data.profile.coverImageUrl ?? null,
+            pending: updateTeam.isPending || uploadCoverImages.isPending,
+            error: coverError,
+            onUpload: uploadCover,
+            onRemove: () => saveCover(null),
           }
         : undefined,
     onShare: () => shareTeam(query.data),
@@ -615,9 +822,17 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
     // 같은 쿼리를 다시 부르게 한다.
     myLeaguesError: myLeaguesQuery.isError,
     onRetryMyLeagues: () => void myLeaguesQuery.refetch(),
+    publicTournaments: memberView
+      ? undefined
+      : {
+          items: publicTournaments,
+          loading: publicTournamentsQuery.isLoading,
+          error: publicTournamentsQuery.isError,
+          onRetry: () => void publicTournamentsQuery.refetch(),
+        },
     competitionEntries: memberView
       ? {
-          rows: entriesQuery.data ? toCompetitionEntryRows(entriesQuery.data, selfHref) : [],
+          rows: entriesQuery.data ? toCompetitionEntryRows(entriesQuery.data) : [],
           viewerCanManageRoster: entriesQuery.data?.viewerCanManageRoster ?? false,
           loading: entriesQuery.isLoading,
           error: entriesQuery.isError,
@@ -634,9 +849,9 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
   );
 }
 
-/** 알림이 가입 신청·초대 탭을 직접 가리킨다(?tab=requests|invitations). 관리 권한이 없으면 화면은 멤버 목록만 그린다. */
+/** 알림이 가입 신청 탭을 직접 가리킨다(?tab=requests). 관리 권한이 없으면 화면은 멤버 목록만 그린다. */
 function membersTabFromQuery(value: string | null): TeamMembersViewModel['activeTab'] {
-  return value === 'requests' || value === 'invitations' ? value : 'members';
+  return value === 'requests' || value === 'absent' ? value : 'members';
 }
 
 export function TeamMembersPageClient({ teamId }: { teamId: string }) {
@@ -644,23 +859,22 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
   const searchParams = useSearchParams();
   const queryString = searchParams.toString();
   const membersPath = `/teams/${teamId}/members`;
-  const initialMembersHref = `${membersPath}${queryString ? `?${queryString}` : ''}`;
   const currentHref = useCurrentHref();
   // 첫 렌더는 서버가 아는 query만 사용한다. hash와 실제 history 항목은 마운트 뒤에 읽는다.
-  const [searchDraft, setSearchDraft] = useState(() => ({ teamId, query: searchParams.get('q') ?? '', href: initialMembersHref }));
+  const [searchDraft, setSearchDraft] = useState(() => ({ teamId, query: searchParams.get('q') ?? '' }));
   const draftTeamId = useRef(teamId);
   const memberSearch = searchDraft.teamId === teamId
     ? searchDraft
-    : { teamId, query: searchParams.get('q') ?? '', href: initialMembersHref };
+    : { teamId, query: searchParams.get('q') ?? '' };
   useEffect(() => {
     const location = window.location.pathname === membersPath ? window.location : null;
     // 같은 팀의 빠른 입력을 늦은 Next snapshot으로 덮지 않는다. 다른 팀은 새 URL로 초기화한다.
     if (location && draftTeamId.current === teamId && new URLSearchParams(location.search).toString() !== queryString) return;
     const params = new URLSearchParams(location?.search ?? queryString);
-    const restored = { teamId, query: params.get('q') ?? '', href: location ? `${membersPath}${location.search}${location.hash}` : initialMembersHref };
+    const restored = { teamId, query: params.get('q') ?? '' };
     draftTeamId.current = teamId;
-    setSearchDraft((current) => current.teamId === restored.teamId && current.query === restored.query && current.href === restored.href ? current : restored);
-  }, [currentHref, teamId, membersPath, queryString, initialMembersHref]);
+    setSearchDraft((current) => current.teamId === restored.teamId && current.query === restored.query ? current : restored);
+  }, [currentHref, teamId, membersPath, queryString]);
 
   function changeMemberLocation(change: { query?: string; tab?: TeamMembersViewModel['activeTab'] }) {
     const location = window.location.pathname === membersPath ? window.location : null;
@@ -675,25 +889,30 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
     const nextQuery = params.toString();
     const href = `${membersPath}${nextQuery ? `?${nextQuery}` : ''}${location?.hash ?? ''}`;
     draftTeamId.current = teamId;
-    setSearchDraft({ teamId, query: params.get('q') ?? '', href });
+    setSearchDraft({ teamId, query: params.get('q') ?? '' });
     window.history.replaceState(null, '', href);
   }
-  const membersHref = memberSearch.href;
   const [activeTab, setActiveTab] = useState<TeamMembersViewModel['activeTab']>(() => membersTabFromQuery(searchParams.get('tab')));
+  // 초대 탭은 멤버 모으기 화면으로 옮겼다 — 예전 알림·북마크의 ?tab=invitations 는 그쪽으로 보낸다.
+  const legacyInvitationsTab = searchParams.get('tab') === 'invitations';
+  useEffect(() => {
+    if (legacyInvitationsTab) router.replace(`/teams/${teamId}/invite`);
+  }, [legacyInvitationsTab, router, teamId]);
   const team = useV1TeamDetail(teamId);
   const canViewMembers = Boolean(team.data?.canViewMembers);
   const members = useV1TeamMembers(teamId, { limit: 50 }, { enabled: canViewMembers });
   // 상태 뷰(TeamStatePageView)의 제목도 여기서 함께 게시한다 — 부모 override가 자식 것을 덮는다.
   const pageState = team.isError || members.isError ? 'error' : team.data && !team.data.canViewMembers ? 'restricted' : null;
   const stateTitle = pageState ? getTeamStateViewModel(pageState).title : undefined;
-  // 뒤로가기는 AppBackLink 가 `?from=` 을 직접 읽으므로 여기서 backHref 로 따로 넘기지 않는다.
+  // 뒤로가기 목적지는 AppBackLink 가 정하므로 여기서 backHref 로 따로 넘기지 않는다.
   useShellOverride(stateTitle ? { title: stateTitle } : {});
   const viewerRole = team.data?.viewer.role;
   const viewerMembershipId = team.data?.viewer.membershipId ?? null;
   /** 등번호를 고칠 대상. null이면 다이얼로그가 닫혀 있다. */
   const [jerseyTarget, setJerseyTarget] = useState<{ membershipId: string; name: string; current: number | null } | null>(null);
   const [jerseyError, setJerseyError] = useState<string | null>(null);
-  const [unavailabilityTarget, setUnavailabilityTarget] = useState<{ userId: string; displayName: string } | null>(null);
+  /** 결장을 등록할 멤버. 빈 문자열이면 시트 안에서 고른다. */
+  const [unavailabilityUserId, setUnavailabilityUserId] = useState('');
   const [unavailabilityOpen, setUnavailabilityOpen] = useState(false);
   const changeJersey = useV1ChangeMembershipJersey(teamId);
   const canManageMembers = isTeamOperatorRole(viewerRole);
@@ -701,13 +920,11 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
   const canManageInvitations = canManageMembers;
   const canReviewApplications = canManageMembers;
   const applications = useV1TeamJoinApplications(teamId, { status: 'requested', limit: 50 }, { enabled: canReviewApplications });
+  const absences = useV1TeamUpcomingUnavailability(teamId, { enabled: canManageMembers });
   const changeRole = useV1ChangeTeamMembershipRole(teamId);
   const removeMember = useV1RemoveTeamMembership(teamId);
   const approveApplication = useV1ApproveTeamJoinApplication(teamId);
   const rejectApplication = useV1RejectTeamJoinApplication(teamId);
-  const sendInvitation = useV1SendTeamInvitation(teamId);
-  const cancelInvitation = useV1CancelTeamInvitation(teamId);
-  const invitationsQuery = useV1TeamInvitations(teamId, { enabled: canManageInvitations });
   const leaveTeam = useV1LeaveTeam(teamId);
   const { confirm, ConfirmModal } = useConfirm();
   const { showToast, toast } = useToast();
@@ -716,14 +933,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fallback = getTeamMembersViewModel();
 
-  // 초대 폼 로컬 상태
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteMessage, setInviteMessage] = useState('');
-  const [inviteError, setInviteError] = useState<string | null>(null);
-  const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  // 아이템별 취소 pending (usePendingIds 주석에 단일 id 방식의 결함 설명)
-  const cancellingInvitations = usePendingIds();
   const approvingApplications = usePendingIds();
   const [approvingAll, setApprovingAll] = useState(false);
   // 이 화면에서 방금 승인한 신청 — 목록 조회에서 빠져도 "승인 완료"로 제자리에 남겨 결과를 보여 준다.
@@ -731,7 +941,6 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
 
   const memberItems = members.data?.items ?? [];
   const requestItems = applications.data?.items ?? [];
-  const invitationItems = invitationsQuery.data?.items ?? [];
   const viewerUserId = memberItems.find((member) => member.membershipId === viewerMembershipId)?.userId ?? null;
   const actionPending = changeRole.isPending || removeMember.isPending || rejectApplication.isPending || leaveTeam.isPending;
   const requestRows = mergeApprovedApplications(requestItems, approvedApplications);
@@ -747,7 +956,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
           if (responseCode === 'CONCURRENT_UPDATE') {
             setActionError('처리 중 팀 상태가 바뀌었어요. 다시 시도해 주세요.');
           } else {
-            setActionError(extractErrorMessage(err, '팀을 나가지 못했어요. 다시 시도해 주세요.'));
+            setActionError(extractErrorMessageUnlessGated(err, '팀을 나가지 못했어요. 다시 시도해 주세요.'));
           }
         },
       },
@@ -774,7 +983,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
           showToast(doneMessage);
           highlightRow(membershipId);
         },
-        onError: (err) => setActionError(teamErrorMessage(err, '역할을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.')),
+        onError: (err) => setActionError(teamActionError(err, '역할을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.')),
       },
     );
   }
@@ -785,7 +994,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
       { membershipId, reason: 'removed_from_v1_web_member_page' },
       {
         onSuccess: () => showToast(`${displayName}님을 팀에서 내보냈어요`),
-        onError: (err) => setActionError(teamErrorMessage(err, '멤버를 내보내지 못했어요. 잠시 후 다시 시도해 주세요.')),
+        onError: (err) => setActionError(teamActionError(err, '멤버를 내보내지 못했어요. 잠시 후 다시 시도해 주세요.')),
       },
     );
   }
@@ -801,7 +1010,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
           trackEvent('team_application_accept', { teamId });
           setApprovedApplications((current) => [...current, application]);
         },
-        onError: (err) => setActionError(teamErrorMessage(err, '가입 신청을 승인하지 못했어요. 잠시 후 다시 시도해 주세요.')),
+        onError: (err) => setActionError(teamActionError(err, '가입 신청을 승인하지 못했어요. 잠시 후 다시 시도해 주세요.')),
         onSettled: () => approvingApplications.finish(application.applicationId),
       },
     );
@@ -832,56 +1041,20 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
     setApprovedApplications((current) => [...current, ...approved]);
     setApprovingAll(false);
     if (approved.length > 0) showToast(`${approved.length}명을 승인했어요`);
-    if (failures.length > 0) {
-      setActionError(`${failures.length}명은 승인하지 못했어요. ${teamErrorMessage(failures[0], '잠시 후 다시 시도해 주세요.')}`);
+    // 게이트에 막힌 실패는 안내 창이 알려 주니, 그 밖의 이유가 있을 때만 줄을 올린다.
+    const reportable = failures.find((failure) => !isGloballyHandledError(failure));
+    if (reportable !== undefined) {
+      setActionError(`${failures.length}명은 승인하지 못했어요. ${teamErrorMessage(reportable, '잠시 후 다시 시도해 주세요.')}`);
     }
-  }
-
-  function handleSendInvitation() {
-    const email = inviteEmail.trim();
-    // 클라이언트 이메일 형식 검증
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setInviteError('올바른 이메일 형식을 입력해 주세요.');
-      return;
-    }
-    setInviteError(null);
-    setInviteSuccess(null);
-    sendInvitation.mutate(
-      { invitedEmail: email, message: inviteMessage.trim() || undefined },
-      {
-        onSuccess: (result) => {
-          if (result.alreadyInvited) {
-            setInviteSuccess('이미 초대한 사용자예요.');
-          } else {
-            setInviteSuccess('초대를 보냈어요.');
-            setInviteEmail('');
-            setInviteMessage('');
-          }
-        },
-        onError: (err) => {
-          const responseCode = err instanceof V1ApiError ? err.code : undefined;
-          if (responseCode === 'USER_NOT_FOUND') {
-            setInviteError('가입된 이메일을 찾을 수 없어요.');
-          } else if (responseCode === 'ALREADY_MEMBER') {
-            setInviteError('이미 팀 멤버예요.');
-          } else if (responseCode === 'VALIDATION_ERROR') {
-            setInviteError(invitationValidationMessage(err));
-          } else {
-            const raw = extractErrorMessage(err, '');
-            setInviteError(raw || '초대를 보내지 못했어요. 다시 시도해 주세요.');
-          }
-        },
-      },
-    );
   }
 
   const tabs: TeamMembersViewModel['tabs'] = [
     { key: 'members', label: '멤버', count: members.data?.summary.memberCount ?? memberItems.length, onSelect: () => changeMemberLocation({ tab: 'members' }) },
+    ...(canManageMembers
+      ? [{ key: 'absent' as const, label: '결장', count: new Set(absences.data?.items.map((item) => item.userId)).size, onSelect: () => changeMemberLocation({ tab: 'absent' }) }]
+      : []),
     ...(canReviewApplications
       ? [{ key: 'requests' as const, label: '가입 신청', count: requestItems.length, onSelect: () => changeMemberLocation({ tab: 'requests' }) }]
-      : []),
-    ...(canManageInvitations
-      ? [{ key: 'invitations' as const, label: '초대', count: invitationItems.length, onSelect: () => changeMemberLocation({ tab: 'invitations' }) }]
       : []),
   ];
 
@@ -901,12 +1074,25 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
     actionError,
     soloOwner:
       viewerRole === 'owner' && members.data && members.data.summary.memberCount <= 1
-        ? { onInvite: () => setActiveTab('invitations'), dissolveHref: withFromPath(`/teams/${teamId}/dissolve`, membersHref) }
+        ? { inviteHref: `/teams/${teamId}/invite`, dissolveHref: `/teams/${teamId}/dissolve` }
         : undefined,
     selfNotice:
       !canManageMembers && viewerUserId !== null ? <MyUnavailabilityNotice teamId={teamId} userId={viewerUserId} /> : undefined,
+    absence: (
+      <TeamAbsenceSection
+        teamId={teamId}
+        viewerUserId={viewerUserId}
+        nameOf={(userId) => memberItems.find((member) => member.userId === userId)?.displayName ?? '팀원'}
+        onRegister={() => {
+          setUnavailabilityUserId('');
+          setUnavailabilityOpen(true);
+        }}
+        onRevoked={(name) => showToast(`${name}님의 결장을 취소했어요. 자동 불참은 원래 응답으로 돌아가요.`)}
+      />
+    ),
     members: memberItems.map((member) =>
-      toMemberModel(member, membersHref, {
+      toMemberModel(member, {
+        absence: absences.data?.items.find((item) => item.userId === member.userId),
         actionPending,
         canManageMembers,
         canDelegateOwner,
@@ -934,7 +1120,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
         openUnavailability:
           canManageMembers && member.status === 'active' && member.membershipId !== viewerMembershipId
             ? () => {
-                setUnavailabilityTarget({ userId: member.userId, displayName: member.displayName });
+                setUnavailabilityUserId(member.userId);
                 setUnavailabilityOpen(true);
               }
             : undefined,
@@ -964,7 +1150,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
     ),
     membersLoading: !team.data || (canViewMembers && members.isPending === true),
     requests: requestRows.map((application) =>
-      toRequestModel(application, membersHref, {
+      toRequestModel(application, {
         approved: approvedApplications.some((item) => item.applicationId === application.applicationId),
         pending: approvingAll || actionPending || approvingApplications.has(application.applicationId),
         approve: () => approveNow(application),
@@ -980,7 +1166,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
               trackEvent('team_application_reject', { teamId });
               showToast(`${application.applicant.displayName}님의 가입 신청을 거절했어요`);
             },
-            onError: (err) => setActionError(teamErrorMessage(err, '가입 신청을 거절하지 못했어요. 잠시 후 다시 시도해 주세요.')),
+            onError: (err) => setActionError(teamActionError(err, '가입 신청을 거절하지 못했어요. 잠시 후 다시 시도해 주세요.')),
           },
         )),
       }),
@@ -990,58 +1176,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
       requestItems.length >= 2
         ? { count: requestItems.length, pending: approvingAll, onSelect: () => void approveAll(requestItems) }
         : undefined,
-    invitations: canManageInvitations
-      ? {
-          gatherHref: `/teams/${teamId}/invite`,
-          form: {
-            email: inviteEmail,
-            message: inviteMessage,
-            onEmailChange: (value) => {
-              setInviteEmail(value);
-              setInviteError(null);
-              setInviteSuccess(null);
-            },
-            onMessageChange: setInviteMessage,
-            onSubmit: handleSendInvitation,
-            submitting: sendInvitation.isPending,
-            error: inviteError,
-            successMessage: inviteSuccess,
-          },
-          items: invitationItems.map((inv) => ({
-            invitationId: inv.invitationId,
-            displayName: inv.invitedUser.displayName,
-            createdAt: inv.createdAt,
-            message: inv.message,
-            cancelPending: cancellingInvitations.has(inv.invitationId),
-            onCancel: () =>
-              confirmAction(
-                confirm,
-                { title: '초대 취소', message: `${inv.invitedUser.displayName}님에 대한 초대를 취소할까요?`, confirmLabel: '초대 취소', tone: 'danger' },
-                () => {
-                  cancellingInvitations.start(inv.invitationId);
-                  setActionError(null);
-                  cancelInvitation.mutate(
-                    { invitationId: inv.invitationId },
-                    {
-                      onSuccess: () => showToast(`${inv.invitedUser.displayName}님에 대한 초대를 취소했어요`),
-                      onError: (err) => setActionError(teamErrorMessage(err, '초대를 취소하지 못했어요. 잠시 후 다시 시도해 주세요.')),
-                      onSettled: () => cancellingInvitations.finish(inv.invitationId),
-                    },
-                  );
-                },
-              ),
-          })),
-          pastItems: (invitationsQuery.data?.pastItems ?? []).map((inv) => ({
-            invitationId: inv.invitationId,
-            displayName: inv.invitedUser.displayName,
-            statusLabel: sentInvitationStatusLabel(inv.status),
-            closedAt: inv.closedAt,
-          })),
-          listLoading: invitationsQuery.isLoading,
-          listError: invitationsQuery.isError,
-          onRetry: () => void invitationsQuery.refetch(),
-        }
-      : undefined,
+    inviteHref: canManageInvitations ? `/teams/${teamId}/invite` : undefined,
   };
 
   if (team.isError || members.isError) return <TeamStatePageView model={getTeamStateViewModel('error')} />;
@@ -1054,12 +1189,21 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
       {ConfirmModal}
       <TeamMembersPageView model={model} backHref={`/teams/${teamId}`} searchQuery={memberSearch.query} onSearchQueryChange={(query) => changeMemberLocation({ query })} />
       {toast}
-      {unavailabilityTarget !== null ? (
+      {canManageMembers ? (
         <MemberUnavailabilitySheet
           open={unavailabilityOpen}
           teamId={teamId}
-          userId={unavailabilityTarget.userId}
-          displayName={unavailabilityTarget.displayName}
+          userId={unavailabilityUserId}
+          displayName={memberItems.find((member) => member.userId === unavailabilityUserId)?.displayName ?? ''}
+          picker={{
+            options: memberItems.filter((member) => member.status === 'active' && member.membershipId !== viewerMembershipId),
+            onPick: setUnavailabilityUserId,
+            onRegistered: (name) => {
+              setUnavailabilityOpen(false);
+              changeMemberLocation({ tab: 'absent' });
+              showToast(`${name}님의 결장 기간을 등록했어요.`);
+            },
+          }}
           onClose={() => setUnavailabilityOpen(false)}
         />
       ) : null}
@@ -1083,7 +1227,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
               onSuccess: () => setJerseyTarget(null),
               // 같은 번호를 쓰는 팀원이 있으면 서버가 409로 막는다 — 다이얼로그를 열어 둔
               // 채로 이유를 보여줘야 다른 번호를 바로 넣을 수 있다.
-              onError: (error) => setJerseyError(extractErrorMessage(error, '등번호를 저장하지 못했어요.')),
+              onError: (error) => setJerseyError(extractErrorMessageUnlessGated(error, '등번호를 저장하지 못했어요.')),
             },
           );
         }}
@@ -1092,29 +1236,9 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
   );
 }
 
-/**
- * 초대 폼은 이메일과 메시지 두 필드를 보내므로 400 을 이메일 탓으로 싸잡으면 안 된다.
- * 서버 ValidationPipe(main.ts)는 details 에 `{ field, messages }` 배열을 담아 준다.
- * invitedEmail 의 제약은 DTO 가 한국어 메시지를 달아 두어 그대로 쓸 수 있다(형식·길이가
- * 서로 다른 안내를 낸다). message 의 @MaxLength 에는 메시지가 없어 영문이 오므로 여기서 쓴다.
- */
-function invitationValidationMessage(err: unknown): string {
-  const details = err instanceof V1ApiError ? err.details : undefined;
-  const entries = Array.isArray(details)
-    ? (details as Array<{ field?: unknown; messages?: unknown } | null>)
-    : [];
-
-  const emailDetail = entries.find((detail) => detail?.field === 'invitedEmail');
-  if (emailDetail) {
-    const [serverMessage] = Array.isArray(emailDetail.messages) ? emailDetail.messages : [];
-    return typeof serverMessage === 'string' && serverMessage.length > 0
-      ? serverMessage
-      : '이메일 형식을 확인해 주세요.';
-  }
-  if (entries.some((detail) => detail?.field === 'message')) {
-    return `초대 메시지는 ${INVITE_MESSAGE_MAX_LENGTH}자까지 쓸 수 있어요.`;
-  }
-  return '초대 내용을 다시 확인해 주세요.';
+/** 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 주니 화면 안 오류 줄에는 올리지 않는다(null). */
+function teamActionError(err: unknown, fallback: string): string | null {
+  return isGloballyHandledError(err) ? null : teamErrorMessage(err, fallback);
 }
 
 function buildTeamFilterSheet(
@@ -1126,6 +1250,14 @@ function buildTeamFilterSheet(
   regions: ReadonlyArray<{ id: string; name: string; parentId: string | null }>,
   myRegion: MyTeamRegion,
   open: boolean,
+  recruit: {
+    on: boolean;
+    sort: V1RecruitingSort;
+    positions: string[];
+    deadline: 'within_7_days' | undefined;
+    positionOptions: ReadonlyArray<{ code: string; label: string }>;
+    sportSelected: boolean;
+  },
 ): NonNullable<TeamListViewModel['filterSheet']> {
   // 기본(활동 많은순)은 sort 파라미터가 없는 상태다 — 서버에서 순서가 실제로 다른 정렬만 메뉴에 둔다.
   const sortOptions: NonNullable<TeamListViewModel['filterSheet']>['sortOptions'] = [
@@ -1144,6 +1276,27 @@ function buildTeamFilterSheet(
     href: buildTeamHref(params, { levelCodes: toggleLevelCode(levels, code), levels: null, filter: '1' }),
     active: levels.includes(code),
   }));
+  const chip = (label: string, value: string, overrides: Record<string, string | null>, active: boolean) =>
+    ({ label, value, href: buildTeamHref(params, { ...overrides, filter: '1' }), active });
+  const recruitingOptions = [
+    chip('전체', 'all', recruit.on ? RECRUITING_OFF : {}, !recruit.on),
+    chip('모집 중', 'recruiting', recruit.on ? {} : { recruiting: '1', sort: null }, recruit.on),
+  ];
+  // 모집 중 보기에서만 쓰는 조건 — 예전 모집 화면의 정렬·포지션·마감을 여기로 옮겼다.
+  const recruitSortOptions = RECRUITING_SORT_OPTIONS.map((option) =>
+    chip(option.label, option.value, { sort: option.value === 'my_position' ? null : option.value }, recruit.sort === option.value));
+  const positionOptions = !recruit.on || recruit.positionOptions.length === 0 ? [] : [
+    chip('전체', 'all', { positions: null }, recruit.positions.length === 0),
+    ...recruit.positionOptions.map((option) => {
+      const active = recruit.positions.includes(option.code);
+      const next = active ? recruit.positions.filter((code) => code !== option.code) : [...recruit.positions, option.code];
+      return chip(option.label, option.code, { positions: next.join(',') || null }, active);
+    }),
+  ];
+  const deadlineOptions = !recruit.on ? [] : [
+    chip('전체', 'all', { deadline: null }, !recruit.deadline),
+    chip('7일 안에 마감', 'within_7_days', { deadline: recruit.deadline ? null : 'within_7_days' }, Boolean(recruit.deadline)),
+  ];
   // matches-client.tsx buildMatchFilterSheet()와 동일 이유로 시/도(레벨1)만 칩으로 노출한다.
   // 내 지역 칩은 저장한 활동 지역의 시/도 한 곳이고, 같은 시/도의 일반 칩은 중복이라 뺀다.
   const mineProvinceId = myRegion.status === 'ready' ? myRegion.provinceId : undefined;
@@ -1169,20 +1322,22 @@ function buildTeamFilterSheet(
   const regionNotice: NonNullable<TeamListViewModel['filterSheet']>['regionNotice'] =
     myRegion.status === 'ready'
       ? { text: `설정한 활동 지역(${myRegion.savedName})을 시/도 단위로 보여 줘요`, link: { label: '바꾸기', href: LOCATION_SETTINGS_HREF } }
-      : myRegion.status === 'none'
-        ? { text: '활동 지역을 정해 두면 여기서 한 번에 골라요', link: { label: '활동 지역 설정하기 ›', href: LOCATION_SETTINGS_HREF } }
-        : undefined;
+      : undefined; // 미설정 안내는 목록 머리의 「내 지역 설정하기」가 맡는다(2026-12).
 
   return {
     open,
     closeHref: buildTeamHref(params, { filter: null }),
-    resetHref: buildTeamHref(params, { sort: null, genderRule: null, levelCodes: null, levels: null, regionId: null, filter: '1' }),
+    resetHref: buildTeamHref(params, { ...RECRUITING_OFF, sort: null, genderRule: null, levelCodes: null, levels: null, regionId: null, filter: '1' }),
     applyHref: buildTeamHref(params, { filter: null }),
     sort,
     genderRule,
     levels,
     regionId: regionId ?? '',
-    sortOptions,
+    recruitingOptions,
+    sortOptions: recruit.on ? recruitSortOptions : sortOptions,
+    positionOptions,
+    positionHint: recruit.on && !recruit.sportSelected ? '종목을 고르면 포지션으로 거를 수 있어요' : undefined,
+    deadlineOptions,
     genderOptions,
     levelOptions,
     regionOptions,
@@ -1190,36 +1345,18 @@ function buildTeamFilterSheet(
   };
 }
 
-const LOCATION_SETTINGS_HREF = '/my/settings/location';
+/** '모집 중'을 끌 때 함께 지우는 조건 — 팀 목록에는 없는 값들이다. */
+const RECRUITING_OFF = { recruiting: null, positions: null, deadline: null, sort: null };
 
-type MyTeamRegion =
-  | { status: 'unknown' }
-  | { status: 'none' }
-  | { status: 'ready'; provinceId: string; provinceName: string; savedName: string };
+const RECRUITING_SORT_OPTIONS: ReadonlyArray<{ value: V1RecruitingSort; label: string }> = [
+  { value: 'my_position', label: '추천 먼저' },
+  { value: 'ending_soon', label: '마감 임박' },
+  { value: 'recent', label: '최근 시작' },
+];
 
-/**
- * 저장한 활동 지역(시/군/구일 수 있다)을 목록 필터가 쓰는 시/도로 올린다. 서버가 regionId 하나만 받아 기본(primary) 한 곳만 쓴다.
- * 아직 모르는 상태(로딩·프로필 조회 실패·마스터에서 못 찾음)는 'none' 과 달리 안내를 내지 않는다 — 지역이 있는 사람에게 설정을 권하지 않기 위해서다.
- */
-function resolveMyTeamRegion({ unresolved, saved, master }: {
-  unresolved: boolean;
-  saved: ReadonlyArray<{ regionId: string; primary: boolean }> | undefined;
-  master: ReadonlyArray<{ id: string; name: string; parentId: string | null }>;
-}): MyTeamRegion {
-  if (unresolved) return { status: 'unknown' };
-  const mine = saved?.find((region) => region.primary) ?? saved?.[0];
-  if (!mine) return { status: 'none' };
-  const district = master.find((region) => region.id === mine.regionId);
-  const province = district?.parentId ? master.find((region) => region.id === district.parentId) : district;
-  if (!district || !province) return { status: 'unknown' };
-  return {
-    status: 'ready',
-    provinceId: province.id,
-    provinceName: province.name,
-    savedName: district.id === province.id ? province.name : `${province.name} ${district.name}`,
-  };
+function toRecruitingSort(value: string | null): V1RecruitingSort {
+  return value === 'ending_soon' || value === 'recent' ? value : 'my_position';
 }
-
 
 function toGenderRuleFilter(value: string | null): '' | '성별 무관' | '남' | '여' {
   if (value === '성별 무관' || value === '남' || value === '여') return value;
@@ -1269,6 +1406,8 @@ export function toTeamDetail(team: V1TeamDetail): TeamModel {
     intro: team.profile.introduction ?? `${regionName}에서 활동하는 ${team.sport.name} 팀이에요.`,
     tags: [levelLabel, genderRule].filter(Boolean),
     next: team.profile.activitySummary ?? team.profile.activityAreaText ?? '',
+    // 팀 상세 상단 '최근 3개월 N경기'. 값이 없는 옛 응답이면 undefined 그대로 — 화면이 '—'로 둔다.
+    recentMatchCount: team.recentMatchCount,
   };
 }
 
@@ -1323,17 +1462,36 @@ function canWithdrawJoin(team: V1TeamDetail, eligibility?: { joinState: string; 
   return resolveJoinState(team, eligibility) === 'requested' && Boolean(eligibility?.applicationId);
 }
 
+/**
+ * 정원이 다 찬 팀(가입은 열려 있음)에 아직 회원도 신청자도 아닌 사람 — 버튼은 짧게 '정원 마감'으로 막는다
+ * (2026-11-27 사용자 확정 A안). 로그아웃 상태도 같다 — 예전엔 '로그인 후 가입 신청'이 눌려 로그인하고
+ * 돌아와서야 정원이 찼다는 걸 알았다. 모집 마감이 정원보다 앞선다(teamRecruitmentLabel 순서).
+ */
+const TEAM_FULL_CTA = '정원 마감';
+const TEAM_JOIN_CTA = '가입 신청';
+const TEAM_LOGIN_JOIN_CTA = '로그인 후 가입 신청';
+function teamJoinStart(ctaLabel: string): TeamDetailViewModel['joinStart'] {
+  if (ctaLabel === TEAM_JOIN_CTA) return 'signed_in';
+  if (ctaLabel === TEAM_LOGIN_JOIN_CTA) return 'signed_out';
+  return undefined;
+}
+function isTeamFullForViewer(team: V1TeamDetail, eligibility?: { joinState: string }) {
+  if (isTeamMemberRole(team.viewer.role) || resolveJoinState(team, eligibility) === 'requested') return false;
+  return teamRecruitmentLabel({ joinPolicy: team.profile.joinPolicy, memberCount: team.memberCount, memberGoalCount: team.profile.memberGoalCount }) === '정원 마감';
+}
+
 function teamDetailCtaLabel(team: V1TeamDetail, eligibility: { message: string; joinState: string; eligible: boolean; applicationId?: string | null } | undefined, state: TeamJoinAuthState) {
   if (state.authPending) return '로그인 상태 확인 중';
   if (state.authError && state.authRetryable) return '로그인 상태 다시 확인';
   if (state.authError) return '로그인 상태를 확인할 수 없어요';
-  if (state.authUnauthorized) return '로그인 후 가입 신청';
+  if (state.authUnauthorized) return isTeamFullForViewer(team) ? TEAM_FULL_CTA : TEAM_LOGIN_JOIN_CTA;
   if (isTeamMemberRole(team.viewer.role)) return '팀 채팅';
   if (canWithdrawJoin(team, eligibility)) return '신청 취소';
+  if (isTeamFullForViewer(team, eligibility)) return TEAM_FULL_CTA;
   if (state.eligibilityError && !state.eligibilityUnauthorized) return '다시 시도';
-  if (team.viewer.disabledReason === 'LOGIN_REQUIRED' || state.eligibilityUnauthorized) return '로그인 후 가입 신청';
+  if (team.viewer.disabledReason === 'LOGIN_REQUIRED' || state.eligibilityUnauthorized) return TEAM_LOGIN_JOIN_CTA;
   if (resolveJoinState(team, eligibility) === 'requested') return '신청 상태 확인 중';
-  if (eligibility?.eligible) return '가입 신청';
+  if (eligibility?.eligible) return TEAM_JOIN_CTA;
   return eligibility?.message ?? '가입 불가';
 }
 
@@ -1359,10 +1517,12 @@ function teamDetailCtaFailureMessage(
   eligibility: { joinState: string; eligible: boolean; applicationId?: string | null } | undefined,
   state: TeamJoinAuthState,
 ): string | undefined {
-  if (state.authPending || state.authError || state.authUnauthorized) return '';
+  if (state.authError) return '로그인 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.';
+  if (state.authPending || state.authUnauthorized) return '';
   if (isTeamMemberRole(team.viewer.role)) return '팀 채팅을 열지 못했어요. 잠시 후 다시 시도해 주세요.';
   if (canWithdrawJoin(team, eligibility)) return '가입 신청을 취소하지 못했어요. 잠시 후 다시 시도해 주세요.';
-  if (state.eligibilityError || state.eligibilityUnauthorized || team.viewer.disabledReason === 'LOGIN_REQUIRED') return '';
+  if (state.eligibilityError) return '가입 가능 여부를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.';
+  if (state.eligibilityUnauthorized || team.viewer.disabledReason === 'LOGIN_REQUIRED') return '';
   if (eligibility?.eligible) return '가입 신청을 보내지 못했어요. 잠시 후 다시 시도해 주세요.';
   return undefined;
 }
@@ -1399,9 +1559,11 @@ function teamDetailCtaAction({
   if (state.authPending) return undefined;
   if (state.authError && state.authRetryable) return retryAuth;
   if (state.authError) return undefined;
-  if (state.authUnauthorized) return login;
+  // 정원 마감은 라벨(teamDetailCtaLabel)과 같은 자리에서 막는다 — 로그인으로 보내지 않는다.
+  if (state.authUnauthorized) return isTeamFullForViewer(team) ? undefined : login;
   if (isTeamMemberRole(team.viewer.role)) return chat;
   if (canWithdrawJoin(team, eligibility)) return withdraw;
+  if (isTeamFullForViewer(team, eligibility)) return undefined;
   if (state.eligibilityError && !state.eligibilityUnauthorized) return retryEligibility;
   if (team.viewer.disabledReason === 'LOGIN_REQUIRED' || state.eligibilityUnauthorized) return login;
   if (resolveJoinState(team, eligibility) === 'requested') return undefined;
@@ -1409,39 +1571,29 @@ function teamDetailCtaAction({
   return undefined;
 }
 
-/** 팀 정보 수정·멤버 관리는 히어로 아래 바로가기(manageShortcuts)로 올라갔다 — 여기엔 나머지만. */
-function buildTeamOperations(
+/**
+ * ⋯ 팀 관리 시트의 모양 — 운영 기능의 입구를 한 시트에 모은다(2026-12-21 사용자 확정). 운영진이 아니면 없다.
+ * 팀매치 만들기는 팀 일정 달력의 [만들기] 시트로 옮겼다(거기는 새로 만들기, 여기는 관리).
+ */
+function buildTeamManageMenu(
   team: V1TeamDetail,
-  pendingInboundContacts = 0,
-  // 팀매치 만들기의 자연스러운 뒤로가기는 (팀 상세로 들어온 출처가 아니라) 이 팀 상세 자신이다.
-  selfHref?: string,
-): TeamDetailViewModel['operations'] {
+  pendingApplications = 0,
+  pendingContacts = 0,
+): TeamDetailViewModel['manageMenu'] {
   if (!isTeamOperatorRole(team.viewer.role)) return undefined;
-  return [
-    {
-      label: '경기 명단 관리',
-      sub: '다가오는 대회·리그 경기에서 빠질 선수와 결장 기간을 한 번에 관리해요.',
-      href: `/teams/${team.teamId}/game-rosters`,
-    },
-    {
-      // 컨택은 채팅방으로 흡수됐다 — 팀컨택 필터가 걸린 채팅 목록으로 보낸다.
-      label: '받은 컨택',
-      sub: '다른 팀이 보낸 컨택을 확인하고 답해요.',
-      href: '/chat?category=team_contact',
-      badge: pendingInboundContacts,
-      badgeLabel: pendingInboundContacts > 0 ? `답장을 기다리는 컨택 ${pendingInboundContacts}건` : undefined,
-    },
-    {
-      label: '컨택 설정',
-      sub: '다른 팀의 컨택을 받을 조건과 차단 목록을 관리해요.',
-      href: `/teams/${team.teamId}/contact/settings`,
-    },
-    {
-      label: '팀매치 만들기',
-      sub: '이 팀 명의로 새 팀매치를 모집해요.',
-      href: selfHref ? withFromPath('/team-matches/new/team', selfHref) : '/team-matches/new/team',
-    },
-  ];
+  return {
+    teamId: team.teamId,
+    memberCount: team.memberCount,
+    memberGoalCount: team.profile.memberGoalCount,
+    membersHref: `/teams/${team.teamId}/members`,
+    editHref: `/teams/${team.teamId}/edit`,
+    inviteHref: `/teams/${team.teamId}/invite`,
+    // 컨택은 채팅방으로 흡수됐다 — 팀컨택 필터가 걸린 채팅 목록으로 보낸다.
+    contactInboxHref: '/chat?category=team_contact',
+    contactSettingsHref: `/teams/${team.teamId}/contact/settings`,
+    pendingApplications,
+    pendingContacts,
+  };
 }
 
 function isTeamMemberRole(role?: string | null) {
@@ -1450,7 +1602,6 @@ function isTeamMemberRole(role?: string | null) {
 
 function toMemberModel(
   member: V1TeamMember,
-  membersHref: string,
   actions: {
     actionPending: boolean;
     canManageMembers: boolean;
@@ -1466,11 +1617,15 @@ function toMemberModel(
     editJersey: () => void;
     /** 결장 기간 시트 — 팀장·매니저가 다른 멤버 행에서만(본인 등록 없음, D6). */
     openUnavailability?: () => void;
+    /** 결장 중이거나 예정된 기간 중 가장 이른 것. 팀장·매니저에게만 온다. */
+    absence?: { startsAt: string; endsAt: string };
     leave: { activeOwnerCount?: number; activeMemberCount?: number; managerCount?: number; onSelect: () => void };
   },
 ): TeamMemberRowModel {
   const role = teamRoleLabel(member.role) ?? '멤버';
   const hasJersey = member.jerseyNumber !== null && member.jerseyNumber !== undefined;
+  const absence = actions.absence;
+  const absentNow = absence !== undefined && Date.parse(absence.startsAt) <= Date.now();
   const itemActions: TeamMemberAction[] = [];
   // 등번호는 권한 계층과 무관한 팀 살림이라 owner 행에도 붙는다 — 주장이 7번을 달 수
   // 없으면 이상하다. 서버가 canEditJersey를 그 기준으로 계산해 준다.
@@ -1482,7 +1637,7 @@ function toMemberModel(
       onSelect: actions.editJersey,
     });
   }
-  if (actions.openUnavailability) itemActions.push({ key: 'unavailability', label: '결장 기간 등록', onSelect: actions.openUnavailability });
+  if (actions.openUnavailability) itemActions.push({ key: 'unavailability', label: '결장 기간 등록', description: '이 기간 모든 경기와 팀 활동에 불참', onSelect: actions.openUnavailability });
   if (actions.canManageMembers && member.canChangeRole && member.role === 'member') {
     itemActions.push({ key: 'promote', label: '매니저로 지정', description: '매니저 권한이 생겨요', disabledReason: actions.promoteDisabledReason, onSelect: actions.promote });
   }
@@ -1517,38 +1672,38 @@ function toMemberModel(
     roleTone: member.role === 'owner' ? 'owner' : role === '매니저' ? 'manager' : undefined,
     // 등번호가 있으면 가입일과 함께 보여준다 — 라인업을 짤 때 누가 몇 번인지 여기서
     // 바로 확인할 수 있어야 팀원 화면과 라인업 화면이 따로 놀지 않는다.
-    meta: hasJersey ? `${member.jerseyNumber}번 · 가입 ${formatDate(member.joinedAt)}` : `가입 ${formatDate(member.joinedAt)}`,
+    meta: `${hasJersey ? `${member.jerseyNumber}번 · ` : ''}${absence ? (absentNow ? `${shortKstDate(Date.parse(absence.endsAt) - 1)}까지 결장` : `${shortKstDate(Date.parse(absence.startsAt))}부터 결장 예정`) : `가입 ${formatDate(member.joinedAt)}`}`,
+    absentNow,
     jerseyNumber: member.jerseyNumber ?? null,
-    // 뒤로가기가 팀원 목록으로 돌아오도록 출처를 함께 넘긴다(팀 상세 "주요 멤버" 미리보기와 동일 패턴).
-    profileHref: withFromPath(`/users/${member.userId}`, membersHref),
+    profileHref: `/users/${member.userId}`,
     actions: itemActions,
     actionPending: actions.actionPending,
     highlighted: actions.highlighted,
   };
 }
 
-async function shareTeam(team: V1TeamDetail) {
+async function shareTeam(team: V1TeamDetail): Promise<TeamShareResult> {
   const title = team.name;
   const path = teamSharePath(team.teamId);
   const url = typeof window === 'undefined' ? path : new URL(path, window.location.origin).toString();
 
   if (typeof navigator !== 'undefined' && navigator.share) {
     try {
-      await navigator.share({ title, url });
+      await navigator.share({ title, text: `${title} 팀에 가입 신청해 보세요`, url });
     } catch (err) {
       // AbortError: user dismissed the native share sheet — not an error
-      if (err instanceof Error && err.name === 'AbortError') return;
+      if (err instanceof Error && err.name === 'AbortError') return 'cancelled';
       throw err;
     }
-    return;
+    return 'shared';
   }
 
   await navigator.clipboard?.writeText(url);
+  return 'copied';
 }
 
 function toRequestModel(
   application: V1TeamJoinApplication,
-  membersHref: string,
   actions: {
     approved: boolean;
     pending: boolean;
@@ -1560,8 +1715,7 @@ function toRequestModel(
     id: application.applicationId,
     name: application.applicant.displayName,
     meta: application.message ?? `신청 ${formatDate(application.createdAt)}`,
-    // 뒤로가기가 가입 신청 목록으로 돌아오도록 출처를 함께 넘긴다(toMemberModel과 동일 패턴).
-    profileHref: withFromPath(`/users/${application.applicant.userId}`, membersHref),
+    profileHref: `/users/${application.applicant.userId}`,
     approved: actions.approved,
     pending: actions.pending,
     onApprove: actions.approve,
@@ -1595,4 +1749,23 @@ function formatDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '날짜 미정';
   return new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+}
+
+function buildRecruitingStrip(
+  page: { items?: Parameters<typeof toRecruitingCard>[0][]; pageInfo?: { totalCount: number } } | undefined,
+  masterSports: Parameters<typeof toRecruitingCard>[1],
+  params: URLSearchParams,
+): TeamListViewModel['recruitingStrip'] {
+  if (!page) return undefined;
+  const now = new Date();
+  const cards = (page.items ?? []).map((item) => toRecruitingCard(item, masterSports, now)).filter((card): card is RecruitingCardModel => card !== null);
+  if (cards.length === 0) return undefined;
+  return {
+    total: page.pageInfo?.totalCount ?? cards.length,
+    cards,
+    // 줄이 전체 종목이라 '전체 보기'(같은 화면의 모집 중 보기)도 종목을 싣지 않는다.
+    moreHref: buildTeamHref(params, { recruiting: '1', sportId: null, filter: null }),
+    // 추천 팀이 하나라도 앞에 있을 때만 안내한다.
+    recommendedFirst: cards.some((card) => card.myPosition),
+  };
 }

@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import { withImageDimensions } from '../content/rich-content';
 import { PrismaService } from '../prisma/prisma.service';
+import { readUploadImageDimensions } from '../uploads/uploads.service';
 import { PopupTargetScreen } from './popup-screen';
 
 type ActivePopup = {
@@ -67,7 +69,7 @@ export class PopupsService {
           popupId: popup.id,
           title: popup.title,
           body: popup.body,
-          content: popup.contentJson,
+          content: await withImageDimensions(popup.contentJson, readUploadImageDimensions),
           contentVersion: popup.contentVersion,
           targetScreens: popup.targetScreens,
           targetPaths: popup.targetPaths,

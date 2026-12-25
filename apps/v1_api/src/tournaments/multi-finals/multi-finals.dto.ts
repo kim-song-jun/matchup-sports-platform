@@ -59,7 +59,7 @@ export class MultiFinalAssignmentPreviewDto {
   @IsString() @MaxLength(80) finalName!: string;
   @IsOptional() @IsIn(MULTI_FINAL_POLICIES) assignmentPolicy?: MultiFinalPolicy;
   /** Settles drawn-tie seats; required for every tied seat of a `cross_group_top3` final. */
-  @IsOptional() @IsArray() @ArrayMaxSize(64) @ValidateNested({ each: true }) @Type(() => MultiFinalTiePickDto) tiePicks?: MultiFinalTiePickDto[];
+  @IsOptional() @IsArray() @ArrayMaxSize(128) @ValidateNested({ each: true }) @Type(() => MultiFinalTiePickDto) tiePicks?: MultiFinalTiePickDto[];
 }
 export class MultiFinalAssignmentDto extends MultiFinalAssignmentPreviewDto {
   @IsOptional() @IsString() @MaxLength(64) sourceVersion?: string;

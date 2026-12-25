@@ -8,7 +8,8 @@ const hooks = vi.hoisted(() => ({
   useV1UpdateSettings: vi.fn(),
 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   useV1Settings: hooks.useV1Settings,
   useV1UpdateSettings: hooks.useV1UpdateSettings,
 }));
@@ -99,6 +100,24 @@ describe('ThemeProvider server sync', () => {
 
     // 가드가 없다면 여기서 캐시에 남은 dark로 되돌아간다 — 로그아웃 상태이므로 light가 유지돼야 한다.
     expect(screen.getByTestId('preference')).toHaveTextContent('light');
+  });
+
+  // 손님이 아무 화면이나 열어도 /me/settings 를 부르지 않는다 — 앱 루트에서 도는 조회라 어디서나 401 이 쌓인다.
+  it.each([
+    [false, false],
+    [true, true],
+  ])('세션 표시 %s 이면 계정 설정 조회를 enabled=%s 로 요청한다', (hasSession, enabled) => {
+    sessionMock.hasStoredV1Session.mockReturnValue(hasSession);
+    hooks.useV1Settings.mockReturnValue({ data: undefined });
+
+    render(
+      <ThemeProvider>
+        <Consumer />
+      </ThemeProvider>,
+    );
+
+    expect(hooks.useV1Settings).toHaveBeenCalledWith({ enabled });
+    expect(hooks.useV1Settings).not.toHaveBeenCalledWith({ enabled: !enabled });
   });
 
   // Copilot 리뷰 지적: prefersDarkOS가 초기값 false로 시작하면, system 선호도 + OS가

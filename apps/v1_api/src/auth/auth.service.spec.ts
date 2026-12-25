@@ -158,6 +158,10 @@ function buildPrismaMock() {
     v1UserTermsConsent: {
       createMany: jest.fn(),
     },
+    v1MarketingConsentEvent: { create: jest.fn().mockResolvedValue({ id: 'marketing-event-1' }) },
+    v1NotificationPreference: { upsert: jest.fn() },
+    v1ManagedTermsConsentEvent: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn() },
+    $executeRaw: jest.fn().mockResolvedValue(1),
     $transaction: jest.fn(),
   };
 }
@@ -629,7 +633,7 @@ describe('AuthService', () => {
         const error = await service.register(registerInput({ phone, phoneProofToken: validToken() })).catch((e) => e);
 
         expect(error).toBeInstanceOf(ConflictException);
-        expect(error.getResponse()).toEqual({ code: 'PHONE_CONFLICT', message: 'Phone is already registered' });
+        expect(error.getResponse()).toEqual({ code: 'PHONE_CONFLICT', message: '이미 가입된 휴대폰 번호예요.' });
       });
 
       it('이메일 유일 제약 위반은 PHONE_CONFLICT 로 바꾸지 않는다', async () => {
@@ -742,6 +746,30 @@ describe('AuthService', () => {
     expect(loginSecurity.record).toHaveBeenCalledWith('failed', expect.any(Object));
     expect(loginSecurity.record).not.toHaveBeenCalledWith('success', expect.any(Object));
     expect(loginStepUp.start).not.toHaveBeenCalled();
+  });
+
+  it('login: 없는 이메일과 틀린 비밀번호는 한 글자도 다르지 않은 같은 응답으로 거절한다', async () => {
+    const hash = await hashPassword('CorrectPass1!');
+    const refusal = async (identity: unknown, email: string) => {
+      prisma.v1AuthIdentity.findUnique.mockResolvedValue(identity);
+      const error = await service.login({ email, password: 'WrongPass999!' }, CLIENT).catch((err: unknown) => err);
+      expect(error).toBeInstanceOf(UnauthorizedException);
+      return (error as UnauthorizedException).getResponse();
+    };
+
+    const unknownEmail = await refusal(null, 'ghost@teameet.v1');
+    const wrongPassword = await refusal(
+      {
+        id: 'identity-1',
+        passwordHash: hash,
+        status: 'active',
+        user: { id: 'user-1', email: 'user@teameet.v1', accountStatus: 'active', onboardingStatus: 'completed', createdAt: NOW, updatedAt: NOW },
+      },
+      'user@teameet.v1',
+    );
+
+    expect(wrongPassword).toEqual(unknownEmail);
+    expect(unknownEmail).toEqual({ code: 'UNAUTHENTICATED', message: '이메일 또는 비밀번호가 맞지 않아요.' });
   });
 
   it('login: 맞는 비밀번호는 성공으로 기록하고 공격 감지를 예약하지 않는다', async () => {
@@ -1112,6 +1140,64 @@ describe('AuthService', () => {
         where: { userId: 'new-user' },
         update: expect.objectContaining({ state, policyHash: 'v1-public-record-consent-1' }),
         create: { userId: 'new-user', state, policyHash: 'v1-public-record-consent-1' },
+      });
+    });
+
+    describe('optional marketing consent at signup', () => {
+      const MARKETING_DOC = 'marketing-doc-1';
+
+      function acceptingMarketing(accepted: boolean) {
+        managedTerms.assertSignupAcceptances.mockImplementationOnce(async (documentIds: string[]) => ({
+          acceptedDocumentIds: documentIds,
+          notAcceptedDocumentIds: accepted ? [] : [MARKETING_DOC],
+          acceptedMarketingDocumentId: accepted ? MARKETING_DOC : null,
+        }) as never);
+      }
+
+      it('register: 광고 수신에 동의하면 같은 트랜잭션에서 동의 기록·설정·처리 결과 알림을 남기고 커밋 뒤 보낸다', async () => {
+        arrangeRegister();
+        acceptingMarketing(true);
+
+        await service.register(registerInput({ acceptedTermsDocumentIds: ['terms-1', MARKETING_DOC] }));
+
+        expect(prisma.v1MarketingConsentEvent.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({ userId: 'new-user', decision: 'granted', source: 'signup', termsDocumentId: MARKETING_DOC }),
+          select: { id: true },
+        });
+        expect(prisma.v1NotificationPreference.upsert).toHaveBeenCalledWith(expect.objectContaining({
+          where: { userId: 'new-user' },
+          update: expect.objectContaining({ marketingEnabled: true, marketingConsentSource: 'signup' }),
+        }));
+        expect(notifications.createInTransaction).toHaveBeenCalledWith(prisma, 'new-user', 'marketing_consent_granted', expect.anything());
+        expect(notifications.deliverCreated).toHaveBeenCalledWith('new-user', 'marketing_consent_granted', NOTICE);
+      });
+
+      it('register: 필수 약관만 동의해도 가입되고 광고 수신은 꺼진 채 기록·알림이 없다', async () => {
+        arrangeRegister();
+        acceptingMarketing(false);
+
+        await service.register(registerInput({ acceptedTermsDocumentIds: ['terms-1'] }));
+
+        expect(prisma.v1User.create).toHaveBeenCalledWith(expect.objectContaining({
+          data: expect.objectContaining({ notificationPreference: { create: expect.objectContaining({ marketingEnabled: false }) } }),
+        }));
+        expect(prisma.v1MarketingConsentEvent.create).not.toHaveBeenCalled();
+        expect(prisma.v1NotificationPreference.upsert).not.toHaveBeenCalled();
+        expect(notifications.deliverCreated).not.toHaveBeenCalled();
+      });
+
+      it.each([true, false])('completeSocialTerms: 광고 동의=%s 가 동의 기록 유무와 일치한다', async (accepted) => {
+        const activeTime = new Date();
+        prisma.v1User.findUnique
+          .mockResolvedValueOnce(pendingSocialUserRow({ createdAt: activeTime, updatedAt: activeTime }))
+          .mockResolvedValueOnce(completedUserRow({ onboardingStatus: 'social_profile_required', onboardingProgress: { currentStep: 'signup' }, termsConsents: [], createdAt: activeTime, updatedAt: activeTime }));
+        prisma.v1TermsDocument.findMany.mockResolvedValue([]);
+        acceptingMarketing(accepted);
+
+        await service.completeSocialTerms('user-1', { requiredTermsAccepted: true, ageConfirmed: true, acceptedTermsDocumentIds: ['terms-1', MARKETING_DOC] });
+
+        expect(prisma.v1MarketingConsentEvent.create).toHaveBeenCalledTimes(accepted ? 1 : 0);
+        expect(notifications.deliverCreated).toHaveBeenCalledTimes(accepted ? 1 : 0);
       });
     });
 
@@ -2872,11 +2958,70 @@ describe('AuthService', () => {
     expect(result.onboarding.canResume).toBe(false);
   });
 
+  describe('me: analyticsUserId', () => {
+    const saved = { enabled: process.env.GA_USER_ID_ENABLED, secret: process.env.GA_USER_ID_SECRET };
+    const restore = (name: string, value: string | undefined) => {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    };
+    afterEach(() => {
+      restore('GA_USER_ID_ENABLED', saved.enabled);
+      restore('GA_USER_ID_SECRET', saved.secret);
+    });
+
+    it('gives each member a stable keyed value that carries neither the id nor the contact details', async () => {
+      process.env.GA_USER_ID_ENABLED = 'true';
+      process.env.GA_USER_ID_SECRET = 'k'.repeat(32);
+      prisma.v1User.findUnique.mockResolvedValue(completedUserRow({ id: 'user-1' }));
+      const first = await service.me('user-1');
+      const again = await service.me('user-1');
+      prisma.v1User.findUnique.mockResolvedValue(completedUserRow({ id: 'user-2' }));
+      const other = await service.me('user-2');
+
+      expect(first.analyticsUserId).toMatch(/^[0-9a-f]{64}$/);
+      expect(again.analyticsUserId).toBe(first.analyticsUserId);
+      expect(other.analyticsUserId).not.toBe(first.analyticsUserId);
+      // The user object still carries the real id for the app; the GA value is a separate field.
+      expect(first.user.id).toBe('user-1');
+      expect(first.analyticsUserId).not.toContain('user-1');
+    });
+
+    it('is null while the switch is off, even with a key', async () => {
+      delete process.env.GA_USER_ID_ENABLED;
+      process.env.GA_USER_ID_SECRET = 'k'.repeat(32);
+      prisma.v1User.findUnique.mockResolvedValue(completedUserRow());
+      expect((await service.me('user-1')).analyticsUserId).toBeNull();
+    });
+
+    it('is null for an operator viewing the member through member access', async () => {
+      process.env.GA_USER_ID_ENABLED = 'true';
+      process.env.GA_USER_ID_SECRET = 'k'.repeat(32);
+      prisma.v1User.findUnique.mockResolvedValue(completedUserRow());
+      expect((await service.me('user-1', true)).analyticsUserId).toBeNull();
+      expect((await service.me('user-1')).analyticsUserId).not.toBeNull();
+    });
+
+    it('rides along in the session response so a fresh login does not wait for a second /auth/me', async () => {
+      process.env.GA_USER_ID_ENABLED = 'true';
+      process.env.GA_USER_ID_SECRET = 'k'.repeat(32);
+      prisma.v1User.findUnique.mockResolvedValue(completedUserRow());
+      const { analyticsUserId } = await service.me('user-1');
+      expect((await service.sessionResponse('user-1', 'user@teameet.v1')).analyticsUserId).toBe(analyticsUserId);
+    });
+  });
+
   it('me: 회원 대리 조회는 이전 이메일 설정 플래그를 수정하지 않는다', async () => {
     prisma.v1User.findUnique.mockResolvedValue(completedUserRow({ signupEmailLoginRequired: true }));
     const result = await service.me('user-1', true);
     expect(result.user.id).toBe('user-1');
     expect(prisma.v1User.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('me: says whether the session is an operator viewing the member through member access', async () => {
+    prisma.v1User.findUnique.mockResolvedValue(completedUserRow());
+    expect((await service.me('user-1', true)).memberAccess).toBe(true);
+    expect((await service.me('user-1')).memberAccess).toBe(false);
+    expect((await service.sessionResponse('user-1', 'user@teameet.v1')).memberAccess).toBe(false);
   });
 
   it('sessionResponse: 이전 필수 이메일 설정을 해제하고 온보딩으로 이어진다', async () => {

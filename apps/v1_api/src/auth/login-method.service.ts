@@ -16,6 +16,7 @@ const LOGIN_METHOD_LABELS: Record<UnlinkableLoginProvider, string> = {
   kakao: SOCIAL_PROVIDER_LABELS.kakao,
   apple: SOCIAL_PROVIDER_LABELS.apple,
   email: EMAIL_LOGIN_LABEL,
+  naver: '네이버',
 };
 
 export type UnlinkResult = {
@@ -124,18 +125,14 @@ export class LoginMethodService {
     const targets = caller.authIdentities.filter((identity) => identity.provider === provider);
     if (targets.length === 0) throw loginMethodNotFound();
     const remaining = caller.authIdentities.filter((identity) => identity.provider !== provider);
-    if (!remaining.some(canSignIn)) throw lastLoginMethod();
+    // Naver has no sign-in route, so removing it can never take the account's last way in.
+    if (provider !== V1AuthProvider.naver && !remaining.some(canSignIn)) throw lastLoginMethod();
 
     const now = new Date();
     for (const target of targets) {
       await tx.v1AuthIdentity.update({
         where: { id: target.id },
-        // An address is not an external identity that must stay reserved: freeing the key lets the next email login
-        // (this account's or another's) claim it, and the row is reused when this account adds one again.
-        data:
-          provider === V1AuthProvider.email
-            ? { status: 'unlinked', unlinkedAt: now, passwordHash: null, email: null, providerUserKey: buildDeletedProviderUserKey(callerId, target.id) }
-            : { status: 'unlinked', unlinkedAt: now },
+        data: unlinkedIdentityData(provider, callerId, target.id, now),
       });
       await tx.v1StatusChangeLog.create({
         data: {
@@ -171,6 +168,23 @@ export class LoginMethodService {
   }
 }
 
+/**
+ * What a removed identity keeps. An email address is not an external identity that must stay reserved: freeing the key lets the
+ * next email login (this account's or another's) claim it, and the row is reused when this account adds one again. A Naver row
+ * has no sign-in route and cannot be linked again, so there is nothing to reserve either and its identifiers are cleared.
+ * Kakao and Apple rows keep their key, which keeps that external account reserved for this account.
+ */
+function unlinkedIdentityData(provider: UnlinkableLoginProvider, callerId: string, identityId: string, now: Date): Prisma.V1AuthIdentityUpdateInput {
+  const removed = { status: 'unlinked' as const, unlinkedAt: now };
+  if (provider === V1AuthProvider.email) {
+    return { ...removed, passwordHash: null, email: null, providerUserKey: buildDeletedProviderUserKey(callerId, identityId) };
+  }
+  if (provider === V1AuthProvider.naver) {
+    return { ...removed, email: null, providerUserKey: buildDeletedProviderUserKey(callerId, identityId) };
+  }
+  return removed;
+}
+
 /** Whether the identity can open a session: Naver has no login route, and an email login needs its password. */
 function canSignIn(identity: { provider: V1AuthProvider; passwordHash: string | null }): boolean {
   if (identity.provider === V1AuthProvider.email) return identity.passwordHash !== null;
@@ -187,7 +201,7 @@ async function lockSession(tx: Prisma.TransactionClient, callerId: string, proof
 }
 
 function userNotFound() {
-  return new NotFoundException({ code: 'NOT_FOUND', message: 'V1 user was not found' });
+  return new NotFoundException({ code: 'NOT_FOUND', message: '계정을 찾을 수 없어요.' });
 }
 
 function loginMethodNotFound() {

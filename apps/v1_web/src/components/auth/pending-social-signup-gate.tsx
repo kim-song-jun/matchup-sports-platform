@@ -3,13 +3,15 @@
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { useV1AuthMe } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { isUnauthenticatedError } from '@/lib/api-client';
 import { browserAppRoute } from '@/lib/app-route';
+import { isPublicPagePath } from '@/lib/public-page-paths';
 import { clearStoredV1SessionAfterAuthLoss } from '@/lib/session-expiry';
 import { hasStoredV1Session } from '@/lib/session-storage';
 import { disconnectV1Socket } from '@/lib/v1-socket';
 import { SessionFallback } from './session-entry-gate';
+import { SessionWaitOverlay, SessionWaitProvider, SessionWaitShell } from './session-wait';
 import { usePendingEmailLinkOffer } from './use-pending-email-link-offer';
 import { usePendingSocialLinkResolver } from './use-pending-social-link-resolver';
 import {
@@ -17,11 +19,14 @@ import {
   isPendingSocialSignupRouteAllowed,
 } from './social-signup-access';
 
-export function PendingSocialSignupGate({ children }: { children: ReactNode }) {
+/** `selfOpening` takes the surfaces that open on their own: they are the only readers of the session wait. */
+export function PendingSocialSignupGate({ children, selfOpening }: { children: ReactNode; selfOpening?: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [hasSessionHint, setHasSessionHint] = useState<boolean | null>(null);
-  const authMe = useV1AuthMe({ enabled: hasSessionHint === true, retry: false });
+  // Sign-out clears the stored hint before the identity cache, and `hasSessionHint` only follows in an effect. Probing in
+  // that render would deliver the signed-out failure as the next account's first answer, to every observer already mounted.
+  const authMe = useV1AuthMe({ enabled: hasSessionHint === true && hasStoredV1Session(), retry: false });
 
   useEffect(() => {
     setHasSessionHint(hasStoredV1Session());
@@ -65,17 +70,32 @@ export function PendingSocialSignupGate({ children }: { children: ReactNode }) {
     router.replace(requiredRoute);
   }, [pathname, requiredRoute, routeAllowed, router]);
 
-  // children 은 providers 가 넘기는 형제 배열이다. 분기마다 감싸는 모양이 다르면 React 가 위치를 달리 읽어 앱 셸 전체를
-  // 다시 마운트하므로(폼 초안 유실), 폴백이 아닌 모든 분기는 이 한 모양을 돌려준다.
-  const passthrough = <>{children}{hasSessionHint === true ? emailLinkToast : null}</>;
-  if (hasSessionHint === null) return passthrough;
+  // `children` is the sibling array providers.tsx passes in. A different wrapping shape per branch makes React read the
+  // positions differently and remount the whole app shell (form drafts are lost), so every branch except the redirect
+  // fallback returns this one shape. While the first answer is pending the shell stays mounted: removing it shifts
+  // html/body on desktop and flashes and remounts it on mobile. Self-opening surfaces wait on every page; input is
+  // blocked (inert + fixed cover) only outside the public allow-list.
+  const renderShell = (waiting: boolean) => {
+    const covered = waiting && !isPublicPagePath(pathname);
+    return (
+      <>
+        <SessionWaitShell covered={covered}>
+          {children}
+          <SessionWaitProvider waiting={waiting}>{selfOpening}</SessionWaitProvider>
+        </SessionWaitShell>
+        {covered ? <SessionWaitOverlay /> : hasSessionHint === true ? emailLinkToast : null}
+      </>
+    );
+  };
+  if (hasSessionHint === null) return renderShell(false);
   // A retry after a failed first answer puts the query back to `pending`; unmounting the children for it makes
   // their own observers ask again on remount, forever. `errorUpdatedAt` lives on the cached query, so
   // clearing the identity cache (sign-out, another account) makes the next first answer wait again.
   const failedBefore = authMe.isPending && authMe.errorUpdatedAt > 0;
-  if (!hasSessionHint || authMe.isError || failedBefore) return passthrough;
-  if (!authMe.isSuccess) return <SessionFallback />;
+  if (!hasSessionHint || authMe.isError || failedBefore) return renderShell(false);
+  if (!authMe.isSuccess) return renderShell(true);
+  // The answer says this account must finish signup or renew terms: nothing of the shell may stay reachable.
   if (requiredRoute && !routeAllowed) return <SessionFallback />;
 
-  return passthrough;
+  return renderShell(false);
 }

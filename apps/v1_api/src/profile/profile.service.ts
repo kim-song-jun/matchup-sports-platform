@@ -18,13 +18,11 @@ import {
   countOwnerVisibleParticipations,
   findLatestPublicParticipation,
 } from '../games/public-records/public-consent';
-import { loadPlayerCardRecordStats } from '../games/public-records/player-card-stats';
+import { buildPlayerCardForUser } from './player-card-for-user';
 import {
-  buildPlayerCard,
   resolveCardShape,
   unlockedCardShapes,
   MIN_REVIEWS_FOR_SHIELD_SHAPE,
-  type PlayerCard,
 } from './player-card';
 import { NotificationsService, type DeliveredNotification } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -56,6 +54,8 @@ import {
   UpdatePlayerCardShapeDto,
 } from './dto/profile.dto';
 import { readEmailChangeToken } from './email-change-token';
+import { toMarketingConsentState } from '../marketing-consent/marketing-consent.service';
+import { hasMarketingConsent } from '../marketing-consent/marketing-consent-policy';
 
 // v1_notification_preferences row가 아직 없는 사용자에게 읽기 전용으로 보여줄 기본값 —
 // Prisma 컬럼 @default 값과 동일하다. 저장 없이 조회만 하는 경로(settings GET, theme-only
@@ -181,16 +181,16 @@ export class ProfileService {
         : before?.email ?? null;
 
     if (!nickname || !gender || (hasPassword && !email)) {
-      throw validationError('nickname and gender are required; email is required for password accounts', 'profile');
+      throw validationError('닉네임과 성별을 입력해 주세요. 비밀번호로 가입한 계정은 이메일도 입력해 주세요.', 'profile');
     }
 
     // Signup requires a name, so a profile save without one is refused, including for legacy accounts that never had one.
     if (!realName) {
-      throw validationError('이름을 입력해 주세요. 마이페이지의 프로필 수정에서 입력할 수 있어요.', 'realName');
+      throw validationError('이름을 입력해 주세요. 마이 > 설정 > 프로필 수정에서 입력할 수 있어요.', 'realName');
     }
 
     if (birthDate && !isValidBirthDateDigits(birthDate)) {
-      throw validationError('Birth date must be a valid YYYYMMDD value', 'birthDate');
+      throw validationError('생년월일을 8자리 숫자(예: 19900101)로 올바르게 입력해 주세요.', 'birthDate');
     }
     // Only a changed value is checked, so an account already holding an under-14 date can still edit other fields.
     // Legacy stored values may carry separators ('YYYY-MM-DD'); compare digits only.
@@ -231,14 +231,14 @@ export class ProfileService {
     if (existingPhone) {
       throw new ConflictException({
         code: 'PHONE_CONFLICT',
-        message: 'Phone is already registered',
+        message: '이미 다른 계정에서 사용 중인 번호예요.',
       });
     }
 
     if (existingNickname) {
       throw new ConflictException({
         code: 'NICKNAME_CONFLICT',
-        message: 'Nickname is already registered',
+        message: '이미 다른 사용자가 쓰고 있는 닉네임이에요.',
       });
     }
 
@@ -389,7 +389,7 @@ export class ProfileService {
       },
       include: { profile: true, reputationSummary: true },
     });
-    if (!user) throw new NotFoundException({ code: 'NOT_FOUND', message: 'User was not found' });
+    if (!user) throw new NotFoundException({ code: 'NOT_FOUND', message: '사용자를 찾지 못했어요.' });
 
     // reputation.mannerScore/reviewCount도 캐시가 아니라 매 요청마다 live로 재계산한다 —
     // 캐시(V1UserReputationSummary)는 72시간 경과 단독으로는 갱신되지 않아 헤드라인 평점 배지가
@@ -429,7 +429,7 @@ export class ProfileService {
       recentActivity: await findLatestPublicParticipation(this.prisma, user.id),
       // Task 155 선수 카드. 숨김을 켠 사용자에게는 null 을 내려 프론트가 섹션 자체를
       // 렌더하지 않게 한다 -- 빈 카드를 남기면 "숨겼는데 자리가 남는" 상태가 된다.
-      playerCard: user.profile?.playerCardHidden === true ? null : await this.buildPlayerCardFor(user.id, user.profile?.playerCardShape),
+      playerCard: user.profile?.playerCardHidden === true ? null : await buildPlayerCardForUser(this.prisma, user.id, user.profile?.playerCardShape),
       reputation: {
         ...toReputationPayload(user.reputationSummary),
         mannerScore: liveReputation.mannerScore,
@@ -440,52 +440,6 @@ export class ProfileService {
       },
       activitySummary,
     };
-  }
-
-  /**
-   * 선수 카드를 만든다 (Task 155). 산식은 `profile/player-card.ts` 의 순수 함수에 있고,
-   * 여기서는 **입력을 모으는 일만** 한다 -- 그래야 산식을 DB 없이 테스트할 수 있다.
-   *
-   * 기록 쪽은 공개 기록 목록과 같은 게이트를 통과한 것만 쓴다. 후기 쪽(4항목 평균)은
-   * 1층 데이터라 동의와 무관하게 읽는다 -- 두 층의 경계가 카드 안에서도 그대로다.
-   *
-   * 4항목 평판은 V1UserReputationSummary 캐시를 읽는다 — computeRevealedUserReputation()처럼
-   * live 재계산으로 바꾸는 편이 더 정확하지만(캐시는 리뷰 제출 이벤트에서만 갱신되고 되평가
-   * 제출·72시간 경과 reveal 시점을 트리거하는 쓰기 이벤트가 없는 경우가 있다 — 2026-08-26
-   * 감사에서 확인), 그 전환은 이 화면을 검증하는 profile.service.spec.ts(다른 배치 소유)의
-   * mock 계약(v1PostEventReviewMetricScore 미모킹)과 충돌해 여기서는 보류한다. 대신 캐시
-   * 자체가 stale해지는 근본 원인(리뷰어 본인 캐시가 재계산되는 경로가 없던 것)은
-   * reviews.service.ts의 submitPersonalReview/submitTeamMatchPlayerReview/recalculateForReview에서
-   * 고쳤다 — 되평가 제출 시점에는 이제 캐시가 정확히 갱신된다. 남은 gap(아무 후속 리뷰
-   * 이벤트도 없는 순수 72시간 경과 케이스)은 잔여 리스크로 남는다.
-   */
-  private async buildPlayerCardFor(userId: string, profileShape?: string | null): Promise<PlayerCard> {
-    const [records, reputation, consent] = await Promise.all([
-      loadPlayerCardRecordStats(this.prisma, userId),
-      this.prisma.v1UserReputationSummary.findUnique({ where: { userId } }),
-      this.prisma.v1UserRecordConsent.findUnique({ where: { userId } }),
-    ]);
-
-    const toNumber = (value: Prisma.Decimal | null | undefined): number | null =>
-      value === null || value === undefined ? null : Number(value);
-
-    return buildPlayerCard({
-      appearances: records.appearances,
-      goals: records.goals,
-      assists: records.assists,
-      position: records.position,
-      jerseyNumber: records.jerseyNumber,
-      skillScore: toNumber(reputation?.metricSkillScore),
-      mannerScore: toNumber(reputation?.metricMannerScore),
-      punctualityScore: toNumber(reputation?.metricPunctualityScore),
-      reviewCount: reputation?.metricReviewCount ?? 0,
-      savedShape: profileShape,
-      recordsConsented: consent?.state === V1ConsentState.GRANTED,
-      // 동의를 켰을 때 실제로 공개될 공식 결과가 있는지 -- 연결이 있는지가 아니다.
-      // 연결은 라인업 저장·대회 명단 등록 시점에 결과보다 먼저 생기므로, 그것만 보고
-      // 넘기면 "공개를 켜면 열려요" 라는 거짓 약속을 하게 된다.
-      hasUnlockableRecords: records.hasUnlockableRecords,
-    });
   }
 
   private async getPublicActivitySummary(userId: string, precomputedReputation?: { reviewCount: number; mannerScore: number | null; highlight: ReviewHighlight | null }) {
@@ -667,6 +621,7 @@ export class ProfileService {
       },
       theme: snapshot.themePreference,
       notifications: toSettingsNotifications(preferences),
+      marketingConsent: toMarketingConsentState(preferences),
     };
   }
 
@@ -700,14 +655,10 @@ export class ProfileService {
           ...(notificationInput.chatEnabled === undefined ? {} : { chatEnabled: notificationInput.chatEnabled }),
           ...(notificationInput.noticeEnabled === undefined ? {} : { noticeEnabled: notificationInput.noticeEnabled }),
         };
+        // Marketing consent is not a plain toggle — it goes through PUT /me/marketing-consent, which records it.
         nextPreferences = await tx.v1NotificationPreference.upsert({
           where: { userId: user.id },
-          update: {
-            ...individualNotifications,
-            ...(notificationInput.marketingEnabled === undefined
-              ? {}
-              : { marketingEnabled: notificationInput.marketingEnabled }),
-          },
+          update: individualNotifications,
           create: {
             userId: user.id,
             activityEnabled: notificationInput.activityEnabled ?? true,
@@ -716,7 +667,6 @@ export class ProfileService {
             teamMatchEnabled: notificationInput.teamMatchEnabled ?? true,
             chatEnabled: notificationInput.chatEnabled ?? true,
             noticeEnabled: notificationInput.noticeEnabled ?? true,
-            marketingEnabled: notificationInput.marketingEnabled ?? false,
           },
         });
       } else {
@@ -762,7 +712,7 @@ export class ProfileService {
     });
 
     if (!region) {
-      throw validationError('regionId must be an active district region', 'regionId');
+      throw validationError('선택한 지역을 사용할 수 없어요. 시·군·구 단위 지역을 골라 주세요.', 'regionId');
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -797,7 +747,7 @@ export class ProfileService {
     validateNoDuplicates(dto.regions.map((region) => region.regionId), 'regions');
 
     if (dto.regions.filter((region) => region.primary).length > 1) {
-      throw validationError('Only one primary region is allowed', 'regions.primary');
+      throw validationError('대표 지역은 하나만 고를 수 있어요.', 'regions.primary');
     }
 
     await this.validateSports(dto.sports);
@@ -1080,7 +1030,7 @@ export class ProfileService {
         select: { accountStatus: true },
       });
       if (!current || current.accountStatus !== 'active') {
-        throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Account cannot be modified' });
+        throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '지금 계정 상태에서는 정보를 바꿀 수 없어요.' });
       }
 
       const admin = await tx.v1AdminUser.findUnique({
@@ -1090,7 +1040,7 @@ export class ProfileService {
       if (admin?.status === 'active') {
         throw new ForbiddenException({
           code: 'ADMIN_WITHDRAWAL_FORBIDDEN',
-          message: 'Active admins cannot request account withdrawal',
+          message: '운영자 권한이 있는 계정은 탈퇴를 요청할 수 없어요.',
         });
       }
 
@@ -1209,28 +1159,29 @@ export class ProfileService {
         authIdentities: { where: { status: 'active' }, select: { provider: true, passwordHash: true } },
       },
     });
-    if (!user) throw new NotFoundException({ code: 'NOT_FOUND', message: 'User was not found' });
+    if (!user) throw new NotFoundException({ code: 'NOT_FOUND', message: '사용자를 찾지 못했어요.' });
     if (user.accountStatus === 'deleted') {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Deleted account cannot access profile' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '삭제된 계정이라 프로필을 볼 수 없어요.' });
     }
     return user;
   }
 
   private assertMutableAccount(user: V1AuthUser) {
     if (user.accountStatus !== 'active') {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Account cannot be modified' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '지금 계정 상태에서는 정보를 바꿀 수 없어요.' });
     }
   }
 
   private async assertWithdrawable(userId: string) {
-    const [ongoingMatch, teamAuthority] = await Promise.all([
-      this.prisma.v1MatchParticipant.findFirst({
+    const [ongoingMatchRoles, teamAuthority] = await Promise.all([
+      this.prisma.v1MatchParticipant.findMany({
         where: {
           userId,
           status: 'active',
           match: { status: { in: ['recruiting', 'closed'] }, deletedAt: null },
         },
-        select: { id: true },
+        select: { role: true },
+        distinct: ['role'],
       }),
       this.prisma.v1TeamMembership.findFirst({
         where: {
@@ -1243,10 +1194,12 @@ export class ProfileService {
       }),
     ]);
 
-    if (ongoingMatch) {
+    if (ongoingMatchRoles.length > 0) {
       throw new ConflictException({
         code: 'WITHDRAWAL_BLOCKED_ACTIVE_MATCH',
         message: '진행 중인 매치가 있어 탈퇴할 수 없어요. 매치를 종료하거나 나간 뒤 다시 시도해주세요.',
+        // The user's hosted matches and joined matches are listed on different screens, so the client needs the roles.
+        details: { roles: ongoingMatchRoles.map(({ role }) => role).sort() },
       });
     }
     if (teamAuthority) {
@@ -1272,7 +1225,7 @@ export class ProfileService {
       });
 
       if (!activeSport) {
-        throw validationError('Sport is not active or does not exist', 'sports');
+        throw validationError('선택한 종목을 사용할 수 없어요. 다른 종목을 골라 주세요.', 'sports');
       }
 
       // [D14] 선호 포지션은 **종목별로** 유효 집합이 다르다. 전역 화이트리스트 하나로
@@ -1307,7 +1260,7 @@ export class ProfileService {
         });
 
         if (!level) {
-          throw validationError('Level does not belong to the selected active sport', 'sports.levelId');
+          throw validationError('선택한 종목에 없는 실력 단계예요. 다시 골라 주세요.', 'sports.levelId');
         }
       }
     }
@@ -1325,14 +1278,14 @@ export class ProfileService {
     });
 
     if (count !== regionIds.length) {
-      throw validationError('Region is not an active district region', 'regions');
+      throw validationError('선택한 지역을 사용할 수 없어요. 시·군·구 단위 지역을 골라 주세요.', 'regions');
     }
   }
 }
 
 function validateNoDuplicates(values: string[], field: string) {
   if (new Set(values).size !== values.length) {
-    throw validationError(`Duplicate ${field} are not allowed`, field);
+    throw validationError('같은 항목이 두 번 들어 있어요. 한 번씩만 골라 주세요.', field);
   }
 }
 
@@ -1464,6 +1417,7 @@ function toSettingsNotifications(preferences: {
   chatEnabled?: boolean;
   noticeEnabled?: boolean;
   marketingEnabled: boolean;
+  marketingConsentedAt?: Date | null;
 }) {
   return {
     activityEnabled: preferences.activityEnabled,
@@ -1472,7 +1426,7 @@ function toSettingsNotifications(preferences: {
     teamMatchEnabled: preferences.teamMatchEnabled ?? preferences.activityEnabled,
     chatEnabled: preferences.chatEnabled ?? preferences.activityEnabled,
     noticeEnabled: preferences.noticeEnabled ?? preferences.activityEnabled,
-    marketingEnabled: preferences.marketingEnabled,
+    marketingEnabled: hasMarketingConsent(preferences),
   };
 }
 

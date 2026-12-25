@@ -54,4 +54,11 @@ describe('buildLeagueStandings', () => {
     });
     expect(buildLeagueStandings({ groups: [gA, empty, unnamed], standings: [] }).map((g) => g.name)).toEqual(['A조']);
   });
+
+  it('사유로 정하기 전의 동률 팀만 순번 미정으로 표시하고 다른 조·다른 팀은 그대로다', () => {
+    const [a, b] = buildLeagueStandings({ groups: [gA, gB], standings, undecidedTieIds: new Set(['r2', 'r3']) });
+    expect(a.rows.map((r) => [r.registrationId, r.rank, r.rankUndecided === true])).toEqual([['r1', 1, false], ['r2', 2, true], ['r3', 3, true]]);
+    expect(b.rows.every((r) => r.rankUndecided !== true)).toBe(true);
+  });
 });
+

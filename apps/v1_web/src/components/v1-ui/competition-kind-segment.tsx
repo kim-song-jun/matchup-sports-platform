@@ -1,5 +1,6 @@
-import { competitionDiscoveryHref, switchCompetitionKind, type CompetitionDiscoveryFilters } from '@/lib/competition-discovery';
+import { clearsTypeFilters, competitionDiscoveryHref, switchCompetitionKind, type CompetitionDiscoveryFilters } from '@/lib/competition-discovery';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
+import { gaClick } from '@/lib/click-analytics';
 
 /**
  * 통합 대회 목록의 유형 축. 서버의 `COMPETITION_LIST_SURFACE` 키와 **같은 이름**을 쓴다 —
@@ -58,10 +59,11 @@ export function CompetitionKindSegment({ active, filters }: CompetitionKindSegme
     <SegmentedTabs
       items={TABS.map(({ kind, label }) => ({
         id: kind,
+        tracking: gaClick('competition_kind_segment', { option: kind }),
         label,
         /* '전체' 는 쿼리 없는 `/tournaments` 로 보낸다 — 기본값이 `all` 이라 `?kind=all` 과
            같은 화면이고, **같은 화면에 주소가 둘이면 안 된다**(색인·공유 링크가 갈린다). */
-        href: filters ? competitionDiscoveryHref(switchCompetitionKind(filters, kind), { cleared: filters.kind === 'tournament' && kind !== 'tournament' && (filters.genderCategory !== undefined || filters.format !== undefined || filters.feeMin !== undefined || filters.feeMax !== undefined) }) : kind === 'all' ? '/tournaments' : `/tournaments?kind=${kind}`,
+        href: filters ? competitionDiscoveryHref(switchCompetitionKind(filters, kind), { cleared: clearsTypeFilters(filters, kind) }) : kind === 'all' ? '/tournaments' : `/tournaments?kind=${kind}`,
       }))}
       activeId={active}
       ariaLabel="대회 유형"

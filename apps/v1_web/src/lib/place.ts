@@ -6,6 +6,7 @@ import type {
   V1VenueSnapshotPayload,
 } from '@/types/api';
 import { detectNativeShell } from '@/lib/native-bridge';
+import { isIPadDesktopMode } from '@/lib/ios-browser';
 
 /** 직접 입력 장소 이름 길이 — 받는 API DTO 의 `MaxLength` 와 같아야 한다(좁히면 서버가 받는 이름을 화면이 막는다). */
 export const PLACE_NAME_MAX_LENGTH = {
@@ -379,8 +380,19 @@ export function detectPlaceNavPlatform(): PlaceNavPlatform {
   const shell = detectNativeShell();
   if (shell) return shell;
   if (typeof navigator === 'undefined') return 'web';
-  const isIPadDesktopSafari = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
-  if (/iPhone|iPad|iPod/i.test(navigator.userAgent) || isIPadDesktopSafari) return 'ios-web';
+  if (/iPhone|iPad|iPod/i.test(navigator.userAgent) || isIPadDesktopMode(navigator.userAgent, navigator.maxTouchPoints)) return 'ios-web';
   if (/Android/i.test(navigator.userAgent)) return 'android-web';
   return 'web';
 }
+
+/** 일정·팀 내 경기: `placeName` + `placeAddress` + `place*` 4필드. 값이 없으면 `placeName: null` = 장소 미정. */
+export function toSchedulePlacePayload(value: PlaceValue | null): {
+  placeName: string | null;
+  placeAddress?: string | null;
+} & V1PlaceSnapshotPayload {
+  if (!value) return { placeName: null };
+  return { placeName: value.name.trim(), placeAddress: cleanText(value.address), ...snapshotFields(value) };
+}
+
+/** 일정·팀 내 경기 장소 이름 길이 — API `PlaceFieldsDto.placeName` 과 같아야 한다. */
+export const SCHEDULE_PLACE_NAME_MAX_LENGTH = 100;

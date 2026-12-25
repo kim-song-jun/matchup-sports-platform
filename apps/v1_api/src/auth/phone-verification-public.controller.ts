@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, HttpCode, Ip, Post } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { PHONE_PROOF_TTL_SECONDS } from '../verification/phone-proof-token';
 import { PhoneVerificationService } from '../verification/phone-verification.service';
@@ -11,8 +11,8 @@ export class PhoneVerificationPublicController {
   @Post('issue')
   @HttpCode(200)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  async issue(@Body() dto: PhoneIssueDto) {
-    return this.phoneVerification.issueChallenge(dto.phone);
+  async issue(@Body() dto: PhoneIssueDto, @Ip() ip: string) {
+    return this.phoneVerification.issueChallenge(dto.phone, ip);
   }
 
   @Post('verify')

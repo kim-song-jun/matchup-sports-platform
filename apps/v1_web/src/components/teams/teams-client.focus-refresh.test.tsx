@@ -11,7 +11,7 @@ import type { V1AuthMe, V1TeamDetail } from '@/types/api';
 import { TeamDetailPageClient } from './teams-client';
 
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/teams/team-1', useSearchParams: () => new URLSearchParams(),
+  usePathname: () => '/teams/team-1', useSearchParams: () => new URLSearchParams('tab=home'), // 팀 소개는 홈 탭에 있다.
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
 }));
 
@@ -198,7 +198,9 @@ describe('team detail background refetch failure', () => {
       const content = screen.getAllByText('처음 팀 소개예요').find((element) => element.closest(layoutSelector));
       const layout = content?.closest<HTMLElement>(layoutSelector);
       if (!layout) throw new Error(`The existing team introduction must remain inside ${layoutSelector}.`);
-      const alert = within(layout).getByRole('alert');
+      // 홈에는 팀 일정 달력도 있어 그쪽 불러오기 오류 알림이 따로 있을 수 있다 — 팀 정보 알림만 고른다.
+      const alert = within(layout).getAllByRole('alert').find((node) => node.textContent?.includes('팀 정보를 확인하지 못했어요'));
+      if (!alert) throw new Error('The team refresh error alert must stay inside ' + layoutSelector);
       expect(alert).toHaveTextContent('팀 정보를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
       expect(alert).not.toHaveClass('tm-empty-state');
       expect(alert).toHaveStyle({ padding: 'var(--spacing-4)' });
@@ -209,7 +211,7 @@ describe('team detail background refetch failure', () => {
   it.each([401, 403, 404] as const)('hides cached team content and owner actions after a completed %s refetch', async (status) => {
     const client = mountTab(0);
     await screen.findAllByText('처음 팀 소개예요');
-    await screen.findAllByRole('link', { name: /^팀 정보 수정/ });
+    await screen.findAllByRole('button', { name: /^팀 관리 메뉴/ });
     teamFailure = status;
     await leaveAndReturn('focus');
     await waitFor(() => {
@@ -217,7 +219,7 @@ describe('team detail background refetch failure', () => {
     });
     expect(await screen.findByText('팀 정보를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.')).toBeVisible();
     expect(screen.queryAllByText('처음 팀 소개예요')).toHaveLength(0);
-    expect(screen.queryAllByRole('link', { name: /^팀 정보 수정/ })).toHaveLength(0);
+    expect(screen.queryAllByRole('button', { name: /^팀 관리 메뉴/ })).toHaveLength(0);
   });
 
   it('shows the actual first-load failure without rendering a cached or sample team', async () => {

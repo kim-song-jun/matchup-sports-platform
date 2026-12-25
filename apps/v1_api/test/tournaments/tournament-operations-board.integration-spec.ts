@@ -35,6 +35,7 @@ import { TournamentOperationsStaffService } from '../../src/tournament-operation
 import { TournamentStaffAccessService, type TournamentStaffPrincipal } from '../../src/tournaments/staff/tournament-staff-access.service';
 import { TournamentStaffGuard, type TournamentStaffRequest } from '../../src/tournaments/staff/tournament-staff.guard';
 import { TournamentStaffService } from '../../src/tournaments/staff/tournament-staff.service';
+import { noopNotifications } from '../helpers/noop-notifications';
 
 const ids = {
   sport: '78000000-0000-4000-8000-000000000010',
@@ -511,6 +512,21 @@ describe('Task 18 tournament operations board snapshot/filter', () => {
 
     // Same deadline, but no lineup rows at all -> must be PRESENT.
     expect(liveByFixture.get(ids.lineupMissingFixture)?.warnings).toContain('LINEUP_NOT_SUBMITTED');
+  });
+
+  it('raises START_DELAYED only for a still-SCHEDULED game whose start passed 10+ minutes ago, and never puts it in the stable body', async () => {
+    const board = new TournamentOperationsBoardService(prisma);
+    const page = await board.list(ids.detailTournament, { limit: 50 }, safeNow);
+    const liveByFixture = new Map(page.liveWarnings.map((entry) => [entry.fixtureId, entry.warnings]));
+
+    // SCHEDULED games that were due 3h ago.
+    expect(liveByFixture.get(ids.lineupSubmittedFixture)).toContain('START_DELAYED');
+    expect(liveByFixture.get(ids.lineupMissingFixture)).toContain('START_DELAYED');
+    // LIVE game, ENDED game, a start time in the future, and a fixture with no start time / game.
+    for (const fixtureId of [ids.liveFixture, ids.overdueFixture, ids.boundaryFixture, ids.clearFixture]) {
+      expect(liveByFixture.get(fixtureId) ?? []).not.toContain('START_DELAYED');
+    }
+    for (const item of page.items) expect(item.warnings).not.toContain('START_DELAYED');
   });
 
   it('returns a clean empty page (never a 500) when the cursor value does not match any existing fixture row', async () => {
@@ -1155,7 +1171,7 @@ describe('Task 18 tournament field/court CRUD and fixture assignment', () => {
 
     const access = new TournamentStaffAccessService(fieldsPrisma);
     const auditWriter = new OperationAuditWriterService();
-    fieldsService = new TournamentOperationsFieldsService(fieldsPrisma, access, auditWriter);
+    fieldsService = new TournamentOperationsFieldsService(fieldsPrisma, access, auditWriter, noopNotifications);
   });
 
   afterAll(async () => {

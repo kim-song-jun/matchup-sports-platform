@@ -21,6 +21,10 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-v1-api')>()),
   ...hookMocks,
 }));
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-v1-app-shell')>()),
+  ...hookMocks,
+}));
 vi.mock('@/hooks/use-competition-discovery', () => ({
   useCompetitionDiscovery: (...args: unknown[]) => listMock(...args),
 }));
@@ -47,6 +51,8 @@ const listCalls = () => listMock.mock.calls.map(([filters]) => filters as Record
 describe('TournamentsListPageClient — 내 지역 먼저', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // 앞 시험이 남긴 지역 기억이 '아직 모름' 상태를 대신 채우지 않게 한다.
+    window.localStorage.clear();
     searchMock.value = '';
     listMock.mockReturnValue({
       data: { items: [], pageInfo: { hasNext: false, nextCursor: null, total: 0, totalPages: 1, page: 1 } },
@@ -85,13 +91,13 @@ describe('TournamentsListPageClient — 내 지역 먼저', () => {
     expect(listCalls().some((filters) => filters.stage === 'recruiting' && filters.preferRegionId === 'r-seoul')).toBe(true);
   });
 
-  it('저장한 활동 지역이 없는 로그인 사용자는 요청을 그대로 두고 "지역 설정" 알약을 본다', () => {
+  it('저장한 활동 지역이 없는 로그인 사용자는 요청을 그대로 두고 "내 지역 설정하기" 링크를 본다', () => {
     hookMocks.useV1Profile.mockReturnValue({ data: { regions: [] }, isPending: false, isError: false });
     render(<TournamentsListPageClient />);
 
     expect(listCalls().some((filters) => filters.preferRegionId !== undefined)).toBe(false);
-    expect(screen.getByText('가까운 대회·리그를 먼저 보려면')).toBeTruthy();
-    expect(screen.getByRole('link', { name: '지역 설정' }).getAttribute('href')).toBe('/my/settings/location');
+    expect(screen.getByText('내 주변 대회·리그를 보려면?')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '내 지역 설정하기' }).getAttribute('href')).toBe('/my/settings/location');
   });
 
   it('비로그인은 지금과 같고 안내도 없다', () => {
@@ -108,5 +114,15 @@ describe('TournamentsListPageClient — 내 지역 먼저', () => {
 
     expect(listCalls().some((filters) => filters.preferRegionId !== undefined)).toBe(false);
     expect(screen.queryByText(/먼저 보여 줘요/)).toBeNull();
+  });
+
+  it('계정 확인 전에도 기억한 지역으로 첫 조회를 하고, 요청은 하나다', () => {
+    window.localStorage.setItem('teameet.list.region', JSON.stringify({ userId: 'u1', status: 'ready', provinceId: 'r-seoul', provinceName: '서울' }));
+    hookMocks.useV1AuthMe.mockReturnValue({ data: undefined, isPending: true });
+    render(<TournamentsListPageClient />);
+
+    const reads = [...new Set(listCalls().map((filters) => JSON.stringify(filters)))];
+    expect(reads).toHaveLength(1);
+    expect(JSON.parse(reads[0])).toMatchObject({ preferRegionId: 'r-seoul' });
   });
 });

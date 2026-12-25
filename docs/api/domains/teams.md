@@ -40,7 +40,12 @@
 | POST | `/teams/:teamId/dissolve` | Yes(owner) | 팀 해체(보관) — body `{ confirmTeamName }` |
 | POST | `/teams/:teamId/restore` | Yes(owner) | 해체 30일 안 복구 |
 | GET | `/me/dissolved-teams` | Yes | 내가 팀장인 해체한 팀 목록 |
-| GET | `/teams/:teamId/competition-entries` | Yes(active member) | 이 팀의 대회·리그 신청과 참가 명단 수정 가능 여부 |
+| GET | `/teams/:teamId/competition-entries` | Yes(active member) | 이 팀의 대회·리그 신청과 참가 명단 수정 가능 여부. 취소된 신청과 취소된 대회·리그는 빼고, 끝난 것(종료, 또는 마지막 날 `scheduledEndAt ?? scheduledAt` 이 오늘(KST) 이전 — 마지막 날 당일은 남는다)은 남겨 맨 아래에 둔다. 순서는 공개 대회 목록과 같은 묶음 순서(진행 중 → 모집 중 → 준비 중 → 모집 마감 → 종료) |
+| GET | `/teams/recruiting` | Optional | 팀원 모집 중인 팀 목록(필터·정렬) |
+| GET | `/teams/:teamId/recruitment` | Yes(owner/manager) | 모집 설정 시트 값(꺼져 있어도 지난 포지션·문구) |
+| POST | `/teams/:teamId/recruitment` | Yes(owner/manager) | 모집 시작 — body `{ positions, ageGroups?, gender?, message, startDate, endDate }` |
+| PATCH | `/teams/:teamId/recruitment` | Yes(owner/manager) | 모집 중·예정인 모집의 포지션·나이대·한 줄 소개·기간 저장(시작한 모집은 마감일만) |
+| POST | `/teams/:teamId/recruitment/close` | Yes(owner/manager) | 모집 끝내기(이미 끝났으면 그대로) |
 
 `teams.controller.ts`에는 `/teams/:teamId/hub`, `DELETE /teams/:teamId`, `POST/PATCH/DELETE
 /teams/:teamId/members(/:userId)`, `/teams/:teamId/apply`, `GET /teams/me` 라우트가 없다 —
@@ -88,6 +93,7 @@ Query:
 | `levelCodes` | comma string(≤100) | No | `beginner,novice,intermediate,advanced` 중 다중 선택 |
 | `joinPolicy` | string | No | `approval_required`, `closed` |
 | `sort` | latest/member_count/activity | No | 기본 latest(최근 등록순). `member_count`는 멤버 많은순, `activity`는 팀 매치를 호스트로 올린 횟수(취소·삭제된 매치 제외, 상대 팀/리그/대회 경기 제외) 많은순이다. 같은 값이면 최근 등록순으로 이어지고 마지막 기준은 언제나 `id` 내림차순이라 생성 시각이 같은 팀이 커서 경계에서 겹치거나 빠지지 않는다(MD-QA #176). 이전에 허용하던 `recommended`·`trust`는 서버에 분기가 없어 등록순과 같은 결과였으므로 허용값에서 빠졌고, 보내면 400이다 |
+| `preferRegionId` | string(≤100) | No | `sort=activity`에서만 쓴다(다른 정렬은 무시). 이 지역(시/도를 주면 하위 구/군 팀 포함)의 팀을 **걸러 내지 않고** 앞 무리로 올리고, 두 무리(내 지역 / 그 밖) 안에서 각각 활동순으로 잇는다. 어느 팀과도 맞지 않거나 빈 값이면 지역 없이 보낸 것과 같다. 서버는 로그인 사용자의 활동 지역을 읽지 않는다 — 호출한 쪽이 값을 명시해야 같은 주소가 같은 결과를 내고 응답 캐시가 사용자 사이에 섞이지 않는다. 더 보기 커서는 같은 `preferRegionId`로 이어 읽어야 순서가 맞는다 |
 | `view` | card/compact | No | — |
 | `cursor` | string | No | cursor |
 | `limit` | 1~50 | No | 기본 20 |
@@ -100,7 +106,11 @@ CAUTION:
 - Team list, detail, `/me/teams` responses include `activityDays`, `activityFrequency`,
   `activityTimeSlots`, `activityTypes`, `activityMemo`, `activitySummary`, `memberGoalCount`. 상세(`GET /teams/:teamId`)의 `profile`에는 `membershipFee`도 있다.
   `activityAreaText`는 기존 `activity_note` 컬럼을 쓰는 호환/폴백 필드로 남아 있다.
-- 목록 항목은 `recentMatchCount`(number, 0 이상)를 내려준다 — **최근 3개월**(UTC 기준 현재에서 3개월 전부터) 팀 전적에 잡힌 공개·공식 경기 수다. 팀 상세의 전적 요약과 같은 기준(그 게임의 현재 공식 리비전, 숨김·결과 비공개 경기와 비공개 대회 제외)을 `games/public-records/team-record-public-sql.ts` 한 곳에서 쓰고, 한 페이지 팀들을 쿼리 1번으로 센다. 경기가 없으면 `0`이다. 상세·`/me/teams` 응답에는 없다.
+- `/me/teams` 항목은 `genderRule`(저장된 팀 성별 원문, 정하지 않았으면 `null`)을 내려준다. 대회·리그 신청 화면이 성별 때문에 막히는 팀을 건너뛰고 처음 골라 둘 팀을 정하는 데 쓴다. 신청 자격 판정 자체는 서버(`findTeamGenderBlocker`)가 한다.
+- 목록 항목은 `recentMatchCount`(number, 0 이상)를 내려준다 — **최근 3개월**(UTC 기준 현재에서 3개월 전부터) 팀 전적에 잡힌 공개·공식 경기 수다. 팀 상세의 전적 요약과 같은 기준(그 게임의 현재 공식 리비전, 숨김·결과 비공개 경기와 비공개·삭제·보류된 대회·리그 제외)을 `games/public-records/team-record-public-sql.ts` 한 곳에서 쓰고, 한 페이지 팀들을 쿼리 1번으로 센다. 경기가 없으면 `0`이다. 상세(`GET /teams/:teamId`)도 같은 함수·같은 기준으로 그 팀 하나를 세어 최상위 `recentMatchCount`로 내려준다(팀 상세 상단 숫자 칸). `/me/teams` 응답에는 없다.
+- 목록 항목은 `updatedAt`(ISO 8601 UTC)을 내려준다 — 팀 행의 마지막 갱신 시각이다. 팀 수정(`PATCH /teams/:teamId`)이 이 행을 함께 갱신하고 수정 폼의 낙관적 락 버전과 같은 값이다. 웹 사이트맵의 팀 `lastmod` 로 쓴다.
+- 상세(`GET /teams/:teamId`)는 팀을 만든 시각 `createdAt`(ISO 8601 UTC)을 내려준다. 화면은 만든 지 3개월(달력 기준)이 안 된 팀에 '신생팀' 배지를 단다.
+- 상세의 `sport`는 `{ sportId, name, code }`다. `code`(`soccer`·`futsal` 등 `v1_sports.code`)로 화면이 상단 배너의 종목 색을 고른다(커버 사진이 있으면 사진이 대신한다).
 - 목록 항목은 `owner`(팀장 이름·사진)를 내려주고 매니저 이름은 내려주지 않는다 — 목록 카드가 팀장·매니저 줄을 쓰지 않는다(Task 180 G12·H2, 예전 `manager` 필드 제거).
 
 ## POST /teams (MutateTeamDto / CreateTeamDto)
@@ -127,11 +137,19 @@ CAUTION:
 | `genderRule` | string | No |
 | `memberGoalCount` | number | No |
 | `membershipFee` | number(0~10,000,000) \| null | No |
+| `placeName` | string(≤100) \| null | No |
+| `placeAddress` | string(≤200) \| null | No |
+| `placeLatitude` / `placeLongitude` | number \| null | No |
+| `placeProvider` / `placeProviderId` | string \| null | No |
 
 - Activity profile fields are structured on `v1_team_profiles`: `activity_days`, `activity_frequency`, `activity_time_slots`, `activity_types`, and `member_goal_count`.
 - `memberGoalCount`는 팀 정원이다. `memberCount >= memberGoalCount`면 가입 신청, 가입 승인, 팀 초대, 초대 수락이 모두 `TEAM_FULL`로 실패한다. 정원은 현재 `memberCount`보다 낮게 수정할 수 없다.
 - `membershipFee`는 월 회비(원)로 표시용 정보다 — 가입 신청·승인 규칙에는 영향이 없다. `0`은 회비 없음, `null`은 정하지 않음이다. 수정(`PATCH`)에서 필드를 생략하면 저장된 값을 그대로 둔다(`null`을 보내야 지워진다).
+- `place*` 칸은 홈구장(팀당 1곳)이다. 생성 때 안 보내면 미정이다. 수정(`PATCH`)에서 장소 칸을 모두 생략하면 그대로 두고, `placeName`을 보내면 여섯 칸 전체를 바꾸며, `placeName: null`이면 미정이 된다.
+- `placeLatitude`·`placeLongitude`·`placeProvider`·`placeProviderId`는 넷 다 보내거나 넷 다 비운다(일부만 오면 `400 PLACE_SNAPSHOT_INCOMPLETE`). `placeName` 없이 다른 장소 칸만 보내면 `400 PLACE_NAME_REQUIRED`다.
+- 상세(`GET /teams/:teamId`)는 `profile.homePlace`로 `{ name, address, latitude, longitude, provider, providerPlaceId }`를 내려주고, 미정이면 `null`이다.
 - 새 팀은 기본 `membersVisibilityEnabled=true` / `members_visible=true`다.
+- **기록 공개(`recordsVisibilityEnabled`, 2026-12-18)**: `v1_teams.records_visible`(기본 `true`, NOT NULL)이고 `GET /teams/:id`·`PATCH /teams/:id` 응답에 `recordsVisibilityEnabled`로 내려간다. `PATCH`는 `recordsVisibilityEnabled?: boolean`을 받으며(owner·manager), 생략하면 지금 값을 그대로 둔다. 값이 바뀌면 `v1_status_change_logs`에 `records_visible`↔`records_hidden`(reason `records_visibility_changed_by_<role>`)을 남긴다. `false`면 `GET /teams/:id/records`가 그 팀 활동 멤버(owner·manager·member)가 아닌 요청에 `403 TEAM_RECORDS_HIDDEN`을 돌려준다. 선수 기록 `GET /teams/:id/player-records`도 같은 규칙이다(2026-12-19부터 — 켜져 있으면 비회원·비로그인도 본다). 팀 상세의 "최근 3개월 N경기" 숫자와 대회·리그 화면의 경기 정보는 이 설정과 무관하게 그대로 보인다. 선수 본인이 공개 동의한 개인 기록(`GET /users/:id/records`)은 **2026-12-21부터** 이 설정을 따른다 — `false`인 팀의 경기는 다른 사람(그 팀 활동 멤버 제외)에게 빠지고 본인에게만 보인다(`public-records.md`의 「개인 기록의 팀 필터」). 팀 정보 고치기 화면의 설명 문구도 이 범위(개인 기록 포함)에 맞춰져 있다.
 - `regionId`는 active city-level·district-level `v1_regions` 행을 받는다. city-level 행은 팀 UI에서 `{city} 전체`로 표시된다.
 - Level codes는 `beginner`, `novice`, `intermediate`, `advanced`만 허용한다. `minLevelCode === maxLevelCode`는 단일 레벨 조건으로 유효하다. `minLevelCode`가 `maxLevelCode`보다 높은 단계면 `400 VALIDATION_FAILED`.
 - `skillLevelText`는 표시/레거시 설명용이고, 필터와 `levelLabel`은 `minSportLevelId`, `maxSportLevelId` FK를 기준으로 계산한다.
@@ -214,6 +232,84 @@ CAUTION:
   이름을 바꾼 뒤 팀장이 기간 안에 다시 직접 복구할 수 있다.
 - 해체된 팀의 팀장은 회원 탈퇴 차단(`WITHDRAWAL_BLOCKED_TEAM_AUTHORITY`)에서 풀린다 — 그 판정이 `status=active` 팀만 본다.
 
+## 팀원 모집 (2026-12-07, 2026-12-19 기간·나이대 개편)
+
+팀장·매니저가 켜는 모집이다(`가입 가능`과 다르다). 팀당 한 행(`v1_team_recruitments`)이고 끄거나 끝나도 지우지 않는다.
+
+- **모집 중** = 끄지 않았고(`closedAt` 없음) 시작일(`startedAt`)이 됐고 기간(`endsAt`)이 남았고 팀이 가입을 받는 상태(활성·`joinPolicy≠closed`·정원 여유).
+  팀 상태는 읽을 때 판정한다 — 정원이 차거나 가입을 닫으면 그 즉시 목록·상세에서 빠진다.
+- **모집 예정** = 시작일이 아직 오지 않은 모집. 방문자 목록·상세에는 없고 설정 시트만 `status=scheduled` 로 본다. 그날 KST 자정에 저절로 모집 중이 된다.
+- **포지션**: 그 종목 대회 프리셋 코드(`GET /master/sports` 의 `positionOptions`). 빈 배열 = 포지션 무관이고, 모든 자리를 고르면
+  빈 배열로 저장한다. 포지션이 없는 종목(러닝·수영)은 빈 배열만 받는다. 없는 코드는 `400 VALIDATION_FAILED`(`details.field=positions`).
+- **나이대**(`ageGroups`): `teens`·`20s`·`30s`·`40s`·`50_plus` 중 여러 개. 빈 배열 = 나이 무관이고 모두 고르면 빈 배열로 저장한다.
+  안 보내면 시작은 무관, 저장은 그대로다. 없는 코드는 `400 VALIDATION_FAILED`(`details.field=ageGroups`).
+- **성별**(`gender`): `any`·`male`·`female`. `any` = 성별 무관이고 `null` 로 저장한다. 안 보내면 시작은 무관, 저장은 그대로다.
+  응답에는 `"male" | "female" | null` 로 나온다. 팀 정보의 성별 조건(`genderRule`)과는 별개다.
+- **한 줄 소개**: 필수(2026-12-19부터 시작·저장할 때), 앞뒤 공백을 걷고 40자(이모지 한 글자)·한 줄까지. 비면 `400 VALIDATION_FAILED`(`details.field=message`).
+  예전에 비워 둔 모집은 `null` 일 수 있다.
+- **기간**: `startDate`·`endDate` 는 KST 날짜(`YYYY-MM-DD`). 시작일은 오늘부터, 마감일은 시작일부터, 둘을 포함해 30일까지.
+  `startedAt` = 시작일 KST 자정(오늘 시작하면 실제로 켠 시각), `endsAt` = 마감일 다음 날 KST 자정으로 저장한다.
+  어기면 `400 VALIDATION_FAILED`(`details.field=period`).
+  이미 시작한 모집은 시작일을 바꿀 수 없고 마감일만 바꾼다. 이때 30일은 **오늘부터** 센다 — 마감일을 계속 늘려 모집을 이어 갈 수 있다
+  (예전 '30일 연장'을 대신한다 — `POST …/extend` 는 없앴다).
+  끝나기 3일 전에 팀장·매니저에게 `team_recruitment_ending` 을 한 번 보낸다 — 마감일을 바꾸면 다시, 기간이 3일 이하면 보내지 않는다.
+- **시작일**(`startedAt`)은 목록 '최근 시작' 정렬 기준이고, 다시 시작할 때마다 새로 고른 날이다. 팀 응답의 `applicantCount`("N명 지원")는 이 시각 뒤의 가입 신청만 센다.
+- **켤 수 없음**: 정원 마감 `409 TEAM_FULL`, 가입 닫힘 `409 JOIN_CLOSED`, 보관된 팀 `409 TEAM_NOT_ACTIVE`. 이미 켜져 있으면
+  `409 RECRUITMENT_ALREADY_OPEN`(예정 포함), 모집 중·예정이 아닌데 저장하면 `409 RECRUITMENT_NOT_OPEN`. 팀장·매니저가 아니면 `403 PERMISSION_DENIED`.
+- **자동 종료**: 워커 스캔(10분)이 기간 만료·정원 마감·가입 닫힘·해체를 닫고(`closedReason` = `expired`·`team_full`·`join_closed`·`team_archived`)
+  해체를 뺀 나머지는 팀장·매니저에게 `team_recruitment_closed` 로 알린다. 24시간보다 오래 지난 만료는 조용히 닫는다.
+  `PATCH /teams/:teamId` 로 종목을 바꾸면 그 자리에서 `sport_changed` 로 닫는다. 직접 끄면 `manual`.
+- 켜기·끄기는 `v1_status_change_logs`(`targetType=team_recruitment`)에 남는다.
+
+### 응답 — 팀 목록·상세의 `recruitment`
+
+`GET /teams` 항목과 `GET /teams/:teamId` 에 `recruitment` 가 붙는다. 모집 중이 아니면 `null`.
+
+```json
+{ "positions": ["ALA", "PIVO"], "ageGroups": ["20s", "30s"], "gender": null, "message": "주말 아침 풋살", "startedAt": "ISO", "endsAt": "ISO" }
+```
+
+`GET /teams/:teamId` 의 `recruitment` 에는 `applicantCount`(이번 모집을 시작한 뒤 들어온 가입 신청 중 대기·승인된 수)가 더 붙는다. 팀 상세의 "팀원 모집 중 · 골키퍼 · N명 지원" 띠가 읽는 숫자이고, 신청자는 드러나지 않는다. 목록 항목에는 없다.
+
+### GET /teams/recruiting (RecruitingTeamsQueryDto)
+
+| Query | 설명 |
+|---|---|
+| `sportId`, `regionId`, `query`, `genderRule`, `levelCodes` | 팀 목록과 같다(시/도면 하위 구/군 포함) |
+| `positions` | 쉼표로 여러 개. 그 포지션을 구하는 팀 + 포지션 무관 팀 |
+| `deadline=within_7_days` | 7일 안에 끝나는 모집만 |
+| `sort` | `my_position`(기본: 추천 → 내 지역 → 나머지. 각 묶음 안은 활동 많은 순(취소·삭제를 뺀 호스트 팀 매치 수), 같으면 최근 시작) · `ending_soon` · `recent` |
+| `preferPositions` | 내 주 포지션 코드(쉼표로 종목별 여러 개) — 서버가 사용자 설정을 읽지 않고 호출한 쪽이 넣는다 |
+| `preferSportIds` | 내 종목 id(쉼표로 여러 개). 같은 종목의 포지션 무관 팀을 추천하고, 콕 집은 포지션도 같은 종목일 때만 맞는다 |
+| `preferAgeGroup` | 내 나이대(`teens`·`20s`·`30s`·`40s`·`50_plus`). 팀이 나이대를 정했으면 그 안일 때만 추천 |
+| `preferGender` | 내 성별(`male`·`female`). 모집이 성별을 정했으면 같을 때만 추천 |
+| `preferRegionId` | 내 활동 지역(시/도). 보내면 그 시/도(하위 구/군 포함) 팀만 추천이고, `my_position` 에서 추천 다음 순서 |
+| `cursor`, `limit`(1~50, 기본 20) | 커서는 팀 id |
+
+항목은 `GET /teams` 항목과 같은 모양이고 `recruitment.myPositionMatch`(추천인가 — 이름은 예전 그대로)가 더 붙는다.
+추천 = (`preferPositions` 중 하나를 콕 집어 구하거나 `preferSportIds` 와 같은 종목의 포지션 무관 팀) 이면서 나이대·성별이 맞고, `preferRegionId` 를 보냈으면 그 시/도에 있는 팀.
+`preferSportIds` 를 안 보내면 예전처럼 콕 집은 포지션만 본다.
+`pageInfo` 는 `{ nextCursor, hasNext, totalCount }` — `totalCount` 는 조건에 맞는 모집 팀 수(가로 줄 머리의 N).
+
+### GET·POST·PATCH /teams/:teamId/recruitment, POST …/close
+
+모두 같은 모양을 돌려준다(설정 시트가 그대로 그린다).
+
+```json
+{
+  "teamId": "…", "status": "open | scheduled | closed",
+  "lockedReason": "TEAM_FULL | JOIN_CLOSED | TEAM_NOT_ACTIVE | null",
+  "positions": ["ALA"], "ageGroups": ["20s"], "gender": null, "message": "…", "startedAt": "ISO | null", "endsAt": "ISO | null",
+  "startDate": "YYYY-MM-DD | null", "endDate": "YYYY-MM-DD | null",
+  "closedAt": "ISO | null", "closedReason": "manual | expired | team_full | join_closed | team_archived | sport_changed | null",
+  "positionOptions": [{ "code": "ALA", "label": "아라", "goalkeeper": false }],
+  "pendingJoinApplicationCount": 2
+}
+```
+
+`pendingJoinApplicationCount` 는 지금 기다리는 가입 신청 수다(모집을 보고 들어왔는지는 따지지 않는다).
+`startDate`·`endDate` 는 모집 중·예정일 때만 채운다 — 끝난 모집을 다시 시작할 때 시트는 기간을 비워 둔다.
+
 ## PATCH /teams/:teamId
 
 - 권한: manager 이상
@@ -290,15 +386,16 @@ CAUTION:
 - 링크로 들어온 사람은 **가입 신청(`requested`)으로 접수**된다 — 멤버가 되지 않고, 승인은 그대로 팀장·매니저가 한다.
   신청은 `POST /teams/:teamId/join-applications` 와 같은 경로라 가입 닫힘(`JOIN_CLOSED`)·정원(`TEAM_FULL`)·
   이미 멤버(`ALREADY_MEMBER`)·대기 중(`ALREADY_REQUESTED`) 규칙이 같다.
-- 만든 때부터 **7일** 뒤 만료. 재발급하면 이전 링크는 즉시 무효. 팀당 살아 있는 링크는 하나.
+- 링크는 **만료되지 않는다**(`expires_at` null = 만료 없음, 2026-12-21 사용자 확정). 재발급하면 이전 링크는 즉시 무효. 팀당 살아 있는 링크는 하나.
+  만료를 없애기 전에 만든 옛 행은 날짜가 남아 있지만 살아 있던 링크는 마이그레이션이 모두 null 로 바꿨다 — 옛 기록의 날짜는 그 시점의 판정(`expired`·`revoked`)에만 쓴다.
 - 토큰은 32자 base64url. DB 에는 sha256 해시와 salt 만 저장하고(원문 없음), 조회는 해시로 한다.
   `V1_SESSION_SECRET` 이 없으면 만들기·보여 주기가 503 `TEAM_INVITE_LINK_UNAVAILABLE`.
 - 가입을 닫아 둔 팀은 링크를 만들 수 없다(409 `JOIN_CLOSED`). 팀을 해체하면 살아 있는 링크도 닫힌다.
-- `GET /teams/:teamId/invite-link` 응답 `{ teamId, status, token, expiresAt, createdAt }` — 만들기·재발급은 여기에
+- `GET /teams/:teamId/invite-link` 응답 `{ teamId, status, token, expiresAt, createdAt }`(`expiresAt` 은 항상 null, `status: 'expired'` 는 옛 링크가 남은 경우뿐) — 만들기·재발급은 여기에
   `created` 가 붙는다. 웹은 `${origin}/invite/${token}` 으로 링크를 만든다.
-- 미리보기 응답 `{ team: { id, name, sportName, regionName, logoUrl }, expiresAt, viewer }` — `viewer` 는 비로그인이면
+- 미리보기 응답 `{ team: { id, name, sportName, regionName, logoUrl }, expiresAt(null), viewer }` — `viewer` 는 비로그인이면
   `null`, 로그인이면 `{ joinState, eligible, reasonCode, message }`(`join-eligibility` 와 같은 값).
-- 에러: 형식이 다르거나 없는 토큰 404 `TEAM_INVITE_LINK_NOT_FOUND` · 만료 410 `TEAM_INVITE_LINK_EXPIRED` ·
+- 에러: 형식이 다르거나 없는 토큰 404 `TEAM_INVITE_LINK_NOT_FOUND` · 만료(옛 날짜 링크만) 410 `TEAM_INVITE_LINK_EXPIRED` ·
   재발급으로 무효 410 `TEAM_INVITE_LINK_REVOKED` · 해체된 팀 410 `TEAM_NOT_ACTIVE`.
 - 레이트 리밋(프로덕션): 만들기·재발급·가입 신청 10회/분, 미리보기 30회/분, 여러 명 초대 10회/분.
 
@@ -310,10 +407,13 @@ CAUTION:
 
 - 응답 `{ teamId, viewerCanManageRoster, items: [...] }` — `viewerCanManageRoster` 는 보는 사람이 팀장·매니저인지.
 - 항목: `competitionId · competitionKind(regular_tournament | regular_league | null) · title · status ·
-  scheduledAt · scheduledEndAt · registrationId · registrationStatus · playerCount · rosterDeadlineAt ·
-  rosterEditable · rosterBlockedBy`.
-- 대회·리그를 함께 담는다. **취소(`cancelled`)된 신청은 빼고**, 종료·취소된 대회는 맨 아래(최근에 끝난 순)에
-  둔다. 나머지는 시작이 이른 순.
+  scheduledAt · scheduledEndAt · venue(없으면 null) · registrationId · registrationStatus · playerCount ·
+  rosterDeadlineAt · rosterEditable · rosterBlockedBy`.
+- 대회·리그를 함께 담는다. **취소(`cancelled`)된 신청과 취소된 대회·리그는 빼고**, 끝난 대회·리그는 남긴다(2026-12-19 —
+  전엔 뺐다). 순서는 공개 대회 목록(`tournament-list-query.ts`)과 같은 묶음 순서다 — 진행 중 → 모집 중(접수 마감일이 지난
+  것은 모집 마감) → 준비 중 → 모집 마감 → 종료. 같은 묶음 안에서는 최근 등록 순, 종료 묶음은 최근에 끝난 순이고
+  날짜가 없는 것은 뒤, 마지막은 id. 정원이 찬 대회를 마감으로 치는 공개 목록 규칙은 따르지 않는다(이미 참가한 대회만 담는다).
+  비회원 화면의 `GET /league-matches?teamId=`·`GET /tournaments?teamId=` 도 종료된 것을 남기고 같은 순서로 준다.
 - `rosterEditable`·`rosterBlockedBy` 는 참가 명단 수정 API 와 **같은 판정**(`roster-cleanup.ts` 의
   `rosterBlockReason`)이다 — `closed`(종료·취소·공개 전 대회, 정규 리그 초안은 수정 가능) > `locked`(운영진 잠금) >
   `cancelled`(취소 요청 중) > `deadline`(명단 제출 마감, 운영진 예외가 있으면 통과). 팀장·매니저 기준이며 보는
@@ -339,6 +439,7 @@ CAUTION:
 - `apps/v1_api/src/teams/teams.service.ts`
 - `apps/v1_api/src/teams/team-dissolution*.ts`
 - `apps/v1_api/src/teams/team-invite-link*.ts`
+- `apps/v1_api/src/teams/team-recruitment*.ts`, `apps/v1_api/src/jobs/team-recruitment/`
 - `apps/v1_api/src/tournaments/team-competition-entries.*.ts`
 - `apps/v1_api/src/sports/level-range.ts`
 - `apps/v1_web/src/hooks/use-v1-api.ts`

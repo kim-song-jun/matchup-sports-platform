@@ -1,7 +1,7 @@
 /** 조별리그 대진 생성기(`league_r{n}`)와 조 단계 코드가 남긴 라운드 값을 화면 이름으로. 이미 한국어인 값은 그대로. */
 export const TOURNAMENT_PHASE_LABEL: Readonly<Record<string, string>> = {
   group: '조별리그',
-  round64: '64강', round32: '32강',
+  round128: '128강', round64: '64강', round32: '32강',
   round16: '16강',
   round12: '12강',
   quarter: '8강',
@@ -9,6 +9,7 @@ export const TOURNAMENT_PHASE_LABEL: Readonly<Record<string, string>> = {
   semifinal: '4강',
   final: '결승',
   third_place: '3·4위전',
+  fifth_place: '5·6위전',
 };
 
 const LEAGUE_ROUND = /^league_r(\d+)$/;
@@ -24,7 +25,7 @@ export function tournamentRoundLabel(round: string): string {
 
 /** 결선은 저장한 조 이름을 표시 이름으로 쓴다. 조별·예선은 조 이름과 라운드를 함께 쓴다. */
 function isKnockoutRound(round: string): boolean {
-  return /^(\d+강|준결승|결승|3·4위전)$/.test(tournamentRoundLabel(round).trim());
+  return /^(\d+강|준결승|결승|3·4위전|5·6위전)$/.test(tournamentRoundLabel(round).trim());
 }
 
 export interface CompetitionMatchLabelInput {

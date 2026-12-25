@@ -7,8 +7,8 @@ import { pendingCapacityLabel, resolveTournamentCapacity, resolveTournamentRegis
 import { getCompetitionCardStatus } from '@/lib/v1-tournament-status';
 import { getSportAccent } from '@/lib/v1-sport-accent';
 import { formatTournamentDateRangeShort, formatEntryFee } from '@/lib/date-utils';
+import { gaClick } from '@/lib/click-analytics';
 import { resolveTournamentImage } from '@/lib/tournament-promo';
-import { withFromPath } from '@/lib/session-storage';
 import {
   CompetitionCardHeader,
   CompetitionCardShell,
@@ -75,17 +75,17 @@ function CapacityMiniBar({ item }: { item: WithCapacity }) {
 export function TournamentCard({
   item,
   interactive = true,
-  fromPath,
+  position,
 }: {
   item: CompetitionDiscoveryItem;
-  /** 목록 필터를 상세의 공통 뒤로가기에 전달한다. 다른 카드 소비처는 기존 URL을 유지한다. */
-  fromPath?: string;
   /**
    * false면 참가자 목록으로 이동하는 <Link>가 아니라 순수 미리보기용 <div>로 렌더한다.
    * 관리자 위저드의 "공개 화면 확인" 단계처럼 실제 카드 그대로를 보여주되 클릭·포커스는
    * 막아야 하는 곳에서 쓴다(기본값 true — 기존 목록 페이지 동작은 그대로 유지).
    */
   interactive?: boolean;
+  /** 1-based index in the rendered list, sent with the click label. */
+  position?: number;
 }) {
   const [, refreshClock] = useState(0);
   const now = Date.now();
@@ -129,11 +129,12 @@ export function TournamentCard({
   const thumbnailImageUrl = resolveTournamentImage(item, 'cover');
 
   return (
-    <div role="listitem" style={{ height: '100%' }}>
+    // The shell does not forward props and its link fills this wrapper, so the click label lives here.
+    <div role="listitem" style={{ height: '100%' }} {...(interactive ? gaClick('list_card', { section: 'list', position }) : undefined)}>
       <CompetitionCardShell
         interactive={interactive}
-        // 통합 목록은 리그도 소개·신청 정보가 있는 기존 상세로 연결하고 목록 필터를 보존한다.
-        href={withFromPath(`/tournaments/${item.id}`, fromPath)}
+        // 통합 목록은 리그도 소개·신청 정보가 있는 기존 상세로 연결한다.
+        href={`/tournaments/${item.id}`}
         ariaLabel={`${item.title} — ${sportAccent.label} — ${status.label}`}
       >
         <CompetitionCardHeader

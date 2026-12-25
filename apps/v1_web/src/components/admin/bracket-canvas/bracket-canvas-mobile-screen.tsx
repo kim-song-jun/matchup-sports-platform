@@ -6,10 +6,10 @@ import { stageBracketView } from '@/lib/stage-bracket-view';
 import type { StagePool } from '@/types/stage-plan';
 import { AdminListSkeleton } from '@/components/admin/admin-skeleton';
 import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
-import { useV1AdminBracket } from '@/hooks/use-v1-api';
+import { useV1AdminBracket } from '@/hooks/admin/use-v1-admin-tournaments';
 import { buildLeagueStandings } from '@/lib/bracket-league-standings-model';
 import { buildBracketMobileRounds, buildLeagueTournamentMobileRounds, candidatesFromRegistrations, type MobileRound } from '@/lib/bracket-canvas-mobile-model';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdminTournamentRegistration, V1TournamentFormat, V1SixTeamBracket } from '@/types/api';
 import { BracketCanvasMobile } from './bracket-canvas-mobile';
 import { BracketLeagueStandings } from './bracket-league-standings';
@@ -77,7 +77,7 @@ export function BracketCanvasMobileScreen({ pool, tiedRegistrationIds, sixTeamSt
     return (
       <ErrorState
         title="대진을 불러오지 못했어요"
-        message={extractErrorMessage(error, '잠시 뒤 다시 시도해 주세요.')}
+        message={extractOperatorErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
         onRetry={() => void refetch()}
       />
     );

@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { latestLineupForDisplay, latestOperableLineup, LineupGrid, lineupPositionLabel, matchesPlayerQuery } from './lineup-grid';
+import { latestLineupForDisplay, latestOperableLineup, LineupGrid, lineupPositionLabel, matchesPlayerQuery, rosterForSide } from './lineup-grid';
 import type { GameLineup, GameLineupParticipant, GameSide } from '@/types/game-operations';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -119,13 +119,13 @@ describe('LineupGrid — 선수 검색', () => {
   it('검색어를 입력하면 맞는 선수만 남는다', () => {
     render(<LineupGrid sides={SIDES} lineups={[lineup(SQUAD)]} onSelectPlayer={vi.fn()} />);
 
-    expect(screen.getAllByRole('button', { name: /선수 이벤트 기록/ })).toHaveLength(4);
+    expect(screen.getAllByRole('button', { name: /선수로 기록/ })).toHaveLength(4);
 
     fireEvent.change(screen.getByLabelText('등번호 또는 이름으로 선수 찾기'), {
       target: { value: '홍' },
     });
 
-    const remaining = screen.getAllByRole('button', { name: /선수 이벤트 기록/ });
+    const remaining = screen.getAllByRole('button', { name: /선수로 기록/ });
     expect(remaining).toHaveLength(2);
     expect(screen.queryByRole('button', { name: /김철수/ })).not.toBeInTheDocument();
   });
@@ -168,7 +168,7 @@ describe('LineupGrid — 선수 검색', () => {
     );
 
     expect(screen.queryByLabelText('등번호 또는 이름으로 선수 찾기')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /선수 이벤트 기록/ })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /선수로 기록/ })).toHaveLength(1);
   });
 
   it('명단 자체가 없으면 안내 문구를 보여준다', () => {
@@ -205,7 +205,7 @@ describe('LineupGrid — 포지션 표시 (MD-QA #167)', () => {
       />,
     );
 
-    const button = screen.getByRole('button', { name: '홍길동 선수 이벤트 기록' });
+    const button = screen.getByRole('button', { name: '홍길동 선수로 기록' });
     expect(button).toHaveTextContent('GK');
     expect(button).not.toHaveTextContent('GOLEIRO');
   });
@@ -266,7 +266,7 @@ describe('LineupGrid — 도착 전 선수 (F71)', () => {
       />,
     );
 
-    const pending = screen.getByRole('button', { name: '김철수 선수 이벤트 기록, 도착 전' });
+    const pending = screen.getByRole('button', { name: '김철수 선수로 기록, 도착 전' });
     expect(pending).toHaveTextContent('도착 전');
     expect(screen.getByText('김철수')).toHaveClass('text-[var(--text-muted)]');
     expect(pending).toBeEnabled();
@@ -275,7 +275,7 @@ describe('LineupGrid — 도착 전 선수 (F71)', () => {
       expect.objectContaining({ participant: expect.objectContaining({ id: 'p-2' }) }),
     );
 
-    const done = screen.getByRole('button', { name: '홍길동 선수 이벤트 기록' });
+    const done = screen.getByRole('button', { name: '홍길동 선수로 기록' });
     expect(done).not.toHaveTextContent('도착 전');
     expect(screen.getByText('홍길동')).toHaveClass('text-[var(--text-strong)]');
   });
@@ -284,7 +284,7 @@ describe('LineupGrid — 도착 전 선수 (F71)', () => {
     render(<LineupGrid sides={SIDES} lineups={[lineup(SQUAD)]} onSelectPlayer={vi.fn()} />);
 
     expect(screen.queryByText('도착 전')).toBeNull();
-    expect(screen.getByRole('button', { name: '김철수 선수 이벤트 기록' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '김철수 선수로 기록' })).toBeEnabled();
   });
 
   it('다른 팀만 검인했어도 경기 전체로 판단한다 — 보이는 팀만 보고 칩을 빼지 않는다', () => {
@@ -299,7 +299,7 @@ describe('LineupGrid — 도착 전 선수 (F71)', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: '김철수 선수 이벤트 기록, 도착 전' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '김철수 선수로 기록, 도착 전' })).toBeEnabled();
   });
 });
 
@@ -315,7 +315,7 @@ describe('LineupGrid — 퇴장 선수 (MD-QA #97)', () => {
       />,
     );
 
-    const sentOff = screen.getByRole('button', { name: '김철수 선수 이벤트 기록, 퇴장' });
+    const sentOff = screen.getByRole('button', { name: '김철수 선수로 기록, 퇴장' });
     expect(sentOff).toHaveTextContent('퇴장');
     expect(sentOff).toBeEnabled();
     fireEvent.click(sentOff);
@@ -323,7 +323,7 @@ describe('LineupGrid — 퇴장 선수 (MD-QA #97)', () => {
       expect.objectContaining({ participant: expect.objectContaining({ id: 'p-2' }) }),
     );
 
-    expect(screen.getByRole('button', { name: '홍길동 선수 이벤트 기록' })).not.toHaveTextContent('퇴장');
+    expect(screen.getByRole('button', { name: '홍길동 선수로 기록' })).not.toHaveTextContent('퇴장');
   });
 
   it('퇴장 선수가 도착 전이기도 하면 두 칩을 모두 단다', () => {
@@ -337,7 +337,7 @@ describe('LineupGrid — 퇴장 선수 (MD-QA #97)', () => {
       />,
     );
 
-    const both = screen.getByRole('button', { name: '김철수 선수 이벤트 기록, 퇴장, 도착 전' });
+    const both = screen.getByRole('button', { name: '김철수 선수로 기록, 퇴장, 도착 전' });
     expect(both).toHaveTextContent('퇴장');
     expect(both).toHaveTextContent('도착 전');
   });
@@ -357,7 +357,7 @@ describe('LineupGrid — 운영진 실명', () => {
   ])('%s — 선수 버튼 글자와 접근성 이름이 같은 규칙을 따른다', (_, row, name) => {
     render(<LineupGrid sides={SIDES} lineups={[lineup([row])]} onSelectPlayer={vi.fn()} />);
 
-    const button = screen.getByRole('button', { name: `${name} 선수 이벤트 기록` });
+    const button = screen.getByRole('button', { name: `${name} 선수로 기록` });
     expect(button).toHaveTextContent(name);
   });
 
@@ -373,5 +373,119 @@ describe('LineupGrid — 운영진 실명', () => {
     const label = screen.getByText('김실명 (홍길동)');
     expect(label).not.toHaveClass('truncate');
     expect(label).toHaveClass('break-words');
+  });
+});
+
+describe('rosterForSide — 기록에 고를 수 있는 선수의 단일 출처', () => {
+  const submitted = lineup([participant('p-submitted', '제출선수', 7)]);
+  const draft: GameLineup = { ...lineup([participant('p-draft', '초안선수', 9)]), id: 'l-draft', state: 'DRAFT', revision: 3 };
+
+  it('제출본이 있으면 그 위에 얹힌 초안보다 제출본을 쓴다', () => {
+    expect(rosterForSide([draft, submitted], 'side-home').map((row) => row.id)).toEqual(['p-submitted']);
+  });
+
+  it('초안만 있으면 초안을 쓴다', () => {
+    expect(rosterForSide([draft], 'side-home').map((row) => row.id)).toEqual(['p-draft']);
+  });
+
+  it('무효가 된(invalidatedAt) 명단은 쓰지 않는다', () => {
+    const invalidated = { ...submitted, invalidatedAt: '2026-09-08T00:00:00Z' };
+    expect(rosterForSide([invalidated], 'side-home')).toEqual([]);
+    expect(rosterForSide([invalidated, draft], 'side-home').map((row) => row.id)).toEqual(['p-draft']);
+  });
+
+  it('그 팀의 명단이 없으면 빈 배열이다', () => {
+    expect(rosterForSide([submitted], 'side-away')).toEqual([]);
+    expect(rosterForSide([], 'side-home')).toEqual([]);
+  });
+});
+
+describe('LineupGrid — columns 배치(두 팀 한 화면)', () => {
+  const BOTH = [side('side-home', '잠실 레전드', 'HOME'), side('side-away', '마포 FS', 'AWAY')];
+  const awayLineup = (participants: GameLineupParticipant[]): GameLineup => ({
+    ...lineup(participants.map((row) => ({ ...row, sideId: 'side-away', lineupId: 'lineup-away' }))),
+    id: 'lineup-away',
+    sideId: 'side-away',
+  });
+  const squad = (prefix: string, size: number) =>
+    Array.from({ length: size }, (_, index) => participant(`${prefix}-${index + 1}`, `${prefix}선수${index + 1}`, index + 1));
+
+  it('columns 는 탭 없이 두 팀 제목과 선수를 한 화면에 그린다', () => {
+    const onSelectPlayer = vi.fn();
+    render(
+      <LineupGrid
+        layout="columns"
+        sides={BOTH}
+        lineups={[lineup(squad('홈', 3)), awayLineup(squad('원정', 2))]}
+        onSelectPlayer={onSelectPlayer}
+      />,
+    );
+
+    expect(screen.queryByRole('tablist')).toBeNull();
+    const home = screen.getByRole('region', { name: '홈 · 잠실 레전드' });
+    const away = screen.getByRole('region', { name: '원정 · 마포 FS' });
+    expect(home).not.toHaveClass('hidden');
+    expect(away).not.toHaveClass('hidden');
+    expect(home.parentElement).toHaveClass('grid-cols-2');
+    expect(within(home).getAllByRole('button')).toHaveLength(3);
+    expect(within(away).getAllByRole('button')).toHaveLength(2);
+    for (const row of within(home).getAllByRole('button')) expect(row).toHaveClass('min-h-12');
+
+    fireEvent.click(within(away).getByRole('button', { name: '원정선수2 선수로 기록' }));
+    expect(onSelectPlayer).toHaveBeenCalledWith(
+      expect.objectContaining({ sideId: 'side-away', participant: expect.objectContaining({ id: '원정-2' }) }),
+    );
+  });
+
+  it('기본 배치(tabs)는 그대로 탭과 검색칸을 둔다', () => {
+    render(<LineupGrid sides={BOTH} lineups={[lineup(squad('홈', 3)), awayLineup(squad('원정', 2))]} onSelectPlayer={vi.fn()} />);
+    expect(screen.getByRole('tablist', { name: '팀 선택' })).toBeInTheDocument();
+    expect(screen.getByRole('searchbox')).toBeInTheDocument();
+  });
+
+  it('검색칸은 한 팀이 9명일 때만', () => {
+    const { unmount } = render(
+      <LineupGrid layout="columns" sides={BOTH} lineups={[lineup(squad('홈', 8)), awayLineup(squad('원정', 8))]} onSelectPlayer={vi.fn()} />,
+    );
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    unmount();
+
+    render(
+      <LineupGrid layout="columns" sides={BOTH} lineups={[lineup(squad('홈', 8)), awayLineup(squad('원정', 9))]} onSelectPlayer={vi.fn()} />,
+    );
+    expect(screen.getByRole('searchbox')).toBeInTheDocument();
+  });
+
+  it('renderSideFooter 가 팀마다 호출된다', () => {
+    render(
+      <LineupGrid
+        layout="columns"
+        sides={BOTH}
+        lineups={[lineup(squad('홈', 1))]}
+        onSelectPlayer={vi.fn()}
+        renderSideFooter={(footerSide) => <button type="button">{footerSide.displayNameSnapshot} 바닥</button>}
+      />,
+    );
+    expect(within(screen.getByRole('region', { name: '홈 · 잠실 레전드' })).getByRole('button', { name: '잠실 레전드 바닥' })).toBeInTheDocument();
+    // 명단이 없는 팀에도 바닥 버튼은 그린다 — 그 팀을 기록할 유일한 길이다.
+    expect(within(screen.getByRole('region', { name: '원정 · 마포 FS' })).getByRole('button', { name: '마포 FS 바닥' })).toBeInTheDocument();
+  });
+
+  it('columns 배치의 홈/원정 섹션 헤더는 상단 팀 컬러 테두리와 점 인디케이터를 가진다', () => {
+    render(
+      <LineupGrid
+        layout="columns"
+        sides={BOTH}
+        lineups={[lineup(squad('홈', 1)), awayLineup(squad('원정', 1))]}
+        onSelectPlayer={vi.fn()}
+      />,
+    );
+
+    const homeSection = screen.getByRole('region', { name: '홈 · 잠실 레전드' });
+    const awaySection = screen.getByRole('region', { name: '원정 · 마포 FS' });
+    expect(homeSection).toHaveClass('border-t-2', 'border-t-[var(--blue500)]');
+    expect(awaySection).toHaveClass('border-t-2', 'border-t-[var(--orange500)]');
+    expect(within(homeSection).getByRole('heading').querySelector('.bg-\\[var\\(--blue500\\)\\]')).not.toBeNull();
+    expect(within(awaySection).getByRole('heading').querySelector('.bg-\\[var\\(--orange500\\)\\]')).not.toBeNull();
   });
 });

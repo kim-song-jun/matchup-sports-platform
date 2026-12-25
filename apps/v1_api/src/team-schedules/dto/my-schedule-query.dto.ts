@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
-import { IsDateString, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsTimestampWithOffset } from '../../common/timestamp-with-offset';
 
 export class MyScheduleQueryDto {
   @IsOptional()
@@ -14,17 +15,15 @@ export class MyScheduleQueryDto {
   limit?: number;
 
   @IsOptional()
-  @IsDateString()
+  @IsTimestampWithOffset()
   from?: string;
 
   @IsOptional()
-  @IsDateString()
+  @IsTimestampWithOffset()
   to?: string;
 
-  // W10 fix: 'completed' is now reachable — TeamSchedulesService.complete() (see its docblock)
-  // is the versioned mutation that transitions a schedule from SCHEDULED to COMPLETED, so this
-  // filter is a live query path, not forward-compat-only as it was before.
+  // `scheduled` is only what has not ended yet; `past` is what ended but is still SCHEDULED (a game waiting for its result, or a team-direct schedule before auto-complete).
   @IsOptional()
-  @IsIn(['scheduled', 'cancelled', 'completed'])
-  status?: 'scheduled' | 'cancelled' | 'completed';
+  @IsIn(['scheduled', 'past', 'cancelled', 'completed'])
+  status?: 'scheduled' | 'past' | 'cancelled' | 'completed';
 }

@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { PARTICIPANT_HIDDEN_LEAGUE_STATUSES } from '../common/competition/competition-visibility';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { TournamentListQueryDto } from './dto/tournament-read.dto';
 import { COMPETITION_LIST_SURFACE } from './tournament-surface';
@@ -43,9 +44,19 @@ const STAGE_RANK: Record<NonNullable<TournamentListQueryDto['stage']>, number> =
   completed: 4,
 };
 
+const PROMO_ENABLED_SQL: Record<NonNullable<TournamentListQueryDto['promo']>, Prisma.Sql> = {
+  home: Prisma.sql`t.promo_home_enabled = true`,
+  list: Prisma.sql`t.promo_list_enabled = true`,
+};
+
+/** `%`, `_` and `\` are LIKE metacharacters; `\` is LIKE's default escape character. */
+function containsPattern(text: string): string {
+  return `%${text.replace(/[\\%_]/g, '\\$&')}%`;
+}
+
 /**
  * Must stay equivalent to the Prisma `where` the public surface constants express
- * (TOURNAMENT_SURFACE_KIND, PUBLIC_COMPETITION_STATUS_WHERE, PUBLIC_TOURNAMENT_VISIBILITY_WHERE);
+ * (TOURNAMENT_SURFACE_KIND, PUBLIC_COMPETITION_STATUS_WHERE, PUBLIC_COMPETITION_WHERE);
  * the integration spec pins the two against each other.
  */
 function buildFilterSql(query: TournamentListQueryDto): Prisma.Sql {
@@ -66,6 +77,22 @@ function buildFilterSql(query: TournamentListQueryDto): Prisma.Sql {
     conditions.push(Prisma.sql`t.status::text = ${query.status}`);
   }
   if (query.sportId) conditions.push(Prisma.sql`t.sport_id = ${query.sportId}`);
+  const text = query.query?.trim();
+  if (text) {
+    const pattern = containsPattern(text);
+    conditions.push(Prisma.sql`(t.title ILIKE ${pattern} OR t.venue ILIKE ${pattern})`);
+  }
+  if (query.promo) conditions.push(PROMO_ENABLED_SQL[query.promo]);
+  // Team detail's "참가 중인 경기": only competitions this team is confirmed in. A cancelled one is left out; a finished one
+  // stays and sorts into the last group (2026-12-19 — it used to be dropped, same as the public league list's teamId).
+  if (query.teamId) {
+    conditions.push(
+      Prisma.sql`EXISTS (SELECT 1 FROM v1_tournament_registrations tr WHERE tr.tournament_id = t.id AND tr.team_id = ${query.teamId} AND tr.status::text = 'confirmed')`,
+      // 참가팀을 감추는 리그는 "이 팀이 들어 있나" 로도 알 수 없어야 한다(`GET /league-matches?teamId=` 와 같은 규칙).
+      Prisma.sql`NOT (t.kind::text = 'regular_league' AND t.status::text IN (${Prisma.join([...PARTICIPANT_HIDDEN_LEAGUE_STATUSES])}))`,
+      Prisma.sql`t.status::text <> 'cancelled'`,
+    );
+  }
   // The card's single state badge is the list's group, so the filter selects exactly the rows showing that badge.
   if (query.stage) conditions.push(Prisma.sql`(${GROUP_RANK_SQL}) = ${STAGE_RANK[query.stage]}`);
   if (query.genderCategory) conditions.push(Prisma.sql`t.gender_category::text = ${query.genderCategory}`);

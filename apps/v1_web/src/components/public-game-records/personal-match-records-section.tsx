@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { Card, EmptyState, ErrorState, KPIStat } from '@/components/v1-ui/primitives';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
-import { withFromPath } from '@/lib/session-storage';
+import { toKstDateString } from '@/lib/kst-calendar';
 import { useV1MyMatchesInfinite } from '@/hooks/use-v1-api';
 import type { V1Match } from '@/types/api';
 
@@ -35,7 +35,7 @@ function toEntry(match: V1Match, mode: 'joined' | 'created'): PersonalMatchEntry
  * 보여준다) 이미 있는 "내 매치" 조회(useV1MyMatchesInfinite, /my/matches/* 와 동일)를
  * 그대로 재사용한다 -- 새 백엔드 엔드포인트 없이 참여 이력만 최소하게 보여준다.
  */
-export function PersonalMatchRecordsSection({ fromHref }: { fromHref: string }) {
+export function PersonalMatchRecordsSection({ season }: { season?: string } = {}) {
   const joined = useV1MyMatchesInfinite('joined');
   const created = useV1MyMatchesInfinite('created');
 
@@ -64,9 +64,10 @@ export function PersonalMatchRecordsSection({ fromHref }: { fromHref: string }) 
     .filter(wasPlayed)
     .map((match) => toEntry(match, 'created'));
 
-  const entries = [...joinedEntries, ...createdEntries].sort(
-    (a, b) => new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime(),
-  );
+  // 시즌을 골랐으면 그 해(KST) 경기만 — 개인매치는 서버의 기록 응답 밖이라 여기서 좁힌다.
+  const entries = [...joinedEntries, ...createdEntries]
+    .filter((entry) => season === undefined || toKstDateString(new Date(entry.startsAt)).slice(0, 4) === season)
+    .sort((a, b) => new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime());
 
   return (
     <>
@@ -81,7 +82,7 @@ export function PersonalMatchRecordsSection({ fromHref }: { fromHref: string }) 
         {entries.length === 0 ? (
           <EmptyState
             illustration={{ name: 'journey-done' }}
-            title="아직 참여한 개인매치가 없어요"
+            title={season === undefined ? '아직 참여한 개인매치가 없어요' : `${season} 시즌에 참여한 개인매치가 없어요`}
             sub="개인매치에 참여하고 경기가 끝나면 이곳에 표시돼요."
           />
         ) : (
@@ -89,7 +90,7 @@ export function PersonalMatchRecordsSection({ fromHref }: { fromHref: string }) 
             {entries.map((entry) => (
               <Link
                 key={entry.id}
-                href={withFromPath(`/matches/${entry.id}`, fromHref)}
+                href={`/matches/${entry.id}`}
                 style={{ display: 'block', padding: '12px 16px', borderTop: '1px solid var(--grey100)', textDecoration: 'none', color: 'inherit' }}
               >
                 <div className="tm-text-caption">

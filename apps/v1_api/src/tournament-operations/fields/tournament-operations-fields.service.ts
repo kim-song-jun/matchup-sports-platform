@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -13,6 +14,14 @@ import {
 } from '../../common/audit/operation-audit-writer.service';
 import type { JsonValue, OperationAuditActor } from '../../common/audit/operation-audit.contract';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../../notifications/notifications.service';
+import {
+  captureFixtureScheduleAfter,
+  captureFixtureScheduleBefore,
+  notifyFixtureSchedule,
+  type FixtureScheduleBefore,
+  type FixtureScheduleChange,
+} from '../../tournaments/fixture-schedule-notice';
 import {
   TournamentStaffAccessService,
   type TournamentStaffPrincipal,
@@ -111,8 +120,7 @@ export type TournamentFixtureFieldResult = {
  *
  * `Idempotency-Key` is enforced as real idempotency, not just an audit
  * correlation id (finding #9): every mutation locks a durable, per-actor
- * scope with `pg_advisory_xact_lock` (mirroring
- * apps/v1_api/src/game-operations/result-escalation-mutation.service.ts),
+ * scope with `pg_advisory_xact_lock`,
  * then looks up `V1IdempotencyRecord` (already migrated in
  * 20260729000100_v1_game_operations, no new migration needed here). A replay
  * with the same key and the same request-body hash returns the original,
@@ -122,11 +130,20 @@ export type TournamentFixtureFieldResult = {
  */
 @Injectable()
 export class TournamentOperationsFieldsService {
+  private readonly logger = new Logger(TournamentOperationsFieldsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: TournamentStaffAccessService,
     private readonly auditWriter: OperationAuditWriterService,
+    private readonly notifications: NotificationsService,
   ) {}
+
+  /** Tells the teams on fixtures whose venue a field change moved, once the transaction has committed. */
+  private announceVenueChange(tournamentId: string, notice: FixtureScheduleChange | null): void {
+    if (notice === null) return;
+    notifyFixtureSchedule({ prisma: this.prisma, notifications: this.notifications }, { competitionId: tournamentId, ...notice }, this.logger);
+  }
 
   async list(
     userId: string,
@@ -377,7 +394,7 @@ export class TournamentOperationsFieldsService {
       ...(dto.syncAssignedFixtures ? { syncAssignedFixtures: true } : {}),
     });
 
-    return this.prisma.$transaction(async (tx) => {
+    const { response, notice } = await this.prisma.$transaction(async (tx) => {
       // Recheck as the first statement inside the transaction (P0-3) -- see create()'s comment.
       const principal = await this.authorizeFieldManagement(actorUserId, tournamentId, tx);
       if (dto.syncAssignedFixtures) await lockCompetitionFieldMatches(tx, tournamentId);
@@ -392,7 +409,7 @@ export class TournamentOperationsFieldsService {
         payloadHash,
       );
       if (replay !== undefined) {
-        return replay;
+        return { response: replay, notice: null };
       }
 
       const before = await tx.v1TournamentField.findUnique({
@@ -434,7 +451,11 @@ export class TournamentOperationsFieldsService {
       }
 
       let updatedFixtureCount = 0;
+      let relabeledFixtureIds: string[] = [];
+      let scheduleBefore: ReadonlyMap<string, FixtureScheduleBefore> = new Map();
       if (dto.syncAssignedFixtures && nextName !== undefined && nextName !== before.name) {
+        relabeledFixtureIds = (await tx.v1TeamMatch.findMany({ where: { tournamentId, fieldId, deletedAt: null }, select: { id: true } })).map((row) => row.id);
+        scheduleBefore = await captureFixtureScheduleBefore(tx, relabeledFixtureIds);
         // Correct only the label. Every game's address, coordinates, assignment and kickoff survive.
         const changed = await tx.v1TeamMatch.updateMany({
           where: { tournamentId, fieldId, deletedAt: null }, data: { placeName: nextName },
@@ -458,10 +479,14 @@ export class TournamentOperationsFieldsService {
         200,
         response,
       );
-      return response;
+      return {
+        response,
+        notice: relabeledFixtureIds.length === 0 ? null : { before: scheduleBefore, after: await captureFixtureScheduleAfter(tx, relabeledFixtureIds) },
+      };
     });
+    this.announceVenueChange(tournamentId, notice);
+    return response;
   }
-
   async assignFixtureField(
     actorUserId: string,
     tournamentId: string,
@@ -473,7 +498,7 @@ export class TournamentOperationsFieldsService {
     const resourceType = 'TOURNAMENT_FIXTURE_FIELD';
     const payloadHash = this.hashPayload({ fieldId: dto.fieldId });
 
-    return this.prisma.$transaction(async (tx) => {
+    const { response, notice } = await this.prisma.$transaction(async (tx) => {
       // Recheck as the first statement inside the transaction, passing `tx` through (Task 18
       // review findings #8 and P0-3) -- see the class doc comment. A revoke that already
       // committed is visible to this recheck; a revoke racing this transaction is forced to wait
@@ -498,7 +523,7 @@ export class TournamentOperationsFieldsService {
         payloadHash,
       );
       if (replay !== undefined) {
-        return replay;
+        return { response: replay, notice: null };
       }
 
       const canonical = await tx.v1TeamMatch.findUnique({
@@ -548,7 +573,7 @@ export class TournamentOperationsFieldsService {
         if (before === dto.fieldId && JSON.stringify(toPlaceView(latest)) === JSON.stringify(place)) {
           const response: TournamentFixtureFieldResult = { fixtureId, tournamentId, fieldId: before };
           await this.recordIdempotency(tx, actorUserId, action, resourceType, fixtureId, audit.requestId, payloadHash, 200, response);
-          return response;
+          return { response, notice: null };
         }
         // 대회 경기만(리그 경기는 이 검사의 대상이 아니다). 구장만 바꾸므로 팀 겹침은 보지 않는다.
         if (canonical.tournamentDetails !== null && canonical.startAt !== null && before !== dto.fieldId) {
@@ -556,6 +581,7 @@ export class TournamentOperationsFieldsService {
             tournamentId, teamMatchId: fixtureId, startAt: canonical.startAt, endAt: canonical.endAt, fieldId: dto.fieldId, registrationIds: [],
           });
         }
+        const scheduleBefore = await captureFixtureScheduleBefore(tx, [fixtureId]);
         const cas = await tx.v1TeamMatch.updateMany({ where: { id: fixtureId, tournamentId, deletedAt: null, fieldId: before }, data: { fieldId: dto.fieldId, ...toPlaceColumns(place) } });
         if (cas.count !== 1) throw new ConflictException({ code: 'FIXTURE_FIELD_ASSIGNMENT_CONFLICT', message: '다른 요청이 먼저 경기장을 변경했어요. 새로고침 후 다시 시도해주세요.' });
         const response: TournamentFixtureFieldResult = { fixtureId, tournamentId, fieldId: dto.fieldId };
@@ -567,11 +593,13 @@ export class TournamentOperationsFieldsService {
             placeFingerprint: createHash('sha256').update(JSON.stringify(place)).digest('hex') },
         });
         await this.recordIdempotency(tx, actorUserId, action, resourceType, fixtureId, audit.requestId, payloadHash, 200, response);
-        return response;
+        return { response, notice: { before: scheduleBefore, after: await captureFixtureScheduleAfter(tx, [fixtureId]) } };
       }
 
       throw new NotFoundException({ code: 'TOURNAMENT_FIXTURE_NOT_FOUND', message: '경기를 찾을 수 없어요.' });
     });
+    this.announceVenueChange(tournamentId, notice);
+    return response;
   }
 
   async clearFixtureField(

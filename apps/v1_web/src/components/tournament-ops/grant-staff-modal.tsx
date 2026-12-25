@@ -17,6 +17,7 @@ import {
   tournamentStaffGrantLimitNotice,
 } from '@/lib/tournament-staff-entry-label';
 import { lockBodyScroll } from '@/lib/body-scroll-lock';
+import { kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 
 export interface GrantableRoleOption {
   value: Exclude<V1TournamentStaffRole, 'PLATFORM_OPS'>;
@@ -32,6 +33,8 @@ interface GrantStaffModalProps {
   tournamentKind?: string | null;
   roleOptions: GrantableRoleOption[];
   fields: V1TournamentField[];
+  /** 구장을 직접 추가·관리할 수 있는지(플랫폼 운영자 여부). */
+  canCreateField?: boolean;
   pending?: boolean;
   errorMessage?: string | null;
 }
@@ -48,21 +51,25 @@ function candidateLabel(candidate: V1TournamentStaffCandidate): string {
 
 /**
  * 입력값이 왜 막혔는지 말해 준다(해요체). 종전에는 제출 버튼이 조용히 잠겨 있을 뿐이라
- * 운영자가 "왜 안 눌리는지" 알 방법이 없었다 — 특히 담당 필드 미선택이 그랬다.
+ * 운영자가 "왜 안 눌리는지" 알 방법이 없었다 — 특히 담당 구장 미선택이 그랬다.
  */
 function validationMessage(
   selected: V1TournamentStaffCandidate | null,
   role: Exclude<V1TournamentStaffRole, 'PLATFORM_OPS'>,
   fieldId: string,
   fieldCount: number,
+  canCreateField: boolean,
 ): string | null {
   if (selected === null) {
     return '배정할 사람을 검색해서 골라 주세요.';
   }
   if (role === 'FIELD_OPERATOR' && fieldId === '') {
-    return fieldCount === 0
-      ? '등록된 경기장이 없어 필드 담당자를 배정할 수 없어요. 위쪽 “경기장(필드)”에서 먼저 등록해 주세요.'
-      : '필드 담당자는 담당 경기장을 골라야 해요.';
+    if (fieldCount === 0) {
+      return canCreateField
+        ? '등록된 구장이 없어 구장 담당자를 배정할 수 없어요. 아래쪽 “구장”에서 먼저 등록해 주세요.'
+        : '등록된 구장이 없어요. 플랫폼 운영자에게 구장 등록을 요청해 주세요.';
+    }
+    return '구장 담당자는 담당 구장을 골라야 해요.';
   }
   return null;
 }
@@ -75,6 +82,7 @@ export function GrantStaffModal({
   tournamentKind,
   roleOptions,
   fields,
+  canCreateField = true,
   pending = false,
   errorMessage,
 }: GrantStaffModalProps) {
@@ -184,8 +192,10 @@ export function GrantStaffModal({
   if (!open) return null;
 
   const trimmedQuery = query.trim();
+  const activeFields = fields.filter((field) => field.active !== false);
+  const activeFieldId = activeFields.some((field) => field.id === fieldId) ? fieldId : '';
   const requiresField = role === 'FIELD_OPERATOR';
-  const validationError = validationMessage(selected, role, fieldId, fields.length);
+  const validationError = validationMessage(selected, role, activeFieldId, activeFields.length, canCreateField);
   const limitNotice = tournamentStaffGrantLimitNotice(role, tournamentKind);
   const candidates = search.data?.items ?? [];
   // 디바운스가 끝나기 전에는 직전 검색어의 결과가 남아 있다 — 그 사이 "결과 없음"을
@@ -205,11 +215,12 @@ export function GrantStaffModal({
       target?.focus();
       return;
     }
+    const isoExpiresAt = expiresAt ? kstDatetimeLocalToIso(expiresAt) : null;
     onSubmit({
       userId: selected.id,
       role,
-      ...(requiresField ? { fieldId } : {}),
-      ...(expiresAt ? { expiresAt: new Date(expiresAt).toISOString() } : {}),
+      ...(requiresField ? { fieldId: activeFieldId } : {}),
+      ...(isoExpiresAt ? { expiresAt: isoExpiresAt } : {}),
     });
   };
 
@@ -249,7 +260,7 @@ export function GrantStaffModal({
         <form onSubmit={handleSubmit} noValidate className="flex flex-col min-h-0">
           <div className="px-5 py-5 flex flex-col gap-4 overflow-y-auto">
             {/* 예전에는 이 자리가 사용자 UUID 직접 입력이었고 안내는 "어드민 > 사용자
-                관리에서 ID를 복사해 오라"였다 — 어드민이 아닌 대회 디렉터는 그 화면에
+                관리에서 ID를 복사해 오라"였다 — 어드민이 아닌 대회 운영자는 그 화면에
                 들어갈 수 없으므로 사실상 배정할 방법이 없었다(2026-08-13 사용자 제보).
                 닉네임으로 찾아 고르는 방식으로 바꾼다. */}
             <div className="flex flex-col gap-2">
@@ -261,7 +272,7 @@ export function GrantStaffModal({
               {selected !== null ? (
                 <div className="flex items-center gap-3 min-h-[44px] px-3 py-2 bg-[var(--surface-soft)] border border-[var(--border)] rounded-xl">
                   <div className="flex flex-col min-w-0 flex-1">
-                    <span className="text-sm font-semibold text-[var(--text-strong)] truncate">
+                    <span className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)] truncate">
                       {candidateLabel(selected)}
                     </span>
                     {selected.maskedEmail !== null && (
@@ -304,7 +315,7 @@ export function GrantStaffModal({
                       autoComplete="off"
                       aria-describedby="grant-staff-user-search-help"
                       aria-invalid={submitAttempted && selected === null ? true : undefined}
-                      className="w-full h-[44px] pl-9 pr-3 text-sm bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
+                      className="w-full h-[44px] pl-9 pr-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
                     />
                   </div>
 
@@ -343,7 +354,7 @@ export function GrantStaffModal({
                                 disabled={pending}
                                 className="w-full min-h-[44px] px-3 py-2 flex flex-col items-start text-left hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:-outline-offset-2 disabled:opacity-50"
                               >
-                                <span className="text-sm font-semibold text-[var(--text-strong)] truncate max-w-full">
+                                <span className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)] truncate max-w-full">
                                   {candidateLabel(candidate)}
                                 </span>
                                 {candidate.maskedEmail !== null && (
@@ -375,7 +386,7 @@ export function GrantStaffModal({
                 value={role}
                 onChange={(e) => setRole(e.target.value as Exclude<V1TournamentStaffRole, 'PLATFORM_OPS'>)}
                 disabled={pending}
-                className="h-[44px] px-3 text-sm bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
+                className="h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
               >
                 {roleOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -388,31 +399,32 @@ export function GrantStaffModal({
             {requiresField && (
               <div className="flex flex-col gap-2">
                 <label htmlFor="grant-staff-field" className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">
-                  담당 필드 <span className="text-[var(--red700)]" aria-hidden="true">*</span>
+                  담당 구장 <span className="text-[var(--red700)]" aria-hidden="true">*</span>
                   <span className="sr-only">(필수)</span>
                 </label>
                 <select
                   id="grant-staff-field"
                   ref={fieldSelectRef}
-                  value={fieldId}
+                  value={activeFieldId}
                   onChange={(e) => setFieldId(e.target.value)}
-                  disabled={pending || fields.length === 0}
+                  disabled={pending || activeFields.length === 0}
                   aria-describedby="grant-staff-field-help"
-                  className="h-[44px] px-3 text-sm bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
+                  className="h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
                 >
-                  <option value="">{fields.length === 0 ? '등록된 경기장이 없어요' : '필드를 선택해주세요'}</option>
-                  {fields.map((field) => (
+                  <option value="">{activeFields.length === 0 ? '등록된 구장이 없어요' : '구장을 선택해 주세요'}</option>
+                  {activeFields.map((field) => (
                     <option key={field.id} value={field.id}>
                       {field.name}
                     </option>
                   ))}
                 </select>
-                {/* 등록된 필드가 하나도 없으면 이 select 는 영영 비어 있고 제출 버튼도 계속 잠긴다.
-                    잠긴 이유와 다음 행동을 적지 않으면 운영자는 "필드"가 뭔지도 모른 채 막힌다(#373). */}
+                {/* 등록된 구장이 없으면 select 가 비고 제출이 잠기므로 다음 행동을 같이 적는다. */}
                 <p id="grant-staff-field-help" className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-                  {fields.length === 0
-                    ? '필드는 경기가 열리는 코트·구장이에요. 스태프 화면 위쪽 “경기장(필드)”에서 먼저 등록해 주세요.'
-                    : '이 담당자가 맡을 코트·구장이에요. 배정하면 그 경기장의 경기만 담당해요.'}
+                  {activeFields.length === 0
+                    ? canCreateField
+                      ? '구장은 경기가 열리는 곳이에요. 이 화면 아래쪽 “구장”에서 먼저 등록해 주세요.'
+                      : '등록된 구장이 없어요. 플랫폼 운영자에게 구장 등록을 요청해 주세요.'
+                    : '이 담당자가 맡을 구장이에요. 배정하면 그 구장의 경기만 담당해요.'}
                 </p>
               </div>
             )}
@@ -427,7 +439,7 @@ export function GrantStaffModal({
                 value={expiresAt}
                 onChange={(e) => setExpiresAt(e.target.value)}
                 disabled={pending}
-                className="h-[44px] px-3 text-sm bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
+                className="h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
               />
             </div>
 

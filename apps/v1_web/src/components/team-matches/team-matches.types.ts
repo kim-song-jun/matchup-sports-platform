@@ -1,7 +1,9 @@
 import type { TeamMatchRuleDraft } from './team-match-rules-draft';
 import type { ConfirmOptions, ConfirmReasonConfig } from '@/components/v1-ui/confirm-modal';
+import type { ListRegionSlot } from '@/lib/list-region-preference';
 import type { PlaceValue } from '@/lib/place';
-import type { V1PlaceView, V1RecentVenue, V1TeamMatchApiStatus, V1TeamMatchPeriod, V1TeamMatchPeriodInput } from '@/types/api';
+import type { V1PlaceView, V1RecentVenue, V1TeamMatchApiStatus, V1TeamMatchListGroup, V1TeamMatchPeriod, V1TeamMatchPeriodInput } from '@/types/api';
+import type { ListRegionHoldView } from '@/hooks/use-list-region-hold';
 
 export type TeamMatchModel = {
   id: string;
@@ -21,6 +23,12 @@ export type TeamMatchModel = {
   region: string;
   date: string;
   time: string;
+  /** Raw start instant. Null when the schedule is not set yet; `date`/`time` are then meaningless. */
+  startsAt: string | null;
+  /** State group the list API placed this row in; absent outside the list (mocks, detail). */
+  listGroup?: V1TeamMatchListGroup;
+  /** True for rows in the group's "내 지역" sub-group (region preference on). */
+  listPreferredRegion?: boolean;
   endTime?: string;
   format: string;
   grade: string;
@@ -96,7 +104,12 @@ export type TeamMatchListViewModel = {
     levelOptions: Array<{ label: string; value: 'beginner' | 'novice' | 'intermediate' | 'advanced'; href: string; active?: boolean }>;
     kindOptions: Array<{ label: string; value: '' | 'friendly' | 'competition'; href: string; active?: boolean }>;
   };
-  sports: Array<{ label: string; count: number; active?: boolean; href?: string }>;
+  /** 활동 지역 우선(각 상태 묶음 안에서 내 지역 팀 매치가 먼저)이라는 한 줄 안내. 링크는 활동 지역이 없는 사용자에게만 있다. */
+  regionPriorityNotice?: ListRegionSlot;
+  /** 지역 순서가 정해지기 전의 카드 가림(`useListRegionHold`). */
+  regionHold?: ListRegionHoldView;
+  /** `key` is the analytics option for the chip (`sport_chip`): `all` or the master sport code. It never comes from the label. */
+  sports: Array<{ key?: string; label: string; count: number; active?: boolean; href?: string }>;
   summary: {
     count: number;
     today: number;
@@ -122,7 +135,7 @@ export type TeamMatchStateViewModel = TeamMatchListViewModel & {
   description: string;
   /** matches.types.ts 의 MatchStateViewModel 과 동일 — ErrorState 재시도 버튼이 호출한다. */
   retry?: () => void;
-  /** 뒤로가기 목적지(`?from=`). 없으면 '/team-matches'로 고정. */
+  /** 뒤로가기 목적지(들어온 화면). 없으면 '/team-matches'로 고정. */
   backHref?: string;
 };
 
@@ -174,6 +187,8 @@ export type TeamMatchDetailViewModel = {
    * viewerState 는 취소 뒤에도 'approved'/'host_team' 으로 남는다(matches.mode.ts 와 같은 이유).
    */
   mode: TeamMatchDetailMode;
+  /** 신고 진입(⋯)을 보일지 — 호스트 팀을 운영하는 사람이거나 뷰어 상태를 아직 모르면 false. */
+  reportable?: boolean;
   /**
    * 뒤로가기 목적지. `/team-matches/:id`는 topBar:false라 셸 뒤로가기가 없고 페이지가
    * 직접 모바일·데스크톱 링크를 그린다 — 계산 위치: `TeamMatchDetailPageClient`
@@ -248,6 +263,11 @@ export type TeamMatchDetailViewModel = {
   myApplicationTeam?: { teamId: string; name: string; logoUrl?: string | null } | null;
   /** 보는 사람이 확정된 상대팀(신청 팀) 쪽 — 히어로 오른쪽 자리를 매칭 뒤에도 "우리 팀"으로 부른다. */
   viewerOnApplicantSide?: boolean;
+  /**
+   * The viewer belongs to one of the two teams (any member, not only managers) or is the approved applicant.
+   * Undefined while the viewer is not known yet (list-seeded data), so nothing is assumed either way.
+   */
+  viewerIsParticipant?: boolean;
   /** 신청 가능한 팀이 있는 팀장의 신청 시트(N-1) — 팀이 하나여도 부담금·한마디를 확인하고 신청한다. */
   applyTeamPicker?: {
     teams: Array<{ teamId: string; name: string; logoUrl?: string | null; roleLabel: string; eligible: boolean; reason: string | null }>;
@@ -302,6 +322,8 @@ export type TeamMatchRulesControl = {
   onRetry?: () => void;
   onKeepDefault?: () => void;
   onChange: (periods: readonly V1TeamMatchPeriodInput[]) => void;
+  /** 팀 파울 경고 기준 입력칸 — 경기 시간(periods)과 따로 저장되는 값이라 규칙 잠금과 무관하게 쓴다. */
+  teamFoulThreshold?: { value: string; error?: string; onChange: (value: string) => void };
 };
 
 export type TeamMatchCreateViewModel = {
@@ -336,6 +358,8 @@ export type TeamMatchCreateViewModel = {
     endTime: string;
     deadlineDate: string;
     deadlineTime: string;
+    /** 팀 파울 경고 기준(개). 빈 문자열·생략 = 기본값(5개). */
+    teamFoulThreshold?: string;
   };
   form?: {
     selectedTeamId: string;

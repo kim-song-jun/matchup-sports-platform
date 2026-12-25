@@ -27,8 +27,8 @@ import {
   useV1LinkEmailRequest,
   useV1LinkEmailVerify,
   useV1LinkKakao,
-  useV1LinkPending,
 } from './use-v1-api';
+import { useV1LinkPending } from './use-v1-app-shell';
 
 const server = setupServer(
   ...v1MswHandlers,

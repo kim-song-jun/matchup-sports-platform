@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { AlertBanner } from '@/components/v1-ui/primitives';
 import { Button } from '@/components/v1-ui/button';
 import { MemberUnavailabilitySheet } from '@/components/game-roster/member-unavailability-sheet';
-import { useV1AdminMe } from '@/hooks/use-v1-api';
+import { useV1AdminMe } from '@/hooks/admin/use-v1-admin-console';
 import {
   useV1AdminRegistrationGameRosters,
   useV1ApplyGameRosterBatch,
@@ -149,7 +149,7 @@ export function AdminRegistrationGameRosters({
           <table className="w-full min-w-[640px] border-collapse text-[length:var(--font-size-label)] text-[var(--text-body)]">
             <thead>
               <tr className="border-b border-[var(--border)]">
-                <th scope="col" className="px-3 py-2 text-left text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">
+                <th scope="col" className="sticky left-0 z-[var(--z-raised)] border-r border-[var(--border)] bg-[var(--card-surface)] px-3 py-2 text-left text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">
                   선수
                 </th>
                 <th scope="col" className="px-3 py-2 text-left text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">GK</th>
@@ -166,7 +166,7 @@ export function AdminRegistrationGameRosters({
             <tbody className="divide-y divide-[var(--border)]">
               {data.players.map((player) => (
                 <tr key={player.userId}>
-                  <th scope="row" className="px-3 py-2 text-left font-semibold text-[var(--text-strong)]">
+                  <th scope="row" className="sticky left-0 z-[var(--z-raised)] border-r border-[var(--border)] bg-[var(--card-surface)] px-3 py-2 text-left font-semibold text-[var(--text-strong)]">
                     {rosterPersonLabel(player)}
                   </th>
                   <td className="px-3 py-1 align-middle">
@@ -214,7 +214,7 @@ export function AdminRegistrationGameRosters({
         <p className="m-0 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
           {usageHint}개인 기록이 있는 선수는{' '}
           <Link href={correctionHref} className="font-semibold text-[var(--blue700)] underline underline-offset-2">
-            결과 정정
+            결과 고치기
           </Link>
           에서 고쳐요
         </p>
@@ -228,7 +228,7 @@ export function AdminRegistrationGameRosters({
                 id={pickerId}
                 value={sheetUserId}
                 onChange={(event) => setSheetUserId(event.target.value)}
-                className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-label)] text-[var(--text-strong)] transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
               >
                 <option value="">선수 선택</option>
                 {data.players
@@ -257,6 +257,7 @@ export function AdminRegistrationGameRosters({
           teamId={data.teamId}
           userId={sheetPlayer.userId}
           displayName={rosterPersonLabel(sheetPlayer)}
+          showScheduleCounts={false}
           onClose={() => setSheetOpen(false)}
         />
       ) : null}

@@ -36,7 +36,7 @@ const DOCUMENTS = [
 function termsItem(code: string, title: string, content: string): V1CurrentTermsItem {
   return {
     policyId: `policy-${code}`, code, documentId: `doc-${code}`, version: 'v1.7', title, subtitle: `${title} 부제`,
-    content, changeSummary: null, requirement: 'required', displayOrder: 1, requiresReconsent: false,
+    content, changeSummary: null, requirement: 'required', marketingConsent: false, displayOrder: 1, requiresReconsent: false,
     enforcementAt: null, effectiveAt: null, accepted: false, requiresAction: false,
   };
 }
@@ -93,7 +93,7 @@ async function pageNode(query: string): Promise<ReactNode> {
   return TermsPage({ searchParams: Promise.resolve(Object.fromEntries(searchParamsValue)) });
 }
 
-// 실제 앱은 PersistQueryClientProvider 라 서버·첫 렌더에서 isRestoring=true 다(fetch 없음).
+// 실제 앱은 PersistedQueryProvider 라 서버·첫 렌더에서 isRestoring=true 다(fetch 없음).
 function withProviders(node: ReactNode, client: QueryClient) {
   return <QueryClientProvider client={client}><IsRestoringProvider value>{node}</IsRestoringProvider></QueryClientProvider>;
 }
@@ -191,8 +191,13 @@ describe('약관 화면 제목', () => {
     expect((await titleFor('')).title).toBe('서비스 이용약관');
   });
 
-  it.each(['mode=signup', 'mode=social', 'mode=renewal', 'document=nope'])('%s 는 문서 제목을 붙이지 않는다', async (query) => {
-    expect((await titleFor(query)).title).toBeUndefined();
+  it.each(['mode=signup', 'mode=social', 'mode=renewal'])('%s 는 문서 제목 대신 동의 단계 제목을 준다', async (query) => {
+    expect((await titleFor(query)).title).toBe('약관 동의');
+  });
+
+  it('알 수 없는 문서 이름은 제목을 붙이지 않는다', async () => {
+    expect((await titleFor('document=nope')).title).toBeUndefined();
+    expect((await titleFor('document=nope&mode=signup')).title).toBeUndefined();
   });
 });
 

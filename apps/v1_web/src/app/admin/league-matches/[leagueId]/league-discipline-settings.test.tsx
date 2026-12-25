@@ -4,7 +4,8 @@ import type { V1AdminLeagueDetail } from '@/types/league-match';
 import { LeagueDisciplineSettings } from './league-discipline-settings';
 
 const { save } = vi.hoisted(() => ({ save: vi.fn() }));
-vi.mock('@/hooks/use-v1-api', () => ({ useV1UpdateLeagueDiscipline: () => ({ mutateAsync: save, isPending: false }) }));
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({ useV1UpdateLeagueDiscipline: () => ({ mutateAsync: save, isPending: false }) }));
 const league = (extra: Partial<V1AdminLeagueDetail> = {}): V1AdminLeagueDetail => ({
   leagueId: 'league-1', yellowAccumulationLimit: null, redCardSuspensionMatches: null, fixtures: [], ...extra,
 } as V1AdminLeagueDetail);
@@ -25,7 +26,8 @@ describe('리그 출전정지 규정', () => {
   it('이미 시작된 경기와 읽기 전용 권한은 편집을 열지 않는다', () => {
     const { rerender } = render(<LeagueDisciplineSettings league={league({ fixtures: [{ gameState: 'LIVE' } as never] })} canWrite showToast={vi.fn()} />);
     expect(screen.queryByRole('button', { name: '수정' })).toBeNull();
-    expect(screen.getByText(/이미 시작한 경기/)).toBeInTheDocument();
+    expect(screen.getByText('이미 시작한 경기가 있어 규정을 바꿀 수 없어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/첫 경기 전에 정해요/)).not.toBeInTheDocument();
     rerender(<LeagueDisciplineSettings league={league()} canWrite={false} showToast={vi.fn()} />);
     expect(screen.queryByRole('button', { name: '수정' })).toBeNull();
   });

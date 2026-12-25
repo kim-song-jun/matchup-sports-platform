@@ -6,7 +6,8 @@ const { upload, remove } = vi.hoisted(() => ({
   remove: vi.fn(),
 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1UploadAdminContentAsset: () => ({ mutateAsync: upload, isPending: false }),
   useV1DeleteAdminContentAsset: () => ({ mutateAsync: remove, isPending: false }),
 }));
@@ -17,12 +18,16 @@ const asset = {
   assetId: '123e4567-e89b-42d3-a456-426614174000',
   url: '/uploads/2026/07/123e4567-e89b-42d3-a456-426614174000.webp',
   status: 'temporary' as const,
+  width: 1080,
+  height: 1350,
 };
 
 const secondAsset = {
   assetId: '223e4567-e89b-42d3-a456-426614174000',
   url: '/uploads/2026/07/223e4567-e89b-42d3-a456-426614174000.png',
   status: 'temporary' as const,
+  width: 1080,
+  height: 1350,
 };
 
 describe('useTemporaryContentAssets', () => {

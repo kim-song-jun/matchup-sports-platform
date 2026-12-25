@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JOINKFA_CERTIFICATE_GUIDE } from '@/components/tournaments/player-eligibility';
 import { createV1QueryClient } from '@/lib/query-client';
 import type { V1AdminTournamentRegistration } from '@/types/api';
-import { RosterModal } from './registrations-tab';
+import { RosterModal } from './registration-roster-modal';
 
 const clients: QueryClient[] = [];
 
@@ -44,7 +44,8 @@ const DEFAULT_ELIGIBLE_MEMBERS = [
 
 let eligibleState: Record<string, unknown>;
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminTournamentPlayers: () => queryState,
   useV1AdminUpdatePlayerSettings: () => ({ mutate: vi.fn(), isPending: false }),
   useV1UpdatePlayerEligibility: () => ({ mutate: updateEligibility, mutateAsync: updateEligibility, isPending: false }),
@@ -84,7 +85,7 @@ function RosterFocusHarness({ canWrite = true }: { canWrite?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button onClick={() => setOpen(true)}>명단 검토</button>
+      <button onClick={() => setOpen(true)}>명단 보기</button>
       <button>경기별 명단</button>
       <RosterModal open={open} onClose={() => setOpen(false)} registration={registration} showToast={() => undefined} canWrite={canWrite} />
     </>
@@ -137,9 +138,9 @@ describe('admin tournament roster modal', () => {
     if (state === 'empty') queryState = { ...queryState, data: { ...(queryState.data as object), players: [] } };
     const user = userEvent.setup();
     render(<RosterFocusHarness canWrite={state !== 'read-only'} />);
-    const trigger = screen.getByRole('button', { name: '명단 검토' });
+    const trigger = screen.getByRole('button', { name: '명단 보기' });
     await user.click(trigger);
-    const dialog = screen.getByRole('dialog', { name: '명단 검토 — 번개팀' });
+    const dialog = screen.getByRole('dialog', { name: '명단 보기 — 번개팀' });
     expect(within(dialog).getByRole('button', { name: '모달 닫기' })).toHaveFocus();
     for (const shift of [false, true, true, false]) {
       await user.tab({ shift });
@@ -164,7 +165,7 @@ describe('admin tournament roster modal', () => {
       />,
     );
 
-    expect(screen.getByRole('dialog', { name: '명단 검토 — 번개팀' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: '명단 보기 — 번개팀' })).toBeInTheDocument();
     expect(screen.getByText('1995.03.15 · 남성')).toBeInTheDocument();
     expect(screen.getByText('휴대폰 010-1234-5678')).toBeInTheDocument();
   });

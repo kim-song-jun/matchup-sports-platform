@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
-import { AdminPageHeader } from '@/components/admin';
+import { AdminPageHeader, AdminUnderlineTabs } from '@/components/admin';
 import { IntegrationsView } from './integrations-view';
 import { ReviewPolicyView } from './reviews-view';
 import { SiteInfoView } from './site-info-view';
@@ -15,13 +15,9 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: 'site-info', label: '사업자 정보' },
 ];
 
-const DESCRIPTIONS: Record<TabKey, string> = {
-  integrations:
-    '카카오맵 API 키를 등록하면 대회 상세의 현장 안내에 실제 지도와 내비게이션 길찾기가 표시돼요. 등록하지 않아도 기존 네이버 지도 검색 링크는 그대로 동작해요.',
-  reviews:
-    '경기 결과가 확정된 뒤 참가자가 상대팀·상대 선수 후기를 쓸 수 있는 기간이에요. 대회 경기와 팀 매치 모두에 함께 적용돼요.',
-  'site-info':
-    '공개 소개 페이지의 푸터 사업자 정보와 문의 페이지의 연락처·비회원 문의 보관 기간이에요.',
+const DESCRIPTIONS: Partial<Record<TabKey, string>> = {
+  integrations: '등록하면 대회 현장 안내에 지도와 길찾기가 보여요.',
+  reviews: '결과 확정 뒤 후기를 쓸 수 있는 기간이에요. 대회·팀매치 모두에 적용돼요.',
 };
 
 const TAB_BODIES: Record<TabKey, () => React.JSX.Element> = {
@@ -71,37 +67,14 @@ function SettingsHub() {
     <>
       <AdminPageHeader eyebrow="설정" title="설정" description={DESCRIPTIONS[activeTab]} />
 
-      <div
-        role="tablist"
-        aria-label="설정 항목"
-        className="tm-on-tint tm-content-enter mb-4 flex w-fit items-center gap-1 rounded-xl bg-[var(--surface-soft)] p-1"
-      >
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              id={`settings-tab-${tab.key}`}
-              role="tab"
-              aria-selected={isActive}
-              // 활성 패널만 마운트하므로(각 본문이 자기 조회를 가진 완결 화면) 비활성 탭이
-              // 존재하지 않는 id 를 가리키지 않도록 aria-controls 는 활성 탭에만 단다.
-              aria-controls={isActive ? `settings-panel-${tab.key}` : undefined}
-              type="button"
-              onClick={() => handleTabChange(tab.key)}
-              className={[
-                'min-h-[44px] rounded-lg px-4 text-[length:var(--font-size-label)] font-medium transition-colors',
-                'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                isActive
-                  ? 'bg-[var(--card-surface)] text-[var(--text-strong)] shadow-sm'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-body)]',
-              ].join(' ')}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      <AdminUnderlineTabs
+        idPrefix="settings"
+        ariaLabel="설정 항목"
+        items={TABS}
+        activeKey={activeTab}
+        onChange={handleTabChange}
+        className="mb-4"
+      />
 
       <div
         key={activeTab}

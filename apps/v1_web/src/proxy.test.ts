@@ -1,3 +1,5 @@
+import { existsSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SERVER_FETCH_TIMEOUT_MS } from '@/lib/server-fetch-timeout';
@@ -10,6 +12,70 @@ function campaignRequest(slug: string, method = 'GET'): NextRequest {
 function detailRequest(path: string): NextRequest {
   return new NextRequest(`http://localhost${path}`);
 }
+
+const APP_DIR = resolve(process.cwd(), 'src/app');
+
+/** Pages and route handlers that sit next to a `/:id` route the proxy judges, e.g. `/teams/new`. */
+function staticSiblingsOfDetailRoutes(): string[] {
+  const parents = config.matcher.flatMap((pattern) => pattern.match(/^\/([^/:]+)\/:[^/]+$/)?.[1] ?? []);
+  return parents.flatMap((parent) => readdirSync(join(APP_DIR, parent), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !/^[[(_@]/.test(entry.name))
+    .filter((entry) => ['page.tsx', 'route.ts'].some((file) => existsSync(join(APP_DIR, parent, entry.name, file))))
+    .map((entry) => `/${parent}/${entry.name}`));
+}
+
+describe('root entry proxy', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const rootRequest = (url: string, cookie?: string) =>
+    new NextRequest(`http://localhost${url}`, cookie ? { headers: { cookie } } : undefined);
+
+  it('로그인 쿠키가 없는 / 는 쿼리를 그대로 두고 랜딩으로 307 보낸다', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    for (const [url, location] of [
+      ['/', 'http://localhost/landing'],
+      ['/?utm_source=naver&utm_medium=cpc', 'http://localhost/landing?utm_source=naver&utm_medium=cpc'],
+      ['/?redirect=%2Fmatches%2F1', 'http://localhost/landing?redirect=%2Fmatches%2F1'],
+    ]) {
+      const response = await proxy(rootRequest(url));
+
+      expect(response.status).toBe(307);
+      expect(response.headers.get('location')).toBe(location);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('로그인 쿠키가 있으면 지금처럼 문지기 화면으로 통과시킨다', async () => {
+    const response = await proxy(rootRequest('/?utm_source=app', 'teameet_v1_session=v1.payload.signature'));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(response.headers.get('location')).toBeNull();
+  });
+
+  it('값이 비었거나 다른 이름의 쿠키만 있으면 로그인하지 않은 것으로 본다', async () => {
+    for (const cookie of ['teameet_v1_session=', 'teameet_v1_session=%20', 'teameet_v1_session_old=v1.payload.signature', 'other=1']) {
+      const response = await proxy(rootRequest('/', cookie));
+
+      expect(response.status).toBe(307);
+    }
+  });
+
+  it('/ 만 보낸다 — 다른 공개 주소는 쿠키가 없어도 그대로 통과한다', async () => {
+    for (const path of ['/landing', '/home', '/tournaments', '/login']) {
+      const response = await proxy(rootRequest(path));
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('x-middleware-next')).toBe('1');
+    }
+  });
+
+  it('matcher 에 / 가 들어 있어야 proxy 가 루트 요청을 받는다', () => {
+    expect(config.matcher).toContain('/');
+  });
+});
 
 describe('tournament campaign proxy', () => {
   afterEach(() => {
@@ -102,6 +168,18 @@ describe('tournament campaign proxy', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('lets every real page next to a /:id route through instead of judging its name as an id', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const paths = staticSiblingsOfDetailRoutes();
+    expect(paths).toEqual(expect.arrayContaining(['/matches/new', '/teams/new', '/notices/feed.xml']));
+
+    const statuses = await Promise.all(paths.map(async (path) => [path, (await proxy(detailRequest(path))).status]));
+
+    expect(statuses).toEqual(paths.map((path) => [path, 200]));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('rejects malformed public detail ids without calling the API', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
@@ -143,6 +221,7 @@ describe('tournament campaign proxy', () => {
       '/notices/:id',
       '/tournaments/:id/matches/:fixtureId',
       '/league-matches/:leagueId/fixtures/:fixtureId',
+      '/',
     ]);
   });
 });

@@ -2,7 +2,7 @@
 
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteQueryObserverResult, type Query, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { getV1ApiBaseUrl, v1Api, v1Delete, v1Get, v1MultipartPost, v1Patch, v1Post, v1Put, V1ApiError } from '@/lib/api-client';
 import { trackEvent } from '@/lib/analytics';
@@ -10,92 +10,26 @@ import { compressImagesForUpload, type CompressOptions } from '@/lib/image-compr
 import { earliestPublicLivePollDelay, leagueFixturesPollDelay } from '@/lib/public-live-polling';
 import { OPERATIONS_BOARD_POLL_INTERVAL_MS } from '@/lib/operations-board-polling';
 import { v1Keys } from '@/lib/query-keys';
-import { invalidateV1ChatMessageQueries } from './use-v1-realtime-socket';
+import { listStandIn } from '@/hooks/use-list-region-hold';
+import { mapListedRooms, type ChatRoomListData } from '@/lib/chat-room-list-cache';
+import { invalidateV1ChatMessageQueries, isChatListKey, refreshChatAfterSafetyChange } from './use-v1-realtime-socket';
+import { cancelChatListReads, invalidateChatLists, setChatRoomPinnedInLists } from './use-chat-room-menu';
 import { useV1WindowFocusRefetch } from './use-v1-window-focus-refetch';
 import { findInListCache } from '@/lib/list-cache-seed';
 import { randomUuid } from '@/lib/uuid';
+import { applyOlderChatReceipts, catchUpNewestChatPage, chatSafetyVersions, joinNewestChatPage, newestChatPageMeetsCache, olderChatPageCursor, olderChatPageFromCache, type ChatCatchUpPage, type ChatMessagePage, type ChatMessagePages } from '@/lib/chat-message-pages';
+import { recordChatFullRead, takeChatCatchUp } from '@/lib/chat-catch-up';
 import type { GameLineup } from '@/types/game-operations';
 import type { CompetitionKind } from '@/components/v1-ui/competition-kind-segment';
 import type {
   V1ChatRoomTeamContact,
-  V1AdminTournamentPlayerRecordsResponse,
-  V1AdminRosterEligibleMembersResponse,
-  AdminListFilters,
-  AdminCursorPage,
   CursorPage,
-  V1AdminGrantResult,
-  V1AdminInquiryDetail,
-  V1AdminInquiryPendingCount,
-  V1AdminTeamMatchPendingApplicationCount,
-  V1AdminInquiryReplyPayload,
-  V1AdminInquiryRow,
-  V1AdminInquiryStatusPayload,
-  V1AdminReportedTeamRow,
-  V1AdminLog,
-  V1AdminContentAsset,
-  V1AdminPopupCreatePayload,
-  V1AdminPopupCreateResult,
-  V1AdminPopupDeleteResult,
-  V1AdminPopupDetailResult,
-  V1AdminPopupRow,
-  V1AdminPopupUpdatePayload,
-  V1AdminPopupUpdateResult,
-  V1ActivePopupResponse,
-  V1AdminNoticeCreatePayload,
-  V1AdminNoticeCreateResult,
-  V1AdminNoticeDeleteResult,
-  V1AdminNoticeDetailResult,
-  V1AdminNoticeRow,
-  V1AdminNoticeUpdatePayload,
-  V1AdminNoticeUpdateResult,
-  V1AdminTermsListResult,
-  V1AdminTermsPolicy,
-  V1AdminTermsPolicyCreatePayload,
-  V1AdminTermsPolicyUpdatePayload,
-  V1AdminTermsStatusPayload,
-  V1AdminTermsVersionPayload,
-  V1AdminRow,
-  V1PushFailureSummary,
   V1FoundAccount,
-  V1SmsFailureSummary,
-  V1AdminMonitoringSummary,
-  V1AdminOpsSummary,
-  V1AdminErrorLogsPage,
-  V1AdminErrorLogDetail,
-  V1AdminErrorLogFilters,
-  V1AdminPushSendPayload,
-  V1AdminPushSendResult,
   V1GameOperationFlag,
   V1GameOperationFlagKey,
   V1SimplifiedOperationFlagGateStatus,
   V1SimplifiedOperationFlagTogglePayload,
   V1SetSimplifiedOperationFlagGatePayload,
-  V1AdminMatchDetail,
-  V1AdminTeamMatchDetail,
-  V1AdminMatchRow,
-  V1AdminMatchVisibilityPayload,
-  V1AdminMatchVisibilityResult,
-  V1AdminMe,
-  V1AdminOverview,
-  V1AdminStatusChangeLog,
-  V1AdminStatusChangeResult,
-  V1AdminTeamRenameResult,
-  V1AdminTeamDetail,
-  V1AdminTeamMatchApprovalPayload,
-  V1AdminTeamMatchApprovalResult,
-  V1AdminTeamMatchRejectionPayload,
-  V1AdminTeamMatchRejectionResult,
-  V1AdminTeamMatchRecruitmentPayload,
-  V1AdminTeamMatchRecruitmentResult,
-  V1AdminTeamMatchRecruitmentUpdatePayload,
-  V1AdminTeamMatchRecruitmentUpdateResult,
-  V1AdminTeamMatchRow,
-  V1AdminTeamRow,
-  V1AdminDeleteUserPayload,
-  V1AdminReleaseUserPhonePayload,
-  V1AdminReleaseUserPhoneResult,
-  V1AdminUserDetail,
-  V1AdminUserRow,
   V1AuthMe,
   V1AuthSessionResponse,
   V1CancelWithdrawalPayload,
@@ -111,7 +45,6 @@ import type {
   V1LinkEmailRequestResult,
   V1LinkEmailVerifyPayload,
   V1LinkEmailVerifyResult,
-  V1LinkPendingPayload,
   V1LinkSocialResult,
   V1RevokeOtherSessionsResult,
   V1UnlinkLoginMethodPayload,
@@ -121,13 +54,12 @@ import type {
   V1LoginStepUpResendResult,
   V1CurrentSignupTerms,
   V1CurrentTerms,
-  V1ChatMessage,
   V1ChatMessageSendResult,
-  V1ChatShareKind,
+  V1ChatSharePickableKind,
   V1ChatFileUploadResult,
   V1ChatRoom,
+  V1ChatRoomList,
   V1ChatRoomDetail,
-  V1ChatRoomLeaveResult,
   V1ChatRoomMeUpdate,
   V1ChatRoomResolveResult,
   V1CreateInquiryPayload,
@@ -151,10 +83,8 @@ import type {
   V1RecentVenue,
   V1MyRegionUpdateResult,
   V1MyTeamsResponse,
-  V1Notification,
   V1NotificationPreferences,
   V1NotificationsPage,
-  V1Notice,
   V1NoticeResponse,
   V1NoticesResponse,
   V1OnboardingDetail,
@@ -162,7 +92,6 @@ import type {
   V1OnboardingPreferencePayload,
   V1Profile,
   V1ProfileUpdateResult,
-  V1PopupTargetScreen,
   V1PublicProfile,
   V1Region,
   V1ResolveLocationResponse,
@@ -176,6 +105,7 @@ import type {
   V1ReviewSubmitPayload,
   V1ReviewSubmitResponse,
   V1Settings,
+  V1MarketingConsentUpdate,
   V1Sport,
   V1Team,
   V1TeamCompetitionEntries,
@@ -208,8 +138,6 @@ import type {
   V1TeamMatchMutationPayload,
   V1TeamMatchMutationResult,
   V1TeamMatchUpdatePayload,
-  V1AdminGlobalSearchResult,
-  V1AdminHubInbox,
   V1Game,
   V1GameResultRevision,
   V1CreateGameResultRevisionPayload,
@@ -227,13 +155,10 @@ import type {
   V1CancelScheduleDto,
   V1CancelScheduleResult,
   V1CompleteScheduleResult,
-  V1TriggerScheduleReminderDto,
-  V1TriggerScheduleReminderResult,
   V1SetScheduleAttendanceDto,
+  V1SetProxyScheduleAttendanceDto,
+  V1SetProxyScheduleAttendanceResult,
   V1SetScheduleAttendanceResult,
-  V1CreateGuestRecruitmentDto,
-  V1UpdateGuestRecruitmentDto,
-  V1GuestRecruitmentMutationResult,
   V1CreateGuestApplicationDto,
   V1GuestApplicationResult,
   V1MySchedulePage,
@@ -243,85 +168,30 @@ import type {
   V1PendingTournamentReview,
   V1TournamentReview,
   V1TournamentReviewsPage,
-  V1AdminTournamentReviewsPage,
-  V1TournamentAward,
-  V1AdminTournamentAwardSet,
-  V1TournamentAwardSetInput,
   V1TournamentRegistration,
   V1TournamentRosterResponse,
-  V1AdminTournamentRosterResponse,
   V1TournamentPlayer,
-  V1AdminTournamentListPage,
-  V1AdminRegistrationListPage,
-  V1AdminTournamentRegistration,
-  V1AdminTournamentRegistrationWithIdempotent,
-  V1AdminTournamentBracket,
-  V1AdminBracketGroup,
-  V1AdminBracketGroupTeam,
-  V1AdminBracketFixture,
-  V1AdminTournamentAnnouncement,
-  V1AdminTournamentAnnouncementWithIdempotent,
-  V1AdminTournamentSponsor,
-  V1AdminTournamentSponsorListResult,
-  V1AdminTournamentStatusChangeResult,
-  V1PublishBracketResult,
-  V1UnpublishBracketResult,
-  V1StandingsRecalculateResult,
-  V1ExportRosterCsvResult,
-  V1Tournament,
-  V1StageTieBreakView,
-  V1TournamentTieBreakOrder,
-  V1CreateTournamentPayload,
-  V1UpdateTournamentPayload,
-  V1LineupSizeOptions,
-  V1ChangeTournamentStatusPayload,
   V1CreateRegistrationPayload,
   V1SubmitRegistrationPayload,
   V1CancelRegistrationRequestPayload,
   V1AddPlayerPayload,
-  V1UpdatePlayerEligibilityPayload,
   V1UpdateTeamPlayerEligibilityPayload,
   V1SelfDeclareEligibilityPayload,
   V1SelfDeclareEligibilityResult,
-  V1AdminConfirmPaymentPayload,
-  V1AdminConfirmRegistrationPayload,
-  V1AdminCancelRegistrationPayload,
-  V1AdminRosterLockPayload,
-  V1CreateGroupPayload,
-  V1CreateGroupTeamPayload,
-  V1CreateFixturePayload,
-  V1CreateFixtureResponse,
-  V1UpdateFixturePayload,
-  V1UpdateFixtureResult,
-  V1CreateAnnouncementPayload,
-  V1CreateTournamentSponsorPayload,
-  V1UpdateTournamentSponsorPayload,
-  V1DeleteAnnouncementResult,
-  V1AdminAnnouncementListResult,
-  V1UpdateAnnouncementPayload,
-  V1TeamInvitationSummary,
   V1TeamInvitationsPage,
-  V1ReceivedInvitation,
   V1ReceivedInvitationsPage,
   V1SendInvitationResult,
   V1InvitationActionResult,
   V1TeamInvitationBatchResult,
   V1TeamInviteLink,
   V1TeamInviteLinkIssueResult,
+  V1TeamRecruitmentManager,
+  V1RecruitingTeamsPage,
+  V1RecruitingTeamsQuery,
+  V1SaveTeamRecruitmentPayload,
   V1TeamInviteLinkPreview,
-  V1IntegrationSettings,
-  V1UpdateIntegrationSettingsPayload,
-  V1ReviewPolicySettings,
-  V1UpdateReviewPolicySettingsPayload,
-  V1AdminSiteInfo,
-  V1UpdateSiteInfoPayload,
-  V1GuestInquiryPurgeCandidates,
-  V1PurgeGuestInquiriesPayload,
-  V1PurgeGuestInquiriesResult,
   V1PublicKakaoMapsKeyResponse,
   V1PlaceSearchResponse,
-  V1TournamentOperationsBoardFilters,
-  V1TournamentOperationsBoardPage,
   V1TournamentStaffListResponse,
   V1TournamentStaffCandidateSearchResponse,
   V1TournamentStaffAssignment,
@@ -332,24 +202,12 @@ import type {
   V1TournamentFieldListResponse,
   V1TournamentFixtureFieldResult,
   V1CreateTournamentFieldPayload,
+  V1ChatMessage,
 } from '@/types/api';
-
-type ListFilters = Record<string, string | number | boolean | null | undefined>;
-type QueryOptions = { enabled?: boolean };
-
-export function useV1AuthMe(options?: {
-  enabled?: boolean;
-  // 함수형 retry를 허용한다 — 세션 확인은 4xx면 즉시 포기하고 5xx는 재시도해야 해서
-  // boolean 하나로는 두 정책을 같이 표현할 수 없다(retryTransientFailure 참고).
-  retry?: boolean | number | ((failureCount: number, error: Error) => boolean);
-}) {
-  return useQuery({
-    queryKey: v1Keys.authMe(),
-    queryFn: () => v1Get<V1AuthMe>('/auth/me'),
-    enabled: options?.enabled,
-    retry: options?.retry,
-  });
-}
+import { invalidateLoginMethodQueries } from './use-v1-app-shell';
+import { TOURNAMENT_PROMO_PAGE_SIZE } from '@/lib/public-list-seed';
+import { useServerSeed } from './use-server-seed';
+import type { ListFilters, QueryOptions, SeedOptions } from './v1-hook-options';
 
 export function useV1Logout() {
   return useMutation({
@@ -390,17 +248,6 @@ export function useV1LoginStepUpResend() {
   });
 }
 
-// 연결로 바뀌는 건 로그인 수단 목록이다 — 그 목록을 담은 스냅샷(auth/me·설정·프로필)과, 서버가 남기는 연결 알림.
-// 같은 계정이라 clearV1IdentityCache 는 하지 않는다.
-function invalidateLoginMethodQueries(queryClient: QueryClient) {
-  return Promise.all([
-    queryClient.invalidateQueries({ queryKey: v1Keys.authMe() }),
-    queryClient.invalidateQueries({ queryKey: v1Keys.settings() }),
-    queryClient.invalidateQueries({ queryKey: v1Keys.profile() }),
-    queryClient.invalidateQueries({ queryKey: v1Keys.notificationsRoot() }),
-  ]);
-}
-
 /** 로그인한 계정에 카카오를 붙인다. 웹은 인가 코드 + 인가 때 쓴 redirectUri, 네이티브 셸은 SDK 액세스 토큰. */
 export function useV1LinkKakao() {
   const queryClient = useQueryClient();
@@ -414,15 +261,6 @@ export function useV1LinkApple() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: V1LinkApplePayload) => v1Post<V1LinkSocialResult>('/auth/link/apple', body),
-    onSuccess: () => invalidateLoginMethodQueries(queryClient),
-  });
-}
-
-/** 충돌 409 가 준 연결 토큰으로, 방금 로그인한 계정에 그 제공자를 제공자 재인증 없이 붙인다. */
-export function useV1LinkPending() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1LinkPendingPayload) => v1Post<V1LinkSocialResult>('/auth/link/pending', body),
     onSuccess: () => invalidateLoginMethodQueries(queryClient),
   });
 }
@@ -756,6 +594,8 @@ export function useV1UpdateMyRegion() {
   return useMutation({
     mutationFn: (body: { regionId: string }) => v1Patch<V1MyRegionUpdateResult>('/me/regions', body),
     onSuccess: () => {
+      // 직접 바꾼 지역은 목록에 고정해 둔 순서보다 새롭다.
+      queryClient.removeQueries({ queryKey: v1Keys.listRegionViews() });
       queryClient.invalidateQueries({ queryKey: v1Keys.profile() });
       queryClient.invalidateQueries({ queryKey: v1Keys.settings() });
       queryClient.invalidateQueries({ queryKey: v1Keys.home() });
@@ -813,17 +653,6 @@ export function useV1Home(filters?: ListFilters) {
   });
 }
 
-export function useV1ActivePopup(screen: V1PopupTargetScreen | null, path?: string | null) {
-  return useQuery({
-    queryKey: v1Keys.activePopup(screen, path),
-    queryFn: () => v1Get<V1ActivePopupResponse>('/popups/active', {
-      screen: screen ?? undefined,
-      path: path ?? undefined,
-    }),
-    enabled: Boolean(screen),
-  });
-}
-
 export function useV1Notices(filters?: ListFilters, options?: { seed?: V1NoticesResponse }) {
   return useQuery({
     queryKey: v1Keys.notices(filters),
@@ -870,17 +699,22 @@ export function useV1CreateInquiry() {
   });
 }
 
-export function useV1Matches(filters?: ListFilters, options?: QueryOptions & { seed?: CursorPage<V1Match> }) {
+/** `listStandIn` 의 판정값 — 지역 순서를 쓰는 목록만 넘긴다. */
+type RegionStandInOptions = { regionShown?: boolean; defaultOrder?: boolean };
+
+export function useV1Matches(filters?: ListFilters, options?: QueryOptions & SeedOptions<CursorPage<V1Match>> & RegionStandInOptions) {
   const seed = options?.seed;
+  const queryKey = v1Keys.matches(filters);
+  const serverSeed = useServerSeed(queryKey, seed, options?.seedFetchedAt, options?.enabled);
   return useQuery({
-    queryKey: v1Keys.matches(filters),
+    queryKey,
     queryFn: () => v1Get<CursorPage<V1Match>>('/matches', filters),
-    enabled: options?.enabled,
+    ...serverSeed,
     // "더 보기"로 cursor가 바뀌면 filters가 달라져 쿼리키가 바뀐다 — 이게 없으면 다음
     // 페이지를 받는 동안 query.data가 undefined로 잠깐 비어, 이미 쌓아둔 카드까지 통째로
     // 로딩 스켈레톤으로 되돌아간다(감사 결함 — 20건 컷오프 페이지네이션 추가분).
     // 직전 페이지가 없는 첫 진입에만 서버 seed 를 쓴다(useV1Tournaments 와 같다).
-    placeholderData: (previous) => previous ?? seed,
+    placeholderData: (previous, previousQuery) => listStandIn(previous, previousQuery?.queryKey, filters, seed, options),
   });
 }
 
@@ -892,27 +726,41 @@ export function useV1MyMatches(filters?: ListFilters, options?: { enabled?: bool
   });
 }
 
-export function useV1MyMatchesInfinite(mode: 'joined' | 'created', options?: { enabled?: boolean }) {
+/** `includeRemoved` 는 호스트가 승인을 취소한 매치까지 보여 주는 이력 화면만 켠다 — 기록·공유 목록은 참가한 매치만 읽는다. */
+export function useV1MyMatchesInfinite(mode: 'joined' | 'created', options?: { enabled?: boolean; includeRemoved?: boolean }) {
+  const includeRemoved = mode === 'joined' && options?.includeRemoved === true;
   return useInfiniteQuery({
-    queryKey: [...v1Keys.all, 'me', 'matches', 'infinite', mode] as const,
+    queryKey: [...v1Keys.all, 'me', 'matches', 'infinite', mode, ...(includeRemoved ? ['includeRemoved'] : [])] as const,
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) => v1Get<CursorPage<V1Match>>('/me/matches', { mode, limit: 50, ...(pageParam ? { cursor: pageParam } : {}) }),
+    queryFn: ({ pageParam }) => v1Get<CursorPage<V1Match>>('/me/matches', { mode, limit: 50, ...(includeRemoved ? { includeRemoved: true } : {}), ...(pageParam ? { cursor: pageParam } : {}) }),
     getNextPageParam: (last) => last.pageInfo?.hasNext ? last.pageInfo.nextCursor ?? undefined : undefined,
     enabled: options?.enabled ?? true,
   });
 }
 
+/**
+ * The list is oldest first, so an unfiltered first page can be full of rows the caller discards. The server-side filters keep
+ * them off the page: `from` (ISO instant) for matches starting then or later, `kind` for friendly matches only, and
+ * `status: 'approved'` (with `scope: 'applied'`) for applications the host approved, and `teamId` for one team's matches only.
+ */
 export function useV1MyTeamMatchesInfinite(
-  scope: 'applied' | 'created',
-  options?: { enabled?: boolean },
+  scope: 'hosted' | 'applied' | 'created' | 'all',
+  options?: { enabled?: boolean; from?: string; kind?: 'friendly'; status?: 'approved'; teamId?: string },
 ) {
+  const filters = {
+    ...(options?.teamId ? { teamId: options.teamId } : {}),
+    ...(options?.from ? { from: options.from } : {}),
+    ...(options?.kind ? { kind: options.kind } : {}),
+    ...(options?.status ? { status: options.status } : {}),
+  };
   return useInfiniteQuery({
-    queryKey: [...v1Keys.all, 'me', 'team-matches', 'infinite', scope] as const,
+    queryKey: [...v1Keys.all, 'me', 'team-matches', 'infinite', scope, ...(Object.keys(filters).length > 0 ? [filters] : [])] as const,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       v1Get<CursorPage<V1MyTeamMatch>>('/me/team-matches', {
         scope,
         limit: 50,
+        ...filters,
         ...(pageParam ? { cursor: pageParam } : {}),
       }),
     getNextPageParam: (last) =>
@@ -1154,14 +1002,16 @@ export function useV1Teams(filters?: ListFilters, options?: QueryOptions & { see
 
 export function useV1TeamPages(
   filters?: ListFilters,
-  options?: QueryOptions & {
-    seed?: CursorPage<V1Team>;
+  options?: QueryOptions & SeedOptions<CursorPage<V1Team>> & {
     initialCursor?: string;
     metadataSeed?: CursorPage<V1Team>;
   },
 ) {
+  const seedPages = options?.seed ? { pages: [options.seed], pageParams: [options.initialCursor] } : undefined;
+  const queryKey = [...v1Keys.teams(filters), options?.initialCursor ?? null, 'infinite'] as const;
+  const serverSeed = useServerSeed(queryKey, seedPages, options?.seedFetchedAt, options?.enabled);
   const pagesQuery = useInfiniteQuery({
-    queryKey: [...v1Keys.teams(filters), options?.initialCursor ?? null, 'infinite'] as const,
+    queryKey,
     initialPageParam: options?.initialCursor as string | undefined,
     queryFn: ({ pageParam }) =>
       v1Get<CursorPage<V1Team>>('/teams', {
@@ -1171,15 +1021,10 @@ export function useV1TeamPages(
       }),
     getNextPageParam: (lastPage) =>
       lastPage.pageInfo?.hasNext ? lastPage.pageInfo.nextCursor ?? undefined : undefined,
-    enabled: options?.enabled,
-    // initialData가 아니라 placeholderData를 쓴다. initialData는 dataUpdatedAt을 "지금"으로
-    // 찍어 seed를 진짜 성공 데이터로 취급하므로, staleTime(providers.tsx: 60_000ms) 동안은
-    // 배경 refetch조차 안 돈다 — seed가 빈 목록이면(revalidate=300 시절 빌드 타임에 그렇게
-    // 구워졌다) 그 빈 상태가 최대 1분간 그대로 보인다. placeholderData는 항상 실제 fetch를
-    // 트리거하면서 그 결과가 올 때까지만 seed를 보여준다(useV1TeamDetail·useV1Match와 동일 패턴).
-    placeholderData: options?.seed
-      ? { pages: [options.seed], pageParams: [options.initialCursor] }
-      : undefined,
+    ...serverSeed,
+    // A seed without a trusted fetch time stays a placeholder: `initialData` alone would stamp it as fetched
+    // "now" and an empty or old seed would then block the refetch for the whole staleTime.
+    placeholderData: seedPages,
   });
   const metadataQuery = useQuery({
     queryKey: [...v1Keys.teams(filters), 'list-metadata'] as const,
@@ -1262,6 +1107,8 @@ export function useV1CreateTeam() {
       queryClient.invalidateQueries({
         predicate: (query) => query.queryKey[1] === 'team-matches' && query.queryKey[3] === 'application-eligibility',
       }),
+      // 홈 응답이 팀이 있는지를 싣는다 — 남겨 두면 만든 뒤에도 「팀 없음」 안내가 보인다.
+      queryClient.invalidateQueries({ queryKey: v1Keys.home() }),
     ]),
   });
 }
@@ -1279,6 +1126,7 @@ export function useV1UpdateTeam(teamId: string) {
                 ...current,
                 version: result.version ?? current.version,
                 membersVisibilityEnabled: result.membersVisibilityEnabled ?? variables.membersVisibilityEnabled ?? current.membersVisibilityEnabled,
+                recordsVisibilityEnabled: result.recordsVisibilityEnabled ?? variables.recordsVisibilityEnabled ?? current.recordsVisibilityEnabled,
                 profile: {
                   ...current.profile,
                   logoUrl: variables.logoUrl ?? null,
@@ -1296,6 +1144,15 @@ export function useV1UpdateTeam(teamId: string) {
                   joinPolicy: variables.joinPolicy,
                   memberGoalCount: variables.memberGoalCount ?? null,
                   membershipFee: variables.membershipFee ?? null,
+                  // 서버가 정리한 값은 아래 재조회가 채운다. 안 보낸 저장은 그대로 둔다.
+                  homePlace: variables.placeName === undefined ? current.profile.homePlace : variables.placeName === null ? null : {
+                    name: variables.placeName,
+                    address: variables.placeAddress ?? null,
+                    latitude: variables.placeLatitude ?? null,
+                    longitude: variables.placeLongitude ?? null,
+                    provider: variables.placeProvider ?? null,
+                    providerPlaceId: variables.placeProviderId ?? null,
+                  },
                 },
               }
             : current,
@@ -1529,6 +1386,7 @@ export function useV1LeaveTeam(teamId: string) {
       queryClient.invalidateQueries({ queryKey: [...v1Keys.team(teamId), 'members'] });
       queryClient.invalidateQueries({ queryKey: v1Keys.teams() });
       queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'me', 'teams'] });
+      queryClient.invalidateQueries({ queryKey: v1Keys.home() });
     },
   });
 }
@@ -1542,7 +1400,7 @@ export function useV1TeamDissolutionPreview(teamId: string, options?: { enabled?
   });
 }
 
-/** 해체·복구 뒤 팀이 목록·내 팀·해체한 팀·팀매치(자동 취소)·채팅방(보관/재개)에서 바뀐다. */
+/** 해체·복구 뒤 팀이 목록·내 팀·해체한 팀·팀매치(자동 취소)·채팅방(보관/재개)·홈(팀 소속·다음 경기)에서 바뀐다. */
 function invalidateTeamLifecycleCaches(queryClient: QueryClient) {
   // teamsAll 이 이 팀의 상세·멤버·해체 점검까지 덮는다.
   queryClient.invalidateQueries({ queryKey: v1Keys.teamsAll() });
@@ -1550,6 +1408,7 @@ function invalidateTeamLifecycleCaches(queryClient: QueryClient) {
   queryClient.invalidateQueries({ queryKey: v1Keys.myDissolvedTeams() });
   queryClient.invalidateQueries({ queryKey: v1Keys.teamMatchesAll() });
   queryClient.invalidateQueries({ queryKey: v1Keys.chatRooms() });
+  queryClient.invalidateQueries({ queryKey: v1Keys.home() });
 }
 
 export function useV1DissolveTeam(teamId: string) {
@@ -1763,6 +1622,23 @@ export function useV1TeamSchedules(teamId: string, filters?: ListFilters, option
   return query;
 }
 
+/**
+ * 팀 일정 전체 보기 — 커서(`nextCursor`)로 이어 받는다. 키가 `teamSchedules(teamId, filters)` 아래라 기존 무효화가 그대로 닿는다.
+ */
+export function useV1TeamScheduleList(teamId: string, filters: ListFilters) {
+  const query = useInfiniteQuery({
+    queryKey: [...v1Keys.teamSchedules(teamId, filters), 'infinite'] as const,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => v1Get<V1TeamSchedulesPage>(`/teams/${teamId}/schedules`, { ...filters, ...(pageParam ? { cursor: pageParam } : {}) }),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    refetchOnWindowFocus: 'always',
+    enabled: Boolean(teamId),
+    placeholderData: keepPreviousData,
+  });
+  useV1WindowFocusRefetch(query, Boolean(teamId), 'always');
+  return query;
+}
+
 export function useV1TeamSchedule(teamId: string, scheduleId: string, options?: QueryOptions & { refetchOnWindowFocus?: boolean | 'always' }) {
   const query = useQuery({
     queryKey: v1Keys.teamSchedule(teamId, scheduleId),
@@ -1823,31 +1699,32 @@ export function useV1CompleteTeamSchedule(teamId: string, scheduleId: string) {
   });
 }
 
-export function useV1TriggerScheduleReminder(teamId: string, scheduleId: string) {
-  return useMutation({
-    mutationFn: (body: V1TriggerScheduleReminderDto) =>
-      v1Post<V1TriggerScheduleReminderResult>(
-        `/teams/${teamId}/schedules/${scheduleId}/reminders`,
-        body,
-        idempotencyInit(),
-      ),
+/** `PUT .../attendance/me` — the one write behind every answer button (schedule pages, calendars, chat cards). */
+export function putMyScheduleAttendance(teamId: string, scheduleId: string, body: V1SetScheduleAttendanceDto) {
+  return v1Put<V1SetScheduleAttendanceResult>(`/teams/${teamId}/schedules/${scheduleId}/attendance/me`, body, idempotencyInit());
+}
+
+/** Reads one schedule from the server right now, bypassing a fresh cache entry — what a rejected answer is compared against. */
+export function fetchTeamScheduleDetail(queryClient: QueryClient, teamId: string, scheduleId: string) {
+  return queryClient.fetchQuery({
+    queryKey: v1Keys.teamSchedule(teamId, scheduleId),
+    queryFn: () => v1Get<V1TeamScheduleDetail>(`/teams/${teamId}/schedules/${scheduleId}`),
+    staleTime: 0,
   });
+}
+
+/** The reads an attendance write changes: the schedule, its team's schedule lists and the viewer's own calendar. */
+export function invalidateScheduleAttendanceQueries(queryClient: QueryClient, teamId: string, scheduleId: string) {
+  queryClient.invalidateQueries({ queryKey: v1Keys.teamSchedule(teamId, scheduleId) });
+  queryClient.invalidateQueries({ queryKey: [...v1Keys.team(teamId), 'schedules'] });
+  queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'me', 'schedule'] });
 }
 
 export function useV1SetMyScheduleAttendance(teamId: string, scheduleId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: V1SetScheduleAttendanceDto) =>
-      v1Put<V1SetScheduleAttendanceResult>(
-        `/teams/${teamId}/schedules/${scheduleId}/attendance/me`,
-        body,
-        idempotencyInit(),
-      ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.teamSchedule(teamId, scheduleId) });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.team(teamId), 'schedules'] });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'me', 'schedule'] });
-    },
+    mutationFn: (body: V1SetScheduleAttendanceDto) => putMyScheduleAttendance(teamId, scheduleId, body),
+    onSuccess: () => invalidateScheduleAttendanceQueries(queryClient, teamId, scheduleId),
   });
 }
 
@@ -1864,59 +1741,28 @@ export function useV1SetMyScheduleAttendance(teamId: string, scheduleId: string)
  * 남의 출석을 바꾼 경우 그 사람의 "내 일정"은 그 사람 브라우저의 캐시라 여기서 손댈 수
  * 없다 — 서버가 진실이고 다음 조회에 반영된다.
  */
-export function useV1SetScheduleAttendanceOnBehalf(teamId: string, scheduleId: string) {
+export function useV1SetScheduleAttendancesOnBehalf(teamId: string, scheduleId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ userId, ...body }: V1SetScheduleAttendanceDto & { userId: string }) =>
-      v1Put<V1SetScheduleAttendanceResult>(
-        `/teams/${teamId}/schedules/${scheduleId}/attendance/${userId}`,
-        body,
-        idempotencyInit(),
-      ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.teamSchedule(teamId, scheduleId) });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.team(teamId), 'schedules'] });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'me', 'schedule'] });
+    // 그새 본인이 답한 사람(409)이 있어도 나머지는 저장한다. 그 밖의 오류는 다음 사람도 막히므로 멈춘다.
+    // 정원·대기 순서가 갈리지 않게 한 명씩 보낸다.
+    mutationFn: async (changes: ReadonlyArray<V1SetProxyScheduleAttendanceDto & { userId: string }>) => {
+      const failures: Array<{ userId: string; error: unknown }> = [];
+      for (const { userId, ...body } of changes) {
+        try {
+          await v1Put<V1SetProxyScheduleAttendanceResult>(
+            `/teams/${teamId}/schedules/${scheduleId}/attendance/${userId}`,
+            body,
+            idempotencyInit(),
+          );
+        } catch (error) {
+          if (!(error instanceof V1ApiError) || error.statusCode !== 409) throw error;
+          failures.push({ userId, error });
+        }
+      }
+      return { failures };
     },
-  });
-}
-
-export function useV1CreateGuestRecruitment(teamId: string, scheduleId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1CreateGuestRecruitmentDto) =>
-      v1Post<V1GuestRecruitmentMutationResult>(
-        `/teams/${teamId}/schedules/${scheduleId}/guest-recruitment`,
-        body,
-        idempotencyInit(),
-      ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: v1Keys.teamSchedule(teamId, scheduleId) }),
-  });
-}
-
-export function useV1UpdateGuestRecruitment(teamId: string, scheduleId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1UpdateGuestRecruitmentDto) =>
-      v1Patch<V1GuestRecruitmentMutationResult>(
-        `/teams/${teamId}/schedules/${scheduleId}/guest-recruitment`,
-        body,
-        idempotencyInit(),
-      ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: v1Keys.teamSchedule(teamId, scheduleId) }),
-  });
-}
-
-export function useV1ApplyGuestRecruitment(teamId: string, scheduleId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1CreateGuestApplicationDto) =>
-      v1Post<V1GuestApplicationResult>(
-        `/teams/${teamId}/schedules/${scheduleId}/guest-recruitment/applications`,
-        body,
-        idempotencyInit(),
-      ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: v1Keys.teamSchedule(teamId, scheduleId) }),
+    onSettled: () => invalidateScheduleAttendanceQueries(queryClient, teamId, scheduleId),
   });
 }
 
@@ -1928,21 +1774,33 @@ export function useV1MySchedule(filters?: ListFilters, options?: { enabled?: boo
   });
 }
 
+/** 내 일정 목록 화면용 — 서버 커서(`nextCursor`)로 쪽을 이어 받는다. 키가 `mySchedule(filters)` 아래라 기존 무효화가 그대로 닿는다. */
+export function useV1MyScheduleInfinite(filters?: ListFilters) {
+  return useInfiniteQuery({
+    queryKey: [...v1Keys.mySchedule(filters), 'infinite'] as const,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => v1Get<V1MySchedulePage>('/me/schedule', { ...filters, ...(pageParam ? { cursor: pageParam } : {}) }),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+}
+
 export function useV1TeamMatches(
   filters?: ListFilters,
-  options?: QueryOptions & { seed?: CursorPage<V1TeamMatch>; refetchInterval?: number | false; refetchOnWindowFocus?: boolean | 'always' },
+  options?: QueryOptions & SeedOptions<CursorPage<V1TeamMatch>> & { refetchInterval?: number | false; refetchOnWindowFocus?: boolean | 'always' } & RegionStandInOptions,
 ) {
   const seed = options?.seed;
+  const queryKey = v1Keys.teamMatches(filters);
+  const serverSeed = useServerSeed(queryKey, seed, options?.seedFetchedAt, options?.enabled);
   return useQuery({
-    queryKey: v1Keys.teamMatches(filters),
+    queryKey,
     queryFn: () => v1Get<CursorPage<V1TeamMatch>>('/team-matches', filters),
-    // 홈 추천처럼 한 장만 보여 주는 곳은 끈다 — 모든 방문자가 15초마다 목록을 다시 받을 이유가 없다.
-    refetchInterval: options?.refetchInterval ?? 15000,
+    // Polling is opt-in: only the team-match list screen asks for it.
+    refetchInterval: options?.refetchInterval ?? false,
     refetchOnWindowFocus: options?.refetchOnWindowFocus ?? false,
-    enabled: options?.enabled,
+    ...serverSeed,
     // useV1Matches와 동일한 이유 — cursor로 쿼리키가 바뀌는 "더 보기" 중 목록이 비지 않게 하고,
     // 첫 진입에만 서버 seed 를 쓴다.
-    placeholderData: (previous) => previous ?? seed,
+    placeholderData: (previous, previousQuery) => listStandIn(previous, previousQuery?.queryKey, filters, seed, options),
   });
 }
 
@@ -2879,7 +2737,14 @@ export function useV1SubmitReview() {
   });
 }
 
-export type V1ChatRoomsFilters = { roomType?: V1ChatRoom['roomType']; status?: 'active' | 'archived'; limit?: number };
+/** `section` splits the active list: `ended` is the over-and-quiet match rooms, `active` the rest (plus `endedCount`). */
+export type V1ChatRoomsFilters = {
+  roomType?: V1ChatRoom['roomType'];
+  status?: 'active' | 'archived';
+  section?: 'active' | 'ended';
+  cursor?: string;
+  limit?: number;
+};
 
 /**
  * 방 목록. `filters` 가 있으면 서버 필터(`roomType`)·페이지 크기를 그대로 넘긴다 — 목록 화면의
@@ -2888,12 +2753,18 @@ export type V1ChatRoomsFilters = { roomType?: V1ChatRoom['roomType']; status?: '
  * 채팅 화면은 다른 탭의 개인 고정 변경을 받기 위해 focus 재조회를 명시한다. 홈 등 다른 소비처의 기본 정책은 유지한다.
  */
 export function useV1ChatRooms(
-  options?: QueryOptions & { refetchOnWindowFocus?: boolean | 'always'; staleTime?: number },
+  options?: QueryOptions & {
+    refetchOnWindowFocus?: boolean | 'always';
+    staleTime?: number;
+    /** 로그인 확인 전에 세션 힌트로 먼저 부를 때 — 만료된 쿠키의 401 을 오류로 보고하지 않는다. */
+    expectUnauthenticated?: boolean;
+  },
   filters?: V1ChatRoomsFilters,
 ) {
+  const expectedErrorCodes = options?.expectUnauthenticated ? ['UNAUTHENTICATED'] : undefined;
   const query = useQuery({
     queryKey: filters ? ([...v1Keys.chatRooms(), 'list', filters] as const) : v1Keys.chatRooms(),
-    queryFn: () => v1Get<CursorPage<V1ChatRoom>>('/chat/rooms', filters),
+    queryFn: () => v1Get<V1ChatRoomList>('/chat/rooms', filters, expectedErrorCodes ? { expectedErrorCodes } : undefined),
     refetchOnWindowFocus: options?.refetchOnWindowFocus ?? false,
     ...(options?.staleTime === undefined ? {} : { staleTime: options.staleTime }),
     enabled: options?.enabled ?? true,
@@ -2902,18 +2773,118 @@ export function useV1ChatRooms(
   return query;
 }
 
-export function useV1ChatMessages(roomId: string, filters?: ListFilters) {
-  return useQuery({
-    queryKey: [...v1Keys.chatMessages(roomId), filters ?? {}] as const,
-    queryFn: () => v1Get<CursorPage<V1ChatMessage>>(`/chat/rooms/${roomId}/messages`, filters),
+/** Messages per page in a chat room — the newest page on open, and each older page scrolled up to. */
+export const CHAT_MESSAGES_PAGE_SIZE = 50;
+
+/**
+ * A room's messages as pages, newest page first; `fetchNextPage` loads the page before the oldest loaded message.
+ * A refetch reads the newest page from the server and serves the older pages from the cache
+ * (`olderChatPageFromCache`), so sends and live events cost one request however far the viewer scrolled. When more
+ * messages arrived than a page holds, the messages between are read with `direction=after` and joined into the
+ * newest page, so the loaded older pages never shift (`joinNewestChatPage`). A resync the realtime bridge marked
+ * (`requestChatCatchUp`) reads only the messages after the newest loaded one instead (`catchUpNewestChatPage`), which
+ * also refreshes the read counts of the viewer's newest 100 loaded messages on every page; when
+ * every loaded page was last read more than `CHAT_FULL_READ_MAX_AGE_MS` ago the bridge replaces the pages with a
+ * server-only re-read instead (`rereadChatPages`), so moderation, names and photos in older pages catch up too.
+ * Between those, older pages keep the read counts and statuses they were loaded with. A block change resets the whole
+ * query, also one a newest or catch-up read reveals through `safetyVersion` (the event was missed while disconnected).
+ * Failures follow the app's default retry (`createV1QueryClient`): a transient failure of any page, older ones
+ * included, is sent once more after TanStack's 1s delay while the row still shows loading; then the failure row
+ * shows and nothing is sent again until the viewer retries or a later refetch succeeds and clears the error.
+ */
+export function useV1ChatMessages(roomId: string, limit: number = CHAT_MESSAGES_PAGE_SIZE) {
+  const path = `/chat/rooms/${roomId}/messages`;
+  return useInfiniteQuery<ChatMessagePage, Error, ChatMessagePages, readonly unknown[], string | null>({
+    queryKey: v1Keys.chatMessagePages(roomId, limit),
+    initialPageParam: null,
+    queryFn: async ({ pageParam, queryKey, client }) => {
+      const loaded = client.getQueryData<ChatMessagePages>(queryKey);
+      if (pageParam !== null) {
+        const cut = olderChatPageFromCache(loaded, pageParam);
+        if (cut) return cut;
+        const older = await v1Get<ChatMessagePage>(path, { limit, cursor: pageParam, direction: 'before' });
+        if (chatSafetyVersions(loaded?.pages[0]?.safetyVersion).changed(older)) return resetAfterMissedSafetyChange(client, loaded);
+        return older;
+      }
+      const query = client.getQueryCache().find({ queryKey, exact: true });
+      if (query && takeChatCatchUp(query) && loaded) {
+        // A failed catch-up (or an API that predates `receiptsFrom`, 400) falls through to the full read below, whose
+        // failure the query reports.
+        const caughtUp = await catchUpNewestChatPage(loaded, (params) => v1Get<ChatCatchUpPage>(path, params), limit)
+          .catch(() => null);
+        if (caughtUp === 'safety-changed') return resetAfterMissedSafetyChange(client, loaded);
+        if (caughtUp) {
+          // The older pages are cut from the cache by the reads that follow, so their refreshed counts go in first.
+          const current = client.getQueryData<ChatMessagePages>(queryKey);
+          const counted = current && applyOlderChatReceipts(current, caughtUp.receipts);
+          if (counted && counted !== current) client.setQueryData<ChatMessagePages>(queryKey, counted);
+          return caughtUp.newest;
+        }
+      }
+      const readAt = Date.now();
+      const versions = chatSafetyVersions(loaded?.pages[0]?.safetyVersion);
+      const fresh = await v1Get<ChatMessagePage>(path, { limit });
+      if (versions.changed(fresh)) return resetAfterMissedSafetyChange(client, loaded);
+      if (!loaded) {
+        // The first page is everything loaded.
+        if (query) recordChatFullRead(query, readAt);
+        return fresh;
+      }
+      if (newestChatPageMeetsCache(loaded, fresh)) return fresh;
+      const freshOldest = fresh.items.at(-1)?.messageId;
+      const gap: V1ChatMessage[] = [];
+      let cursor: string | null = loaded.pages[0].items[0].messageId;
+      while (cursor) {
+        const page: ChatMessagePage = await v1Get<ChatMessagePage>(path, { limit, cursor, direction: 'after' });
+        if (versions.changed(page)) return resetAfterMissedSafetyChange(client, loaded);
+        gap.push(...page.items);
+        if (page.items.length === 0 || page.items.some((item) => item.messageId === freshOldest)) break;
+        cursor = page.pageInfo?.hasNext ? page.pageInfo.nextCursor ?? null : null;
+      }
+      return joinNewestChatPage(loaded, fresh, gap);
+    },
+    getNextPageParam: olderChatPageCursor,
+    // A closed room hears no `chat:message`, so its cache can be fresh by age and still miss messages.
+    refetchOnMount: 'always',
     enabled: Boolean(roomId),
   });
+}
+
+/**
+ * A read that shows the viewer's blocks changed since the cached pages were read (a `chat:safety-changed` missed while
+ * disconnected): cached messages of a now-blocked sender must not stay, so the room is reset like that event does. The
+ * reset cancels this read, so what it returns is never stored.
+ */
+function resetAfterMissedSafetyChange(client: QueryClient, loaded: ChatMessagePages | undefined): ChatMessagePage {
+  refreshChatAfterSafetyChange(client);
+  return loaded?.pages[0] ?? { items: [], nextCursor: null };
+}
+
+/**
+ * Loads the page before the oldest loaded message. A running refetch is never cancelled — it may carry a live
+ * message the cache could not place — so the call waits for whatever is fetching and then loads the page.
+ */
+export async function loadOlderChatMessages(
+  client: QueryClient,
+  roomId: string,
+  fetchNextPage: (options: { cancelRefetch: boolean }) => Promise<InfiniteQueryObserverResult<ChatMessagePages>>,
+  limit: number = CHAT_MESSAGES_PAGE_SIZE,
+): Promise<void> {
+  const queryKey = v1Keys.chatMessagePages(roomId, limit);
+  for (;;) {
+    const before = client.getQueryData<ChatMessagePages>(queryKey)?.pages.length ?? 0;
+    const busy = client.isFetching({ queryKey, exact: true }) > 0;
+    const result = await fetchNextPage({ cancelRefetch: false });
+    // Joining a fetch that was not this page (a refetch keeps the page count) leaves the page still to load.
+    if (!busy || result.isError || !result.hasNextPage || (result.data?.pages.length ?? 0) > before) return;
+  }
 }
 
 export function useV1ChatRoom(roomId: string) {
   const query = useQuery({
     queryKey: v1Keys.chatRoom(roomId),
     queryFn: () => v1Get<V1ChatRoomDetail>(`/chat/rooms/${roomId}`),
+    refetchOnMount: 'always',
     refetchOnWindowFocus: 'always',
     enabled: Boolean(roomId),
   });
@@ -2924,8 +2895,9 @@ export function useV1ChatRoom(roomId: string) {
 export function useV1ResolveChatRoom() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { targetType: 'match' | 'team' | 'team_match' | 'team_contact'; targetId: string }) =>
-      v1Post<V1ChatRoomResolveResult>('/chat/rooms/resolve', body),
+    // An automatic resolve (page entry the user did not ask for) must not bring back a room they left: `keepLeft`.
+    mutationFn: ({ automatic, ...body }: { targetType: 'match' | 'team' | 'team_match' | 'team_contact'; targetId: string; automatic?: boolean }) =>
+      v1Post<V1ChatRoomResolveResult>('/chat/rooms/resolve', automatic ? { ...body, keepLeft: true } : body, { automatic }),
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: v1Keys.chatRooms() });
       // 신규 채팅방이 실제로 시작될 때만 기록 (기존 방을 다시 여는 경우는 "시작"이 아님)
@@ -2936,14 +2908,24 @@ export function useV1ResolveChatRoom() {
   });
 }
 
+/** 서버가 이 값을 `chat:message` 와 응답의 `clientMessageId` 로 돌려줘, 보낸 사람이 어느 전송의 이벤트인지 가린다. */
+const CLIENT_MESSAGE_ID_HEADER = 'X-Client-Message-Id';
+
 export function useV1SendChatMessage(roomId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     // 텍스트 또는 사진(내가 올린 업로드 경로) 중 하나 — 서버가 둘 다·둘 다 없음을 400 으로 막는다.
-    mutationFn: (body: { content: string } | { imageUrl: string } | { share: { kind: V1ChatShareKind; targetId: string } } | { fileId: string }) =>
-      v1Post<V1ChatMessageSendResult>(`/chat/rooms/${roomId}/messages`, body),
+    // clientMessageId 는 본문이 아니라 헤더로 간다: 새 본문 필드는 옛 API 의 ValidationPipe 가 400 으로 거절한다.
+    mutationFn: ({ clientMessageId, ...body }: (
+      { content: string } | { imageUrl: string } | { share: { kind: V1ChatSharePickableKind; targetId: string } } | { fileId: string }
+    ) & { clientMessageId?: string }) =>
+      v1Post<V1ChatMessageSendResult>(
+        `/chat/rooms/${roomId}/messages`,
+        body,
+        clientMessageId ? { headers: { [CLIENT_MESSAGE_ID_HEADER]: clientMessageId } } : undefined,
+      ),
     onSuccess: (message) => {
-      invalidateV1ChatMessageQueries(queryClient, message);
+      invalidateV1ChatMessageQueries(queryClient, message, { lists: true, detail: false });
       invalidateV1NotificationQueries(queryClient);
     },
     // 보내는 순간 막힌 방(취소·참가 미확정)은 상세의 composer 도 옛 값이라 다시 받는다.
@@ -2955,22 +2937,58 @@ export function useV1SendChatMessage(roomId: string) {
   });
 }
 
-export function useV1UpdateMyChatRoom(roomId: string) {
+/**
+ * 읽음 처리 응답으로 캐시된 방 목록의 그 방 안읽음 수만 0 으로 맞춘다 — 목록을 다시 받지 않는다.
+ * setQueryData 는 "오래됨" 표시를 지우므로 메시지 이벤트가 표시해 둔 목록(폰에서는 꺼져 있어 받지 않음)을 다시 표시하고,
+ * 이 응답보다 먼저 시작한 조회는 옛 안읽음 수로 덮어쓰지 않게 취소한 뒤 다시 받는다.
+ */
+async function markChatRoomReadInLists(queryClient: QueryClient, roomId: string): Promise<void> {
+  const lists = queryClient.getQueryCache().findAll({
+    queryKey: v1Keys.chatRooms(),
+    predicate: (query) => isChatListKey(query.queryKey),
+  });
+  const fetching = new Set<Query>(lists.filter((query) => query.state.fetchStatus === 'fetching'));
+  const stale = new Set<Query>(lists.filter((query) => query.state.isInvalidated && !fetching.has(query)));
+  await Promise.all([...fetching].map((query) => queryClient.cancelQueries({ queryKey: query.queryKey, exact: true })));
+  for (const query of lists) {
+    queryClient.setQueryData<ChatRoomListData>(
+      query.queryKey,
+      (data) => data && mapListedRooms(data, (rows) => rows.map((room) => (room.roomId === roomId && room.unreadCount !== 0 ? { ...room, unreadCount: 0 } : room))),
+      { updatedAt: query.state.dataUpdatedAt },
+    );
+  }
+  // predicate 는 무효화와 재조회에서 두 번 평가되므로 순수하게 둔다.
+  void queryClient.invalidateQueries({
+    queryKey: v1Keys.chatRooms(),
+    predicate: (query) => stale.has(query),
+    refetchType: 'none',
+  });
+  void queryClient.refetchQueries({ queryKey: v1Keys.chatRooms(), predicate: (query) => fetching.has(query) });
+}
+
+/**
+ * Copies a `me` change into the room detail. A detail whose last read failed (access lost) is left alone: writing to it
+ * turns it into a success, so a blocked room would look open again.
+ */
+function syncChatRoomDetailMe(queryClient: QueryClient, roomId: string, updated: V1ChatRoomMeUpdate): void {
+  if (queryClient.getQueryState(v1Keys.chatRoom(roomId))?.status !== 'success') return;
+  queryClient.setQueryData<V1ChatRoomDetail>(v1Keys.chatRoom(roomId), (detail) => detail && {
+    ...detail,
+    me: { ...detail.me, pinned: updated.pinned, mutedUntil: updated.mutedUntil, lastReadMessageId: updated.lastReadMessageId },
+  });
+}
+
+/** Read receipts carry the room in the variables: one mutation can serve a slot whose room changes. */
+export function useV1UpdateMyChatRoom() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { pinned?: boolean; lastReadMessageId?: string | null; mutedUntil?: string | null }) =>
-      v1Patch<V1ChatRoomMeUpdate>(`/chat/rooms/${roomId}/me`, body),
-    onSuccess: (updated) => {
-      // 열린 방의 상세·메시지는 이 변경과 무관해 다시 받지 않는다. 상세의 me 는 응답으로 맞추고, 안읽음 수가 걸린 목록만 갱신한다.
-      queryClient.setQueryData<V1ChatRoomDetail>(v1Keys.chatRoom(roomId), (detail) => detail && {
-        ...detail,
-        me: { ...detail.me, pinned: updated.pinned, mutedUntil: updated.mutedUntil, lastReadMessageId: updated.lastReadMessageId },
-      });
-      const root = v1Keys.chatRooms();
-      void queryClient.invalidateQueries({
-        queryKey: root,
-        predicate: (query) => query.queryKey.length === root.length || query.queryKey[root.length] === 'list',
-      });
+    mutationFn: ({ roomId, automatic, ...body }: { roomId: string; lastReadMessageId: string; automatic?: boolean }) =>
+      v1Patch<V1ChatRoomMeUpdate>(`/chat/rooms/${roomId}/me`, body, { automatic }),
+    onSuccess: async (updated, { roomId }) => {
+      // 열린 방의 상세·메시지는 이 변경과 무관해 다시 받지 않는다. 상세의 me 는 응답으로 맞춘다.
+      syncChatRoomDetailMe(queryClient, roomId, updated);
+      // 읽음 처리는 이 방의 안읽음 수만 바꾸므로 캐시된 목록의 그 항목만 0 으로 맞춘다 — 목록을 다시 받지 않는다.
+      await markChatRoomReadInLists(queryClient, roomId);
     },
   });
 }
@@ -2980,21 +2998,19 @@ export function useV1UpdateChatRoomMe() {
   return useMutation({
     mutationFn: ({ roomId, ...body }: { roomId: string; pinned?: boolean; lastReadMessageId?: string | null; mutedUntil?: string | null }) =>
       v1Patch<V1ChatRoomMeUpdate>(`/chat/rooms/${roomId}/me`, body),
-    onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.chatRooms() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.chatRoom(variables.roomId) });
+    // A pin shows at once, and moves a room out of the "ended" group; a refusal puts it back.
+    onMutate: async ({ roomId, pinned }) => {
+      if (pinned === undefined) return { undoLists: null };
+      await cancelChatListReads(queryClient);
+      return { undoLists: setChatRoomPinnedInLists(queryClient, roomId, pinned) };
     },
-  });
-}
-
-export function useV1LeaveChatRoom() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ roomId, reason }: { roomId: string; reason?: string | null }) =>
-      v1Post<V1ChatRoomLeaveResult>(`/chat/rooms/${roomId}/leave`, { reason: reason ?? null }),
-    onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.chatRooms() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.chatRoom(variables.roomId) });
+    onError: (_error, _variables, context) => {
+      context?.undoLists?.();
+      void invalidateChatLists(queryClient);
+    },
+    onSuccess: (updated, { roomId }) => {
+      syncChatRoomDetailMe(queryClient, roomId, updated);
+      void invalidateChatLists(queryClient);
     },
   });
 }
@@ -3014,20 +3030,6 @@ export function useV1NotificationsInfinite() {
     queryFn: ({ pageParam }) =>
       v1Get<V1NotificationsPage>('/notifications', { limit: 50, ...(pageParam ? { cursor: pageParam } : {}) }),
     getNextPageParam: (last) => (last.pageInfo?.hasNext ? last.pageInfo.nextCursor ?? undefined : undefined),
-  });
-}
-
-export function useV1NotificationUnreadSummary(options?: QueryOptions) {
-  const { v1Get } = useV1DataSource();
-  return useQuery({
-    queryKey: v1Keys.notificationUnreadSummary(),
-    queryFn: () => v1Get<V1NotificationsPage>('/notifications', { status: 'unread', limit: 1 }),
-    select: (data) => ({
-      unreadCount: Number.isFinite(data.unreadCount) ? data.unreadCount : 0,
-    }),
-    enabled: options?.enabled ?? true,
-    retry: false,
-    staleTime: 15_000,
   });
 }
 
@@ -3078,10 +3080,11 @@ export type V1RecordConsent = {
   pendingRecordCount?: number;
 };
 
-export function useV1RecordConsent() {
+export function useV1RecordConsent(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: v1Keys.recordConsent(),
     queryFn: () => v1Get<V1RecordConsent>('/me/record-consent'),
+    enabled: options?.enabled ?? true,
   });
 }
 
@@ -3242,28 +3245,20 @@ export function useV1UpdateProfile() {
   });
 }
 
-export function useV1Settings(options?: { enabled?: boolean }) {
-  return useQuery({
-    queryKey: v1Keys.settings(),
-    queryFn: () => v1Get<V1Settings>('/me/settings'),
-    enabled: options?.enabled,
-  });
-}
-
-export function useV1UpdateSettings() {
+/** 광고성 정보 수신 동의·철회. 서버가 동의 기록과 처리 결과 알림을 함께 남긴다. */
+export function useV1UpdateMarketingConsent() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: {
-      theme?: V1Settings['theme'];
-      notifications?: Partial<V1Settings['notifications']>;
-    }) =>
-      v1Patch<{ profile: V1Settings['profile']; theme: V1Settings['theme']; notifications: V1Settings['notifications']; updatedAt: string }>(
-        '/me/settings',
-        body,
-      ),
-    onSuccess: () => {
+    mutationFn: (enabled: boolean) => v1Put<V1MarketingConsentUpdate>('/me/marketing-consent', { enabled }),
+    onSuccess: (result) => {
+      const { marketingEnabled, consentedAt, source, nextReconfirmDueAt } = result;
+      queryClient.setQueryData<V1Settings>(v1Keys.settings(), (current) => current && {
+        ...current,
+        notifications: { ...current.notifications, marketingEnabled },
+        marketingConsent: { marketingEnabled, consentedAt, source, nextReconfirmDueAt },
+      });
       queryClient.invalidateQueries({ queryKey: v1Keys.settings() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.profile() });
+      queryClient.invalidateQueries({ queryKey: v1Keys.notificationsRoot() });
     },
   });
 }
@@ -3336,157 +3331,6 @@ export function useV1UploadImages(options?: CompressOptions) {
   });
 }
 
-
-export function useV1AdminOverview() {
-  return useQuery({
-    queryKey: v1Keys.adminOverview(),
-    queryFn: () => v1Get<V1AdminOverview>('/admin/overview'),
-    // 열어 둔 채 방치하면 숫자가 멈춘다 — 전역 staleTime 은 탭 재포커스에서만 다시 받는다.
-    // 같은 파일의 인박스·에러로그 훅이 쓰는 것과 같은 주기다.
-    refetchInterval: 30_000,
-  });
-}
-
-
-/** 어드민 전역 검색 (커맨드 팔레트 ⌘K) — 빈 질의어는 요청하지 않는다 */
-export function useV1AdminGlobalSearch(q: string) {
-  const trimmed = q.trim();
-  return useQuery({
-    queryKey: v1Keys.adminGlobalSearch(trimmed),
-    queryFn: () => v1Get<V1AdminGlobalSearchResult>('/admin/search', { q: trimmed }),
-    enabled: trimmed.length > 0,
-    staleTime: 15_000,
-  });
-}
-
-
-/** 할 일 인박스 (M3 허브) — 운영자 액션 대기 요약. 화면 체류 중 30초 주기로 갱신 */
-export function useV1AdminHubInbox() {
-  return useQuery({
-    queryKey: v1Keys.adminHubInbox(),
-    queryFn: () => v1Get<V1AdminHubInbox>('/admin/hub/inbox'),
-    refetchInterval: 30_000,
-  });
-}
-
-export function useV1AdminActionLogs(filters?: ListFilters) {
-  return useQuery({
-    queryKey: [...v1Keys.adminActionLogs(), filters ?? {}] as const,
-    queryFn: () => v1Get<CursorPage<V1AdminLog>>('/admin/action-logs', filters),
-    // 페이지를 넘기는 동안 직전 페이지를 그대로 보여준다 — 표가 빈 화면으로 깜빡이면
-    // 운영자가 위치를 잃는다. isFetching 이 하단 페이지 버튼의 잠금 상태를 담당한다.
-    placeholderData: keepPreviousData,
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Admin — Wave-1 hooks
-// ---------------------------------------------------------------------------
-
-export function useV1AdminMe() {
-  const { v1Get } = useV1DataSource();
-  return useQuery({
-    queryKey: v1Keys.adminMe(),
-    queryFn: () => v1Get<V1AdminMe>('/admin/me'),
-  });
-}
-
-export function useV1AdminUsers(filters?: AdminListFilters) {
-  return useQuery({
-    queryKey: v1Keys.adminUsers(filters as Record<string, unknown>),
-    queryFn: () => v1Get<AdminCursorPage<V1AdminUserRow>>('/admin/users', filters),
-    // 페이지를 넘기는 동안 직전 페이지를 그대로 보여준다 — 표가 빈 화면으로 깜빡이면
-    // 운영자가 위치를 잃는다. isFetching 이 하단 페이지 버튼의 잠금 상태를 담당한다.
-    placeholderData: keepPreviousData,
-  });
-}
-
-export function useV1AdminUser(userId: string) {
-  return useQuery({
-    queryKey: v1Keys.adminUser(userId),
-    queryFn: () => v1Get<V1AdminUserDetail>(`/admin/users/${userId}`),
-    enabled: !!userId,
-  });
-}
-
-export function useV1AdminMatches(filters?: AdminListFilters) {
-  return useQuery({
-    queryKey: v1Keys.adminMatches(filters as Record<string, unknown>),
-    queryFn: () => v1Get<AdminCursorPage<V1AdminMatchRow>>('/admin/matches', filters),
-    // 페이지를 넘기는 동안 직전 페이지를 그대로 보여준다 — 표가 빈 화면으로 깜빡이면
-    // 운영자가 위치를 잃는다. isFetching 이 하단 페이지 버튼의 잠금 상태를 담당한다.
-    placeholderData: keepPreviousData,
-  });
-}
-
-export function useV1AdminTeamMatch(teamMatchId: string) {
-  return useQuery({
-    queryKey: v1Keys.adminTeamMatch(teamMatchId),
-    queryFn: () => v1Get<V1AdminTeamMatchDetail>(`/admin/team-matches/${teamMatchId}`),
-    enabled: !!teamMatchId,
-  });
-}
-
-export function useV1AdminMatch(matchId: string) {
-  return useQuery({
-    queryKey: v1Keys.adminMatch(matchId),
-    queryFn: () => v1Get<V1AdminMatchDetail>(`/admin/matches/${matchId}`),
-    enabled: !!matchId,
-  });
-}
-
-export function useV1AdminTeams(filters?: AdminListFilters) {
-  return useQuery({
-    queryKey: v1Keys.adminTeams(filters as Record<string, unknown>),
-    queryFn: () => v1Get<AdminCursorPage<V1AdminTeamRow>>('/admin/teams', filters),
-    // 페이지를 넘기는 동안 직전 페이지를 그대로 보여준다 — 표가 빈 화면으로 깜빡이면
-    // 운영자가 위치를 잃는다. isFetching 이 하단 페이지 버튼의 잠금 상태를 담당한다.
-    placeholderData: keepPreviousData,
-  });
-}
-
-export function useV1AdminTeam(teamId: string) {
-  return useQuery({
-    queryKey: v1Keys.adminTeam(teamId),
-    queryFn: () => v1Get<V1AdminTeamDetail>(`/admin/teams/${teamId}`),
-    enabled: !!teamId,
-  });
-}
-
-export function useV1AdminPopups(filters?: AdminListFilters) {
-  const { v1Get } = useV1DataSource();
-  return useQuery({
-    queryKey: v1Keys.adminPopups(filters as Record<string, unknown>),
-    queryFn: () => v1Get<AdminCursorPage<V1AdminPopupRow>>('/admin/popups', filters),
-  });
-}
-
-export function useV1AdminPopupDetail(popupId: string) {
-  const { v1Get } = useV1DataSource();
-  return useQuery({
-    queryKey: v1Keys.adminPopup(popupId),
-    queryFn: () => v1Get<V1AdminPopupDetailResult>(`/admin/popups/${popupId}`),
-    enabled: !!popupId,
-  });
-}
-export function useV1AdminNotices(filters?: AdminListFilters) {
-  return useQuery({
-    queryKey: v1Keys.adminNotices(filters as Record<string, unknown>),
-    queryFn: () => v1Get<AdminCursorPage<V1AdminNoticeRow>>('/admin/notices', filters),
-    // 페이지를 넘기는 동안 직전 페이지를 그대로 보여준다 — 표가 빈 화면으로 깜빡이면
-    // 운영자가 위치를 잃는다. isFetching 이 하단 페이지 버튼의 잠금 상태를 담당한다.
-    placeholderData: keepPreviousData,
-  });
-}
-
-export function useV1AdminNoticeDetail(noticeId: string) {
-  return useQuery({
-    queryKey: v1Keys.adminNotice(noticeId),
-    queryFn: () => v1Get<V1AdminNoticeDetailResult>(`/admin/notices/${noticeId}`),
-    enabled: !!noticeId,
-  });
-}
-
 export function useV1CurrentSignupTerms(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: v1Keys.currentSignupTerms(),
@@ -3534,593 +3378,6 @@ export function useV1AcceptSignupTerms() {
         );
       }
       queryClient.invalidateQueries({ queryKey: v1Keys.authMe() });
-    },
-  });
-}
-
-export function useV1AdminTerms(filters?: AdminListFilters) {
-  return useQuery({
-    queryKey: v1Keys.adminTerms(filters),
-    queryFn: () => v1Get<V1AdminTermsListResult>('/admin/terms', filters),
-  });
-}
-
-export function useV1AdminTermsPolicy(policyId: string) {
-  return useQuery({
-    queryKey: v1Keys.adminTermsPolicy(policyId),
-    queryFn: () => v1Get<V1AdminTermsPolicy>(`/admin/terms/${policyId}`),
-    enabled: !!policyId,
-  });
-}
-
-export function useV1AdminInquiries(filters?: AdminListFilters) {
-  return useQuery({
-    queryKey: v1Keys.adminInquiries(filters as Record<string, unknown>),
-    queryFn: () => v1Get<AdminCursorPage<V1AdminInquiryRow>>('/admin/inquiries', filters),
-    // 페이지를 넘기는 동안 직전 페이지를 그대로 보여준다 — 표가 빈 화면으로 깜빡이면
-    // 운영자가 위치를 잃는다. isFetching 이 하단 페이지 버튼의 잠금 상태를 담당한다.
-    placeholderData: keepPreviousData,
-  });
-}
-
-export function useV1AdminInquiry(inquiryId: string) {
-  return useQuery({
-    queryKey: v1Keys.adminInquiry(inquiryId),
-    queryFn: () => v1Get<V1AdminInquiryDetail>(`/admin/inquiries/${inquiryId}`),
-    enabled: !!inquiryId,
-  });
-}
-
-/** 어드민 사이드바 "문의" 배지용 — received/reviewing(미답변) 건수만 가볍게 조회 */
-export function useV1AdminInquiriesPendingCount() {
-  return useQuery({
-    queryKey: v1Keys.adminInquiriesPendingCount(),
-    queryFn: () => v1Get<V1AdminInquiryPendingCount>('/admin/inquiries/pending-count'),
-    staleTime: 15_000,
-    refetchInterval: 30_000,
-    retry: false, // refetchInterval과 겹쳐 일시 실패 시 중복 요청 방지 (Copilot 리뷰 지적, PR #63)
-  });
-}
-
-/** 어드민 사이드바 "팀매치" 배지용 — 운영자가 처리할 수 있는 대기 신청 수 */
-export function useV1AdminTeamMatchPendingApplicationCount() {
-  return useQuery({
-    queryKey: v1Keys.adminTeamMatchPendingApplicationCount(),
-    queryFn: () =>
-      v1Get<V1AdminTeamMatchPendingApplicationCount>('/admin/team-matches/pending-application-count'),
-    staleTime: 15_000,
-    refetchInterval: 30_000,
-    retry: false,
-  });
-}
-
-/** 신고 누적 팀 랭킹 (`GET /admin/reports/teams`) — 반복 신고되는 팀을 운영자가 한눈에 보는 목록. */
-export function useV1AdminReportedTeams(limit?: number) {
-  return useQuery({
-    queryKey: v1Keys.adminReportedTeams(limit),
-    queryFn: () =>
-      v1Get<{ items: V1AdminReportedTeamRow[]; windowDays: number }>(
-        '/admin/reports/teams',
-        limit ? { limit } : undefined,
-      ),
-  });
-}
-
-/** 신고를 근거로 신고자 팀 명의로 대상 팀을 대리 차단한다. 이미 차단돼 있으면 200 + `alreadyBlocked: true`(에러 아님). */
-export function useV1BlockReportedTeam() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (inquiryId: string) =>
-      v1Post<{ blocked: boolean; alreadyBlocked: boolean; teamId: string; blockedTeamId: string }>(
-        `/admin/inquiries/${inquiryId}/block-reported-team`,
-      ),
-    onSuccess: (_data, inquiryId) => {
-      // 차단은 문의 상세의 조치 이력과 신고 누적 목록 양쪽에 영향을 준다.
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminInquiry(inquiryId) });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'reported-teams'] });
-    },
-  });
-}
-
-export function useV1ReplyAdminInquiry(inquiryId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1AdminInquiryReplyPayload) =>
-      v1Post<V1AdminInquiryDetail>(`/admin/inquiries/${inquiryId}/replies`, body),
-    onSuccess: (data) => {
-      queryClient.setQueryData(v1Keys.adminInquiry(inquiryId), data);
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'inquiries'] });
-      queryClient.invalidateQueries({ queryKey: v1Keys.inquiry(inquiryId) });
-    },
-  });
-}
-
-export function useV1UpdateAdminInquiryReply(inquiryId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ replyId, body }: { replyId: string } & V1AdminInquiryReplyPayload) =>
-      v1Patch<V1AdminInquiryDetail>(`/admin/inquiries/${inquiryId}/replies/${replyId}`, { body }),
-    onSuccess: (data) => {
-      queryClient.setQueryData(v1Keys.adminInquiry(inquiryId), data);
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'inquiries'] });
-      queryClient.invalidateQueries({ queryKey: v1Keys.inquiry(inquiryId) });
-    },
-  });
-}
-
-export function useV1ChangeAdminInquiryStatus(inquiryId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1AdminInquiryStatusPayload) =>
-      v1Post<V1AdminStatusChangeResult>(`/admin/inquiries/${inquiryId}/status`, body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminInquiry(inquiryId) });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'inquiries'] });
-      queryClient.invalidateQueries({ queryKey: v1Keys.inquiry(inquiryId) });
-    },
-  });
-}
-
-/** 보관 기간이 지난 비회원 문의 — 개수·id·분류·완료일·만료일만 온다(개인정보 없음). */
-export function useV1AdminGuestInquiryPurgeCandidates() {
-  return useQuery({
-    queryKey: v1Keys.adminGuestInquiryPurgeCandidates(),
-    queryFn: () => v1Get<V1GuestInquiryPurgeCandidates>('/admin/guest-inquiries/purge-candidates'),
-  });
-}
-
-/** 비회원 문의 개인정보 파기 (ops·owner). 서버가 대상 조건을 다시 검사해 조건 밖 id 는 건너뛴다. */
-export function useV1PurgeGuestInquiries() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1PurgeGuestInquiriesPayload) =>
-      v1Post<V1PurgeGuestInquiriesResult>('/admin/guest-inquiries/purge', body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminGuestInquiryPurgeCandidates() });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'inquiries'] });
-    },
-  });
-}
-
-export function useV1AdminTeamMatches(
-  filters?: AdminListFilters & {
-    kind?: 'friendly' | 'league' | 'tournament';
-    sort?: 'created_desc' | 'start_asc' | 'start_desc';
-    regionId?: string;
-  },
-) {
-  return useQuery({
-    queryKey: v1Keys.adminTeamMatches(filters as Record<string, unknown>),
-    queryFn: () => v1Get<AdminCursorPage<V1AdminTeamMatchRow>>('/admin/team-matches', filters),
-    // 페이지를 넘기는 동안 직전 페이지를 그대로 보여준다 — 표가 빈 화면으로 깜빡이면
-    // 운영자가 위치를 잃는다. isFetching 이 하단 페이지 버튼의 잠금 상태를 담당한다.
-    placeholderData: keepPreviousData,
-  });
-}
-
-export function useV1CreateAdminTeamMatchRecruitment() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1AdminTeamMatchRecruitmentPayload) =>
-      v1Post<V1AdminTeamMatchRecruitmentResult>('/admin/team-matches', body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'team-matches'] });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminOverview() });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'team-matches'] });
-    },
-  });
-}
-
-export function useV1ApproveAdminTeamMatchApplication(teamMatchId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ applicationId, body }: { applicationId: string; body: V1AdminTeamMatchApprovalPayload }) =>
-      v1Post<V1AdminTeamMatchApprovalResult>(
-        `/admin/team-matches/${teamMatchId}/applications/${applicationId}/approve`,
-        body,
-      ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTeamMatch(teamMatchId) });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'team-matches'] });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'team-matches'] });
-    },
-  });
-}
-
-export function useV1RejectAdminTeamMatchApplication(teamMatchId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ applicationId, body }: { applicationId: string; body: V1AdminTeamMatchRejectionPayload }) =>
-      v1Post<V1AdminTeamMatchRejectionResult>(
-        `/admin/team-matches/${teamMatchId}/applications/${applicationId}/reject`,
-        body,
-      ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTeamMatch(teamMatchId) });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'team-matches'] });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'team-matches'] });
-    },
-  });
-}
-
-export function useV1UpdateAdminTeamMatchRecruitment(teamMatchId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1AdminTeamMatchRecruitmentUpdatePayload) =>
-      v1Patch<V1AdminTeamMatchRecruitmentUpdateResult>(`/admin/team-matches/${teamMatchId}`, body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTeamMatch(teamMatchId) });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'team-matches'] });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'team-matches'] });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'me', 'team-matches'] });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'me', 'schedule'] });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'teams'] });
-    },
-  });
-}
-
-export function useV1AdminStatusChangeLogs(filters?: AdminListFilters) {
-  return useQuery({
-    queryKey: v1Keys.adminStatusChangeLogs(filters as Record<string, unknown>),
-    queryFn: () => v1Get<CursorPage<V1AdminStatusChangeLog>>('/admin/status-change-logs', filters),
-    // 페이지를 넘기는 동안 직전 페이지를 그대로 보여준다 — 표가 빈 화면으로 깜빡이면
-    // 운영자가 위치를 잃는다. isFetching 이 하단 페이지 버튼의 잠금 상태를 담당한다.
-    placeholderData: keepPreviousData,
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Admin — status-change mutations
-// ---------------------------------------------------------------------------
-
-type StatusChangeMutationVars = { id: string; status: string; reason: string };
-
-export function useV1ChangeUserStatus() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, status, reason }: StatusChangeMutationVars) =>
-      v1Post<V1AdminStatusChangeResult>(`/admin/users/${id}/status`, { status, reason }),
-    onSuccess: (_data, { id }) => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminUsers() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminUser(id) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminOverview() });
-    },
-  });
-}
-
-export function useV1DeleteAdminUser(userId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1AdminDeleteUserPayload) =>
-      // v1Delete 의 2번째 인자는 fetch 의 init 이 아니라 **body 그 자체**다. 여기서
-      // { body: JSON.stringify(body) } 를 넘기면 한 번 더 감싸져
-      // {"body":"{\"reason\":...}"} 가 전송되고, reason 이 없으니 서버가 400 을 낸다 —
-      // 프로덕션에서 어드민 사용자 삭제가 두 번 다 400 으로 실패한 원인이다(2026-08-03).
-      v1Delete<V1AdminStatusChangeResult>(`/admin/users/${userId}`, body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminUser(userId) });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'users'] });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminOverview() });
-    },
-  });
-}
-
-export function useV1ReleaseAdminUserPhone(userId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1AdminReleaseUserPhonePayload) =>
-      v1Post<V1AdminReleaseUserPhoneResult>(`/admin/users/${userId}/phone/release`, body),
-    onSuccess: () => {
-      // 상세와 목록이 같은 접두사를 쓴다 — 번호·인증 표시가 두 화면에서 함께 바뀐다.
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'users'] });
-    },
-  });
-}
-
-export function useV1ChangeMatchStatus() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, status, reason }: StatusChangeMutationVars) =>
-      v1Post<V1AdminStatusChangeResult>(`/admin/matches/${id}/status`, { status, reason }),
-    onSuccess: (_data, { id }) => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminMatches() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminMatch(id) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminOverview() });
-    },
-  });
-}
-
-/** 숨김·복원은 응답 모양이 같고 같은 화면을 갱신한다 — 부르는 경로만 다르다. */
-function useAdminMatchVisibilityMutation(matchId: string, action: 'hide' | 'unhide') {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1AdminMatchVisibilityPayload) =>
-      v1Post<V1AdminMatchVisibilityResult>(`/admin/matches/${encodeURIComponent(matchId)}/${action}`, body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminMatches() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminMatch(matchId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminOverview() });
-      // 같은 브라우저의 공개 화면 캐시도 숨김 여부를 다시 확인한다.
-      queryClient.invalidateQueries({ queryKey: v1Keys.matches() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.match(matchId) });
-    },
-  });
-}
-
-export function useV1HideAdminMatch(matchId: string) {
-  return useAdminMatchVisibilityMutation(matchId, 'hide');
-}
-
-export function useV1UnhideAdminMatch(matchId: string) {
-  return useAdminMatchVisibilityMutation(matchId, 'unhide');
-}
-
-export function useV1ChangeTeamStatus() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, status, reason }: StatusChangeMutationVars) =>
-      v1Post<V1AdminStatusChangeResult>(`/admin/teams/${id}/status`, { status, reason }),
-    onSuccess: (_data, { id }) => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTeams() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTeam(id) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminOverview() });
-    },
-  });
-}
-
-/** 보관 팀 이름 변경(운영팀) — 같은 이름의 팀 때문에 보관을 못 풀 때의 출구. */
-export function useV1RenameArchivedTeam() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, name, reason }: { id: string; name: string; reason: string }) =>
-      v1Post<V1AdminTeamRenameResult>(`/admin/teams/${id}/name`, { name, reason }),
-    onSuccess: (_data, { id }) => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTeams() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTeam(id) });
-    },
-  });
-}
-
-export function useV1ChangeTeamMatchStatus() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, status, reason }: StatusChangeMutationVars) =>
-      v1Post<V1AdminStatusChangeResult>(`/admin/team-matches/${id}/status`, { status, reason }),
-    onSuccess: (_data, { id }) => {
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'team-matches'] });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminOverview() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.teamMatchesAll() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.teamMatch(id) });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'me', 'team-matches'] });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'me', 'schedule'] });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'teams'] });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'home'] });
-    },
-  });
-}
-
-export function useV1CreateAdminPopup() {
-  const { v1Post } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1AdminPopupCreatePayload) =>
-      v1Post<V1AdminPopupCreateResult>('/admin/popups', body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'popups'] });
-      queryClient.invalidateQueries({ queryKey: v1Keys.home() });
-    },
-  });
-}
-
-export function useV1UpdateAdminPopup() {
-  const { v1Patch } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ popupId, body }: { popupId: string; body: V1AdminPopupUpdatePayload }) =>
-      v1Patch<V1AdminPopupUpdateResult>(`/admin/popups/${popupId}`, body),
-    onSuccess: (data, { popupId }) => {
-      queryClient.setQueryData(v1Keys.adminPopup(popupId), data);
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'popups'] });
-      queryClient.invalidateQueries({ queryKey: v1Keys.home() });
-    },
-  });
-}
-
-export function useV1DeleteAdminPopup() {
-  const { v1Delete } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (popupId: string) => v1Delete<V1AdminPopupDeleteResult>(`/admin/popups/${popupId}`),
-    onSuccess: (_data, popupId) => {
-      queryClient.removeQueries({ queryKey: v1Keys.adminPopup(popupId) });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'popups'] });
-      queryClient.invalidateQueries({ queryKey: v1Keys.home() });
-    },
-  });
-}
-export function useV1CreateAdminNotice() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1AdminNoticeCreatePayload) =>
-      v1Post<V1AdminNoticeCreateResult>('/admin/notices', body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminNotices() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.notices() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.home() });
-    },
-  });
-}
-
-export function useV1UpdateAdminNotice() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ noticeId, body }: { noticeId: string; body: V1AdminNoticeUpdatePayload }) =>
-      v1Patch<V1AdminNoticeUpdateResult>(`/admin/notices/${noticeId}`, body),
-    onSuccess: (_data, { noticeId }) => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminNotices() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.notices() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.notice(noticeId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.home() });
-    },
-  });
-}
-
-export function useV1DeleteAdminNotice() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (noticeId: string) => v1Delete<V1AdminNoticeDeleteResult>(`/admin/notices/${noticeId}`),
-    onSuccess: (_data, noticeId) => {
-      queryClient.removeQueries({ queryKey: v1Keys.adminNotice(noticeId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminNotices() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.notices() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.notice(noticeId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.home() });
-    },
-  });
-}
-
-function invalidateAdminTerms(queryClient: QueryClient, policyId?: string) {
-  queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'terms'] });
-  if (policyId) queryClient.invalidateQueries({ queryKey: v1Keys.adminTermsPolicy(policyId) });
-}
-
-export function useV1CreateAdminTermsPolicy() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1AdminTermsPolicyCreatePayload) =>
-      v1Post<V1AdminTermsPolicy>('/admin/terms', body),
-    onSuccess: () => invalidateAdminTerms(queryClient),
-  });
-}
-
-export function useV1UpdateAdminTermsPolicy() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ policyId, body }: { policyId: string; body: V1AdminTermsPolicyUpdatePayload }) =>
-      v1Patch<V1AdminTermsPolicy>(`/admin/terms/${policyId}`, body),
-    onSuccess: (_data, { policyId }) => invalidateAdminTerms(queryClient, policyId),
-  });
-}
-
-export function useV1CreateAdminTermsVersion() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ policyId, body }: { policyId: string; body: V1AdminTermsVersionPayload }) =>
-      v1Post<V1AdminTermsPolicy>(`/admin/terms/${policyId}/documents`, body),
-    onSuccess: (_data, { policyId }) => invalidateAdminTerms(queryClient, policyId),
-  });
-}
-
-export function useV1UpdateAdminTermsDraft() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      policyId,
-      documentId,
-      body,
-    }: {
-      policyId: string;
-      documentId: string;
-      body: V1AdminTermsVersionPayload;
-    }) => v1Patch<V1AdminTermsPolicy>(`/admin/terms/${policyId}/documents/${documentId}`, body),
-    onSuccess: (_data, { policyId }) => invalidateAdminTerms(queryClient, policyId),
-  });
-}
-
-export function useV1ChangeAdminTermsStatus() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      policyId,
-      documentId,
-      body,
-    }: {
-      policyId: string;
-      documentId: string;
-      body: V1AdminTermsStatusPayload;
-    }) =>
-      v1Post<V1AdminTermsPolicy>(
-        `/admin/terms/${policyId}/documents/${documentId}/status`,
-        body,
-      ),
-    onSuccess: (_data, { policyId }) => invalidateAdminTerms(queryClient, policyId),
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Admin — admin-management (owner-only)
-// ---------------------------------------------------------------------------
-
-export function useV1AdminAdmins(filters?: AdminListFilters) {
-  return useQuery({
-    queryKey: v1Keys.adminAdmins(filters as Record<string, unknown>),
-    queryFn: () => v1Get<AdminCursorPage<V1AdminRow>>('/admin/admins', filters),
-    // 페이지를 넘기는 동안 직전 페이지를 그대로 보여준다 — 표가 빈 화면으로 깜빡이면
-    // 운영자가 위치를 잃는다. isFetching 이 하단 페이지 버튼의 잠금 상태를 담당한다.
-    placeholderData: keepPreviousData,
-  });
-}
-
-export function useV1GrantAdmin() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: { userId: string; adminRole: 'ops' | 'support'; reason: string }) =>
-      v1Post<V1AdminGrantResult>('/admin/admins', body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminAdmins() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminOverview() });
-    },
-  });
-}
-
-export function useV1UpdateAdminRole() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ userId, ...body }: { userId: string; adminRole?: 'ops' | 'support' | 'owner'; status?: 'active' | 'revoked'; reason: string }) =>
-      v1Patch<V1AdminGrantResult>(`/admin/admins/${userId}`, body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminAdmins() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminOverview() });
-    },
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Admin — ops (web push failure log)
-// ---------------------------------------------------------------------------
-
-export function useV1RecentPushFailures(limit = 20) {
-  return useQuery({
-    queryKey: v1Keys.adminPushFailures({ limit }),
-    queryFn: () => v1Get<V1PushFailureSummary[]>('/admin/ops/recent-push-failures', { limit }),
-  });
-}
-
-export function useV1AckPushFailures() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (ids: string[]) => v1Post('/admin/ops/push-failures/ack', { ids }),
-    onSuccess: () => {
-      // 빈 filters는 partial match로 모든 limit 변형을 함께 무효화한다.
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminPushFailures() });
-      // 모니터링 신호 스트립의 "미확인 누적"은 ack 로 즉시 줄어야 한다.
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminMonitoringSummary() });
-    },
-  });
-}
-
-/**
- * 어드민 수동 웹 푸시 발송 — 특정 유저 또는 전체 구독자 브로드캐스트.
- * 성공 시 push-failures 목록(새 실패가 즉시 생겼을 수 있음)을 무효화한다.
- */
-export function useV1AdminSendPush() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (payload: V1AdminPushSendPayload) =>
-      v1Post<V1AdminPushSendResult>('/admin/ops/push-send', payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminPushFailures() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminPushHistoryAll() });
     },
   });
 }
@@ -4183,77 +3440,6 @@ export function useV1SimplifiedToggleOperationFlag(key: V1GameOperationFlagKey) 
 }
 
 // ---------------------------------------------------------------------------
-// Admin — ops (SMS / 인증 실패 로그 + 운영 KPI 요약)
-// ---------------------------------------------------------------------------
-
-export function useV1RecentSmsFailures(limit = 20) {
-  return useQuery({
-    queryKey: v1Keys.adminSmsFailures({ limit }),
-    queryFn: () => v1Get<V1SmsFailureSummary[]>('/admin/ops/recent-sms-failures', { limit }),
-  });
-}
-
-export function useV1AckSmsFailures() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (ids: string[]) => v1Post('/admin/ops/sms-failures/ack', { ids }),
-    onSuccess: () => {
-      // 빈 filters는 partial match로 모든 limit 변형을 함께 무효화한다.
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminSmsFailures() });
-      // 모니터링 신호 스트립의 "미확인 누적"은 ack 로 즉시 줄어야 한다.
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminMonitoringSummary() });
-    },
-  });
-}
-
-/**
- * 운영 대시보드 KPI(최근 5분 웹 푸시 / SMS·인증 실패 건수).
- * ack 는 "최근 5분 발생 건수"를 바꾸지 않으므로(집계 기준이 createdAt) 무효화 대상이 아니다.
- */
-export function useV1AdminOpsSummary() {
-  return useQuery({
-    queryKey: v1Keys.adminOpsSummary(),
-    queryFn: () => v1Get<V1AdminOpsSummary>('/admin/ops/summary'),
-    // 열어 둔 채 방치하면 숫자가 멈춘다 — 전역 staleTime 은 탭 재포커스에서만 다시 받는다.
-    // 같은 파일의 인박스·에러로그 훅이 쓰는 것과 같은 주기다.
-    refetchInterval: 30_000,
-  });
-}
-
-/** 모니터링 허브 신호 스트립(에러 24h·푸시/SMS 미확인·감사 오늘). 30초 주기는 ops summary 와 동일. */
-export function useV1AdminMonitoringSummary() {
-  return useQuery({
-    queryKey: v1Keys.adminMonitoringSummary(),
-    queryFn: () => v1Get<V1AdminMonitoringSummary>('/admin/monitoring/summary'),
-    refetchInterval: 30_000,
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Admin — 에러 로그 뷰어
-// ---------------------------------------------------------------------------
-
-/** 에러 로그 목록 (cursor 페이지네이션, source/statusCode/level/기간/검색어 필터) */
-export function useAdminErrorLogs(filters?: V1AdminErrorLogFilters) {
-  return useQuery({
-    queryKey: [...v1Keys.all, 'admin', 'error-logs', filters ?? {}] as const,
-    queryFn: () => v1Get<V1AdminErrorLogsPage>('/admin/ops/errors', filters),
-    // 페이지를 넘기는 동안 직전 페이지를 그대로 보여준다 — 표가 빈 화면으로 깜빡이면
-    // 운영자가 위치를 잃는다. isFetching 이 하단 페이지 버튼의 잠금 상태를 담당한다.
-    placeholderData: keepPreviousData,
-  });
-}
-
-/** 에러 로그 상세 — traceback/request/response/context 포함 */
-export function useAdminErrorLog(id: string) {
-  return useQuery({
-    queryKey: [...v1Keys.all, 'admin', 'error-log', id] as const,
-    queryFn: () => v1Get<V1AdminErrorLogDetail>(`/admin/ops/errors/${id}`),
-    enabled: !!id,
-  });
-}
-
-// ---------------------------------------------------------------------------
 // Tournament — consumer/team hooks
 // ---------------------------------------------------------------------------
 
@@ -4267,20 +3453,28 @@ type TournamentListFilters = {
    */
   status?: 'open' | 'closed' | 'in_progress' | 'completed' | 'draft';
   sportId?: string;
+  /** 이 팀이 참가 확정된 대회·리그만(팀 상세 "참가 중인 경기 > 대회" 탭). */
+  teamId?: string;
   cursor?: string;
   /** 데스크톱 페이지 번호. cursor 와 함께 오면 서버가 page 를 택한다. */
   page?: number;
   limit?: number;
   /** 목록 표면(전체/정규 대회/정규 리그). 서버 `COMPETITION_LIST_SURFACE` 의 키와 같다. */
   kind?: CompetitionKind;
+  /** 이름·장소 부분 일치(대소문자 무시, 최대 50자). 통합 검색의 「대회」 묶음이 쓴다. */
+  query?: string;
   genderCategory?: 'mixed' | 'male' | 'female';
+  /** 관리자가 그 자리 홍보를 켠 것만(`home` 홈 추천, `list` 대회 목록 캐러셀). */
+  promo?: 'home' | 'list';
 };
 
-export function useV1Tournaments(params?: TournamentListFilters, options?: { seed?: V1TournamentListPage }) {
+export function useV1Tournaments(params?: TournamentListFilters, options?: { seed?: V1TournamentListPage; enabled?: boolean }) {
   const seed = options?.seed;
   return useQuery({
     queryKey: v1Keys.tournaments(params as Record<string, unknown>),
     queryFn: () => v1Get<V1TournamentListPage>('/tournaments', params),
+    // 팀 상세처럼 보는 사람에 따라 이 목록이 필요 없는 화면이 끈다(기본은 켜짐).
+    enabled: options?.enabled,
     // 페이지를 넘기는 동안 직전 페이지를 그대로 보여준다 — 목록이 빈 화면으로 깜빡이면
     // 스크롤 위치와 읽던 자리를 잃는다(어드민 목록과 같은 처리). 직전 페이지가 없는 첫
     // 진입에만 서버 seed 를 쓴다 — initialData 가 아니라 placeholder 라 실제 요청은 그대로 돈다.
@@ -4288,10 +3482,10 @@ export function useV1Tournaments(params?: TournamentListFilters, options?: { see
   });
 }
 
-type AllTournamentListFilters = Pick<TournamentListFilters, 'status' | 'sportId'>;
+type AllTournamentListFilters = Pick<TournamentListFilters, 'status' | 'sportId' | 'promo'>;
 
-/** 홈/목록 프로모 캐러셀은 전체 대회를 훑어 promoHome/promoListEnabled 필터링이 필요 —
- * cursor 페이지를 전부 순회해 누적한다. 무한 루프 방지로 cursor 재등장을 감지한다. */
+/** 홈/목록 홍보 캐러셀은 홍보 우선순위로 다시 정렬하므로 잘린 한 페이지로는 안 된다 — cursor 페이지를
+ * 전부 순회해 누적한다(`promo` 로 서버가 거르면 보통 한 번이다). 무한 루프 방지로 cursor 재등장을 감지한다. */
 export async function fetchAllV1Tournaments(
   params?: AllTournamentListFilters,
 ): Promise<V1TournamentListPage['items']> {
@@ -4303,7 +3497,7 @@ export async function fetchAllV1Tournaments(
     const page = await v1Get<V1TournamentListPage>('/tournaments', {
       ...params,
       cursor,
-      limit: 50,
+      limit: TOURNAMENT_PROMO_PAGE_SIZE,
     });
     for (const item of page.items) {
       if (seenItemIds.has(item.id)) continue;
@@ -4320,10 +3514,18 @@ export async function fetchAllV1Tournaments(
   }
 }
 
-export function useV1AllTournaments(params?: AllTournamentListFilters) {
+export function useV1AllTournaments(
+  params?: AllTournamentListFilters,
+  /** Server response for exactly these params — see `useServerSeed`. */
+  options?: { seed?: V1TournamentListPage['items']; seedFetchedAt?: number },
+) {
+  const queryKey = [...v1Keys.tournaments(params as Record<string, unknown>), 'all'];
+  const serverSeed = useServerSeed(queryKey, options?.seed, options?.seedFetchedAt);
   return useQuery({
-    queryKey: [...v1Keys.tournaments(params as Record<string, unknown>), 'all'],
+    queryKey,
     queryFn: () => fetchAllV1Tournaments(params),
+    ...serverSeed,
+    placeholderData: options?.seed,
   });
 }
 
@@ -4343,14 +3545,15 @@ export function useV1AllTournaments(params?: AllTournamentListFilters) {
  */
 export function useV1Tournament(
   id: string,
-  options?: { livePolling?: boolean; seed?: V1TournamentDetail | null },
+  options?: { livePolling?: boolean; seed?: V1TournamentDetail | null; expectedErrorCodes?: readonly string[]; enabled?: boolean },
 ) {
   const { v1Get } = useV1DataSource();
   const livePolling = options?.livePolling ?? false;
+  const expectedErrorCodes = options?.expectedErrorCodes;
   return useQuery({
     queryKey: v1Keys.tournament(id),
-    queryFn: () => v1Get<V1TournamentDetail>(`/tournaments/${id}`),
-    enabled: !!id,
+    queryFn: () => v1Get<V1TournamentDetail>(`/tournaments/${id}`, undefined, expectedErrorCodes ? { expectedErrorCodes } : undefined),
+    enabled: !!id && (options?.enabled ?? true),
     // 서버 page 가 이미 받은 공개 응답을 첫 화면(서버 HTML 포함)에 쓴다. 뷰어별 필드가 없는
     // 응답이라 그대로 써도 되고, 클라이언트는 곧바로 다시 받아 교체한다.
     placeholderData: options?.seed ?? undefined,
@@ -4444,101 +3647,6 @@ export function useV1SubmitTournamentReview(tournamentId: string) {
       void queryClient.invalidateQueries({ queryKey: v1Keys.tournament(tournamentId) });
       void queryClient.invalidateQueries({ queryKey: ['tournament-reviews', tournamentId] });
       void queryClient.invalidateQueries({ queryKey: ['tournament-reviews-me', tournamentId] });
-    },
-  });
-}
-
-/** 어드민: 어워드 조회 — 어드민 대회 상세 응답에는 awards가 포함되지 않아 별도 조회가 필요하다 */
-export function useV1AdminTournamentAwards(tournamentId: string) {
-  const { v1Get } = useV1DataSource();
-  return useQuery({
-    queryKey: ['admin-tournament-awards', tournamentId],
-    queryFn: () => v1Get<V1TournamentAward[]>(`/admin/tournaments/${tournamentId}/awards`),
-    enabled: !!tournamentId,
-  });
-}
-
-/** 어드민: 어워드 설정 */
-export function useV1SetTournamentAwards(tournamentId: string) {
-  const { v1Put } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (awards: {
-      awardType: string; awardLabel: string; recipientName: string; recipientUserId: string; bracketTrack?: string;
-      iconKey?: string; teamName?: string; note?: string; sortOrder?: number;
-    }[]) => v1Put<V1TournamentAward[]>(`/admin/tournaments/${tournamentId}/awards`, { awards }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: v1Keys.tournament(tournamentId) });
-      void queryClient.invalidateQueries({ queryKey: ['admin-tournament-awards', tournamentId] });
-    },
-  });
-}
-
-/** 어드민: 상·하위 결선의 팀 시상 안내 조회 */
-export function useV1AdminTournamentAwardSets(tournamentId: string, enabled = true) {
-  const { v1Get } = useV1DataSource();
-  return useQuery({
-    queryKey: ['admin-tournament-award-sets', tournamentId],
-    queryFn: () => v1Get<V1AdminTournamentAwardSet[]>(`/admin/tournaments/${tournamentId}/award-sets`),
-    enabled: !!tournamentId && enabled,
-  });
-}
-
-/** 어드민: 상·하위 결선 팀 시상 안내 저장 */
-export function useV1SetTournamentAwardSets(tournamentId: string) {
-  const { v1Put } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (awardSets: V1TournamentAwardSetInput[]) =>
-      v1Put<V1AdminTournamentAwardSet[]>(`/admin/tournaments/${tournamentId}/award-sets`, { awardSets }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: v1Keys.tournament(tournamentId) });
-      void queryClient.invalidateQueries({ queryKey: ['admin-tournament-award-sets', tournamentId] });
-    },
-  });
-}
-
-/** 어드민: 리뷰 모더레이션 목록 조회 */
-export function useV1AdminTournamentReviews(
-  tournamentId: string,
-  params?: { page?: number; pageSize?: number; search?: string },
-) {
-  const { v1Get } = useV1DataSource();
-  return useQuery({
-    queryKey: ['admin-tournament-reviews', tournamentId, params ?? {}],
-    queryFn: () =>
-      v1Get<V1AdminTournamentReviewsPage>(`/admin/tournaments/${tournamentId}/reviews`, params),
-    enabled: !!tournamentId,
-  });
-}
-
-/** 어드민: 리뷰 숨기기 */
-export function useV1HideReview(tournamentId: string) {
-  const { v1Patch } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ reviewId, reason }: { reviewId: string; reason?: string }) =>
-      v1Patch<{ alreadyHidden: boolean }>(
-        `/admin/tournaments/${tournamentId}/reviews/${reviewId}/hide`,
-        { reason },
-      ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['admin-tournament-reviews', tournamentId] });
-    },
-  });
-}
-
-/** 어드민: 리뷰 다시 공개하기 */
-export function useV1UnhideReview(tournamentId: string) {
-  const { v1Patch } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ reviewId }: { reviewId: string }) =>
-      v1Patch<{ alreadyVisible: boolean }>(
-        `/admin/tournaments/${tournamentId}/reviews/${reviewId}/unhide`,
-      ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['admin-tournament-reviews', tournamentId] });
     },
   });
 }
@@ -4694,81 +3802,6 @@ export function useV1TournamentPlayers(tournamentId: string, registrationId: str
 }
 
 /**
- * 회고 STATS-3 — 수상 탭 추천 근거용 어드민 랭킹(비게이팅).
- * 공개 랭킹과 달리 동의 게이팅이 없어 진짜 순위를 보장한다.
- */
-export function useV1AdminTournamentPlayerRecords(tournamentId: string, scope: { stageKey?: string; poolKey?: string } = {}) {
-  const { v1Get } = useV1DataSource();
-  return useQuery({
-    queryKey: [...v1Keys.adminTournamentPlayerRecords(tournamentId), scope.stageKey ?? '', scope.poolKey ?? ''],
-    queryFn: () =>
-      v1Get<V1AdminTournamentPlayerRecordsResponse>(`/admin/tournaments/${tournamentId}/player-records${scope.stageKey || scope.poolKey ? `?${new URLSearchParams({ ...(scope.stageKey ? { stageKey: scope.stageKey } : {}), ...(scope.poolKey ? { poolKey: scope.poolKey } : {}) })}` : ''}`),
-    enabled: !!tournamentId,
-  });
-}
-
-/** 어드민 전용 로스터 조회 — 팀 비멤버 어드민도 403 없이 조회 가능 (Task 110) */
-export function useV1AdminTournamentPlayers(registrationId: string) {
-  const { v1Api } = useV1DataSource();
-  return useQuery({
-    queryKey: v1Keys.adminTournamentRoster(registrationId),
-    // 부모 화면 오류로 모달이 제거돼도 이전 열림의 개인정보 응답을 새 열림에 재사용하지 않는다.
-    queryFn: ({ signal }) =>
-      v1Api<V1AdminTournamentRosterResponse>(`/admin/registrations/${registrationId}/players`, { method: 'GET', signal }),
-    enabled: !!registrationId,
-    retry: false,
-  });
-}
-
-/**
- * 어드민이 팀 대신 명단에 선수를 추가·제거한다.
- *
- * 이 두 훅이 없던 동안 어드민 콘솔은 명단을 **볼 수만** 있었다. 팀장이 자리를 비웠거나
- * 마감이 지난 뒤 운영 조정이 필요해도 손댈 방법이 없었고, 화면에서 시도해도 서버로
- * 요청이 가지 않아 로그에 실패조차 남지 않았다(2026-08-03 실사고).
- */
-/** 명단에 올릴 수 있는 팀원 목록. 어드민이 UUID 를 직접 입력하지 않아도 되게 한다. */
-export function useV1AdminRosterEligibleMembers(registrationId: string, enabled: boolean) {
-  const { v1Get } = useV1DataSource();
-  return useQuery({
-    queryKey: v1Keys.adminRosterEligibleMembers(registrationId),
-    queryFn: () =>
-      v1Get<V1AdminRosterEligibleMembersResponse>(
-        `/admin/registrations/${registrationId}/eligible-players`,
-      ),
-    enabled: enabled && !!registrationId,
-    retry: false,
-  });
-}
-
-export function useV1AdminAddPlayer(registrationId: string) {
-  const { v1Post } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: { userId: string; realName: string }) =>
-      v1Post(`/admin/registrations/${registrationId}/players`, body),
-    // onSuccess 가 반환하는 프라미스는 React Query 가 내부에서 await 한다(mutation.ts
-    // `await this.options.onSuccess?.(...)`) — 그래서 버튼이 "추가 중" 에서 풀리는 시점엔
-    // 이미 아래 무효화가 끝나 있다. 안 그러면 버튼만 먼저 살아나 방금 넣은 선수를 한 번 더
-    // 넣으려는 클릭이 가능하다.
-    // 자격 판정(alreadyOnRoster/eligible)이 명단에서 파생되므로 선택 목록도 함께 턴다.
-    // roster 키('…/players')는 eligible 키('…/eligible-players')의 접두사가 아니라서
-    // 자동으로 딸려오지 않는다 — 빠뜨리면 방금 추가한 팀원이 계속 선택 가능해 보인다.
-    onSuccess: () => invalidateRosterViews(queryClient, null, registrationId),
-  });
-}
-
-export function useV1AdminRemovePlayer(registrationId: string) {
-  const { v1Delete } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (playerId: string) => v1Delete(`/admin/players/${playerId}`),
-    // 제외한 팀원은 다시 고를 수 있어야 한다 — 접두사가 달라 roster 무효화로는 안 따라온다.
-    onSuccess: () => invalidateRosterViews(queryClient, null, registrationId),
-  });
-}
-
-/**
  * 같은 명단을 보는 모든 캐시를 한 번에 턴다.
  *
  * 소비자와 어드민이 같은 로스터를 **다른 키**로 캐싱한다(`v1/tournaments/…/players` vs
@@ -4852,22 +3885,7 @@ export function useV1AddPlayer(tournamentId: string, registrationId: string) {
   });
 }
 
-/**
- * 등번호만 고친다 — 자격 판정(`useV1UpdatePlayer`)과 **다른 엔드포인트**다.
- *
- * 자격 DTO 는 `eligibilityStatus` 가 필수라 등번호만 바꾸려 해도 자격을 함께 보내야 하고,
- * 그러면 팀장이 어드민 판정을 덮어쓸 여지가 생긴다. 축이 다른 두 값을 한 요청에 묶지 않는다.
- */
-export function useV1UpdatePlayerJersey(tournamentId: string, registrationId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ playerId, jerseyNumber }: { playerId: string; jerseyNumber: number | null }) =>
-      patchPlayerJersey({ tournamentId, registrationId, playerId, jerseyNumber }),
-    onSuccess: () => invalidateRosterViews(queryClient, tournamentId, registrationId),
-  });
-}
-
-/** 등번호 저장 요청 — 참가 명단 화면과 경기 명단 화면이 같은 엔드포인트를 쓴다. */
+/** 등번호 저장 요청 — 경기 명단 화면이 쓴다(참가 명단 화면은 `roster-settings` 경로로 저장한다). */
 export function patchPlayerJersey(input: {
   tournamentId: string;
   registrationId: string;
@@ -4928,815 +3946,6 @@ export function useV1RemovePlayer(tournamentId: string, registrationId: string) 
         { method: 'DELETE' },
       ),
     onSuccess: () => invalidateRosterViews(queryClient, tournamentId, registrationId),
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Tournament — admin hooks
-// ---------------------------------------------------------------------------
-
-type AdminTournamentListFilters = {
-  /** 서버 DTO가 검증한다 — useAdminListQuery.filters(string)를 그대로 받기 위한 완화 */
-  status?: string;
-  sportId?: string;
-  /** 공개 여부 필터 — 서버 DTO 가 public|hidden 만 받는다 */
-  visibility?: string;
-  /** 제목 검색 (백엔드 title contains, insensitive — tournaments-admin.service.ts list) */
-  q?: string;
-  cursor?: string;
-  /** 페이지 모드 — 보내면 응답 pageInfo에 total/totalPages가 채워진다(어드민 목록 표) */
-  page?: number;
-  limit?: number;
-};
-
-export function useV1AdminTournaments(params?: AdminTournamentListFilters) {
-  const { v1Get } = useV1DataSource();
-  return useQuery({
-    queryKey: v1Keys.adminTournaments(params as Record<string, unknown>),
-    queryFn: () => v1Get<V1AdminTournamentListPage>('/admin/tournaments', params),
-    // 페이지를 넘기는 동안 직전 페이지를 그대로 보여준다 — 표가 빈 화면으로 깜빡이면
-    // 운영자가 위치를 잃는다. isFetching 이 하단 페이지 버튼의 잠금 상태를 담당한다.
-    placeholderData: keepPreviousData,
-  });
-}
-
-/**
- * 목업 대회 생성 — alpha 전용. 서버가 V1_ENABLE_MOCK_SEED 로 잠그고, 꺼져 있으면 이 조회가
- * enabled:false 를 돌려주므로 화면이 버튼째 숨긴다.
- */
-export function useV1MockSeedAvailability() {
-  return useQuery({
-    queryKey: ['admin-mock-seed-availability'],
-    // 쓸 수 있는 팀 수가 곧 만들 수 있는 대회 규모의 상한이다. 눌러 보고 400 으로 알게 되면
-    // 사용자가 조건을 스스로 좁힐 수 없어서, 화면이 미리 알 수 있게 함께 받아 온다.
-    queryFn: () =>
-      v1Get<{ enabled: boolean; usableTeamCount: number; maxTeamCount: number; minPlayersPerTeam: number; rankedLeagueUsableTeamCount?: number; rankedLeagueMaxTeamCount?: number }>(
-        '/admin/mock-seed/availability',
-      ),
-    staleTime: 60_000,
-  });
-}
-
-export type CreateMockTournamentInput = {
-  format?: 'league' | 'knockout' | 'group_knockout' | 'league_knockouts' | 'ranked_leagues';
-  teamCount?: number;
-  status?: 'open' | 'in_progress' | 'completed';
-  withResults?: boolean;
-  reviewReady?: boolean;
-  withLineups?: boolean;
-  titleSuffix?: string;
-};
-
-export type CreateMockTournamentResult = {
-  tournamentId: string;
-  title: string;
-  format: string;
-  teamCount: number;
-  fixtureCount: number;
-  status: string;
-  reviewReady: boolean;
-  route: string;
-  /** 백필이 만든 V1Game 수 — 0이면 운영 콘솔이 "경기 미생성"으로 뜬다. */
-  gamesCreated: number;
-  /** 제출 상태로 올린 라인업 수. withLineups 를 끄면 0. */
-  lineupsSubmitted: number;
-  /** 이 대회에 참가한 테스트 계정 — 어떤 계정으로 로그인해야 검증할 수 있는지 알려준다. */
-  teams: Array<{
-    teamId: string;
-    teamName: string;
-    accounts: Array<{ email: string; nickname: string; role: string }>;
-  }>;
-};
-
-export function useV1CreateMockTournament() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: CreateMockTournamentInput) =>
-      v1Post<CreateMockTournamentResult>('/admin/mock-seed/tournaments', input),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['admin-tournaments'] });
-    },
-  });
-}
-
-export function useV1AdminTournament(id: string) {
-  const { v1Get } = useV1DataSource();
-  return useQuery({
-    queryKey: v1Keys.adminTournament(id),
-    queryFn: () => v1Get<V1Tournament>(`/admin/tournaments/${id}`),
-    enabled: !!id,
-  });
-}
-
-/**
- * "출전 인원"(라인업 상한) 선택지 — 대회 생성/수정 화면이 선택된 sportId로 조회한다.
- * D-17과 같은 원칙(카탈로그 단일 출처는 서버): FUTSAL_FORMATIONS/축구 포메이션이 실제로
- * 지원하는 인원수는 서버(competition-config.presets.ts)만 알고 있으므로 프론트는 절대
- * 후보 목록을 하드코딩하지 않는다.
- */
-export function useV1LineupSizeOptions(sportId: string | null) {
-  const { v1Get } = useV1DataSource();
-  return useQuery({
-    queryKey: v1Keys.adminLineupSizeOptions(sportId ?? ''),
-    queryFn: () => v1Get<V1LineupSizeOptions>('/admin/competition-configs/lineup-size-options', { sportId }),
-    enabled: !!sportId,
-  });
-}
-
-export function useV1CreateTournament() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1CreateTournamentPayload) =>
-      v1Post<V1Tournament>('/admin/tournaments', body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournaments() });
-    },
-  });
-}
-
-export function useV1UpdateTournament(id: string) {
-  const { v1Patch } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1UpdateTournamentPayload) =>
-      v1Patch<V1Tournament>(`/admin/tournaments/${id}`, body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(id) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournaments() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(id) });
-    },
-  });
-}
-
-/** 단계 하나의 동점 순서를 저장한다. order=null 은 대회 설정 따름. expectedRevision 은 단계 구성의 stagePlanRevision 이다. */
-export function useV1SetStageTieBreakOrder(tournamentId: string) {
-  const { v1Put } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { stageKey: string; expectedRevision: number; order: V1TournamentTieBreakOrder | null }) =>
-      v1Put<{ revision: number; stageTieBreak: V1StageTieBreakView }>(
-        `/admin/tournaments/${encodeURIComponent(tournamentId)}/stages/${encodeURIComponent(input.stageKey)}/tie-break-order`,
-        { expectedRevision: input.expectedRevision, order: input.order },
-      ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(tournamentId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(tournamentId) });
-      queryClient.invalidateQueries({ queryKey: ['stages', tournamentId] });
-    },
-  });
-}
-
-export function useV1ChangeTournamentStatus(id: string) {
-  const { v1Post } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1ChangeTournamentStatusPayload) =>
-      v1Post<V1AdminTournamentStatusChangeResult>(`/admin/tournaments/${id}/status`, body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(id) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournaments() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(id) });
-    },
-  });
-}
-
-/**
- * Task 109 Track 6 — 대진표(조/픽스처) 일괄 공개. 성공 시 어드민 상세 + 공개 상세를 모두 invalidate.
- * `scheduledAt`(ISO)을 넘기면 즉시 공개하지 않고 그 시각에 공개되도록 예약한다.
- * 과거 시각은 서버가 400 `TOURNAMENT_BRACKET_PUBLISH_SCHEDULE_PAST` 로 거부한다.
- */
-export function useV1PublishTournamentBracket(id: string) {
-  const { v1Post } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (vars?: { scheduledAt?: string }) =>
-      v1Post<V1PublishBracketResult>(
-        `/admin/tournaments/${id}/publish-bracket`,
-        vars?.scheduledAt ? { scheduledAt: vars.scheduledAt } : {},
-      ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(id) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournaments() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(id) });
-    },
-  });
-}
-
-/** 대진표 공개 취소 — 즉시 공개분과 예약분을 모두 되돌린다(비공개 전환). */
-export function useV1UnpublishTournamentBracket(id: string) {
-  const { v1Post } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: () => v1Post<V1UnpublishBracketResult>(`/admin/tournaments/${id}/unpublish-bracket`, {}),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(id) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournaments() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(id) });
-    },
-  });
-}
-
-export type V1AdminRegistrationsAll = {
-  items: V1AdminTournamentRegistration[];
-  /** 안전 상한(1,000건)에 걸려 일부만 모았을 때 true — 소비 UI는 반드시 알린다(조용한 잘림 금지). */
-  truncated: boolean;
-};
-
-/**
- * 신청 목록 — 커서를 서버 상한(limit=50)씩 자동 순회해 전량을 모은다.
- * 소비처 3곳(신청 관리 탭·어워드 탭·대진 스테이징)이 전부 클라이언트에서 집계·필터하므로
- * 부분 페이지는 곧 과소 집계다 — 커서 미처리 + 기본 limit 20으로 21번째 이후 신청이
- * 화면에서 통째로 누락되고 상태 칩 카운트·대기 배너도 실제보다 적게 잡혔었다.
- */
-export function useV1AdminTournamentRegistrations(tournamentId: string) {
-  const { v1Get } = useV1DataSource();
-  return useQuery({
-    queryKey: v1Keys.adminTournamentRegistrations(tournamentId),
-    queryFn: async (): Promise<V1AdminRegistrationsAll> => {
-      const items: V1AdminTournamentRegistration[] = [];
-      let cursor: string | undefined;
-      const MAX_PAGES = 20; // 20 × 50 = 1,000건 — 대회 신청 규모(정원 기반)를 크게 웃도는 안전 상한
-      for (let page = 0; page < MAX_PAGES; page += 1) {
-        const res = await v1Get<V1AdminRegistrationListPage>(
-          `/admin/tournaments/${tournamentId}/registrations`,
-          cursor ? { limit: 50, cursor } : { limit: 50 },
-        );
-        items.push(...res.items);
-        if (!res.pageInfo.hasNext || !res.pageInfo.nextCursor) {
-          return { items, truncated: false };
-        }
-        cursor = res.pageInfo.nextCursor;
-      }
-      return { items, truncated: true };
-    },
-    enabled: !!tournamentId,
-  });
-}
-
-export function useV1ConfirmPayment() {
-  const { v1Patch } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      registrationId,
-      ...body
-    }: { registrationId: string } & V1AdminConfirmPaymentPayload) =>
-      v1Patch<V1AdminTournamentRegistration>(
-        `/admin/registrations/${registrationId}/confirm-payment`,
-        body,
-      ),
-    onSuccess: (_data) => {
-      queryClient.invalidateQueries({
-        queryKey: [...v1Keys.all, 'admin', 'tournaments'],
-      });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(_data.tournamentId) });
-    },
-  });
-}
-
-export function useV1ConfirmRegistration() {
-  const { v1Patch } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      registrationId,
-      ...body
-    }: { registrationId: string } & V1AdminConfirmRegistrationPayload) =>
-      v1Patch<V1AdminTournamentRegistrationWithIdempotent>(
-        `/admin/registrations/${registrationId}/confirm`,
-        body,
-      ),
-    onSuccess: (_data) => {
-      queryClient.invalidateQueries({
-        queryKey: [...v1Keys.all, 'admin', 'tournaments'],
-      });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(_data.tournamentId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatch(_data.tournamentId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatchList() });
-    },
-  });
-}
-
-export function useV1CancelRegistrationAdmin() {
-  const { v1Patch } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      registrationId,
-      ...body
-    }: { registrationId: string } & V1AdminCancelRegistrationPayload) =>
-      v1Patch<V1AdminTournamentRegistration>(
-        `/admin/registrations/${registrationId}/cancel`,
-        body,
-      ),
-    onSuccess: (_data) => {
-      queryClient.invalidateQueries({
-        queryKey: [...v1Keys.all, 'admin', 'tournaments'],
-      });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(_data.tournamentId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatch(_data.tournamentId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatchList() });
-    },
-  });
-}
-
-/** 취소 요청 거부(잔류) — cancel_requested 상태만 허용, cancelPreviousStatus(없으면 confirmed)로 복원 */
-export function useV1RejectCancelRequest() {
-  const { v1Patch } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ registrationId }: { registrationId: string }) =>
-      v1Patch<V1AdminTournamentRegistration>(
-        `/admin/registrations/${registrationId}/reject-cancel`,
-      ),
-    onSuccess: (_data) => {
-      queryClient.invalidateQueries({
-        queryKey: [...v1Keys.all, 'admin', 'tournaments'],
-      });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(_data.tournamentId) });
-    },
-  });
-}
-
-export function useV1RosterLock() {
-  const { v1Post } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      registrationId,
-      ...body
-    }: { registrationId: string } & V1AdminRosterLockPayload) =>
-      v1Post<V1AdminTournamentRegistration>(
-        `/admin/registrations/${registrationId}/roster-lock`,
-        body,
-      ),
-    onSuccess: (_data) => {
-      queryClient.invalidateQueries({
-        queryKey: [...v1Keys.all, 'admin', 'tournaments'],
-      });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(_data.tournamentId) });
-    },
-  });
-}
-
-export function useV1RosterUnlock() {
-  const { v1Api } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (registrationId: string) =>
-      v1Api<V1AdminTournamentRegistration>(
-        `/admin/registrations/${registrationId}/roster-lock`,
-        { method: 'DELETE' },
-      ),
-    onSuccess: (_data) => {
-      queryClient.invalidateQueries({
-        queryKey: [...v1Keys.all, 'admin', 'tournaments'],
-      });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(_data.tournamentId) });
-    },
-  });
-}
-
-/** 명단 제출 마감 예외 부여 — 마감이 지나도 해당 신청 팀은 명단을 계속 수정할 수 있게 한다 */
-export function useV1RosterDeadlineOverrideGrant() {
-  const { v1Post } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (registrationId: string) =>
-      v1Post<V1AdminTournamentRegistration>(
-        `/admin/registrations/${registrationId}/roster-deadline-override`,
-      ),
-    onSuccess: (_data) => {
-      queryClient.invalidateQueries({
-        queryKey: [...v1Keys.all, 'admin', 'tournaments'],
-      });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(_data.tournamentId) });
-    },
-  });
-}
-
-/** 명단 제출 마감 예외 해제 */
-export function useV1RosterDeadlineOverrideRevoke() {
-  const { v1Api } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (registrationId: string) =>
-      v1Api<V1AdminTournamentRegistration>(
-        `/admin/registrations/${registrationId}/roster-deadline-override`,
-        { method: 'DELETE' },
-      ),
-    onSuccess: (_data) => {
-      queryClient.invalidateQueries({
-        queryKey: [...v1Keys.all, 'admin', 'tournaments'],
-      });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(_data.tournamentId) });
-    },
-  });
-}
-
-/**
- * Lazy CSV export — returns a callable function rather than auto-fetching.
- * The server returns { filename, csv } (wrapped in ApiEnvelope). Callers
- * convert `csv` to a Blob and trigger a file download.
- */
-export function useV1ExportRosterCsv(registrationId: string) {
-  const { v1Get } = useV1DataSource();
-  return useMutation({
-    mutationFn: () =>
-      v1Get<V1ExportRosterCsvResult>(
-        `/admin/registrations/${registrationId}/players/export`,
-      ),
-  });
-}
-
-/** 대회(리그) 전체 명단 CSV — 팀별 export 와 같은 lazy 방식·같은 응답 형태. */
-export function useV1ExportTournamentRosterCsv(tournamentId: string) {
-  const { v1Get } = useV1DataSource();
-  return useMutation({
-    mutationFn: () =>
-      v1Get<V1ExportRosterCsvResult>(`/admin/tournaments/${tournamentId}/players/export`),
-  });
-}
-
-/** 어드민 명단의 번호·GK 설정을 함께 저장한다. */
-export function useV1AdminUpdatePlayerSettings(registrationId: string) {
-  const { v1Patch } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ playerId, ...body }: { playerId: string; jerseyNumber: number | null; goalkeeper?: boolean }) =>
-      v1Patch(`/admin/registrations/${registrationId}/players/${playerId}/settings`, body),
-    onSuccess: () => invalidateRosterViews(queryClient, null, registrationId),
-  });
-}
-
-/**
- * 이전 대회·리그 판정 유지(MD-QA #192 ②) — 운영자가 눌러야만 적용된다.
- * 판정과 같은 캐시를 턴다(명단·선택목록·소비자 명단).
- */
-export function useV1CarryOverPlayerEligibility(registrationId?: string) {
-  const { v1Post } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ playerId, sourcePlayerId }: { playerId: string; sourcePlayerId: string }) =>
-      v1Post<V1TournamentPlayer>(`/admin/players/${playerId}/eligibility/carry-over`, { sourcePlayerId }),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'tournaments'] }),
-        ...(registrationId ? [invalidateRosterViews(queryClient, null, registrationId)] : []),
-      ]);
-    },
-  });
-}
-
-/** registrationId로 명단 캐시를 갱신해 자격 변경을 즉시 보여준다. */
-export function useV1UpdatePlayerEligibility(registrationId?: string) {
-  const { v1Patch } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      playerId,
-      ...body
-    }: { playerId: string } & V1UpdatePlayerEligibilityPayload) =>
-      v1Patch<V1TournamentPlayer>(`/admin/players/${playerId}/eligibility`, body),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: [...v1Keys.all, 'admin', 'tournaments'],
-        }),
-        // 자격 상태도 명단·선택목록에 그대로 반영되는 값이라 add/remove 와 같은 헬퍼를 쓴다 —
-        // 여기만 admin roster 키만 털면 eligible-players 와 소비자 명단 캐시가 낡는다.
-        ...(registrationId ? [invalidateRosterViews(queryClient, null, registrationId)] : []),
-      ]);
-    },
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Tournament — admin bracket hooks
-// ---------------------------------------------------------------------------
-
-export function useV1CreateGroup(tournamentId: string) {
-  const { v1Post } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1CreateGroupPayload) =>
-      v1Post<V1AdminBracketGroup>(`/admin/tournaments/${tournamentId}/groups`, body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: v1Keys.adminTournamentBracket(tournamentId),
-      });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(tournamentId) });
-    },
-  });
-}
-
-export function useV1AssignGroupTeam(tournamentId: string) {
-  const { v1Post } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1CreateGroupTeamPayload) =>
-      v1Post<V1AdminBracketGroupTeam>(`/admin/tournaments/${tournamentId}/group-teams`, body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: v1Keys.adminTournamentBracket(tournamentId),
-      });
-    },
-  });
-}
-
-export function useV1CreateBracketBye(tournamentId: string) {
-  const { v1Post } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: import('@/types/api').V1CreateBracketByePayload) =>
-      v1Post<V1AdminBracketGroupTeam>(`/admin/tournaments/${tournamentId}/byes`, body),
-    onSuccess: () => {
-      return Promise.all([
-        queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentBracket(tournamentId) }),
-        queryClient.invalidateQueries({ queryKey: v1Keys.tournament(tournamentId) }),
-      ]);
-    },
-  });
-}
-
-export function useV1CreateFixture(tournamentId: string) {
-  const { v1Post } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1CreateFixturePayload) =>
-      v1Post<V1CreateFixtureResponse>(`/admin/tournaments/${tournamentId}/fixtures`, body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: v1Keys.adminTournamentBracket(tournamentId),
-      });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(tournamentId) });
-    },
-  });
-}
-
-/**
- * 경기 일정·장소·대진 수정 (`PATCH /admin/fixtures/:id`) — 시작된 경기도 공식 결과가 없으면 `teamChangeReason` 과 함께
- * 팀을 바꾼다(옛 팀 기록이 지워진다). 공식 결과가 있으면 409 FIXTURE_RESULT_MUST_BE_VOIDED.
- *
- * `homeRegistrationId`/`awayRegistrationId`는 서버 계약상 `undefined`(필드 미전송) = 미변경,
- * `null` = 배정 해제(TBD로 되돌리기)로 갈린다(`UpdateFixtureDto`의 `@IsOptional()`은 null도
- * 통과시킨다). `V1UpdateFixturePayload`는 string만 허용해 "해제" 의도를 표현할 수 없으므로
- * 이 훅에서만 null을 얹어 확장한다.
- */
-export function useV1UpdateFixture(tournamentId: string) {
-  const { v1Patch } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      fixtureId,
-      ...body
-    }: { fixtureId: string } & Omit<V1UpdateFixturePayload, 'homeRegistrationId' | 'awayRegistrationId'> & {
-        homeRegistrationId?: string | null;
-        awayRegistrationId?: string | null;
-      }) => v1Patch<V1UpdateFixtureResult>(`/admin/fixtures/${fixtureId}`, body),
-    onSuccess: (_result, variables) => {
-      invalidateCompetitionFieldViews(queryClient, tournamentId);
-      queryClient.invalidateQueries({ queryKey: v1Keys.teamMatch(variables.fixtureId) });
-    },
-  });
-}
-
-/** 경기 삭제 (`DELETE /admin/fixtures/:id`) — 결과 있으면 409 */
-export function useV1DeleteFixture(tournamentId: string) {
-  const { v1Delete } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (fixtureId: string) => v1Delete<{ deleted: boolean }>(`/admin/fixtures/${fixtureId}`),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentBracket(tournamentId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(tournamentId) });
-    },
-  });
-}
-
-/** 조 이름·진출 팀 수 수정 (`PATCH /admin/groups/:id`) */
-export function useV1UpdateGroup(tournamentId: string) {
-  const { v1Patch } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ groupId, ...body }: { groupId: string; name?: string; advanceCount?: number }) =>
-      v1Patch<V1AdminBracketGroup>(`/admin/groups/${groupId}`, body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentBracket(tournamentId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(tournamentId) });
-      queryClient.invalidateQueries({ queryKey: ['multi-finals', tournamentId] });
-      queryClient.invalidateQueries({ queryKey: ['v1', 'public-game-records', 'schedule', tournamentId] });
-      queryClient.invalidateQueries({ queryKey: ['v1', 'public-game-records', 'match', tournamentId] });
-    },
-  });
-}
-
-/** 조 삭제 (`DELETE /admin/groups/:id`) — 팀 배정·경기 있으면 409 */
-export function useV1DeleteGroup(tournamentId: string) {
-  const { v1Delete } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (groupId: string) => v1Delete<{ deleted: boolean }>(`/admin/groups/${groupId}`),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentBracket(tournamentId) });
-    },
-  });
-}
-
-/** 조 팀 배정 해제 (`DELETE /admin/group-teams/:id`) — 해당 순위 행도 정리 */
-export function useV1RemoveGroupTeam(tournamentId: string) {
-  const { v1Delete } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (groupTeamId: string) => v1Delete<{ deleted: boolean }>(`/admin/group-teams/${groupTeamId}`),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentBracket(tournamentId) });
-    },
-  });
-}
-
-export function useV1RecalculateStandings(tournamentId: string) {
-  const { v1Post } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: () =>
-      v1Post<V1StandingsRecalculateResult>(
-        `/admin/tournaments/${tournamentId}/standings/recalculate`,
-      ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: v1Keys.adminTournamentBracket(tournamentId),
-      });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(tournamentId) });
-    },
-  });
-}
-
-export function fetchV1AdminBracket(tournamentId: string) {
-  return v1Get<V1AdminTournamentBracket>(`/admin/tournaments/${tournamentId}/bracket`);
-}
-
-export function useV1AdminBracket(tournamentId: string) {
-  const { v1Get } = useV1DataSource();
-  return useQuery({
-    queryKey: v1Keys.adminTournamentBracket(tournamentId),
-    queryFn: () => v1Get<V1AdminTournamentBracket>(`/admin/tournaments/${tournamentId}/bracket`),
-    enabled: !!tournamentId,
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Tournament — admin announcement hooks
-// ---------------------------------------------------------------------------
-
-export function useV1AdminAnnouncements(tournamentId: string) {
-  const { v1Get } = useV1DataSource();
-  return useQuery({
-    queryKey: v1Keys.adminTournamentAnnouncements(tournamentId),
-    queryFn: () =>
-      v1Get<V1AdminAnnouncementListResult>(
-        `/admin/tournaments/${tournamentId}/announcements`,
-      ),
-    enabled: !!tournamentId,
-  });
-}
-
-export function useV1CreateAnnouncement(tournamentId: string) {
-  const { v1Post } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1CreateAnnouncementPayload) =>
-      v1Post<V1AdminTournamentAnnouncement>(
-        `/admin/tournaments/${tournamentId}/announcements`,
-        body,
-      ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentAnnouncements(tournamentId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(tournamentId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(tournamentId) });
-    },
-  });
-}
-
-export function useV1UpdateAnnouncement(tournamentId: string) {
-  const { v1Patch } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      announcementId,
-      body,
-    }: {
-      announcementId: string;
-      body: V1UpdateAnnouncementPayload;
-    }) =>
-      v1Patch<V1AdminTournamentAnnouncement>(
-        `/admin/announcements/${announcementId}`,
-        body,
-      ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentAnnouncements(tournamentId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(tournamentId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(tournamentId) });
-    },
-  });
-}
-
-export function useV1PublishAnnouncement(tournamentId?: string) {
-  const { v1Patch } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (announcementId: string) =>
-      v1Patch<V1AdminTournamentAnnouncementWithIdempotent>(
-        `/admin/announcements/${announcementId}/publish`,
-      ),
-    onSuccess: () => {
-      if (tournamentId) {
-        queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentAnnouncements(tournamentId) });
-      }
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'tournaments'] });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'tournaments'] });
-    },
-  });
-}
-
-export function useV1AdminTournamentSponsors(tournamentId: string) {
-  const { v1Get } = useV1DataSource();
-  return useQuery({
-    queryKey: v1Keys.adminTournamentSponsors(tournamentId),
-    queryFn: () =>
-      v1Get<V1AdminTournamentSponsorListResult>(
-        `/admin/tournaments/${tournamentId}/sponsors`,
-      ),
-    enabled: !!tournamentId,
-  });
-}
-
-export function useV1CreateTournamentSponsor(tournamentId: string) {
-  const { v1Post } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1CreateTournamentSponsorPayload) =>
-      v1Post<V1AdminTournamentSponsor>(
-        `/admin/tournaments/${tournamentId}/sponsors`,
-        body,
-      ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentSponsors(tournamentId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(tournamentId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(tournamentId) });
-    },
-  });
-}
-
-export function useV1UpdateTournamentSponsor(tournamentId: string) {
-  const { v1Patch } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { sponsorId: string; body: V1UpdateTournamentSponsorPayload }) =>
-      v1Patch<V1AdminTournamentSponsor>(
-        `/admin/tournaments/${tournamentId}/sponsors/${input.sponsorId}`,
-        input.body,
-      ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentSponsors(tournamentId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(tournamentId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(tournamentId) });
-    },
-  });
-}
-
-export function useV1DeactivateTournamentSponsor(tournamentId: string) {
-  const { v1Post } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (sponsorId: string) =>
-      v1Post<V1AdminTournamentSponsor>(
-        `/admin/tournaments/${tournamentId}/sponsors/${sponsorId}/deactivate`,
-      ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentSponsors(tournamentId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(tournamentId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(tournamentId) });
-    },
-  });
-}
-
-// ── Team Invitations ──────────────────────────────────────────────────────────
-
-/** POST /teams/:teamId/invitations — 이메일로 팀원 초대 발송 */
-export function useV1DeleteAnnouncement(tournamentId: string) {
-  const { v1Delete } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (announcementId: string) =>
-      v1Delete<V1DeleteAnnouncementResult>(
-        `/admin/announcements/${announcementId}`,
-      ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentAnnouncements(tournamentId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(tournamentId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(tournamentId) });
-    },
   });
 }
 
@@ -5837,8 +4046,8 @@ export function useV1TeamInviteLink(teamId: string, options?: QueryOptions) {
 export function useV1WriteTeamInviteLink(teamId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ reissue }: { reissue: boolean }) =>
-      v1Post<V1TeamInviteLinkIssueResult>(`/teams/${teamId}/invite-link${reissue ? '/reissue' : ''}`),
+    mutationFn: ({ reissue, automatic }: { reissue: boolean; automatic?: boolean }) =>
+      v1Post<V1TeamInviteLinkIssueResult>(`/teams/${teamId}/invite-link${reissue ? '/reissue' : ''}`, undefined, { automatic }),
     onSuccess: (link) => {
       queryClient.setQueryData<V1TeamInviteLink>(v1Keys.teamInviteLink(teamId), link);
     },
@@ -5870,68 +4079,65 @@ export function useV1JoinTeamByInviteLink(token: string) {
   });
 }
 
-// ─── 어드민: 외부 연동 키 설정(카카오맵 REST/JS 키) ────────────────────────────
+// ─── 팀원 모집 중 팀 목록 ─────────────────────────────────────────────────────
 
-/** GET /admin/settings/integrations — 마스킹된 현재 값 + 출처(admin/env/none) 조회 */
-export function useV1AdminIntegrationSettings() {
+/** GET /teams/recruiting — /teams 가로 줄과 '모집 중' 보기. 빈 값은 쿼리에서 뺀다. */
+export function useV1RecruitingTeams(query: V1RecruitingTeamsQuery, options?: QueryOptions) {
+  const params = Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined && value !== '')) as V1RecruitingTeamsQuery;
+  return useInfiniteQuery({
+    queryKey: v1Keys.teamsRecruiting(params),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      v1Get<V1RecruitingTeamsPage>('/teams/recruiting', { ...params, ...(pageParam ? { cursor: pageParam } : {}) }),
+    // 응답에 pageInfo 가 없으면(옛 응답·다른 목록 mock) 다음 페이지가 없는 것으로 읽는다.
+    getNextPageParam: (lastPage) => (lastPage.pageInfo?.hasNext ? lastPage.pageInfo.nextCursor ?? undefined : undefined),
+    enabled: options?.enabled ?? true,
+    placeholderData: keepPreviousData,
+  });
+}
+
+// ─── 팀원 모집(운영진) ────────────────────────────────────────────────────────
+
+/** GET /teams/:teamId/recruitment — 운영 메뉴 줄과 모집 설정 시트가 읽는 값(팀장·매니저). */
+export function useV1TeamRecruitment(teamId: string, options?: QueryOptions) {
   return useQuery({
-    queryKey: v1Keys.adminIntegrationSettings(),
-    queryFn: () => v1Get<V1IntegrationSettings>('/admin/settings/integrations'),
+    queryKey: v1Keys.teamRecruitment(teamId),
+    queryFn: () => v1Get<V1TeamRecruitmentManager>(`/teams/${teamId}/recruitment`),
+    enabled: Boolean(teamId) && (options?.enabled ?? true),
   });
 }
 
-/** PATCH /admin/settings/integrations — 값 저장(빈 문자열 전달 시 해당 키 삭제 → env 폴백 복귀) */
-export function useV1UpdateIntegrationSettings() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (payload: V1UpdateIntegrationSettingsPayload) =>
-      v1Patch<V1IntegrationSettings>('/admin/settings/integrations', payload),
-    onSuccess: (data) => {
-      queryClient.setQueryData(v1Keys.adminIntegrationSettings(), data);
-    },
-  });
-}
-
-/** GET /admin/settings/reviews — 리뷰 작성 가능 기간 조회 */
-export function useV1AdminReviewPolicySettings() {
-  return useQuery({
-    queryKey: v1Keys.adminReviewPolicySettings(),
-    queryFn: () => v1Get<V1ReviewPolicySettings>('/admin/settings/reviews'),
-  });
-}
+export type V1TeamRecruitmentAction =
+  | { kind: 'start'; payload: V1SaveTeamRecruitmentPayload }
+  | { kind: 'save'; payload: V1SaveTeamRecruitmentPayload }
+  | { kind: 'close' };
 
 /**
- * PATCH /admin/settings/reviews — 작성 가능 기간 저장.
- * 마감은 저장돼 있지 않고 매 요청 시점에 계산되므로, 기간을 늘리면 직전 정책으로 마감됐던
- * 경기도 다시 열리고 줄이면 즉시 닫힌다. 후기 목록 캐시도 함께 무효화한다.
+ * 모집 시작(POST)·저장(PATCH, 마감일 바꾸기 포함)·끝내기(/close). 세 가지 모두 설정 값을 그대로 돌려주므로 그 값으로
+ * 시트를 바로 바꾸고, 팀 상세(모집 중 표시)와 팀 목록은 다시 읽게 한다.
  */
-export function useV1UpdateReviewPolicySettings() {
+export function useV1TeamRecruitmentAction(teamId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: V1UpdateReviewPolicySettingsPayload) =>
-      v1Patch<V1ReviewPolicySettings>('/admin/settings/reviews', payload),
-    onSuccess: (data) => {
-      queryClient.setQueryData(v1Keys.adminReviewPolicySettings(), data);
-      void queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'reviews'] });
+    mutationFn: (action: V1TeamRecruitmentAction) => {
+      const path = `/teams/${teamId}/recruitment`;
+      switch (action.kind) {
+        case 'start':
+          return v1Post<V1TeamRecruitmentManager>(path, action.payload);
+        case 'save':
+          return v1Patch<V1TeamRecruitmentManager>(path, action.payload);
+        case 'close':
+          return v1Post<V1TeamRecruitmentManager>(`${path}/close`);
+      }
     },
-  });
-}
-
-/** GET /admin/site-info — 공개 페이지 사업자 정보·비회원 문의 보관 기간 */
-export function useV1AdminSiteInfo() {
-  return useQuery({
-    queryKey: v1Keys.adminSiteInfo(),
-    queryFn: () => v1Get<V1AdminSiteInfo>('/admin/site-info'),
-  });
-}
-
-/** PUT /admin/site-info — 바꾼 필드만 보낸다(부분 갱신). 공개 페이지에는 ISR 주기(300초) 뒤 반영된다. */
-export function useV1UpdateSiteInfo() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (payload: V1UpdateSiteInfoPayload) => v1Put<V1AdminSiteInfo>('/admin/site-info', payload),
     onSuccess: (data) => {
-      queryClient.setQueryData(v1Keys.adminSiteInfo(), data);
+      queryClient.setQueryData(v1Keys.teamRecruitment(teamId), data);
+      void queryClient.invalidateQueries({ queryKey: v1Keys.team(teamId), exact: true });
+      void queryClient.invalidateQueries({ queryKey: v1Keys.teams() });
+    },
+    // 다른 운영진이 먼저 켜거나 끝냈으면(409) 시트가 옛 상태다 — 지금 값을 다시 읽는다.
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: v1Keys.teamRecruitment(teamId) });
     },
   });
 }
@@ -5974,72 +4180,9 @@ export function useV1PlaceSearch(query: string, options?: QueryOptions) {
   });
 }
 
-// ─── 어드민: 콘텐츠(공지/팝업) 본문 이미지 업로드 ────────────────────────────
-
-export function useV1UploadAdminContentAsset() {
-  const { v1MultipartPost } = useV1DataSource();
-  return useMutation({
-    mutationFn: (file: File) => {
-      const formData = new FormData();
-      formData.append('files', file);
-      return v1MultipartPost<V1AdminContentAsset>('/admin/content-assets', formData);
-    },
-  });
-}
-
-export function useV1DeleteAdminContentAsset() {
-  const { v1Delete } = useV1DataSource();
-  return useMutation({
-    mutationFn: (assetId: string) =>
-      v1Delete<{ assetId: string; deleted: true }>(`/admin/content-assets/${assetId}`),
-  });
-}
-
 // ─────────────────────────────────────────────────────────────────────────
 // 대회 운영(tournament-ops) 셸/보드/스태프 (Task 19 — 백엔드는 Task 18)
 // ─────────────────────────────────────────────────────────────────────────
-
-/**
- * GET /tournament-ops/tournaments/:tournamentId/operations — 운영 보드 한 페이지.
- * `refetchInterval`로 상단(현재 커서) 페이지를 주기적으로 재조회해 점진 업데이트를
- * 지원한다 — `placeholderData: keepPreviousData`가 재조회 중 목록이 빈 화면으로
- * 깜빡이는 것을 막아, 필터 입력 등 화면의 로컬 상태가 유지된다.
- */
-export function useV1TournamentOperationsBoard(
-  tournamentId: string,
-  filters?: V1TournamentOperationsBoardFilters,
-  options?: QueryOptions,
-) {
-  const { v1Get } = useV1DataSource();
-  return useQuery({
-    queryKey: v1Keys.tournamentOperationsBoard(tournamentId, filters as Record<string, unknown>),
-    queryFn: () =>
-      v1Get<V1TournamentOperationsBoardPage>(
-        `/tournament-ops/tournaments/${tournamentId}/operations`,
-        filters,
-      ),
-    enabled: Boolean(tournamentId) && (options?.enabled ?? true),
-    placeholderData: keepPreviousData,
-    refetchInterval: OPERATIONS_BOARD_POLL_INTERVAL_MS,
-  });
-}
-
-/** "더 보기" 등 일회성 다음 페이지 조회용 — 폴링 대상이 아닌 과거 페이지는 훅 없이 직접 fetchQuery로 가져온다. */
-export function fetchV1TournamentOperationsBoardPage(
-  queryClient: QueryClient,
-  tournamentId: string,
-  filters: V1TournamentOperationsBoardFilters,
-  get: typeof v1Get = v1Get,
-) {
-  return queryClient.fetchQuery({
-    queryKey: v1Keys.tournamentOperationsBoard(tournamentId, filters as Record<string, unknown>),
-    queryFn: () =>
-      get<V1TournamentOperationsBoardPage>(
-        `/tournament-ops/tournaments/${tournamentId}/operations`,
-        filters,
-      ),
-  });
-}
 
 /**
  * GET /tournament-ops/tournaments/:tournamentId/staff — 대회 전체 스태프 배정 목록.
@@ -6098,13 +4241,17 @@ export function useV1MyTournamentStaffAssignments(options?: QueryOptions) {
     staleTime: 0,
     refetchOnWindowFocus: 'always',
     refetchInterval: OPERATIONS_BOARD_POLL_INTERVAL_MS,
+    refetchIntervalInBackground: false,
   });
   useV1WindowFocusRefetch(query, enabled, 'always');
   return query;
 }
 
 /** GET /tournament-ops/tournaments/:tournamentId/fields — 필터 드롭다운용 필드/코트 목록. */
-export function useV1TournamentFields(tournamentId: string, options?: QueryOptions) {
+export function useV1TournamentFields(
+  tournamentId: string,
+  options?: QueryOptions & { refetchInterval?: number | false },
+) {
   const { v1Get } = useV1DataSource();
   const enabled = Boolean(tournamentId) && (options?.enabled ?? true);
   const query = useQuery({
@@ -6112,7 +4259,8 @@ export function useV1TournamentFields(tournamentId: string, options?: QueryOptio
     queryFn: () => v1Get<V1TournamentFieldListResponse>(`/tournament-ops/tournaments/${tournamentId}/fields`),
     enabled,
     // 다른 탭에서 추가한 필드도 운영 보드의 15초 갱신 및 화면 복귀 때 함께 읽는다.
-    refetchInterval: OPERATIONS_BOARD_POLL_INTERVAL_MS,
+    refetchInterval: options?.refetchInterval ?? OPERATIONS_BOARD_POLL_INTERVAL_MS,
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: 'always',
   });
   useV1WindowFocusRefetch(query, enabled, 'always');
@@ -6141,7 +4289,7 @@ export function useV1CreateTournamentField(tournamentId: string) {
   });
 }
 
-function invalidateCompetitionFieldViews(queryClient: QueryClient, competitionId: string) {
+export function invalidateCompetitionFieldViews(queryClient: QueryClient, competitionId: string) {
   for (const queryKey of [
     v1Keys.tournamentOperationsBoardAll(competitionId), v1Keys.tournamentOperationsFields(competitionId),
     v1Keys.adminTournamentBracket(competitionId), v1Keys.adminLeagueMatch(competitionId),
@@ -6160,6 +4308,38 @@ export function useV1RenameTournamentField(tournamentId: string) {
     mutationFn: ({ fieldId, expectedVersion, name }: { fieldId: string; expectedVersion: number; name: string }) =>
       v1Patch<V1TournamentField>(`/tournament-ops/tournaments/${tournamentId}/fields/${fieldId}`,
         { expectedVersion, name, syncAssignedFixtures: true }, idempotencyInit()),
+    onSuccess: () => { invalidateCompetitionFieldViews(queryClient, tournamentId); },
+  });
+}
+
+/** Update a registered court's name or active status. */
+export function useV1UpdateTournamentField(tournamentId: string) {
+  const { v1Patch } = useV1DataSource();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      fieldId,
+      expectedVersion,
+      name,
+      active,
+      syncAssignedFixtures,
+    }: {
+      fieldId: string;
+      expectedVersion: number;
+      name?: string;
+      active?: boolean;
+      syncAssignedFixtures?: boolean;
+    }) =>
+      v1Patch<V1TournamentField>(
+        `/tournament-ops/tournaments/${tournamentId}/fields/${fieldId}`,
+        {
+          expectedVersion,
+          ...(name !== undefined ? { name } : {}),
+          ...(active !== undefined ? { active } : {}),
+          ...(syncAssignedFixtures !== undefined ? { syncAssignedFixtures } : {}),
+        },
+        idempotencyInit(),
+      ),
     onSuccess: () => { invalidateCompetitionFieldViews(queryClient, tournamentId); },
   });
 }
@@ -6266,69 +4446,13 @@ export function useV1RevokeTournamentStaff(tournamentId: string) {
 }
 
 import type {
-  V1AddLeagueTeamPayload,
-  V1AddLeagueTeamResult,
-  V1AdminLeagueDetail,
-  V1AdminLeagueListResponse,
-  V1AdminLeagueStatusFilter,
-  V1UpdateLeagueVisibilityResult,
-  V1ChangeLeagueStatePayload,
-  V1ChangeLeagueStateResult,
-  V1AdminLeagueTeamsResponse,
-  V1CancelLeagueFixturePayload,
-  V1CancelLeagueFixtureResult,
-  V1DeleteLeagueFixturePayload,
-  V1DeleteLeagueFixtureResult,
-  V1CreateLeaguePayload,
-  V1CreateLeagueResult,
-  V1GenerateLeagueFixturesPayload,
-  V1GenerateLeagueFixturesResult,
   V1LeagueMatchesFilters,
   V1MyLeagueListResponse,
-  V1PreviewLeagueFixturesResult,
   V1PublicLeagueDetail,
   V1PublicLeagueListResponse,
   V1LeaguePlayerRecordsResponse,
   V1LeagueStandingsResponse,
-  V1RecordLeagueForfeitPayload,
-  V1RecordLeagueForfeitResult,
-  V1RegenerateLeagueFixturesPayload,
-  V1RegenerateLeagueFixturesResult,
-  V1RemoveLeagueTeamResult,
-  V1UpdateLeagueFixturePayload,
-  V1UpdateLeagueFixtureResult,
-  V1OpenLeagueRegistrationPayload,
-  V1OpenLeagueRegistrationResult,
-  V1CloseLeagueRegistrationPayload,
-  V1CloseLeagueRegistrationResult,
-  V1UpdateLeagueEntryFeePayload,
-  V1UpdateLeagueEntryFeeResult,
-  V1UpdateLeagueCoverImagePayload,
-  V1UpdateLeagueCoverImageResult,
-  V1UpdateLeagueVenuePayload,
-  V1UpdateLeagueVenueResult,
-
-  V1CreateManualLeagueFixturePayload,
-  V1CreateManualLeagueFixturesResult,
-  V1AddPreviousSeasonTeamsResult,
-  V1LinkNextSeasonResult,
-  V1NextSeasonCandidates,
-  V1UnlinkNextSeasonResult,
-
-  V1LeagueFixture,
 } from '@/types/league-match';
-import type {
-  V1CommitPromotionsPayload,
-  V1CommitPromotionsResult,
-  V1CreateLeagueSeriesPayload,
-  V1LeagueSeries,
-  V1LeagueSeriesDetail,
-  V1LeagueSeriesListItem,
-  V1PromotionPreviewResponse,
-  V1SeedSeasonPayload,
-  V1SeedSeasonResult,
-  V1UpdateLeagueSeriesPayload,
-} from '@/types/league-series';
 
 // R5: 공개 리그 목록. team-matches의 useV1TeamMatches(filters)와 동일한 형태 --
 // filters 객체 전체가 쿼리 키에 들어가 필터가 바뀌면 자동으로 새 쿼리로 취급된다.
@@ -6351,408 +4475,6 @@ export function useV1MyLeagues(options?: { enabled?: boolean }) {
     queryKey: v1Keys.myLeagues(),
     queryFn: () => v1Get<V1MyLeagueListResponse>('/league-matches/me'),
     enabled: options?.enabled,
-  });
-}
-
-/**
- * 어드민 리그 목록. q: 리그·체계 이름 부분 일치, status: 상태 칩, visibility: 공개 여부.
- * seriesId(체계 id 또는 'independent')는 API 가 계속 받지만 리그 허브 화면은 쓰지 않는다.
- */
-export function useV1AdminLeagueMatchList(filters: {
-  seriesId?: string;
-  visibility?: 'public' | 'hidden';
-  q?: string;
-  status?: V1AdminLeagueStatusFilter;
-} = {}) {
-  const { seriesId, visibility, q, status } = filters;
-  return useQuery({
-    queryKey: v1Keys.adminLeagueMatchList({ seriesId, visibility, q, status }),
-    queryFn: () =>
-      v1Get<V1AdminLeagueListResponse>('/admin/league-matches', {
-        ...(seriesId ? { seriesId } : {}),
-        ...(visibility ? { visibility } : {}),
-        ...(q ? { q } : {}),
-        ...(status ? { status } : {}),
-      }),
-  });
-}
-
-export function useV1UpdateLeagueDiscipline(leagueId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (payload: { yellowAccumulationLimit: number | null; redCardSuspensionMatches: number | null }) =>
-      v1Patch<{ leagueId: string; yellowAccumulationLimit: number | null; redCardSuspensionMatches: number | null }>(`/admin/league-matches/${leagueId}`, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatch(leagueId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(leagueId) });
-    },
-  });
-}
-
-export function useV1AdminLeagueMatch(leagueId: string) {
-  return useQuery({
-    queryKey: v1Keys.adminLeagueMatch(leagueId),
-    queryFn: () => v1Get<V1AdminLeagueDetail>(`/admin/league-matches/${leagueId}`),
-    enabled: Boolean(leagueId),
-  });
-}
-
-/** 공개 여부 변경은 관리자 운영 데이터를 보존하고 공개 읽기 캐시만 다시 확인한다. */
-export function useV1UpdateLeagueVisibility(leagueId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: { isPublic: boolean }) =>
-      v1Patch<V1UpdateLeagueVisibilityResult>(
-        `/admin/league-matches/${encodeURIComponent(leagueId)}/visibility`,
-        body,
-      ),
-    onSuccess: (result) => {
-      const fixtureIds = queryClient
-        .getQueryData<V1AdminLeagueDetail>(v1Keys.adminLeagueMatch(leagueId))
-        ?.fixtures.map((fixture) => fixture.teamMatchId) ?? [];
-      queryClient.setQueryData<V1AdminLeagueDetail>(v1Keys.adminLeagueMatch(leagueId), (current) =>
-        current ? { ...current, isPublic: result.isPublic } : current,
-      );
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatch(leagueId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatchList() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.leagueMatches() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.leagueMatch(leagueId) });
-      for (const fixtureId of fixtureIds) {
-        queryClient.invalidateQueries({ queryKey: v1Keys.teamMatch(fixtureId) });
-      }
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(leagueId) });
-      queryClient.invalidateQueries({ queryKey: ['tournament-reviews', leagueId] });
-      queryClient.invalidateQueries({ queryKey: ['tournament-reviews-me', leagueId] });
-      queryClient.invalidateQueries({ queryKey: v1Keys.myTournamentFixtures(leagueId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.home() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournaments() });
-    },
-  });
-}
-
-/** 대회 공개 여부 변경 — 리그와 같은 규칙. 관리 데이터는 그대로, 공개 읽기 캐시만 다시 확인한다. */
-export function useV1UpdateTournamentVisibility(tournamentId: string) {
-  const { v1Patch } = useV1DataSource();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: { isPublic: boolean }) =>
-      v1Patch<{ tournamentId: string; isPublic: boolean }>(
-        `/admin/tournaments/${encodeURIComponent(tournamentId)}/visibility`,
-        body,
-      ),
-    onSuccess: (result) => {
-      queryClient.setQueryData<V1Tournament>(v1Keys.adminTournament(tournamentId), (current) =>
-        current ? { ...current, isPublic: result.isPublic } : current,
-      );
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(tournamentId) });
-      // 어드민 목록은 공개 여부 필터·배지를 들고 있다 — 빈 객체 프리픽스가 모든 필터 변형을 잡는다.
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournaments() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(tournamentId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.tournaments() });
-      queryClient.invalidateQueries({ queryKey: ['tournament-reviews', tournamentId] });
-      queryClient.invalidateQueries({ queryKey: v1Keys.home() });
-    },
-  });
-}
-
-export function useV1CreateLeagueMatch() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1CreateLeaguePayload) => v1Post<V1CreateLeagueResult>('/admin/league-matches', body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatchList() });
-    },
-  });
-}
-
-export function useV1GenerateLeagueFixtures(leagueId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1GenerateLeagueFixturesPayload) =>
-      v1Post<V1GenerateLeagueFixturesResult>(`/admin/league-matches/${leagueId}/fixtures`, body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatch(leagueId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatchList() });
-    },
-  });
-}
-
-/**
- * 리그 참가 신청을 연다 — 거울에 `status='open'` + 마감을 놓는다.
- *
- * BE 는 진작에 있었는데 **이 훅이 없어 부르는 화면이 하나도 없었다**(2026-09-04 실측:
- * `open-registration` FE 호출 0건). 그래서 리그는 신청을 열 방법이 API 직접 호출뿐이었다.
- */
-export function useV1OpenLeagueRegistration(leagueId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1OpenLeagueRegistrationPayload) =>
-      v1Post<V1OpenLeagueRegistrationResult>(`/admin/league-matches/${leagueId}/open-registration`, body),
-    onSuccess: () => invalidateLeagueSurfaces(queryClient, leagueId),
-  });
-}
-
-/**
- * 리그 설정(신청 마감·참가비·대표 이미지) 변경이 비추는 화면 전부 — 어드민 상세·목록, 공개 상세(문자열 id 키는
- * `leagueMatches()` 의 빈 객체 부분일치에 안 잡혀 따로 필요), `/tournaments/:id`, 통합 목록 카드.
- */
-function invalidateLeagueSurfaces(queryClient: QueryClient, leagueId: string) {
-  queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatch(leagueId) });
-  queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatchList() });
-  queryClient.invalidateQueries({ queryKey: v1Keys.leagueMatches() });
-  queryClient.invalidateQueries({ queryKey: v1Keys.leagueMatch(leagueId) });
-  queryClient.invalidateQueries({ queryKey: v1Keys.tournament(leagueId) });
-  queryClient.invalidateQueries({ queryKey: v1Keys.tournaments() });
-}
-
-/** 리그 신청을 지금 마감한다(마감 시각을 지금으로). 다시 열기는 `useV1OpenLeagueRegistration`. */
-export function useV1CloseLeagueRegistration(leagueId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1CloseLeagueRegistrationPayload) =>
-      v1Post<V1CloseLeagueRegistrationResult>(
-        `/admin/league-matches/${encodeURIComponent(leagueId)}/close-registration`,
-        body,
-      ),
-    onSuccess: () => invalidateLeagueSurfaces(queryClient, leagueId),
-  });
-}
-
-export function useV1UpdateLeagueEntryFee(leagueId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1UpdateLeagueEntryFeePayload) =>
-      v1Patch<V1UpdateLeagueEntryFeeResult>(`/admin/league-matches/${encodeURIComponent(leagueId)}/entry-fee`, body),
-    onSuccess: () => invalidateLeagueSurfaces(queryClient, leagueId),
-  });
-}
-
-export function useV1UpdateLeagueCoverImage(leagueId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1UpdateLeagueCoverImagePayload) =>
-      v1Patch<V1UpdateLeagueCoverImageResult>(`/admin/league-matches/${encodeURIComponent(leagueId)}/cover-image`, body),
-    onSuccess: () => invalidateLeagueSurfaces(queryClient, leagueId),
-  });
-}
-
-export function useV1UpdateLeagueVenue(leagueId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1UpdateLeagueVenuePayload) =>
-      v1Patch<V1UpdateLeagueVenueResult>(`/admin/league-matches/${encodeURIComponent(leagueId)}/venue`, body),
-    onSuccess: () => invalidateLeagueSurfaces(queryClient, leagueId),
-  });
-}
-
-/**
- * 리그에 **한 경기만** 만든다(수동 대진).
- *
- * BE 는 `POST /admin/league-matches/:leagueId/fixtures/manual` 로 진작에 있었는데 **부르는
- * 화면이 없었다**(2026-09-04 실측: FE 호출 0건). 그래서 라운드로빈 일괄 생성 말고는 경기를
- * 추가할 방법이 없었다 — 우천 순연 재편성이나 대체 경기가 그래서 불가능했다.
- */
-/** 경기 추가(주차 단위) — 여러 경기를 한 트랜잭션으로 만든다. 한 경기만 보내도 같은 경로다. */
-export function useV1CreateManualLeagueFixtures(leagueId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (fixtures: V1CreateManualLeagueFixturePayload[]) =>
-      v1Post<V1CreateManualLeagueFixturesResult>(`/admin/league-matches/${leagueId}/fixtures/manual/batch`, { fixtures }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatch(leagueId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatchList() });
-    },
-  });
-}
-
-export function useV1UpdateLeagueFixture(leagueId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ teamMatchId, body }: { teamMatchId: string; body: V1UpdateLeagueFixturePayload }) =>
-      v1Patch<V1UpdateLeagueFixtureResult>(`/admin/league-matches/${leagueId}/fixtures/${teamMatchId}`, body),
-    onSuccess: (_result, variables) => {
-      invalidateCompetitionFieldViews(queryClient, leagueId);
-      queryClient.invalidateQueries({ queryKey: v1Keys.teamMatch(variables.teamMatchId) });
-    },
-  });
-}
-
-// 경기 삭제 — 취소와 같은 후처리(리그 자동 종료 가능)라 목록 캐시까지 무효화한다.
-export function useV1DeleteLeagueFixture(leagueId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ teamMatchId, body }: { teamMatchId: string; body: V1DeleteLeagueFixturePayload }) =>
-      v1Post<V1DeleteLeagueFixtureResult>(
-        `/admin/league-matches/${encodeURIComponent(leagueId)}/fixtures/${encodeURIComponent(teamMatchId)}/delete`,
-        body,
-      ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatch(leagueId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatchList() });
-    },
-  });
-}
-
-// R11(C-6): 몰수패·부전승 결과 입력 — league-match-forfeit.controller.ts(레인 G 신규 파일).
-export function useV1RecordLeagueForfeit(leagueId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ teamMatchId, body }: { teamMatchId: string; body: V1RecordLeagueForfeitPayload }) =>
-      v1Post<V1RecordLeagueForfeitResult>(`/admin/league-matches/${leagueId}/fixtures/${teamMatchId}/forfeit`, body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatch(leagueId) });
-    },
-  });
-}
-
-// R13: 참가팀 조회 — 재생성 확인 모달에서 "지금 이 팀들로 다시 만든다"를 보여주는 용도.
-export function useV1AdminLeagueTeams(leagueId: string) {
-  return useQuery({
-    queryKey: v1Keys.adminLeagueTeams(leagueId),
-    queryFn: () => v1Get<V1AdminLeagueTeamsResponse>(`/admin/league-matches/${leagueId}/teams`),
-    enabled: Boolean(leagueId),
-  });
-}
-
-// 그룹 B 감사 결함 1: 개설 후 참가팀 추가 — POST /admin/league-matches/:leagueId/teams.
-// 로스터 화면(adminLeagueTeams)과 상세(팀 수 표시)를 함께 갱신한다.
-export function useV1AddLeagueTeam(leagueId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1AddLeagueTeamPayload) =>
-      v1Post<V1AddLeagueTeamResult>(`/admin/league-matches/${leagueId}/teams`, body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueTeams(leagueId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatch(leagueId) });
-      // 목록 화면이 "참가 팀" 수를 보여주므로 팀을 더한 뒤에도 목록을 무효화한다 —
-      // 제거(useV1RemoveLeagueTeam)만 무효화하고 추가는 빼면 두 조작의 결과가 달라 보인다.
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatchList() });
-    },
-  });
-}
-
-/** 지난 시즌 팀 한 번에 넣기(독립 리그의 다음 시즌, 2026-11-03) — 팀 추가와 같은 화면들을 무효화한다. */
-export function useV1AddPreviousSeasonTeams(leagueId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (teamIds: string[]) =>
-      v1Post<V1AddPreviousSeasonTeamsResult>(`/admin/league-matches/${leagueId}/previous-season-teams`, { teamIds }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueTeams(leagueId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatch(leagueId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatchList() });
-    },
-  });
-}
-
-/**
- * 이 리그(지난 리그)의 다음 시즌으로 이을 수 있는 리그 후보 — 같은 종목의 독립 리그 중 지난 시즌이 아직 없는 것(2026-11-19).
- * `enabled` 로 '기존 리그 잇기'를 열었을 때만 부른다.
- */
-export function useV1NextSeasonCandidates(leagueId: string, enabled = true) {
-  return useQuery({
-    queryKey: v1Keys.adminLeagueNextSeasonCandidates(leagueId),
-    queryFn: () => v1Get<V1NextSeasonCandidates>(`/admin/league-matches/${encodeURIComponent(leagueId)}/next-season/candidates`),
-    enabled: Boolean(leagueId) && enabled,
-  });
-}
-
-/** 이미 만든 리그를 이 리그의 다음 시즌으로 잇는다. 양쪽 리그의 상세·목록과 공개 안내를 다시 읽는다. */
-export function useV1LinkNextSeason(leagueId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (nextLeagueId: string) =>
-      v1Post<V1LinkNextSeasonResult>(`/admin/league-matches/${encodeURIComponent(leagueId)}/next-season/link`, { nextLeagueId }),
-    onSuccess: (result) => {
-      invalidateLeagueEverywhere(queryClient, leagueId);
-      invalidateLeagueEverywhere(queryClient, result.nextSeason.leagueId);
-    },
-  });
-}
-
-/** 이어진 다음 시즌 연결을 푼다. 이미 옮겨 온 명단은 그대로 남는다. */
-export function useV1UnlinkNextSeason(leagueId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: () => v1Delete<V1UnlinkNextSeasonResult>(`/admin/league-matches/${encodeURIComponent(leagueId)}/next-season/link`),
-    onSuccess: (result) => {
-      invalidateLeagueEverywhere(queryClient, leagueId);
-      invalidateLeagueEverywhere(queryClient, result.unlinkedLeagueId);
-    },
-  });
-}
-
-// 그룹 B 감사 결함 1: 개설 후 참가팀 제거 — DELETE /admin/league-matches/:leagueId/teams/:teamId.
-// 이 팀이 낀 미확정 대진을 함께 취소하므로 대진 목록(adminLeagueMatch)도 무효화한다.
-export function useV1RemoveLeagueTeam(leagueId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (teamId: string) =>
-      v1Delete<V1RemoveLeagueTeamResult>(`/admin/league-matches/${leagueId}/teams/${teamId}`),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueTeams(leagueId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatch(leagueId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatchList() });
-    },
-  });
-}
-
-// 그룹 B 감사 결함 3: 최초 대진 생성 미리보기 — POST /admin/league-matches/:leagueId/fixtures/preview.
-// DB를 바꾸지 않으므로 캐시 무효화가 필요 없다(팀 자동구성 previewTeams와 동일 관례).
-export function useV1PreviewLeagueFixtures(leagueId: string) {
-  return useMutation({
-    mutationFn: (body: V1GenerateLeagueFixturesPayload) =>
-      v1Post<V1PreviewLeagueFixturesResult>(`/admin/league-matches/${leagueId}/fixtures/preview`, body),
-  });
-}
-
-// R12: 리그 대진 취소 — POST /admin/league-matches/:leagueId/fixtures/:teamMatchId/cancel.
-export function useV1CancelLeagueFixture(leagueId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ teamMatchId, body }: { teamMatchId: string; body: V1CancelLeagueFixturePayload }) =>
-      v1Post<V1CancelLeagueFixtureResult>(`/admin/league-matches/${leagueId}/fixtures/${teamMatchId}/cancel`, body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatch(leagueId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatchList() });
-    },
-  });
-}
-
-/**
- * 리그 상태 변경(준비 중·진행 중·보류·종료) — 상태 변경 버튼 하나가 쓴다. 보류는 리그와 경기를 공개 화면에서 숨기고
- * 종료는 공개 상세·목록·홈의 상태 표시를 바꾸므로 공개 읽기 캐시까지 다시 확인한다.
- */
-function invalidateLeagueEverywhere(queryClient: ReturnType<typeof useQueryClient>, leagueId: string) {
-  queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatch(leagueId) });
-  queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatchList() });
-  queryClient.invalidateQueries({ queryKey: v1Keys.leagueMatches() });
-  queryClient.invalidateQueries({ queryKey: v1Keys.leagueMatch(leagueId) });
-  queryClient.invalidateQueries({ queryKey: v1Keys.tournament(leagueId) });
-  queryClient.invalidateQueries({ queryKey: v1Keys.home() });
-  queryClient.invalidateQueries({ queryKey: v1Keys.tournaments() });
-}
-
-export function useV1ChangeLeagueState(leagueId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1ChangeLeagueStatePayload) =>
-      v1Post<V1ChangeLeagueStateResult>(`/admin/league-matches/${encodeURIComponent(leagueId)}/state`, body),
-    onSuccess: () => invalidateLeagueEverywhere(queryClient, leagueId),
-  });
-}
-
-// R13: 대진 재생성 — POST /admin/league-matches/:leagueId/fixtures/regenerate. 기존 대진 전부를
-// 취소하고 새로 만들므로 fixtures 목록 캐시를 통째로 무효화한다(update-fixture와 동일하게).
-export function useV1RegenerateLeagueFixtures(leagueId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1RegenerateLeagueFixturesPayload) =>
-      v1Post<V1RegenerateLeagueFixturesResult>(`/admin/league-matches/${leagueId}/fixtures/regenerate`, body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatch(leagueId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatchList() });
-    },
   });
 }
 
@@ -6799,88 +4521,5 @@ export function useV1LeagueMatchPlayerRecords(leagueId: string) {
     queryKey: v1Keys.leagueMatchPlayerRecords(leagueId),
     queryFn: () => v1Get<V1LeaguePlayerRecordsResponse>(`/league-matches/${leagueId}/player-records`),
     enabled: Boolean(leagueId),
-  });
-}
-
-
-// ── 리그 체계(시리즈) — 티어 + 시즌 + 승강 (Task 153) ────────────────────────
-
-export function useV1AdminLeagueSeriesList() {
-  return useQuery({
-    queryKey: v1Keys.adminLeagueSeriesList(),
-    queryFn: () => v1Get<{ items: V1LeagueSeriesListItem[] }>('/admin/league-series'),
-  });
-}
-
-export function useV1AdminLeagueSeries(seriesId: string) {
-  return useQuery({
-    queryKey: v1Keys.adminLeagueSeries(seriesId),
-    queryFn: () => v1Get<V1LeagueSeriesDetail>(`/admin/league-series/${seriesId}`),
-    enabled: Boolean(seriesId),
-  });
-}
-
-export function useV1CreateLeagueSeries() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1CreateLeagueSeriesPayload) => v1Post<V1LeagueSeries>('/admin/league-series', body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueSeriesList() });
-    },
-  });
-}
-
-export function useV1UpdateLeagueSeries(seriesId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1UpdateLeagueSeriesPayload) =>
-      v1Patch<V1LeagueSeries>(`/admin/league-series/${seriesId}`, body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueSeries(seriesId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueSeriesList() });
-    },
-  });
-}
-
-/** 시즌 1 시딩 — 티어별 팀 배정은 어드민 수동이다. */
-export function useV1SeedLeagueSeason(seriesId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1SeedSeasonPayload) =>
-      v1Post<V1SeedSeasonResult>(`/admin/league-series/${seriesId}/seasons/seed`, body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueSeries(seriesId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatchList() });
-    },
-  });
-}
-
-/**
- * 승강 후보 계산 (dry-run). mutation 으로 두는 이유 — 어드민이 "계산하기"를 눌렀을 때만
- * 돌아야 하고, 화면을 열 때 자동으로 계산되면 안 된다(미확정 경기가 남아 있으면 409).
- */
-export function useV1PreviewLeaguePromotions(seriesId: string) {
-  return useMutation({
-    mutationFn: (seasonNo: number) =>
-      v1Post<V1PromotionPreviewResponse>(
-        `/admin/league-series/${seriesId}/seasons/${seasonNo}/promotions/preview`,
-        {},
-      ),
-  });
-}
-
-/** 최종 승인 — 이때 비로소 다음 시즌 리그와 참가 팀이 생긴다. */
-export function useV1CommitLeaguePromotions(seriesId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ seasonNo, body }: { seasonNo: number; body: V1CommitPromotionsPayload }) =>
-      v1Post<V1CommitPromotionsResult>(
-        `/admin/league-series/${seriesId}/seasons/${seasonNo}/promotions/commit`,
-        body,
-      ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueSeries(seriesId) });
-      queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatchList() });
-    },
   });
 }

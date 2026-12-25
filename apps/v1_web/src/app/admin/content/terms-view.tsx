@@ -1,9 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { Archive, FilePlus2, Save, ScrollText, Send, ShieldCheck } from 'lucide-react';
 import {
+  AdminButton,
   AdminEmpty,
+  AdminSearchInput,
+  AdminSelect,
   AdminStatusPill,
   AdminTableSkeleton,
   AdminToasts,
@@ -17,8 +20,8 @@ import {
   useV1CreateAdminTermsVersion,
   useV1UpdateAdminTermsDraft,
   useV1UpdateAdminTermsPolicy,
-} from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+} from '@/hooks/admin/use-v1-admin-console';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { TermsDocumentBody } from '@/components/auth/terms-document-body';
 import type {
   V1AdminTermsDocument,
@@ -102,7 +105,7 @@ function documentForm(document: V1AdminTermsDocument): DocumentForm {
 // 중첩된다 — 필드도 card-surface면 카드 안에 묻혀 경계가 안 보인다(전수검수에서 발견).
 // --surface-soft 로 구분하고, disabled 는 --card-surface(더 어두움)로 바꿔 "꺼짐" 느낌을 유지한다.
 const fieldClass =
-  'min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-sm text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-[var(--card-surface)] disabled:text-[var(--text-muted)]';
+  'min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-[var(--card-surface)] disabled:text-[var(--text-muted)]';
 
 /**
  * 약관 관리 본문. /admin/terms 전용 페이지였다가 콘텐츠 허브(/admin/content)의
@@ -110,6 +113,7 @@ const fieldClass =
  * 버튼은 폼 상태와 묶여 있어 본문 상단 툴바로 옮겼다.
  */
 export function TermsView() {
+  const codeHintId = useId();
   const [search, setSearch] = useState('');
   const [context, setContext] = useState('');
   const [selectedPolicyId, setSelectedPolicyId] = useState('');
@@ -239,7 +243,7 @@ export function TermsView() {
       {
         onSuccess: () => showToast('약관 노출 설정을 저장했어요.', 'success'),
         onError: (mutationError) =>
-          showToast(extractErrorMessage(mutationError, '약관 설정 저장에 실패했어요.'), 'error'),
+          showToast(extractOperatorErrorMessage(mutationError, '약관 설정 저장에 실패했어요.'), 'error'),
       },
     );
   }
@@ -274,7 +278,7 @@ export function TermsView() {
             showToast('새 약관 정책과 첫 초안을 만들었어요.', 'success');
           },
           onError: (mutationError) =>
-            showToast(extractErrorMessage(mutationError, '새 약관 생성에 실패했어요.'), 'error'),
+            showToast(extractOperatorErrorMessage(mutationError, '새 약관 생성에 실패했어요.'), 'error'),
         },
       );
       return;
@@ -293,7 +297,7 @@ export function TermsView() {
         showToast(form.documentId ? '약관 초안을 저장했어요.' : '새 약관 버전을 만들었어요.', 'success');
       },
       onError: (mutationError) =>
-        showToast(extractErrorMessage(mutationError, '약관 버전 저장에 실패했어요.'), 'error'),
+        showToast(extractOperatorErrorMessage(mutationError, '약관 버전 저장에 실패했어요.'), 'error'),
     });
   }
 
@@ -316,50 +320,48 @@ export function TermsView() {
           showToast(status === 'published' ? '새 버전을 발행했어요.' : '약관 버전을 보관했어요.', 'success');
         },
         onError: (mutationError) =>
-          showToast(extractErrorMessage(mutationError, '상태 변경에 실패했어요.'), 'error'),
+          showToast(extractOperatorErrorMessage(mutationError, '상태 변경에 실패했어요.'), 'error'),
       },
     );
   }
 
   const editable = canWrite && (creatingPolicy || form.status === 'draft');
-  const errorMessage = isError ? extractErrorMessage(error, '약관 목록을 불러오지 못했어요.') : null;
+  const errorMessage = isError ? extractOperatorErrorMessage(error, '약관 목록을 불러오지 못했어요.') : null;
 
   return (
     <>
-      {/* '새 약관'은 폼 상태(beginCreatePolicy)와 묶여 있어 허브 헤더로 못 올라간다 — 본문 툴바로 유지. */}
-      <div className="mb-4 flex justify-end">
-        <button
-          type="button"
-          onClick={beginCreatePolicy}
-          disabled={!canWrite || saving}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-        >
-          <FilePlus2 size={17} aria-hidden="true" />
-          새 약관
-        </button>
-      </div>
-
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(300px,0.85fr)_minmax(0,1.65fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(300px,0.85fr)_minmax(0,1.65fr)]">
         <section className="min-w-0 space-y-3" aria-label="약관 정책 목록">
-          <div className="grid gap-2 sm:grid-cols-[1fr_150px]">
-            <input
-              className={fieldClass}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="정책명·코드 검색"
-              aria-label="약관 검색"
-            />
-            <select
-              className={fieldClass}
-              value={context}
-              onChange={(event) => setContext(event.target.value)}
-              aria-label="노출 위치 필터"
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">정책 목록</h2>
+            <AdminButton
+              variant="primary"
+              size="sm"
+              onClick={beginCreatePolicy}
+              disabled={!canWrite || saving}
+              icon={<FilePlus2 size={15} aria-hidden="true" />}
             >
-              <option value="">전체 위치</option>
-              {Object.entries(contextLabel).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
+              새 약관
+            </AdminButton>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-[1fr_160px]">
+            <AdminSearchInput
+              label="약관 검색"
+              placeholder="정책명·코드 검색"
+              value={search}
+              onChange={setSearch}
+              className="w-full"
+            />
+            <AdminSelect
+              hideLabel
+              ariaLabel="노출 위치 필터"
+              value={context}
+              onChange={setContext}
+              options={[
+                { value: '', label: '전체 위치' },
+                ...Object.entries(contextLabel).map(([value, label]) => ({ value, label })),
+              ]}
+            />
           </div>
           {isPending ? <AdminTableSkeleton rows={6} /> : null}
           {errorMessage ? (
@@ -368,20 +370,20 @@ export function TermsView() {
               description={errorMessage}
               // 재시도 버튼이 빈 상태 바깥에 따로 떠 있던 것을 표준 action 슬롯으로.
               action={
-                <button
-                  type="button"
+                <AdminButton
+                  variant="secondary"
+                  size="sm"
                   onClick={() => void refetch()}
-                  className="min-h-[44px] rounded-lg border border-[var(--border)] px-4 font-semibold focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                 >
                   다시 시도
-                </button>
+                </AdminButton>
               }
             />
           ) : null}
           {!isPending && !errorMessage && data?.items.length === 0 ? (
             <AdminEmpty title="등록된 약관이 없어요" description="새 약관을 만들어 주세요." />
           ) : null}
-          <div className="space-y-2">
+          <div className="divide-y divide-[var(--list-row-border)] border-y border-[var(--list-row-border)]">
             {data?.items.map((policy) => {
               const current = policy.documents.find((document) => document.documentId === policy.currentDocumentId);
               const active = !creatingPolicy && selected?.policyId === policy.policyId;
@@ -391,27 +393,27 @@ export function TermsView() {
                   key={policy.policyId}
                   onClick={() => selectPolicy(policy)}
                   className={[
-                    'w-full rounded-2xl border bg-[var(--card-surface)] p-4 text-left transition-colors',
-                    active ? 'border-blue-400 ring-2 ring-blue-100' : 'border-[var(--border)] hover:border-[var(--border-strong)]',
+                    'w-full px-3 py-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]',
+                    active ? 'bg-[var(--surface-soft)]' : 'bg-[var(--card-surface)] hover:bg-[var(--card-surface-muted)]',
                   ].join(' ')}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-[var(--text-strong)]">{policy.name}</p>
-                      <p className="mt-1 truncate text-xs text-[var(--text-muted)]">{policy.code}</p>
+                      <p className="truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">{policy.name}</p>
+                      <p className="mt-0.5 truncate text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{policy.code}</p>
                     </div>
                     <AdminStatusPill
                       status={current?.status ?? 'draft'}
                       label={current ? `${current.version} · ${statusLabel[current.status]}` : '버전 없음'}
                     />
                   </div>
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
                     {policy.placements.map((placement) => (
-                      <span key={placement.placementId} className="tm-on-tint rounded-full bg-[var(--surface-soft)] px-2 py-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                      <span key={placement.placementId} className="rounded-full border border-[var(--list-row-border)] px-2 py-0.5 text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
                         {contextLabel[placement.context]} · {requirementLabel[placement.requirement]}
                       </span>
                     ))}
-                    <span className="rounded-full bg-[var(--blue50)] px-2 py-1 text-[length:var(--font-size-caption)] text-[var(--blue700)]">
+                    <span className="rounded-full bg-[var(--blue50)] px-2 py-0.5 text-[length:var(--font-size-micro)] text-[var(--blue700)]">
                       동의 {policy.documents.reduce((sum, document) => sum + document.consentEventCount, 0).toLocaleString('ko-KR')}건
                     </span>
                   </div>
@@ -421,45 +423,52 @@ export function TermsView() {
           </div>
         </section>
 
-        <section className="min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 md:p-5" aria-label="약관 편집">
+        <section className="min-w-0 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5" aria-label="약관 편집">
           {!selected && !creatingPolicy ? (
             <AdminEmpty title="관리할 약관을 선택해 주세요" description="왼쪽 목록에서 약관을 선택하거나 새 약관을 만드세요." />
           ) : (
             <div className="space-y-6">
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border)] pb-4">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--list-row-border)] pb-4">
                 <div>
                   <div className="flex items-center gap-2">
                     <ScrollText size={19} className="text-[var(--blue700)]" aria-hidden="true" />
-                    <h2 className="text-lg font-bold text-[var(--text-strong)]">{creatingPolicy ? '새 약관 정책' : selected?.name}</h2>
+                    <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">{creatingPolicy ? '새 약관 정책' : selected?.name}</h2>
                   </div>
-                  <p className="mt-1 text-xs text-[var(--text-muted)]">발행된 본문은 감사 이력을 위해 수정할 수 없어요.</p>
+                  <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">발행한 본문은 고칠 수 없어요.</p>
                 </div>
                 {!creatingPolicy && canWrite ? (
-                  <button type="button" onClick={beginNewVersion} className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[var(--tint-blue-border)] px-3 text-sm font-semibold text-[var(--blue700)] hover:bg-[var(--blue50)]">
-                    <FilePlus2 size={15} aria-hidden="true" />
+                  <AdminButton
+                    variant="subtle"
+                    size="sm"
+                    onClick={beginNewVersion}
+                    icon={<FilePlus2 size={14} aria-hidden="true" />}
+                  >
                     새 버전
-                  </button>
+                  </AdminButton>
                 ) : null}
               </div>
 
               <div className="grid gap-3 md:grid-cols-2">
                 {creatingPolicy ? (
                   <label className="space-y-2">
-                    <span className="text-xs font-semibold text-[var(--text-body)]">정책 코드</span>
-                    <input className={fieldClass} value={newCode} onChange={(event) => setNewCode(event.target.value)} placeholder="예: signup_marketing" disabled={!canWrite} />
+                    <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">정책 코드</span>
+                    <input className={fieldClass} value={newCode} onChange={(event) => setNewCode(event.target.value)} placeholder="예: signup_marketing" disabled={!canWrite} aria-describedby={codeHintId} />
+                    <span id={codeHintId} className="block text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                      코드가 signup_marketing 이면 가입 화면의 광고성 정보 수신 동의(선택)가 돼요. 회원가입 위치는 선택으로만 둘 수 있어요.
+                    </span>
                   </label>
                 ) : null}
                 <label className="space-y-2">
-                  <span className="text-xs font-semibold text-[var(--text-body)]">관리 이름</span>
+                  <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">관리 이름</span>
                   <input className={fieldClass} value={policyName} onChange={(event) => setPolicyName(event.target.value)} disabled={!canWrite} />
                 </label>
               </div>
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-[var(--text-strong)]">노출 위치</h3>
+                  <h3 className="text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">노출 위치</h3>
                   {!creatingPolicy ? (
-                    <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+                    <label className="flex items-center gap-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                       <input type="checkbox" checked={policyActive} onChange={(event) => setPolicyActive(event.target.checked)} disabled={!canWrite} />
                       정책 활성화
                     </label>
@@ -468,34 +477,49 @@ export function TermsView() {
                 {/* 편집 중 행 추가·삭제·재정렬은 없다. 변경 가능한 위치 값으로 key를
                     만들면 select가 재마운트되어 키보드 포커스를 잃는다. */}
                 {placements.map((placement, index) => (
-                  <div key={index} className="grid gap-2 rounded-xl bg-[var(--surface-soft)] p-3 sm:grid-cols-[1fr_1fr_90px_auto] sm:items-end">
-                    <label className="space-y-1">
-                      <span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">노출 위치</span>
-                      <select className={fieldClass} value={placement.context} onChange={(event) => setPlacementContext(index, event.target.value as V1ManagedTermsContext)} disabled={!canWrite}>
-                        {Object.entries(contextLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                      </select>
+                  <div key={index} className="flex flex-wrap items-center gap-3 border-b border-[var(--list-row-border)] py-3">
+                    <AdminSelect
+                      label="노출 위치"
+                      value={placement.context}
+                      onChange={(val) => setPlacementContext(index, val as V1ManagedTermsContext)}
+                      disabled={!canWrite}
+                      options={Object.entries(contextLabel).map(([value, label]) => ({ value, label }))}
+                    />
+                    <AdminSelect
+                      label="동의 유형"
+                      value={placement.requirement}
+                      onChange={(val) => setPlacement(index, { requirement: val as V1ManagedTermsRequirement })}
+                      disabled={!canWrite}
+                      options={requirementsForContext(placement.context).map((value) => ({ value, label: requirementLabel[value] }))}
+                    />
+                    <label className="flex items-center gap-2">
+                      <span className="whitespace-nowrap text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">노출 순서</span>
+                      <input
+                        className="h-[40px] w-[72px] rounded-xl border border-transparent bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] tabular-nums transition-colors focus:border-[var(--blue500)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/15 disabled:cursor-not-allowed disabled:opacity-50"
+                        type="number"
+                        min={0}
+                        max={1000}
+                        value={placement.displayOrder}
+                        onChange={(event) => setPlacement(index, { displayOrder: Number(event.target.value) })}
+                        disabled={!canWrite}
+                      />
                     </label>
-                    <label className="space-y-1">
-                      <span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">동의 유형</span>
-                      <select className={fieldClass} value={placement.requirement} onChange={(event) => setPlacement(index, { requirement: event.target.value as V1ManagedTermsRequirement })} disabled={!canWrite}>
-                        {requirementsForContext(placement.context).map((value) => <option key={value} value={value}>{requirementLabel[value]}</option>)}
-                      </select>
-                    </label>
-                    <label className="space-y-1">
-                      <span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">노출 순서</span>
-                      <input className={fieldClass} type="number" min={0} max={1000} value={placement.displayOrder} onChange={(event) => setPlacement(index, { displayOrder: Number(event.target.value) })} disabled={!canWrite} />
-                    </label>
-                    <label className="tm-on-tint flex min-h-[44px] items-center gap-2 px-1 text-xs text-[var(--text-muted)]">
+                    <label className="tm-on-tint flex min-h-[40px] items-center gap-2 px-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                       <input type="checkbox" checked={placement.isActive} onChange={(event) => setPlacement(index, { isActive: event.target.checked })} disabled={!canWrite} />
                       노출
                     </label>
                   </div>
                 ))}
                 {!creatingPolicy && canWrite ? (
-                  <button type="button" onClick={savePolicySettings} disabled={saving} className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[var(--border)] px-3 text-sm font-semibold text-[var(--text-body)] hover:border-blue-300 disabled:opacity-50">
-                    <ShieldCheck size={15} aria-hidden="true" />
+                  <AdminButton
+                    variant="secondary"
+                    size="sm"
+                    onClick={savePolicySettings}
+                    disabled={saving}
+                    icon={<ShieldCheck size={14} aria-hidden="true" />}
+                  >
                     노출 설정 저장
-                  </button>
+                  </AdminButton>
                 ) : null}
               </div>
 
@@ -509,80 +533,94 @@ export function TermsView() {
                       key={document.documentId}
                       onClick={() => setForm(documentForm(document))}
                       className={[
-                        'shrink-0 rounded-xl border px-3 py-2 text-xs font-semibold',
-                        form.documentId === document.documentId ? 'border-blue-400 bg-[var(--blue50)] text-[var(--blue700)]' : 'border-[var(--border)] text-[var(--text-muted)]',
+                        'min-h-[44px] shrink-0 rounded-xl border px-3 py-2 text-[length:var(--font-size-caption)] font-semibold',
+                        form.documentId === document.documentId ? 'border-[var(--blue500)] bg-[var(--blue50)] text-[var(--blue700)]' : 'border-[var(--list-row-border)] text-[var(--text-muted)]',
                       ].join(' ')}
                     >
                       {document.version} · {statusLabel[document.status]} · 동의 {document.consentEventCount.toLocaleString('ko-KR')}
                     </button>
                   ))}
-                  {form.documentId === null ? <span className="shrink-0 rounded-xl bg-[var(--tint-orange)] px-3 py-2 text-xs font-semibold text-[var(--orange700)]">새 초안</span> : null}
+                  {form.documentId === null ? <span className="shrink-0 rounded-xl bg-[var(--tint-orange)] px-3 py-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--orange700)]">새 초안</span> : null}
                 </div>
               ) : null}
 
               <form className="space-y-4" onSubmit={submitDocument}>
                 <div className="grid gap-3 md:grid-cols-2">
                   <label className="space-y-2">
-                    <span className="text-xs font-semibold text-[var(--text-body)]">버전</span>
+                    <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">버전</span>
                     <input className={fieldClass} value={form.version} onChange={(event) => setForm((current) => ({ ...current, version: event.target.value }))} disabled={!editable} placeholder="v1.2" />
                   </label>
                   <label className="space-y-2">
-                    <span className="text-xs font-semibold text-[var(--text-body)]">적용 예정일</span>
+                    <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">적용 예정일</span>
                     <input className={fieldClass} type="datetime-local" value={form.effectiveAt} onChange={(event) => setForm((current) => ({ ...current, effectiveAt: event.target.value }))} disabled={!editable} />
                   </label>
                 </div>
                 <div className="grid gap-3 md:grid-cols-2">
                   <label className="space-y-2">
-                    <span className="text-xs font-semibold text-[var(--text-body)]">기존 회원 적용 시점</span>
+                    <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">기존 회원 적용 시점</span>
                     <input className={fieldClass} type="datetime-local" value={form.enforcementAt} onChange={(event) => setForm((current) => ({ ...current, enforcementAt: event.target.value }))} disabled={!editable} />
                   </label>
-                  <label className="flex min-h-[44px] items-center gap-2 self-end rounded-xl bg-[var(--surface-soft)] px-3 text-sm text-[var(--text-body)]">
+                  <label className="flex min-h-[44px] items-center gap-2 self-end rounded-xl border border-[var(--list-row-border)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-body)]">
                     <input type="checkbox" checked={form.requiresReconsent} onChange={(event) => setForm((current) => ({ ...current, requiresReconsent: event.target.checked }))} disabled={!editable} />
                     기존 동의자도 이 버전에 재동의
                   </label>
                 </div>
                 <label className="block space-y-2">
-                  <span className="text-xs font-semibold text-[var(--text-body)]">표시 제목</span>
+                  <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">표시 제목</span>
                   <input className={fieldClass} value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} disabled={!editable} />
                 </label>
                 <label className="block space-y-2">
-                  <span className="text-xs font-semibold text-[var(--text-body)]">서브 타이틀</span>
+                  <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">서브 타이틀</span>
                   <input className={fieldClass} value={form.subtitle} onChange={(event) => setForm((current) => ({ ...current, subtitle: event.target.value }))} disabled={!editable} placeholder="전체 조회에서 제목 아래에 표시할 설명" />
                 </label>
                 <label className="block space-y-2">
-                  <span className="text-xs font-semibold text-[var(--text-body)]">변경 요약</span>
+                  <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">변경 요약</span>
                   <input className={fieldClass} value={form.changeSummary} onChange={(event) => setForm((current) => ({ ...current, changeSummary: event.target.value }))} disabled={!editable} placeholder="이 버전에서 바뀐 내용을 기록해 주세요." />
                 </label>
                 <label className="block space-y-2">
-                  <span className="text-xs font-semibold text-[var(--text-body)]">약관 본문</span>
+                  <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">약관 본문</span>
                   <textarea className={`${fieldClass} min-h-[320px] resize-y py-3 leading-6`} value={form.content} onChange={(event) => setForm((current) => ({ ...current, content: event.target.value }))} disabled={!editable} />
                 </label>
 
                 {editable ? (
-                  <button type="submit" disabled={saving || !canWrite} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
-                    <Save size={16} aria-hidden="true" />
+                  <AdminButton
+                    type="submit"
+                    variant="primary"
+                    disabled={saving || !canWrite}
+                    icon={<Save size={15} aria-hidden="true" />}
+                  >
                     {creatingPolicy ? '정책과 초안 만들기' : form.documentId ? '초안 저장' : '새 버전 만들기'}
-                  </button>
+                  </AdminButton>
                 ) : null}
               </form>
 
               {!creatingPolicy && form.documentId && canWrite && form.status !== 'archived' ? (
-                <div className="space-y-3 rounded-xl border border-[var(--border)] p-3">
+                <div className="space-y-3 border-t border-[var(--list-row-border)] pt-4">
                   <label className="block space-y-2">
-                    <span className="text-xs font-semibold text-[var(--text-body)]">상태 변경 사유</span>
+                    <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">상태 변경 사유</span>
                     <input className={fieldClass} value={statusReason} onChange={(event) => setStatusReason(event.target.value)} placeholder="감사 로그에 남을 사유" />
                   </label>
                   <div className="flex flex-wrap gap-2">
                     {form.status === 'draft' ? (
-                      <button type="button" onClick={() => submitStatus('published')} disabled={saving} className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white disabled:opacity-50">
-                        <Send size={15} aria-hidden="true" />
+                      <AdminButton
+                        variant="primary"
+                        size="sm"
+                        onClick={() => submitStatus('published')}
+                        disabled={saving}
+                        icon={<Send size={14} aria-hidden="true" />}
+                      >
                         발행
-                      </button>
+                      </AdminButton>
                     ) : null}
-                    <button type="button" onClick={() => submitStatus('archived')} disabled={saving} className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[var(--border-strong)] px-4 text-sm font-semibold text-[var(--text-body)] disabled:opacity-50">
-                      <Archive size={15} aria-hidden="true" />
+                    <AdminButton
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => submitStatus('archived')}
+                      disabled={saving}
+                      icon={<Archive size={14} aria-hidden="true" />}
+                    >
                       보관
-                    </button>
+                    </AdminButton>
                   </div>
                 </div>
               ) : null}
@@ -590,13 +628,13 @@ export function TermsView() {
               {/* 미리보기 본문은 자체 스크롤 영역에 담는다. 예전에는 약관 전문을 그대로 펼쳐
                   화면 높이가 4,851px(모바일 8.7화면)까지 늘어났고, 정작 편집 폼이 위쪽 20%로
                   밀려 스크롤을 되감아야 했다(2026-08-17 로컬 실측). */}
-              <div className="rounded-2xl bg-[var(--surface-soft)] p-4">
-                <p className="tm-on-tint mb-3 text-xs font-bold text-[var(--text-muted)]">
+              <div className="rounded-2xl border border-[var(--list-row-border)] p-4">
+                <p className="mb-3 text-[length:var(--font-size-caption)] font-bold text-[var(--text-muted)]">
                   실제 본문 미리보기
                   <span className="ml-2 font-medium text-[var(--text-muted)]">{form.version || '버전 미입력'}</span>
                 </p>
                 {/* "실제"라는 라벨에 걸맞게 사용자 화면(terms-client)과 같은 컴포넌트를 그대로
-                    그린다 — 예전엔 여기만의 타이포그래피(text-sm leading-7)로 근사치를 그려
+                    그린다 — 예전엔 여기만의 타이포그래피(14px leading-7)로 근사치를 그려
                     운영자가 실화면과 다른 모습을 보고 확신하는 결함이 있었다. */}
                 <div
                   tabIndex={0}

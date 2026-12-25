@@ -87,6 +87,8 @@ const ids = {
   participantGuardFixture: '91000000-0000-4000-8000-000000000044',
   /** 다른 경기 — 남의 participantId 출처. */
   foreignFixture: '91000000-0000-4000-8000-000000000045',
+  /** 조별리그. 레드 저장만 빠진 옐로 2장이 종료 때 퇴장으로 집계되는지 본다. */
+  sendOffFixture: '91000000-0000-4000-8000-000000000048',
   hostRegistration: '91000000-0000-4000-8000-000000000050',
   opponentRegistration: '91000000-0000-4000-8000-000000000051',
 } as const;
@@ -212,6 +214,8 @@ async function endAndOfficialize(
   homeGoals: number,
   awayGoals: number,
   endPayload: Record<string, unknown> = {},
+  /** 종료 전에 홈 선수의 카드를 기록할 자리. */
+  whileLive: (recordHomeCard: (card: 'YELLOW' | 'RED', seed: string) => Promise<void>) => Promise<void> = async () => {},
 ): Promise<GameSetup> {
   const gameId = await buildTournamentGame(fixtureId);
   const home = await prisma.v1GameSide.findFirstOrThrow({ where: { gameId, sideKey: V1GameSideKey.HOME } });
@@ -234,30 +238,39 @@ async function endAndOfficialize(
   });
 
   let version = 1;
-  const appendGoal = async (sideId: string, participantId: string, seed: string, clockMs: number) => {
+  const append = async (
+    sideId: string,
+    participantId: string,
+    seed: string,
+    clockMs: number,
+    type: V1GameEventType = V1GameEventType.GOAL,
+    payload: Record<string, unknown> = {},
+  ) => {
     const token = await grantTakeover(gameId, seed);
     await games.appendEvent(authUser(ids.platformOps), gameId, `correction-goal-${seed}`, {
       expectedVersion: version,
       clientEventId: `correction-goal-${seed}`,
       takeoverToken: token,
-      type: V1GameEventType.GOAL,
+      type,
       sideId,
       participantId,
       period: 1,
       clockMs,
       occurredAt: new Date().toISOString(),
-      payload: {},
+      payload,
     });
     version += 1;
   };
   for (let i = 0; i < homeGoals; i += 1) {
     // eslint-disable-next-line no-await-in-loop
-    await appendGoal(home.id, homeScorer.id, `${fixtureId}-home-${i}`, 60_000 + i * 1000);
+    await append(home.id, homeScorer.id, `${fixtureId}-home-${i}`, 60_000 + i * 1000);
   }
   for (let i = 0; i < awayGoals; i += 1) {
     // eslint-disable-next-line no-await-in-loop
-    await appendGoal(away.id, awayScorer.id, `${fixtureId}-away-${i}`, 70_000 + i * 1000);
+    await append(away.id, awayScorer.id, `${fixtureId}-away-${i}`, 70_000 + i * 1000);
   }
+
+  await whileLive((card, seed) => append(home.id, homeScorer.id, `${fixtureId}-${seed}`, 80_000, V1GameEventType.CARD, { card }));
 
   const endToken = await grantTakeover(gameId, `end-${fixtureId}`);
   await games.executeCommand(authUser(ids.platformOps), gameId, 'end', `correction-end-${fixtureId}`, {
@@ -457,6 +470,12 @@ describe('대회 결과 정정 레인 가드', () => {
           groupId: ids.groupPhaseGroup,
           round: '조별리그',
           fixtureNumber: 2,
+        },
+        {
+          id: ids.sendOffFixture,
+          groupId: ids.groupPhaseGroup,
+          round: '조별리그',
+          fixtureNumber: 3,
         },
         {
           id: ids.carryOverFixture,
@@ -896,5 +915,32 @@ describe('대회 결과 정정 레인 가드', () => {
       });
       expect(draft.missingScorer).toBe(true);
     });
+  });
+
+  it('옐로 2장만 기록된 선수는 퇴장으로 집계되고, 고칠 때도 퇴장을 뺄 수 없다', async () => {
+    const setup = await endAndOfficialize(ids.sendOffFixture, 1, 0, {}, async (recordHomeCard) => {
+      await recordHomeCard('YELLOW', 'yellow-1');
+      // 두 번째 옐로에 이어지는 레드 저장만 실패한 상황이다.
+      await recordHomeCard('YELLOW', 'yellow-2');
+      expectHttpCode(await captureFailure(() => recordHomeCard('YELLOW', 'yellow-3')), 409, 'CARD_PLAYER_SENT_OFF');
+    });
+
+    const official = await prisma.v1GameResultParticipant.findFirstOrThrow({
+      where: { resultRevisionId: setup.officialRevisionId, participantId: setup.homeScorerId },
+    });
+    expect(official.cards).toEqual({ yellow: 2, red: 1 });
+
+    const withHomeCards = (cards: { yellow: number; red: number }) => {
+      const [home, away] = participantsOf(setup, 1, 0);
+      return { actualParticipants: [{ ...home, cards }, away] };
+    };
+    const before = await revisionCount(setup.gameId);
+    expectHttpCode(await captureFailure(() => correct(setup, withHomeCards({ yellow: 2, red: 0 }))), 422, 'RESULT_SEND_OFF_MISSING');
+    expect(await revisionCount(setup.gameId)).toBe(before);
+
+    expectHttpCode(await captureFailure(() => correct(setup, withHomeCards({ yellow: 0, red: 2 }))), 422, 'RESULT_SEND_OFF_DUPLICATED');
+
+    const corrected = await correct(setup, withHomeCards({ yellow: 1, red: 0 }));
+    expect(corrected.revisionState).toBe(V1GameResultRevisionState.DRAFT);
   });
 });

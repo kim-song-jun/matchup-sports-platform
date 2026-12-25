@@ -7,7 +7,11 @@ import { ErrorState } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { useV1ResolveChatRoom } from '@/hooks/use-v1-api';
 import { chatRoomHref } from '@/lib/chat-route';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessageUnlessGated } from '@/lib/error-message';
+
+const OPEN_FAILED_MESSAGE = '컨택 대화방을 열지 못했어요. 권한이 없거나 삭제된 컨택일 수 있어요.';
+// 게이트(휴대폰 인증·활동 정보)는 안내 창이 원인을 알려 주므로 원인 없이 다음 길만 적는다. 오류 상태를 비우면 스켈레톤에 갇힌다.
+const GATED_MESSAGE = '다시 시도하거나 채팅 목록에서 확인해 주세요.';
 
 /**
  * 옛 컨택 상세 경로(`/my/team-contacts/:contactId`) → 그 컨택의 채팅방.
@@ -29,7 +33,7 @@ export function TeamContactRedirectClient({ contactId }: { contactId: string }) 
       { targetType: 'team_contact', targetId: contactId },
       {
         onSuccess: (room) => router.replace(chatRoomHref(room.roomId, room.route)),
-        onError: (err) => setError(extractErrorMessage(err, '컨택 대화방을 열지 못했어요. 권한이 없거나 삭제된 컨택일 수 있어요.')),
+        onError: (err) => setError(extractErrorMessageUnlessGated(err, OPEN_FAILED_MESSAGE) ?? GATED_MESSAGE),
       },
     );
   }, [contactId, resolveChatRoom, router]);

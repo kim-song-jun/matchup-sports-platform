@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import type { V1FoundAccount } from '@/types/api';
 import { AccountRecoveryClient } from './account-recovery-client';
 
@@ -24,13 +26,15 @@ const hooks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/hooks/use-v1-api', () => ({
-  useV1AuthMe: () => ({ data: { user: { email: 'runner@example.com', phone: '01012345678' } }, isError: false }),
   useV1FindAccountByPhone: () => ({ mutateAsync: hooks.findAccountMutateAsync, isPending: false }),
   useV1FindAccountByEmail: () => ({ mutateAsync: hooks.findAccountByEmailMutateAsync, isPending: false }),
   useV1ResetPasswordByEmail: () => ({
     mutateAsync: hooks.resetPasswordByEmailMutateAsync,
     isPending: false,
   }),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
+  useV1AuthMe: () => ({ data: { user: { email: 'runner@example.com', phone: '01012345678' } }, isError: false }),
 }));
 
 // 카드 내부(발급·폴링)와 디커플 — 부모가 넘긴 purpose 를 드러내고 onVerified 만 직접 트리거한다.
@@ -48,6 +52,20 @@ vi.mock('@/components/auth/email-verification/email-verification-card', () => ({
     return <button type="button" onClick={() => onVerified('EMAIL-RESET-TOKEN')}>__stub_email_verify__</button>;
   },
 }));
+
+// 들어온 화면은 history 항목에 남으므로 매 시험을 새 탭으로 시작한다.
+beforeEach(() => {
+  openColdTab('/auth/find-account');
+});
+
+afterEach(() => {
+  __resetNavigationHistoryForTests();
+});
+
+/** 계정 설정의 "비밀번호 변경"으로 들어온 것처럼 연다. */
+function enterFromSettings() {
+  enterFrom('/my/settings', '/auth/find-account?mode=reset-password');
+}
 
 /** 라벨 바로 옆에 나열된 가입 수단 칩의 글자. */
 function chipsUnder(label: string): string[] {
@@ -134,8 +152,21 @@ describe('AccountRecoveryClient', () => {
     hooks.resetPasswordByEmailMutateAsync.mockResolvedValue({ ok: true });
   });
 
+  it('첫 단계의 뒤로가기는 들어온 화면(계정 충돌 안내 등)으로, 들어온 화면이 없으면 이메일 로그인으로 간다', () => {
+    const guide = '/auth/account-conflict?provider=kakao&redirect=%2Fteams%2Fnew';
+    enterFrom(guide, '/auth/find-account?redirect=%2Fteams%2Fnew');
+    const entered = render(<AccountRecoveryClient redirectPath="/teams/new" />);
+    screen.getAllByRole('link', { name: '뒤로가기' }).forEach((link) => expect(link).toHaveAttribute('href', guide));
+    entered.unmount();
+
+    openColdTab('/auth/find-account?redirect=%2Fteams%2Fnew');
+    render(<AccountRecoveryClient redirectPath="/teams/new" />);
+    screen.getAllByRole('link', { name: '뒤로가기' }).forEach((link) => expect(link).toHaveAttribute('href', '/login/email?redirect=%2Fteams%2Fnew'));
+  });
+
   it('설정에서 비밀번호 재설정으로 진입하고 인증·저장 후 설정으로 복귀한다', async () => {
-    render(<AccountRecoveryClient initialMode="reset-password" backHref="/my/settings" />);
+    enterFromSettings();
+    render(<AccountRecoveryClient initialMode="reset-password" />);
     expect(screen.getByRole('heading', { name: '가입한 이메일을 입력해 주세요' })).toBeVisible();
     screen.getAllByRole('link', { name: '뒤로가기' }).forEach((link) => expect(link).toHaveAttribute('href', '/my/settings'));
     expect(screen.getByLabelText('이메일')).toHaveValue('runner@example.com');
@@ -150,7 +181,8 @@ describe('AccountRecoveryClient', () => {
   });
 
   it('설정에서 다른 계정의 이메일을 인증해도 현재 계정 비밀번호 변경으로 처리하지 않는다', async () => {
-    render(<AccountRecoveryClient initialMode="reset-password" backHref="/my/settings" />);
+    enterFromSettings();
+    render(<AccountRecoveryClient initialMode="reset-password" />);
     enterEmail('other@example.com');
     fireEvent.click(screen.getByRole('button', { name: '__stub_email_verify__' }));
     expect(await screen.findByText('로그인한 계정의 이메일로 본인인증해 주세요.')).toBeInTheDocument();
@@ -218,6 +250,14 @@ describe('AccountRecoveryClient', () => {
     resolveLookup?.({ maskedEmail: 'old***@example.com', emailProofAvailable: true, providers: ['kakao'], hasPassword: false, withdrawalPending: false, withdrawalPendingUntil: null });
     await waitFor(() => expect(screen.getByLabelText('휴대폰 번호')).toBeVisible());
     expect(screen.queryByText('old***@example.com')).not.toBeInTheDocument();
+  });
+
+  it('번호 찾기 입력칸은 브라우저 자동 채우기와 전화 입력 형식을 받는다', () => {
+    render(<AccountRecoveryClient />);
+    findMethod('phone');
+    const phone = screen.getByLabelText('휴대폰 번호');
+    expect(phone).toHaveAttribute('type', 'tel');
+    expect(phone).toHaveAttribute('autocomplete', 'tel-national');
   });
 
   it('전화번호 조회 후 재설정으로 바꿔도 새 이메일 증명 없이 비밀번호를 저장하지 않는다', async () => {
@@ -667,6 +707,7 @@ describe('AccountRecoveryClient', () => {
       expect(screen.getByText('이메일로 인증번호를 보내 드려요. 이 번호로 찾은 계정의 이메일이어야 해요.')).toBeVisible();
       enterMailbox('Owner@Example.com');
       expect(screen.getByRole('heading', { name: '인증번호를 입력해 주세요' })).toBeVisible();
+      expect(screen.getByRole('heading', { name: '인증번호를 입력해 주세요' }).parentElement).toHaveClass('tm-signup-hero-title-only');
       expect(hooks.emailCardEmail).toBe('owner@example.com');
       expect(hooks.emailCardSubmitLabel).toBe('인증하고 보기');
       fireEvent.click(screen.getByRole('button', { name: '__stub_email_verify__' }));
@@ -985,7 +1026,8 @@ describe('AccountRecoveryClient — 이메일 재설정', () => {
     });
 
     it('설정에서 들어온 로그인 사용자는 조회 없이 바로 비밀번호 단계로 간다', async () => {
-      render(<AccountRecoveryClient initialMode="reset-password" backHref="/my/settings" />);
+      enterFromSettings();
+    render(<AccountRecoveryClient initialMode="reset-password" />);
       fireEvent.click(screen.getByRole('button', { name: '다음' }));
       fireEvent.click(screen.getByRole('button', { name: '__stub_email_verify__' }));
 

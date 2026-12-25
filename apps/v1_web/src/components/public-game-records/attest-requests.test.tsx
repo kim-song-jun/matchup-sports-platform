@@ -18,9 +18,11 @@ const pendingMock = vi.fn();
 const attestMutate = vi.fn();
 const hasSessionMock = vi.fn();
 vi.mock('@/hooks/use-v1-api', () => ({
-  useV1AuthMe: (...args: unknown[]) => meMock(...args),
   useV1PendingIdentityLinkRequests: (...args: unknown[]) => pendingMock(...args),
   useV1AttestIdentityLink: () => ({ mutate: attestMutate, isPending: false }),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
+  useV1AuthMe: (...args: unknown[]) => meMock(...args),
 }));
 // 로컬 세션 힌트가 없으면 /auth/me probe 자체를 보내지 않는다(401 소음 방지).
 vi.mock('@/lib/session-storage', () => ({

@@ -4,16 +4,12 @@ import type { ReactNode } from 'react';
 import { useMyMatchRosterTeam } from '@/components/game-roster/use-my-match-roster-team';
 import { MatchPageClient } from './match-page-client';
 
-const navigation = vi.hoisted(() => ({ search: '' }));
-const match = vi.hoisted(() => ({ unassigned: false }));
-vi.mock('next/navigation', () => ({
-  usePathname: () => '/tournaments/t1/matches/fx-1',
-  useSearchParams: () => new URLSearchParams(navigation.search),
-}));
+const match = vi.hoisted(() => ({ unassigned: false, status: 'ended' }));
 vi.mock('@/components/public-game-records/use-public-game-records', () => ({
   usePublicMatch: () => ({
     data: {
       gameId: 'g1',
+      status: match.status,
       tournamentTitle: '대회',
       scheduledAt: '2026-09-08T10:00:00.000Z',
       home: match.unassigned ? null : { registrationId: 'r1', teamId: 'team-h', teamName: '홈' },
@@ -26,15 +22,12 @@ vi.mock('@/components/public-game-records/use-public-game-records', () => ({
   }),
 }));
 vi.mock('@/components/public-game-records/match-detail-content', () => ({
-  MatchDetailContent: ({ from, afterHeader }: { from?: string; afterHeader?: ReactNode }) => (
-    <>
-      <div data-testid="detail-from">{from}</div>
-      <div data-testid="detail-after-header">{afterHeader}</div>
-    </>
+  MatchDetailContent: ({ afterHeader }: { afterHeader?: ReactNode }) => (
+    <div data-testid="detail-after-header">{afterHeader}</div>
   ),
 }));
 vi.mock('@/components/public-game-records/attest-requests', () => ({ AttestRequestsSection: () => null }));
-vi.mock('@/components/public-game-records/claim-my-record', () => ({ ClaimMyRecordSection: () => null }));
+vi.mock('@/components/public-game-records/claim-my-record', () => ({ ClaimMyRecordSection: () => <div data-testid="claim-my-record" /> }));
 vi.mock('@/components/tournaments/tournament-inquiry-section', () => ({ TournamentInquirySection: () => null }));
 // 우리 팀 판별·카드 내부는 match-team-roster-card.test.tsx 가 실제 훅으로 검증한다.
 vi.mock('@/components/game-roster/use-my-match-roster-team', () => ({
@@ -45,17 +38,6 @@ vi.mock('@/components/game-roster/match-team-roster-card', () => ({
 }));
 
 describe('MatchPageClient', () => {
-  // 경기 기록 안의 팀·다음 경기 링크에서 뒤로가면 받은 출처까지 담은 이 화면으로 돌아와야 한다.
-  it.each([
-    ['받은 출처가 있으면 그것까지 담은 현재 URL', 'from=%2Fteams%2Ft9%2Frecords', '/tournaments/t1/matches/fx-1?from=%2Fteams%2Ft9%2Frecords'],
-    ['출처가 없으면 현재 경로', '', '/tournaments/t1/matches/fx-1'],
-  ])('경기 기록 링크에 %s 를 출처로 넘긴다', (_label, search, expected) => {
-    navigation.search = search;
-    render(<MatchPageClient tournamentId="t1" fixtureId="fx-1" />);
-    expect(screen.getByTestId('detail-from')).toHaveTextContent(expected);
-    navigation.search = '';
-  });
-
   it('두 팀 id·gameId 로 우리 팀을 찾고, 우리 팀 출전 카드를 기록 헤더 바로 아래에 둔다', () => {
     render(<MatchPageClient tournamentId="t1" fixtureId="fx-1" />);
     expect(vi.mocked(useMyMatchRosterTeam)).toHaveBeenLastCalledWith({ teamIds: ['team-h', 'team-a'], gameId: 'g1', sidesUnassigned: false });
@@ -68,5 +50,18 @@ describe('MatchPageClient', () => {
     render(<MatchPageClient tournamentId="t1" fixtureId="fx-1" />);
     expect(vi.mocked(useMyMatchRosterTeam)).toHaveBeenLastCalledWith({ teamIds: [null, null], gameId: 'g1', sidesUnassigned: true });
     match.unassigned = false;
+  });
+
+  // 뛰지도 않은 경기에 "뛰었는데 내 기록이 없나요?"를 묻지 않는다 — 기록이 쓰이기 시작하는 뒤(진행 중·종료)에만 입구가 있다(리그 `shouldOfferRecordClaim` 과 같은 기준).
+  it.each([
+    ['scheduled', false],
+    ['cancelled', false],
+    ['live', true],
+    ['ended', true],
+  ])('경기 상태 %s 에서 「내 기록 연결」 입구 노출: %s', (status, shown) => {
+    match.status = status;
+    render(<MatchPageClient tournamentId="t1" fixtureId="fx-1" />);
+    expect(screen.queryByTestId('claim-my-record') !== null).toBe(shown);
+    match.status = 'ended';
   });
 });

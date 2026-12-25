@@ -29,6 +29,8 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1TournamentFields: () => ({ data: { items: [{ id: 'field-a', name: '등록 A구장', active: true }] }, isPending: false, isError: false }),
   useV1AssignFixtureField: () => ({ mutate: assignField, isPending: false }),
   useV1ClearFixtureField: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1UpdateFixture: () => ({ mutateAsync: updateFixture, isPending: false }),
   useV1DeleteFixture: () => ({ mutate: deleteFixture, isPending: false }),
 }));
@@ -151,10 +153,12 @@ describe('BracketCanvasMobile — 목록', () => {
       id: `fx-swap-${number}`, groupId: group.id, fixtureNumber: number, game: makeGame(`game-${number}`), ...bothTeams,
     }));
     const onEditFixture = vi.fn();
+    const queryClient = new QueryClient();
+    vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined);
     const { showToast } = renderMobile({
       groups: [group], fixtures: rows, slots: [], onEditFixture,
       rounds: buildBracketMobileRounds({ groups: [group], fixtures: rows, slots: [] }),
-    });
+    }, queryClient);
     fireEvent.click(card(/1번 경기/));
     const sheet = screen.getByRole('dialog', { name: /1번 경기/ });
     const controls = within(sheet).getByRole('region', { name: '조별 팀 변경·교환' });
@@ -175,8 +179,10 @@ describe('BracketCanvasMobile — 목록', () => {
 
     await act(async () => rejectSwap(new Error('교환 충돌')));
     expect(showToast).toHaveBeenCalledWith(expect.any(String), 'error');
-    expect(close).toBeEnabled();
-    expect(edit).toBeEnabled();
+    await waitFor(() => {
+      expect(within(sheet).getByRole('button', { name: '닫기' })).toBeEnabled();
+      expect(within(sheet).getByRole('button', { name: '경기 수정' })).toBeEnabled();
+    });
   });
   it('6강은 단계 전부와 부전승을 함께 보여주며 결승 카드를 누르면 실제 경기 시트를 연다', () => {
     const ids: [string, string, string, string, string] = ['six1', 'six2', 'six3', 'sixsemi', 'sixfinal'];
@@ -237,15 +243,15 @@ describe('BracketCanvasMobile — 목록', () => {
     expect(within(card(/결승 · 8번 경기/)).getByText('취소')).toBeInTheDocument();
   });
 
-  it('빠른 입력으로 확정된 칸에만 "어드민 빠른 입력"과 점수가 나온다', () => {
+  it('빠른 입력으로 확정된 칸에만 "빠른 점수 입력"과 점수가 나온다', () => {
     renderMobile();
-    expect(screen.getAllByText('어드민 빠른 입력')).toHaveLength(1);
+    expect(screen.getAllByText('빠른 점수 입력')).toHaveLength(1);
     const quick = within(card(/8강 · 3번 경기/));
-    expect(quick.getByText('어드민 빠른 입력')).toBeInTheDocument();
+    expect(quick.getByText('빠른 점수 입력')).toBeInTheDocument();
     expect(quick.getByText('2:1 (승부차기 4:3)')).toBeInTheDocument();
     expect(quick.getByText('확정')).toBeInTheDocument();
     // 대조군: 콘솔로 확정된 칸은 점수는 보이지만 빠른 입력 표시는 없다
-    expect(within(card(/8강 · 4번 경기/)).queryByText('어드민 빠른 입력')).not.toBeInTheDocument();
+    expect(within(card(/8강 · 4번 경기/)).queryByText('빠른 점수 입력')).not.toBeInTheDocument();
   });
 
   it('편집 권한이 있으면 큰 화면 안내가 보이고 구조 편집 버튼은 하나도 없다', () => {
@@ -414,7 +420,7 @@ describe('BracketCanvasMobile — 시트', () => {
     expect(screen.queryByTestId('result-actions')).not.toBeInTheDocument();
     expect(within(sheet()).getByRole('link', { name: '결과 고치기' })).toHaveAttribute(
       'href',
-      '/admin/live/t-1/records/corrections?fixtureId=fx-4',
+      '/admin/live/t-1/results?fixtureId=fx-4',
     );
   });
 

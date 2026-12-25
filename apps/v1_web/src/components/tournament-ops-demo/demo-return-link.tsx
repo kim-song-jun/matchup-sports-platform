@@ -17,7 +17,8 @@ export function rememberDemoReturnPath(pathname: string | null) {
   }
 }
 
-export function DemoReturnLink() {
+/** 체험에 들어오기 전에 보던 운영 화면 — 허용한 경로만 돌려주고 없으면 기본 운영 화면이다. */
+export function useDemoReturnHref() {
   const [href, setHref] = useState(DEFAULT_PATH);
   useEffect(() => {
     try {
@@ -27,6 +28,11 @@ export function DemoReturnLink() {
       // The default destination remains available without browser storage.
     }
   }, []);
+  return href;
+}
+
+export function DemoReturnLink() {
+  const href = useDemoReturnHref();
   const onClick = useAppBackClick(href);
   // push 하면 복귀 뒤 스와이프·하드웨어 뒤로가 방금 떠난 체험 화면으로 튄다 — 뒤로가기 규칙으로 이동한다.
   return <Link className={styles.quiet} href={href} data-demo-return data-nav-back="true" onClick={onClick}>대회 운영으로 돌아가기</Link>;

@@ -16,7 +16,8 @@ vi.mock('next/navigation', () => ({
 vi.mock('next/link', () => ({ default: ({ href, onClick, prefetch: _prefetch, ...props }: ComponentProps<'a'> & { href: string; prefetch?: boolean }) => (
   <a {...props} href={href} onClick={(event) => { onClick?.(event); if (!event.defaultPrevented) { event.preventDefault(); navigation.push(href); } }} />
 ) }));
-vi.mock('@/hooks/use-v1-api', () => ({ useV1NotificationUnreadSummary: () => ({ data: { unreadCount: 0 } }) }));
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({ useV1NotificationUnreadSummary: () => ({ data: { unreadCount: 0 } }) }));
 
 const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
 const railRule = css.match(/\.tm-match-rail-h\s*\{([^}]*)\}/)?.[1] ?? '';
@@ -34,7 +35,7 @@ function setup(kind: 'feature' | 'nearby' = 'feature', width = 372.8, cardWidth 
   const view = <MatchListPageView model={{
     ...base, matches: kind === 'feature' ? items : [{ ...items[0], id: 'main', image: null }],
     nearbyMatches: kind === 'nearby' ? items : [],
-    sports: [{ label: '수영', count: 0, active: false, href: '/matches?sportId=swimming' }],
+    sports: [{ key: 'swimming', label: '수영', count: 0, active: false, href: '/matches?sportId=swimming' }],
   }} />;
   render(fabGeometry ? <AppShellFrame>{view}</AppShellFrame> : view);
   const rail = document.querySelector<HTMLDivElement>(kind === 'feature' ? '.tm-match-rail-section .tm-match-rail-h' : '.tm-match-nearby-section .tm-match-rail-h')!;
@@ -126,10 +127,10 @@ describe('#1569 실제 개인매치 레일 focus 가시 영역', () => {
     expect(x.scroll).not.toHaveBeenCalled(); expect(navigation.push).toHaveBeenCalledWith(x.cards[1].getAttribute('href'));
   });
 
-  it.each([0, 1, 2])('키보드 Enter 카드%i의 기존 목적지와 from/필터를 유지한다', async (index) => {
+  it.each([0, 1, 2])('키보드 Enter 카드%i의 목적지는 꼬리 없는 상세 주소다', async (index) => {
     const x = setup(); await x.tabToFirst(); for (let i = 0; i < index; i += 1) await x.user.tab();
     await x.user.keyboard('{Enter}');
-    const expected = `/matches/focus-${index}?from=${encodeURIComponent('/matches?sort=latest&sportId=futsal')}`;
+    const expected = `/matches/focus-${index}`;
     expect(x.cards[index]).toHaveAttribute('href', expected); expect(navigation.push).toHaveBeenCalledWith(expected);
   });
 
@@ -190,10 +191,10 @@ describe('실제 개인매치 view와 FAB의 가시 영역', () => {
     expect(navigation.push).toHaveBeenCalledWith(x.cards[2].getAttribute('href'));
   });
 
-  it('보정된 마지막 카드 Enter/from과 기존 만들기 FAB 목적지를 유지한다', async () => {
+  it('보정된 마지막 카드 Enter와 기존 만들기 FAB 목적지를 유지한다', async () => {
     const x = setup('feature', 372.8, 276, { top: 260 }); await x.tabToFirst(); await x.user.tab(); await x.user.tab();
     x.expectFabClear(2); await x.user.keyboard('{Enter}');
-    expect(navigation.push).toHaveBeenCalledWith(`/matches/focus-2?from=${encodeURIComponent('/matches?sort=latest&sportId=futsal')}`);
+    expect(navigation.push).toHaveBeenCalledWith('/matches/focus-2');
     await x.user.click(x.fab!); expect(navigation.push).toHaveBeenLastCalledWith('/matches/new/sport');
   });
 

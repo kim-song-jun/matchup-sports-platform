@@ -5,6 +5,9 @@
 x-v1-web: &v1-web
   image: ${V1_WEB_IMAGE}
   restart: always
+  # Next 는 종료 신호를 받으면 새 연결을 막고 진행 중 요청을 끝낸 뒤 나간다. 이 값은 그 기다림의 상한이다.
+  # 다시 쓰이는 keep-alive 연결은 이미지의 deploy/runtime/http-drain-on-shutdown.cjs 가 닫으므로 처리 중 요청만 기다린다. Docker 기본값(10초)은 느린 서버 렌더를 자를 수 있어 30초로 둔다.
+  stop_grace_period: 30s
   environment:
     NEXT_PUBLIC_API_URL: /api/v1
     NEXT_PUBLIC_KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID:-}
@@ -12,6 +15,8 @@ x-v1-web: &v1-web
     NEXT_PUBLIC_KAKAO_REDIRECT_URI: ${KAKAO_REDIRECT_URI:-}
     NEXT_PUBLIC_KAKAO_SCOPE: ${KAKAO_SCOPE:-}
     ANDROID_APP_LINKS_SHA256_CERT_FINGERPRINTS: ${ANDROID_APP_LINKS_SHA256_CERT_FINGERPRINTS:-}
+    # IndexNow 키 파일(/<키>.txt)의 내용. 공개 값이다. 비워 두면 키 파일이 열리지 않는다(alpha 도 비운다).
+    INDEXNOW_KEY: ${INDEXNOW_KEY:-}
     INTERNAL_API_ORIGIN: ${V1_INTERNAL_API_ORIGIN:-http://v1_api:8121}
     HOSTNAME: 0.0.0.0
     PORT: 3013
@@ -24,46 +29,18 @@ x-v1-web: &v1-web
   depends_on:
     v1_api:
       condition: service_healthy
+  # busybox wget 으로 본다 — node 를 띄우면 검사마다 CPU 0.3초 가까이 든다. start_interval 은 시작 뒤 start_period 동안만 쓰여 새 컨테이너가 바로 healthy 가 된다.
+  # 값을 바꾸면 deploy/web-replicas-common.sh 의 대기 예산과 맞춘다(scripts/qa/test-web-pair-config.sh 가 판정과 함께 확인한다).
   healthcheck:
-    test:
-      [
-        "CMD",
-        "node",
-        "-e",
-        "fetch('http://127.0.0.1:3013/landing').then((res) => { if (!res.ok) throw new Error('v1 web health ' + res.status); }).catch(() => process.exit(1));",
-      ]
-    interval: 10s
+    test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:3013/landing"]
+    interval: 30s
     timeout: 5s
-    retries: 12
-    start_period: 20s
+    retries: 4
+    start_period: 30s
+    start_interval: 2s
 
 services:
-  v1_postgres:
-    image: postgres:16-alpine
-    container_name: teameet_v1_postgres
-    restart: always
-    command: >
-      postgres
-      -c shared_buffers=128MB
-      -c effective_cache_size=384MB
-      -c max_connections=100
-      -c work_mem=4MB
-    environment:
-      POSTGRES_USER: ${V1_DB_USER:-teameet_v1}
-      POSTGRES_PASSWORD: ${V1_DB_PASSWORD:-${DB_PASSWORD}}
-      POSTGRES_DB: ${V1_DB_NAME:-teameet_v1}
-    volumes:
-      - v1_postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${V1_DB_USER:-teameet_v1} -d ${V1_DB_NAME:-teameet_v1}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    deploy:
-      resources:
-        limits:
-          memory: 1G
-
+  # 운영 DB 는 RDS 라 이 파일에는 DB 컨테이너가 없다. alpha 의 DB 컨테이너(v1_postgres)는 docker-compose.alpha.yml 에 있다.
   v1_uploads_init:
     image: ${V1_API_IMAGE}
     user: 0:0
@@ -86,15 +63,13 @@ services:
     volumes:
       - v1_uploads_data:/app/apps/v1_api/uploads
     environment:
-      # DB 접속 대상을 변수로 뺀다 — 기본값이 v1_postgres 라 미설정 시 지금과 완전히 동일하게
-      # 동작한다(alpha 도 이 파일을 베이스로 로드하므로 기본값 유지가 필수다).
+      # 호스트는 런타임 .env 의 V1_DB_HOST(RDS)이고 대신 쓸 기본값은 없다. 비어 있으면 deploy-prod.sh 가
+      # 컨테이너를 건드리기 전에 멈춘다. alpha 는 오버레이가 이 값을 같은 호스트의 v1_postgres 로 다시 정한다.
+      # (`:?` 를 쓰지 않는 이유: compose 는 파일마다 따로 보간해서 오버레이가 덮어써도 alpha 가 실패한다.)
       #
-      # 비밀번호를 V1_DB_APP_PASSWORD 로 따로 둔 이유: V1_DB_PASSWORD 는 바로 위
-      # v1_postgres 컨테이너의 POSTGRES_PASSWORD 로도 쓰인다. RDS 로 옮기면서 그 값을
-      # RDS 비밀번호로 바꾸면, 데이터 디렉터리가 이미 초기화된 로컬 컨테이너는 옛 비밀번호를
-      # 유지한 채 접속 문자열만 바뀌어 인증에 실패한다(2026-08-03 실제로 이 상태를 만들 뻔했다).
-      # 앱이 무엇으로 접속하는지와 로컬 컨테이너가 무엇으로 초기화됐는지는 별개 값이어야 한다.
-      DATABASE_URL: postgresql://${V1_DB_USER:-teameet_v1}:${V1_DB_APP_PASSWORD:-${V1_DB_PASSWORD:-${DB_PASSWORD}}}@${V1_DB_HOST:-v1_postgres}:5432/${V1_DB_NAME:-teameet_v1}
+      # 앱 접속 비밀번호는 V1_DB_APP_PASSWORD 로 따로 받는다 — V1_DB_PASSWORD 는 alpha DB 컨테이너가
+      # 처음 초기화될 때의 비밀번호라, 둘을 한 값으로 묶으면 바꾸는 순간 이미 초기화된 쪽 인증이 깨진다.
+      DATABASE_URL: postgresql://${V1_DB_USER:-teameet_v1}:${V1_DB_APP_PASSWORD:-${V1_DB_PASSWORD:-${DB_PASSWORD}}}@${V1_DB_HOST:-}:5432/${V1_DB_NAME:-teameet_v1}
       JWT_SECRET: ${V1_JWT_SECRET:-${JWT_SECRET}}
       V1_SESSION_SECRET: ${V1_SESSION_SECRET:-${V1_JWT_SECRET:-${JWT_SECRET}}}
       FRONTEND_URL: ${FRONTEND_URL:-https://teameet.co.kr}
@@ -107,16 +82,24 @@ services:
       SOLAPI_API_KEY: ${SOLAPI_API_KEY:-}
       SOLAPI_API_SECRET: ${SOLAPI_API_SECRET:-}
       SOLAPI_SENDER_NUMBER: ${SOLAPI_SENDER_NUMBER:-}
+      # 카카오 알림톡(일정 확정·변경 알림의 푸시 대체). 비면 알림톡만 꺼진다 — docs/ops/kakao-alimtalk.md
+      SOLAPI_KAKAO_PF_ID: ${SOLAPI_KAKAO_PF_ID:-}
+      SOLAPI_KAKAO_TEMPLATE_DAY_BEFORE: ${SOLAPI_KAKAO_TEMPLATE_DAY_BEFORE:-}
+      SOLAPI_KAKAO_TEMPLATE_FIXTURE_SCHEDULE: ${SOLAPI_KAKAO_TEMPLATE_FIXTURE_SCHEDULE:-}
       SMS_PROVIDER: ${SMS_PROVIDER:-solapi}
       GABIA_SMS_ID: ${GABIA_SMS_ID:-}
       GABIA_API_KEY: ${GABIA_API_KEY:-}
       GABIA_SENDER_NUMBER: ${GABIA_SENDER_NUMBER:-}
+      # GA4 user_id 로 쓰는 회원 가명 식별값(GET /auth/me 의 analyticsUserId). 스위치가 정확히 "true" 이고
+      # 키가 32자 이상일 때만 값이 나가고, 아니면 null 이라 웹은 user_id 를 보내지 않는다.
+      GA_USER_ID_ENABLED: ${GA_USER_ID_ENABLED:-false}
+      GA_USER_ID_SECRET: ${GA_USER_ID_SECRET:-}
       # SES 이메일 발송. 자격증명은 인스턴스 IAM 역할에 맡기고 리전/발신주소만 준다.
       # 둘 중 하나라도 비면 실제 이메일 인증 요청은 설정 오류를 반환한다.
       SES_REGION: ${SES_REGION:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
       API_PORT: 8121
-      V1_FLEXIBLE_BRACKETS_ENABLED: ${V1_FLEXIBLE_BRACKETS_ENABLED:-false}
+      V1_FLEXIBLE_BRACKETS_ENABLED: ${V1_FLEXIBLE_BRACKETS_ENABLED:-true}
       V1_FLEXIBLE_BRACKET_TOURNAMENT_IDS: ${V1_FLEXIBLE_BRACKET_TOURNAMENT_IDS:-}
       NODE_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -124,6 +107,10 @@ services:
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       V1_PUSH_ENVIRONMENT: ${V1_PUSH_ENVIRONMENT:-production}
+      # 경기 상태가 바뀌면 위젯·아이폰 실시간 카드에 푸시를 보낸다(10초 주기). 메모리로 중복을 막는 작업이라 v1_api 한 곳에만 둔다.
+      V1_WIDGET_PUSH_ENABLED: ${V1_WIDGET_PUSH_ENABLED:-true}
+      # 법무가 광고 고정 틀을 확인한 뒤에만 true(광고 캠페인 실발송). 워커도 같은 값을 본다.
+      PUSH_AD_TEMPLATE_APPROVED: ${PUSH_AD_TEMPLATE_APPROVED:-false}
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
       FIREBASE_CLIENT_EMAIL: ${FIREBASE_CLIENT_EMAIL:-}
       FIREBASE_PRIVATE_KEY: ${FIREBASE_PRIVATE_KEY:-}
@@ -145,20 +132,15 @@ services:
       options:
         max-size: "10m"
         max-file: "5"
+    # 간격·명령 방식은 위 x-v1-web 건강검사와 같다.
     healthcheck:
-      test:
-        [
-          "CMD",
-          "node",
-          "-e",
-          "fetch('http://127.0.0.1:8121/api/v1/health').then(async (res) => { if (!res.ok) throw new Error('v1 api health ' + res.status); const json = await res.json(); if (!json?.data?.checks?.db) throw new Error('v1 api health degraded'); }).catch(() => process.exit(1));",
-        ]
-      interval: 10s
+      test: ["CMD-SHELL", "wget -q -T 4 -O - http://127.0.0.1:8121/api/v1/health | grep -qF '\"db\":true'"]
+      interval: 30s
       timeout: 5s
-      retries: 12
-      start_period: 20s
-    # v1_postgres 에 의존하지 않는다 — 운영 DB 는 RDS 라 이 컨테이너는 앱이 접속하는 대상이 아니다.
-    # 로컬 DB 를 쓰는 환경(alpha)은 오버레이가 의존을 다시 건다.
+      retries: 4
+      start_period: 30s
+      start_interval: 2s
+    # DB 컨테이너를 쓰는 alpha 는 오버레이가 v1_postgres 의존을 더한다.
     depends_on:
       v1_uploads_init:
         condition: service_completed_successfully
@@ -177,15 +159,19 @@ services:
     # 워커는 진행 중 일감을 20초까지 기다린 뒤 임대를 풀어서, 기본 10초면 풀기 전에 SIGKILL 을 받는다.
     stop_grace_period: 30s
     environment:
-      DATABASE_URL: postgresql://${V1_DB_USER:-teameet_v1}:${V1_DB_APP_PASSWORD:-${V1_DB_PASSWORD:-${DB_PASSWORD}}}@${V1_DB_HOST:-v1_postgres}:5432/${V1_DB_NAME:-teameet_v1}
+      # v1_api 와 같은 규칙(위 주석).
+      DATABASE_URL: postgresql://${V1_DB_USER:-teameet_v1}:${V1_DB_APP_PASSWORD:-${V1_DB_PASSWORD:-${DB_PASSWORD}}}@${V1_DB_HOST:-}:5432/${V1_DB_NAME:-teameet_v1}
       NODE_ENV: production
       WORKER_PORT: ${WORKER_PORT:-8122}
       FRONTEND_URL: ${FRONTEND_URL:-https://teameet.co.kr}
       SLACK_INQUIRY_WEBHOOK_URL: ${SLACK_INQUIRY_WEBHOOK_URL:-}
+      # 하루 한 번 바뀐 공개 주소를 IndexNow 로 알린다. 운영(V1_PUSH_ENVIRONMENT=production)에서만 돌고, 비어 있으면 꺼지며 경고 로그를 남긴다.
+      INDEXNOW_KEY: ${INDEXNOW_KEY:-}
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       V1_PUSH_ENVIRONMENT: ${V1_PUSH_ENVIRONMENT:-production}
+      PUSH_AD_TEMPLATE_APPROVED: ${PUSH_AD_TEMPLATE_APPROVED:-false}
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
       FIREBASE_CLIENT_EMAIL: ${FIREBASE_CLIENT_EMAIL:-}
       FIREBASE_PRIVATE_KEY: ${FIREBASE_PRIVATE_KEY:-}
@@ -202,23 +188,32 @@ services:
       APPLE_SIGN_IN_TEAM_ID: ${APPLE_SIGN_IN_TEAM_ID:-}
       APPLE_SIGN_IN_PRIVATE_KEY: ${APPLE_SIGN_IN_PRIVATE_KEY:-}
       APPLE_SIGN_IN_TOKEN_ENCRYPTION_KEY: ${APPLE_SIGN_IN_TOKEN_ENCRYPTION_KEY:-}
+      # 광고 동의 2년 확인 안내의 문자 보충(푸시가 닿지 않을 때). 플래그가 "true" 일 때만 보내고, 공급자·키는 v1_api 와 같다.
+      MARKETING_RECONFIRM_SMS_ENABLED: ${MARKETING_RECONFIRM_SMS_ENABLED:-false}
+      SMS_PROVIDER: ${SMS_PROVIDER:-solapi}
+      SOLAPI_API_KEY: ${SOLAPI_API_KEY:-}
+      SOLAPI_API_SECRET: ${SOLAPI_API_SECRET:-}
+      SOLAPI_SENDER_NUMBER: ${SOLAPI_SENDER_NUMBER:-}
+      # 카카오 알림톡(경기 전날·일정 알림의 푸시 대체). 비면 알림톡만 꺼진다 — docs/ops/kakao-alimtalk.md
+      SOLAPI_KAKAO_PF_ID: ${SOLAPI_KAKAO_PF_ID:-}
+      SOLAPI_KAKAO_TEMPLATE_DAY_BEFORE: ${SOLAPI_KAKAO_TEMPLATE_DAY_BEFORE:-}
+      SOLAPI_KAKAO_TEMPLATE_FIXTURE_SCHEDULE: ${SOLAPI_KAKAO_TEMPLATE_FIXTURE_SCHEDULE:-}
+      GABIA_SMS_ID: ${GABIA_SMS_ID:-}
+      GABIA_API_KEY: ${GABIA_API_KEY:-}
+      GABIA_SENDER_NUMBER: ${GABIA_SENDER_NUMBER:-}
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "5"
+    # 간격·명령 방식은 위 x-v1-web 건강검사와 같다. status 가 아니라 deploymentStatus 를 본다(prod-release-common.sh 의 check_prod_health_contract 주석).
     healthcheck:
-      test:
-        [
-          "CMD",
-          "node",
-          "-e",
-          "fetch('http://127.0.0.1:${WORKER_PORT:-8122}/api/v1/game-operations-worker/health').then(async (res) => { const json = await res.json(); const status = json?.data?.deploymentStatus ?? json?.deploymentStatus; if (!res.ok || status !== 'healthy') throw new Error('game operations worker health ' + res.status + ' deploymentStatus=' + status); }).catch(() => process.exit(1));",
-        ]
-      interval: 10s
+      test: ["CMD-SHELL", "wget -q -T 4 -O - http://127.0.0.1:${WORKER_PORT:-8122}/api/v1/game-operations-worker/health | grep -qF '\"deploymentStatus\":\"healthy\"'"]
+      interval: 30s
       timeout: 5s
-      retries: 12
-      start_period: 20s
+      retries: 4
+      start_period: 30s
+      start_interval: 2s
     deploy:
       resources:
         limits:
@@ -279,6 +274,14 @@ services:
       - ./nginx-live/web:/etc/nginx/teameet-web:ro
       - ./certbot/conf:/etc/letsencrypt
       - ./certbot/www:/var/www/certbot
+    # 접속·오류 로그는 이 json-file 에만 쌓인다. 날마다 S3 로 옮기므로(docs/ops/nginx-logs.md) 서버에는 100MB × 5개만 둔다 —
+    # 봇이 많던 때(하루 약 130MB) 기준으로 약 4일이라, 보관 타이머가 며칠 실패해도 다음 실행이 채울 수 있다.
+    # 이 값을 바꾸면 다음 배포가 nginx 컨테이너를 다시 만들고, 그날 00:00 KST 부터의 로그는 S3 에 가기 전에 사라진다.
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "5"
     depends_on:
       v1_web:
         condition: service_healthy
@@ -290,7 +293,6 @@ services:
           memory: 256M
 
 volumes:
-  v1_postgres_data:
   v1_uploads_data:
   v1_web_image_cache:
   v1_web_b_image_cache:

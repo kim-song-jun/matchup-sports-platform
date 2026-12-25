@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { TournamentImagesField } from './tournament-images-field';
 
 describe('TournamentImagesField 상세 이미지 설명', () => {
-  it('표시 상태를 전환해도 연결된 안내가 한글 어절과 긴 단어의 줄바꿈을 지원한다', () => {
+  it('표시 중에는 설명 줄이 없고, 숨기면 연결된 안내가 한글 어절과 긴 단어의 줄바꿈을 지원한다', () => {
     function Form() {
       const [visible, setVisible] = useState(true);
       return <TournamentImagesField coverImageUrl={null} listImageUrl={null} showDetailImage={visible}
@@ -12,9 +12,9 @@ describe('TournamentImagesField 상세 이미지 설명', () => {
     }
     render(<Form />);
     const toggle = screen.getByRole('switch', { name: '상세 이미지 표시' });
-    const shown = screen.getByText(/상세 이미지가 없으면 목록 이미지를 사용하고/);
-    expect(toggle).toHaveAccessibleDescription(/상세 이미지가 없으면 목록 이미지를 사용하고/);
-    expect(shown).toHaveStyle({ wordBreak: 'keep-all', overflowWrap: 'anywhere' });
+    expect(screen.getByText('선택이에요. 없으면 종목 기본 이미지가 들어가요.')).toBeInTheDocument();
+    expect(screen.queryByText(/상세 이미지가 없으면 목록 이미지를 사용하고/)).toBeNull();
+    expect(toggle).not.toHaveAccessibleDescription();
 
     fireEvent.click(toggle);
     const hidden = screen.getByText(/상세에서 기본 이미지와 이미지 영역을 모두 숨겨요/);

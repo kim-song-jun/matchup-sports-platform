@@ -1,7 +1,15 @@
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { CreateLeagueMatchDto, UpdateLeagueVisibilityDto } from './league-match.dto';
+import {
+  ApplyLeagueTemplateDto,
+  CreateLeagueMatchDto,
+  CreateManualLeagueFixtureDto,
+  PreviewLeagueTemplateDto,
+  UpdateLeagueDisciplineDto,
+  UpdateLeagueFixtureDto,
+  UpdateLeagueVisibilityDto,
+} from './league-match.dto';
 import { createGlobalValidationPipe } from '../../common/global-validation-pipe';
 
 const valid = {
@@ -95,5 +103,157 @@ describe('UpdateLeagueVisibilityDto', () => {
       status: 400,
       response: { code: 'VALIDATION_ERROR' },
     });
+  });
+});
+
+describe('team foul threshold on league DTOs', () => {
+  const create = (teamFoulThreshold: unknown) => plainToInstance(CreateLeagueMatchDto, { ...valid, regionId: 'region-busan-jung', teamFoulThreshold });
+  const discipline = (body: object) => plainToInstance(UpdateLeagueDisciplineDto, body);
+  const on = async (dto: object) => (await validate(dto as never)).filter((error) => error.property === 'teamFoulThreshold');
+
+  it.each([1, 5, 7, 20])('accepts %p when creating and when editing', async (value) => {
+    expect(await on(create(value))).toHaveLength(0);
+    expect(await on(discipline({ teamFoulThreshold: value }))).toHaveLength(0);
+  });
+
+  it('accepts omission and null (default 5) on both DTOs', async () => {
+    expect(await on(create(undefined))).toHaveLength(0);
+    expect(await on(create(null))).toHaveLength(0);
+    expect(await on(discipline({}))).toHaveLength(0);
+    expect(await on(discipline({ teamFoulThreshold: null }))).toHaveLength(0);
+  });
+
+  it.each([0, -1, 21, 2.5, '5', true])('rejects %p on both DTOs', async (value) => {
+    expect((await on(create(value))).length).toBeGreaterThan(0);
+    expect((await on(discipline({ teamFoulThreshold: value }))).length).toBeGreaterThan(0);
+  });
+
+  it('lets the edit DTO carry only the team foul threshold (suspension fields stay untouched)', async () => {
+    const dto = discipline({ teamFoulThreshold: 6 });
+    expect(await validate(dto)).toHaveLength(0);
+    expect(dto.yellowAccumulationLimit).toBeUndefined();
+    expect(dto.redCardSuspensionMatches).toBeUndefined();
+  });
+});
+
+describe('showTeamFouls on league DTOs', () => {
+  const create = (showTeamFouls: unknown) => plainToInstance(CreateLeagueMatchDto, { ...valid, regionId: 'region-busan-jung', showTeamFouls });
+  const discipline = (body: object) => plainToInstance(UpdateLeagueDisciplineDto, body);
+  const on = async (dto: object) => (await validate(dto as never)).filter((error) => error.property === 'showTeamFouls');
+
+  it.each([true, false])('accepts the boolean %p when creating and when editing', async (value) => {
+    expect(await on(create(value))).toHaveLength(0);
+    expect(await on(discipline({ showTeamFouls: value }))).toHaveLength(0);
+  });
+
+  it('accepts omission (create = on, edit = keep)', async () => {
+    expect(await on(create(undefined))).toHaveLength(0);
+    expect(await on(discipline({}))).toHaveLength(0);
+  });
+
+  it.each([null, 'false', 0, 1])('rejects the non-boolean %p on both DTOs (the column is NOT NULL)', async (value) => {
+    expect((await on(create(value))).length).toBeGreaterThan(0);
+    expect((await on(discipline({ showTeamFouls: value }))).length).toBeGreaterThan(0);
+  });
+
+  it('lets the edit DTO carry only the display switch (suspension fields and threshold stay untouched)', async () => {
+    const dto = discipline({ showTeamFouls: false });
+    expect(await validate(dto)).toHaveLength(0);
+    expect(dto.yellowAccumulationLimit).toBeUndefined();
+    expect(dto.redCardSuspensionMatches).toBeUndefined();
+    expect(dto.teamFoulThreshold).toBeUndefined();
+  });
+});
+
+describe('ApplyLeagueTemplateDto & PreviewLeagueTemplateDto (Wave 15)', () => {
+  const pipe = createGlobalValidationPipe();
+  const regA = 'd8168000-0000-4000-8000-000000000101';
+  const regB = 'd8168000-0000-4000-8000-000000000102';
+
+  it('accepts omitted or null schedule, legs 1..4, fixtureCount 1..300, and nullable UUID registrationIds', async () => {
+    await expect(
+      pipe.transform(
+        {
+          teamCount: 4,
+          legs: 3,
+          fixtureCount: 15,
+          registrationIds: [regA, null, regB, null],
+        },
+        { type: 'body', metatype: ApplyLeagueTemplateDto },
+      ),
+    ).resolves.toMatchObject({
+      teamCount: 4,
+      legs: 3,
+      fixtureCount: 15,
+      registrationIds: [regA, null, regB, null],
+    });
+
+    await expect(
+      pipe.transform(
+        { teamCount: 4, legs: 4, schedule: null },
+        { type: 'body', metatype: ApplyLeagueTemplateDto },
+      ),
+    ).resolves.toMatchObject({ teamCount: 4, legs: 4, schedule: null });
+  });
+
+  it('validates nested schedule when schedule IS provided and rejects out-of-range legs/fixtureCount/bad registrationIds', async () => {
+    await expect(
+      pipe.transform(
+        { teamCount: 4, legs: 1, schedule: { dates: [], time: '99:99' } },
+        { type: 'body', metatype: ApplyLeagueTemplateDto },
+      ),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'VALIDATION_ERROR' } });
+
+    await expect(
+      pipe.transform(
+        { teamCount: 4, legs: 301, fixtureCount: 301, registrationIds: ['not-a-uuid'] },
+        { type: 'body', metatype: ApplyLeagueTemplateDto },
+      ),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'VALIDATION_ERROR' } });
+  });
+
+  it('accepts omitted time/schedule on PreviewLeagueTemplateDto alongside fixtureCount', async () => {
+    await expect(
+      pipe.transform(
+        { teamCount: 4, legs: 3, fixtureCount: 10 },
+        { type: 'body', metatype: PreviewLeagueTemplateDto },
+      ),
+    ).resolves.toMatchObject({ teamCount: 4, legs: 3, fixtureCount: 10 });
+  });
+});
+
+describe('CreateManualLeagueFixtureDto & UpdateLeagueFixtureDto TBD fields (Wave 15)', () => {
+  const pipe = createGlobalValidationPipe();
+  const teamA = 'd8168000-0000-4000-8000-000000000101';
+
+  it('accepts empty object or partial null teams / null startsAt for manual TBD fixture creation', async () => {
+    await expect(
+      pipe.transform({}, { type: 'body', metatype: CreateManualLeagueFixtureDto }),
+    ).resolves.toEqual({});
+
+    await expect(
+      pipe.transform(
+        { homeTeamId: teamA, awayTeamId: null, startsAt: null },
+        { type: 'body', metatype: CreateManualLeagueFixtureDto },
+      ),
+    ).resolves.toMatchObject({ homeTeamId: teamA, awayTeamId: null, startsAt: null });
+  });
+
+  it('still rejects invalid UUID or bad date string on manual fixture creation', async () => {
+    await expect(
+      pipe.transform(
+        { homeTeamId: 'not-a-uuid', startsAt: 'not-a-date' },
+        { type: 'body', metatype: CreateManualLeagueFixtureDto },
+      ),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'VALIDATION_ERROR' } });
+  });
+
+  it('accepts explicit null on UpdateLeagueFixtureDto for homeTeamId, awayTeamId, and startsAt', async () => {
+    await expect(
+      pipe.transform(
+        { homeTeamId: null, awayTeamId: null, startsAt: null },
+        { type: 'body', metatype: UpdateLeagueFixtureDto },
+      ),
+    ).resolves.toMatchObject({ homeTeamId: null, awayTeamId: null, startsAt: null });
   });
 });

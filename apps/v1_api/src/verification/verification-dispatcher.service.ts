@@ -10,8 +10,22 @@ import {
   otpEmailSubject,
   type OtpEmailPurpose,
 } from './email/otp-email-template';
+import { SmsDailyCapService } from './sms-daily-cap.service';
 import { SMS_EVENT_TYPE, SmsEventLogService } from './sms-event-log.service';
 import { SMS_SENDER, SmsSender, buildOtpSmsText } from './sms/sms-sender';
+
+export interface VerificationSendOptions {
+  /** email 채널의 메일 문구(제목·머리말). 기본값은 이메일 인증 문구다. */
+  emailPurpose?: OtpEmailPurpose;
+  userId?: string;
+  /** 문자 하루 상한을 IP 로도 센다. 없으면 받는 번호로만 센다. */
+  requesterIp?: string | null;
+  /**
+   * 새 코드를 저장하는 일. 문자 상한에 한 통을 잡은 뒤, 보내기 전에 부른다 — 상한이 거절하면 아무것도 쓰지 않아
+   * 이미 받은 코드가 그대로 남는다. 이 단계가 실패해도 잡은 한 통은 되돌린다.
+   */
+  beforeDelivery?: () => Promise<void>;
+}
 
 /**
  * 인증코드 발송기.
@@ -30,6 +44,7 @@ export class VerificationDispatcherService {
     @Inject(EMAIL_SENDER) private readonly email: EmailSender,
     private readonly smsEventLog: SmsEventLogService,
     private readonly prisma: PrismaService,
+    private readonly smsDailyCap: SmsDailyCapService,
   ) {}
 
   /**
@@ -66,16 +81,32 @@ export class VerificationDispatcherService {
     });
   }
 
-  /**
-   * emailPurpose 는 email 채널의 메일 문구만 고른다(제목·머리말). 기본값은 기존 호출자가
-   * 쓰던 이메일 인증 문구라, 넘기지 않던 곳의 동작은 그대로다.
-   */
+  /** 문자는 보내기 전에 하루 상한에 한 통을 세고, 보내지 못하면 되돌린다. 모든 문자 발송이 이 길을 지난다. */
   async send(
     channel: V1VerificationChannel,
     target: string,
     code: string,
-    emailPurpose: OtpEmailPurpose = 'verify',
-    userId?: string,
+    options: VerificationSendOptions = {},
+  ): Promise<void> {
+    if (channel !== 'phone') {
+      await options.beforeDelivery?.();
+      return this.deliver(channel, target, code, options);
+    }
+    const slot = await this.smsDailyCap.reserve(target, options.requesterIp);
+    try {
+      await options.beforeDelivery?.();
+      await this.deliver(channel, target, code, options);
+    } catch (err) {
+      await this.smsDailyCap.release(slot);
+      throw err;
+    }
+  }
+
+  private async deliver(
+    channel: V1VerificationChannel,
+    target: string,
+    code: string,
+    { emailPurpose = 'verify', userId }: VerificationSendOptions,
   ): Promise<void> {
     const masked = target.length > 4 ? `${target.slice(0, 2)}***${target.slice(-2)}` : '***';
     if (this.devEcho && isTestAddress(channel, target)) {

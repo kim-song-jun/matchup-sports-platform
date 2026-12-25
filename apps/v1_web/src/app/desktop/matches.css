@@ -45,7 +45,7 @@
 
 /* ─── List /matches ──────────────────────────────────────────────────────────
  * Kill the stretched single-column. Convert .tm-match-card-stack to a 2-up
- * card grid at ≥1024 and 3-up at ≥1440. Sport-chip row stays full width.
+ * card grid at ≥1024 (stays 2-up at ≥1440). Sport-chip row stays full width.
  */
 
 @media (min-width: 1024px) {
@@ -235,7 +235,7 @@
   /* Sticky right panel containing the CTA (replaces .tm-fixed-cta on desktop). */
   .tm-match-detail-desktop-cta {
     position: sticky;
-    top: 80px; /* 64px nav + 16px breathing */
+    top: calc(var(--v1-desktop-nav-height) + 16px); /* nav + 16px breathing */
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: var(--radius-container);

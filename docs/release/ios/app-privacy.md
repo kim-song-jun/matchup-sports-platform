@@ -22,7 +22,7 @@ Apple 정의 요약: **수집(collect)** = 기기 밖으로 보내 실시간 요
 | 연락처 정보 > **이름** | 예 | 예 | 앱 기능 | 가입·실명(`V1UserProfile.realName`, `displayName`), 대회 신청 입금자명(`V1TournamentRegistration.depositorName`), Apple 로그인 이름(`AppleSignInController.swift` → `fullName`) |
 | 연락처 정보 > **이메일 주소** | 예 | 예 | 앱 기능 | `V1User.email`, Apple 로그인 이메일 |
 | 연락처 정보 > **전화번호** | 예 | 예 | 앱 기능 (본인 확인·부정 이용 방지) | `V1User.phone`, `phoneVerifiedAt`, 쓰기 요청 게이트 `v1-auth.guard.ts:127` `PHONE_VERIFICATION_REQUIRED` |
-| 위치 > **대략적인 위치** | 예 | 예 | 앱 기능 (주변 지역 추천) | 사용자가 "현재 위치" 를 누를 때만 좌표 전송 → 서버가 지역으로 변환해 저장 (`my-api-clients.tsx:1250`, `onboarding-client.tsx:255`) |
+| 위치 > **대략적인 위치** | 예 | 예 | 앱 기능 (주변 지역 추천) | 사용자가 "현재 위치" 를 누를 때만 좌표 전송 → 서버가 지역으로 변환해 저장 (`location-settings-page-client.tsx`, `onboarding-client.tsx:255`) |
 | 위치 > 정확한 위치 | **아니요** (아래 주 1) | — | — | 좌표는 지역 판정·날씨 조회에 실시간으로만 쓰이고 사용자 테이블에 좌표 컬럼이 없다 (`V1User`·`V1UserProfile` 필드 확인) |
 | 사용자 콘텐츠 > **사진 또는 비디오** | 예 | 예 | 앱 기능 | 프로필 이미지 `V1UserProfile.profileImageUrl`, 업로드 `V1User.uploadAssets`, 가입 화면 `signup-client.tsx:642` |
 | 사용자 콘텐츠 > **이메일 또는 문자 메시지** | 예 | 예 | 앱 기능 | 채팅 `V1ChatMessage.body` (앱 내 메시지) |

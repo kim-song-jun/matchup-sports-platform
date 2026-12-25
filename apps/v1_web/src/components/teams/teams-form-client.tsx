@@ -4,21 +4,24 @@ import { ErrorState } from '@/components/v1-ui/primitives';
 
 import { useEffect, useRef, useState } from 'react';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
+import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useV1CreateTeam, useV1MasterRegions, useV1MasterSports, useV1Profile, useV1TeamDetail, useV1TeamNameAvailability, useV1UpdateTeam, useV1UploadImages } from '@/hooks/use-v1-api';
 import { trackEvent } from '@/lib/analytics';
-import { V1ApiError } from '@/lib/api-client';
 import { getCreatorProfilePrompt, profileEditHref } from '@/lib/creator-profile';
+import { isGloballyHandledError } from '@/lib/error-message';
 import { isTeamOperatorRole } from '@/lib/team-role';
-import { sanitizeRedirectPath, withFromPath } from '@/lib/session-storage';
 import { rememberApplyTeamId } from '@/components/team-matches/team-match-next-step';
 import { TEAM_NAME_TAKEN_MESSAGE, teamErrorMessage } from '@/lib/team-error-messages';
 import { labelToLevelCode } from '@/lib/v1-levels';
 import { formatProvinceWide, toTeamRegionOptions } from '@/lib/v1-regions';
-import type { V1TeamMutationPayload } from '@/types/api';
+import type { V1TeamDetail, V1TeamMutationPayload } from '@/types/api';
+import { TeamCreateWizardView, type WizardStep } from './teams-create-wizard';
+import { placeFromView, toSchedulePlacePayload } from '@/lib/place';
 import { TeamDetailPageSkeleton, TeamFormPageView } from './teams-page';
 import { getRandomTeamLogoPreset } from '@/lib/team-logo-presets';
+import { teamTextLimitErrors } from './teams.limits';
 import type { TeamFormViewModel } from './teams.types';
 import { getTeamFormViewModel } from './teams.view-model';
 
@@ -57,8 +60,8 @@ export function TeamCreatePageClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   // 팀매치의 "팀 만들고 신청하기"로 왔으면 만든 뒤(이전을 눌러도) 그 팀매치로 돌아간다 — 새 팀 상세가 아니라.
-  const fromPath = sanitizeRedirectPath(searchParams.get('from'));
-  const teamMatchReturn = fromPath?.startsWith('/team-matches/') ? fromPath : null;
+  const origin = useBackOrigin();
+  const teamMatchReturn = origin?.startsWith('/team-matches/') ? origin : null;
   const requestedSportId = searchParams.get('sportId');
   const { confirm, ConfirmModal } = useConfirm();
   const sports = useV1MasterSports();
@@ -71,10 +74,8 @@ export function TeamCreatePageClient() {
     if (!url) throw new Error('이미지를 올리지 못했어요. 다시 시도해 주세요.');
     return url;
   };
-  const [draft, setDraft] = useState<TeamDraft>(() => {
-    const vm = getTeamFormViewModel('create').team;
-    return vm;
-  });
+  // 레벨은 칩으로 고른다 — 고르지 않으면 전체 레벨로 저장된다(buildPayload).
+  const [draft, setDraft] = useState<TeamDraft>(() => ({ ...getTeamFormViewModel('create').team, level: '' }));
   const defaultLogoAssignedRef = useRef(false);
   const [sportId, setSportId] = useState('');
   const [regionId, setRegionId] = useState('');
@@ -82,11 +83,15 @@ export function TeamCreatePageClient() {
   const [error, setError] = useState<string | null>(null);
   const submitLockRef = useRef(false);
   const regionOptions = toTeamRegionOptions(regions.data ?? []);
-  // 넘겨받은 종목(팀매치 종목)이 목록에 있으면 그걸 먼저 고른다.
-  const defaultSportId = sports.data?.find((sport) => sport.id === requestedSportId)?.id ?? sports.data?.[0]?.id;
+  // 종목은 비워 두고 시작한다 — 첫 종목을 몰래 채우면 못 보고 넘어간다. 팀매치에서 넘어온 종목만 미리 고른다.
+  const defaultSportId = sports.data?.find((sport) => sport.id === requestedSportId)?.id;
   const selectedSportId = sportId || defaultSportId || '';
   const [touched, setTouched] = useState(false);
-  const { UnsavedChangesModal, confirmLeave } = useUnsavedChangesGuard(touched);
+  const [wizardStep, setWizardStep] = useState<WizardStep>(1);
+  // Past step 1 the device back goes one step back; only on step 1 does it ask before leaving.
+  const { UnsavedChangesModal, confirmLeave } = useUnsavedChangesGuard(touched, {
+    stepBack: wizardStep > 1 ? () => setWizardStep((current) => (current > 1 ? ((current - 1) as WizardStep) : current)) : undefined,
+  });
   const profile = useV1Profile();
   const [regionPrefilled, setRegionPrefilled] = useState(false);
   const nameError = useTeamNameError({ name: draft.name, sportId: selectedSportId, regionId });
@@ -100,16 +105,7 @@ export function TeamCreatePageClient() {
     setJoinPolicy,
   });
 
-  const createTeamWithActivityCompatibility = async (payload: V1TeamMutationPayload, draft: TeamDraft) => {
-    try {
-      return await createTeam.mutateAsync(payload);
-    } catch (err) {
-      if (!isUnsupportedActivityFieldsError(err)) throw err;
-      return createTeam.mutateAsync(toLegacyActivityPayload(payload, draft));
-    }
-  };
-
-  // 온보딩에서 고른 내 지역으로 채운다(F23) — 프로필이 올 때까지 기다려야 첫 지역이 먼저 박히지 않는다.
+  // 온보딩에서 고른 내 지역으로 채운다(F23). 프로필에 지역이 없으면 비워 두고 직접 고르게 한다.
   const profilePending = profile.isPending;
   const profileRegions = profile.data?.regions;
   useEffect(() => {
@@ -122,8 +118,9 @@ export function TeamCreatePageClient() {
     if (regionId || !regionOptions[0] || profilePending) return;
     const mine = profileRegions?.find((region) => region.primary) ?? profileRegions?.[0];
     const match = mine ? regionOptions.find((option) => option.id === mine.regionId) : undefined;
-    setRegionId(match?.id ?? regionOptions[0].id);
-    setRegionPrefilled(Boolean(match));
+    if (!match) return;
+    setRegionId(match.id);
+    setRegionPrefilled(true);
   }, [profilePending, profileRegions, regionId, regionOptions]);
 
   const model = buildModel({
@@ -143,13 +140,18 @@ export function TeamCreatePageClient() {
     onSubmit: () => {
       if (submitLockRef.current || createTeam.isPending) return;
       setError(null);
+      const overLimit = firstTeamTextLimitError(draft);
+      if (overLimit) {
+        setError(overLimit);
+        return;
+      }
       const payload = buildPayload(draft, selectedSportId, regionId, joinPolicy);
       if (!payload) {
         setError('팀 이름, 종목, 지역을 모두 입력해 주세요.');
         return;
       }
       submitLockRef.current = true;
-      void createTeamWithActivityCompatibility(payload, draft)
+      void createTeam.mutateAsync(payload)
         .then((result) => {
           const sportType = sports.data?.find((sport) => sport.id === selectedSportId)?.code ?? selectedSportId;
           trackEvent('team_create_complete', { sportType });
@@ -171,12 +173,14 @@ export function TeamCreatePageClient() {
               confirmLabel: '프로필 수정',
             }).then(async (ok) => {
               // Leaving the form for the profile — the unsaved-changes guard still asks.
-              // 팀매치 출처·종목을 그대로 실어 돌아와야 만든 뒤에도 팀매치로 간다.
+              // 종목 같은 쿼리를 그대로 실어야 돌아와서도 같은 입력으로 만들 수 있다.
               const query = searchParams.toString();
               if (ok && (await confirmLeave())) router.push(profileEditHref(query ? `/teams/new?${query}` : '/teams/new'));
             });
             return;
           }
+          // 게이트 오류는 전역 안내 창이 이미 설명한다.
+          if (isGloballyHandledError(err)) return;
           setError(teamErrorMessage(err, '팀을 만들지 못했어요. 잠시 후 다시 시도해 주세요.'));
         })
         .finally(() => {
@@ -187,7 +191,8 @@ export function TeamCreatePageClient() {
 
   return (
     <>
-      <TeamFormPageView model={sports.isPending && sports.data === undefined ? { ...model, form: undefined } : model} cancelHref={teamMatchReturn ?? undefined} />
+      {/* 종목 목록이 오는 동안에도 이름·로고는 입력할 수 있어야 한다 — form 을 비우지 않고 로딩만 따로 알린다. */}
+      <TeamCreateWizardView model={model} step={wizardStep} onStepChange={setWizardStep} sportsLoading={sports.isPending && sports.data === undefined} cancelHref={teamMatchReturn ?? undefined} />
       {ConfirmModal}
       {UnsavedChangesModal}
     </>
@@ -197,7 +202,7 @@ export function TeamCreatePageClient() {
 export function TeamEditPageClient({ teamId }: { teamId: string }) {
   const router = useRouter();
   // 취소하면 들어온 곳(보통 팀 상세)으로 돌아간다 — 팀 목록으로 보내면 방금 보던 팀을 잃는다.
-  const cancelHref = sanitizeRedirectPath(useSearchParams().get('from')) ?? `/teams/${teamId}`;
+  const cancelHref = useBackOrigin() ?? `/teams/${teamId}`;
   const query = useV1TeamDetail(teamId);
   const sports = useV1MasterSports();
   const regions = useV1MasterRegions();
@@ -214,6 +219,7 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
   const [regionId, setRegionId] = useState('');
   const [joinPolicy, setJoinPolicy] = useState<'approval_required' | 'closed'>('approval_required');
   const [membersVisibilityEnabled, setMembersVisibilityEnabled] = useState(false);
+  const [recordsVisibilityEnabled, setRecordsVisibilityEnabled] = useState(true);
   const [version, setVersion] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
@@ -224,58 +230,21 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
     setRegionId,
     setJoinPolicy,
     setMembersVisibilityEnabled,
+    setRecordsVisibilityEnabled,
   });
   const submitLockRef = useRef(false);
   const regionOptions = toTeamRegionOptions(regions.data ?? []);
   const nameError = useTeamNameError({ name: draft.name, sportId, regionId }, teamId);
-  const updateTeamWithActivityCompatibility = async (
-    payload: V1TeamMutationPayload & { version: string; membersVisibilityEnabled?: boolean },
-    draft: TeamDraft,
-  ) => {
-    try {
-      return await updateTeam.mutateAsync(payload);
-    } catch (err) {
-      if (!isUnsupportedActivityFieldsError(err)) throw err;
-      return updateTeam.mutateAsync(toLegacyActivityPayload(payload, draft));
-    }
-  };
 
   useEffect(() => {
     if (!query.data) return;
-    const hydratedRegionName = formatTeamRegionName(query.data.region);
-    setDraft({
-      ...EMPTY_TEAM_DRAFT,
-      name: query.data.name,
-      logoUrl: query.data.profile.logoUrl ?? null,
-      coverImageUrl: query.data.profile.coverImageUrl ?? null,
-      sport: query.data.sport.name,
-      region: query.data.region?.name ?? '지역 미정',
-      description: query.data.profile.introduction ?? '',
-      sports: [query.data.sport.name],
-      city: query.data.region?.name ?? '',
-      county: '',
-      level: query.data.profile.levelLabel ?? query.data.profile.skillLevelText ?? '',
-      // 저장값이 없는 팀은 선택하지 않은 상태로 연다 — '성별 무관'으로 보여 주면 설정된 줄 알고 넘어간다.
-      genderRule: query.data.profile.genderRule ?? '',
-      activityDays: query.data.profile.activityDays ?? [],
-      activityFrequency: query.data.profile.activityFrequency ?? '',
-      activityTimeSlots: query.data.profile.activityTimeSlots ?? [],
-      activityTypes: query.data.profile.activityTypes ?? [],
-      activityMemo: normalizeHydratedActivityMemo(query.data.profile),
-      // 미정 정원을 숫자 하한으로 바꾸면 소개만 저장해도 모집 조건이 달라진다.
-      capacity: query.data.profile.memberGoalCount == null ? 0 : Math.max(2, query.data.profile.memberGoalCount, query.data.memberCount),
-      membershipFee: query.data.profile.membershipFee ?? null,
-    });
-    setDraft((current) => ({
-      ...current,
-      region: hydratedRegionName ?? current.region,
-      city: getTeamRegionCity(query.data.region),
-      county: getTeamRegionCounty(query.data.region),
-    }));
+    setDraft(teamDraftFromDetail(query.data));
     setSportId(query.data.sport.sportId);
     setRegionId(query.data.region?.regionId ?? '');
     setJoinPolicy(query.data.profile.joinPolicy === 'closed' ? 'closed' : 'approval_required');
     setMembersVisibilityEnabled(query.data.membersVisibilityEnabled);
+    // 옛 응답에는 값이 없다 — 기본값은 공개다.
+    setRecordsVisibilityEnabled(query.data.recordsVisibilityEnabled ?? true);
     setVersion(query.data.version ?? '');
   }, [query.data]);
 
@@ -308,6 +277,7 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
     regionId,
     joinPolicy,
     membersVisibilityEnabled,
+    recordsVisibilityEnabled,
     minCapacity: query.data.memberCount,
     nameError,
     // query.data는 위 skeleton gate를 통과했으므로 여기서는 항상 정의돼 있다.
@@ -323,6 +293,11 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
     onSubmit: () => {
       if (submitLockRef.current || updateTeam.isPending) return;
       setError(null);
+      const overLimit = firstTeamTextLimitError(draft);
+      if (overLimit) {
+        setError(overLimit);
+        return;
+      }
       const payload = buildPayload(draft, sportId, regionId, joinPolicy);
       if (!payload || !version) {
         setError('팀 정보를 다시 확인하고 저장해 주세요.');
@@ -341,9 +316,12 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
         payload.maxLevelCode = null;
       }
       submitLockRef.current = true;
-      void updateTeamWithActivityCompatibility({ ...payload, version, membersVisibilityEnabled }, draft)
+      void updateTeam.mutateAsync({ ...payload, version, membersVisibilityEnabled, recordsVisibilityEnabled })
         .then((result) => router.push(result.detailRoute ?? `/teams/${teamId}`))
-        .catch((err) => setError(teamErrorMessage(err, '팀 정보를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.', { memberCount: query.data.memberCount })))
+        .catch((err) => {
+          if (isGloballyHandledError(err)) return;
+          setError(teamErrorMessage(err, '팀 정보를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.', { memberCount: query.data.memberCount }));
+        })
         .finally(() => {
           submitLockRef.current = false;
         });
@@ -352,7 +330,7 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
 
   // 해체는 팀장만 — 멤버가 있는 팀은 여기가 해체 화면으로 가는 입구다(혼자면 멤버 관리에도 있다).
   if (query.data.viewer?.role === 'owner') {
-    model.dissolveHref = withFromPath(`/teams/${teamId}/dissolve`, `/teams/${teamId}/edit`);
+    model.dissolveHref = `/teams/${teamId}/dissolve`;
   }
 
   return (
@@ -419,6 +397,7 @@ function buildModel({
   regionId,
   joinPolicy,
   membersVisibilityEnabled,
+  recordsVisibilityEnabled,
   minCapacity,
   regionPrefilled,
   nameError,
@@ -431,6 +410,7 @@ function buildModel({
   setRegionId,
   setJoinPolicy,
   setMembersVisibilityEnabled,
+  setRecordsVisibilityEnabled,
   onSubmit,
 }: {
   mode: 'create' | 'edit';
@@ -440,6 +420,7 @@ function buildModel({
   regionId: string;
   joinPolicy: 'approval_required' | 'closed';
   membersVisibilityEnabled?: boolean;
+  recordsVisibilityEnabled?: boolean;
   minCapacity?: number;
   regionPrefilled?: boolean;
   nameError?: string;
@@ -452,6 +433,7 @@ function buildModel({
   setRegionId: (regionId: string) => void;
   setJoinPolicy: (joinPolicy: 'approval_required' | 'closed') => void;
   setMembersVisibilityEnabled?: (enabled: boolean) => void;
+  setRecordsVisibilityEnabled?: (enabled: boolean) => void;
   onSubmit: () => void;
 }): TeamFormViewModel {
   const selectedSport = sports.find((sport) => sport.id === sportId);
@@ -468,6 +450,7 @@ function buildModel({
       sports,
       joinPolicy,
       membersVisibilityEnabled,
+      recordsVisibilityEnabled,
       minCapacity,
       regionPrefilled,
       nameError,
@@ -487,6 +470,7 @@ function buildModel({
       },
       onJoinPolicyChange: setJoinPolicy,
       onMembersVisibilityChange: setMembersVisibilityEnabled,
+      onRecordsVisibilityChange: setRecordsVisibilityEnabled,
       uploadImage,
       onSubmit,
       submitting,
@@ -543,6 +527,66 @@ function getTeamRegionOptionCounty(region: { name: string; shortName?: string; p
   return countyParts.length ? countyParts.join(' ') : region.shortName ?? city;
 }
 
+/** 팀 상세 응답을 수정 폼의 초안으로 바꾼다. 수정 화면과 팀 상세의 상단 이미지 바로 바꾸기가 같이 쓴다. */
+function teamDraftFromDetail(detail: V1TeamDetail): TeamDraft {
+  const profile = detail.profile;
+  return {
+    ...EMPTY_TEAM_DRAFT,
+    name: detail.name,
+    logoUrl: profile.logoUrl ?? null,
+    coverImageUrl: profile.coverImageUrl ?? null,
+    sport: detail.sport.name,
+    region: formatTeamRegionName(detail.region) ?? detail.region?.name ?? '지역 미정',
+    description: profile.introduction ?? '',
+    sports: [detail.sport.name],
+    city: getTeamRegionCity(detail.region),
+    county: getTeamRegionCounty(detail.region),
+    level: profile.levelLabel ?? profile.skillLevelText ?? '',
+    // 저장값이 없는 팀은 선택하지 않은 상태로 연다 — '성별 무관'으로 보여 주면 설정된 줄 알고 넘어간다.
+    genderRule: profile.genderRule ?? '',
+    activityDays: profile.activityDays ?? [],
+    activityFrequency: profile.activityFrequency ?? '',
+    activityTimeSlots: profile.activityTimeSlots ?? [],
+    activityTypes: profile.activityTypes ?? [],
+    activityMemo: normalizeHydratedActivityMemo(profile),
+    homePlace: placeFromView(profile.homePlace),
+    // 미정 정원을 숫자 하한으로 바꾸면 소개만 저장해도 모집 조건이 달라진다.
+    capacity: profile.memberGoalCount == null ? 0 : Math.max(2, profile.memberGoalCount, detail.memberCount),
+    membershipFee: profile.membershipFee ?? null,
+  };
+}
+
+/**
+ * 팀 상세에서 상단 이미지만 바꿀 때 보내는 수정 요청. 수정 API 는 프로필 전체를 저장하므로 지금 값을 그대로 싣고
+ * 상단 이미지만 바꾼다(레벨 코드·정원은 화면용 값으로 다시 만들지 않고 저장된 값을 그대로 둔다).
+ * 지역이 없거나 버전을 모르면 null — 그런 팀은 팀 정보 수정에서 먼저 고쳐야 한다.
+ */
+export function buildCoverOnlyUpdatePayload(
+  detail: V1TeamDetail,
+  coverImageUrl: string | null,
+): (V1TeamMutationPayload & { version: string; membersVisibilityEnabled?: boolean; recordsVisibilityEnabled?: boolean }) | null {
+  const regionId = detail.region?.regionId;
+  if (!regionId || !detail.version) return null;
+  const profile = detail.profile;
+  const payload = buildPayload(
+    { ...teamDraftFromDetail(detail), coverImageUrl },
+    detail.sport.sportId,
+    regionId,
+    profile.joinPolicy === 'closed' ? 'closed' : 'approval_required',
+  );
+  if (!payload) return null;
+  return {
+    ...payload,
+    skillLevelText: profile.skillLevelText ?? null,
+    minLevelCode: profile.minLevel?.code ?? null,
+    maxLevelCode: profile.maxLevel?.code ?? null,
+    memberGoalCount: profile.memberGoalCount ?? null,
+    version: detail.version,
+    membersVisibilityEnabled: detail.membersVisibilityEnabled,
+    recordsVisibilityEnabled: detail.recordsVisibilityEnabled ?? true,
+  };
+}
+
 function buildPayload(draft: TeamDraft, sportId: string, regionId: string, joinPolicy: 'approval_required' | 'closed'): V1TeamMutationPayload | null {
   if (!sportId || !regionId || !draft.name.trim()) return null;
   const [minLevelText, maxLevelText] = parseDraftLevelRange(draft.level);
@@ -566,65 +610,12 @@ function buildPayload(draft: TeamDraft, sportId: string, regionId: string, joinP
     joinPolicy,
     memberGoalCount: Number(draft.capacity) || null,
     membershipFee: draft.membershipFee,
+    ...toSchedulePlacePayload(draft.homePlace ?? null),
   };
 }
 
-function isUnsupportedActivityFieldsError(err: unknown) {
-  if (!(err instanceof V1ApiError) || err.code !== 'VALIDATION_ERROR') return false;
-  const details = JSON.stringify(err.details ?? '');
-  return ['activityDays', 'activityFrequency', 'activityTimeSlots', 'activityTypes', 'activityMemo'].some((field) => details.includes(field));
-}
-
-function toLegacyActivityPayload<T extends V1TeamMutationPayload>(payload: T, draft: TeamDraft): T {
-  const {
-    activityDays: _activityDays,
-    activityFrequency: _activityFrequency,
-    activityTimeSlots: _activityTimeSlots,
-    activityTypes: _activityTypes,
-    activityMemo: _activityMemo,
-    ...legacyPayload
-  } = payload;
-
-  return {
-    ...legacyPayload,
-    activityAreaText: formatLegacyActivitySummary(draft),
-  } as T;
-}
-
-function formatLegacyActivitySummary(draft: TeamDraft) {
-  const parts = [
-    formatActivityDays(draft.activityDays),
-    formatActivityLabels(draft.activityTimeSlots, {
-      morning: '오전',
-      lunch: '점심',
-      afternoon: '오후',
-      evening: '저녁',
-      late_night: '심야',
-    }).join('/'),
-    draft.activityFrequency
-      ? ({
-          weekly_1: '주 1회',
-          weekly_2: '주 2회',
-          weekly_3: '주 3회',
-          weekly_4_plus: '주 4회 이상',
-          biweekly_1: '격주 1회',
-          irregular: '비정기',
-        } as Record<string, string>)[draft.activityFrequency]
-      : null,
-    formatActivityLabels(draft.activityTypes, {
-      regular_meetup: '정기 모임',
-      friendly_match: '친선 경기',
-      team_match: '팀매치',
-      tournament_prep: '대회 준비',
-      training: '훈련/레슨',
-      free_participation: '자유 참여',
-      beginner_friendly: '초보 환영',
-      competitive: '실력 중심',
-    }).join('/'),
-    draft.activityMemo.trim(),
-  ].filter(Boolean);
-
-  return parts.join(' · ').slice(0, 500) || null;
+function firstTeamTextLimitError(draft: TeamDraft) {
+  return Object.values(teamTextLimitErrors(draft))[0] ?? null;
 }
 
 function normalizeHydratedActivityMemo(profile: {
@@ -650,6 +641,8 @@ function extractMemoFromLegacyActivitySummary(value: string) {
   const parts = value.split(' · ').map((part) => part.trim()).filter(Boolean);
   if (parts.length <= 1) return value;
 
+  // 메모 자체에 ' · ' 가 든 경우("우천 시 실내 · 평일")를 요약으로 오해해 잘라내지 않도록, 마지막 앞 조각이 모두 요약 토큰일 때만 요약으로 본다.
+  if (!parts.slice(0, -1).every(isKnownActivitySummaryPart)) return value;
   const last = parts[parts.length - 1];
   return isKnownActivitySummaryPart(last) ? '' : last;
 }
@@ -680,19 +673,9 @@ function isKnownActivitySummaryPart(value: string) {
     '실력 중심',
   ]);
   if (known.has(value)) return true;
+  // 요일 묶음은 둘 이상일 때만 요약 토큰이다("월·수·금"). 요일 하나("화")는 메모의 첫 글자와 구분되지 않는다.
+  if (/^[월화수목금토일](?:·[월화수목금토일])+$/.test(value)) return true;
   return value.split(/[·/]/).map((part) => part.trim()).filter(Boolean).every((part) => known.has(part));
-}
-
-function formatActivityDays(days: string[]) {
-  const ordered = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].filter((day) => days.includes(day));
-  if (ordered.length === 7) return '매일';
-  if (ordered.join(',') === 'mon,tue,wed,thu,fri') return '평일';
-  if (ordered.join(',') === 'sat,sun') return '주말';
-  return formatActivityLabels(ordered, { mon: '월', tue: '화', wed: '수', thu: '목', fri: '금', sat: '토', sun: '일' }).join('·');
-}
-
-function formatActivityLabels(values: string[], labels: Record<string, string>) {
-  return values.map((value) => labels[value]).filter(Boolean);
 }
 
 function parseDraftLevelRange(value: string) {

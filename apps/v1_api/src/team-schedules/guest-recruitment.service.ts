@@ -4,6 +4,7 @@ import { Prisma, V1ScheduleGuestRecruitment } from '@prisma/client';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { canonicalGameCommandPayloadHash } from '../games/games.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { enqueueAutoGuestRecruitmentCloseReminder } from './schedule-auto-reminders';
 import type {
   CreateGuestApplicationDto,
   CreateGuestRecruitmentDto,
@@ -63,11 +64,10 @@ export interface ReviewApplicationResponse {
 
 /**
  * Owns exactly the "guest-recruitment" lane of Task 12 (team schedules): open/close guest
- * recruitment on a schedule (versioned CAS) plus applicant-facing applications. Mirrors the
- * optimistic-version CAS + idempotency pattern established by
- * apps/v1_api/src/game-operations/result-escalation-mutation.service.ts (Task 9) and mirrored
- * by the sibling attendance lane (apps/v1_api/src/team-schedules/attendance.service.ts):
- * advisory-lock the idempotency scope, replay-check, then mutate under a row lock.
+ * recruitment on a schedule (versioned CAS) plus applicant-facing applications. Uses the same
+ * optimistic-version CAS + idempotency pattern as the sibling attendance lane
+ * (apps/v1_api/src/team-schedules/attendance.service.ts): advisory-lock the idempotency scope,
+ * replay-check, then mutate under a row lock.
  *
  * No schedule path in this lane ever creates a V1Game or touches GamesService — guest
  * recruitment is purely a V1TeamSchedule child resource.
@@ -82,7 +82,7 @@ export class GuestRecruitmentService {
       select: { id: true, visibility: true },
     });
     if (!schedule) {
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
     }
 
     const isMember = user !== null && (await this.hasActiveMembership(teamId, user.id));
@@ -96,7 +96,11 @@ export class GuestRecruitmentService {
     // CP4 fix below, a non-member on a private schedule gets the same NOT_FOUND_OR_ARCHIVED
     // regardless of whether a recruitment row exists underneath it.
     if (schedule.visibility !== 'PUBLIC' && !isMember) {
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
+    }
+    // 비공개(PRIVATE) 일정의 용병 모집은 팀장·매니저만 읽는다.
+    if (schedule.visibility === 'PRIVATE' && !(user !== null && (await this.hasActiveManagerRole(teamId, user.id)))) {
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
     }
 
     const recruitment = await this.prisma.v1ScheduleGuestRecruitment.findUnique({ where: { scheduleId: schedule.id } });
@@ -105,7 +109,7 @@ export class GuestRecruitmentService {
       // gate above has already let the caller through (isMember, or the schedule is PUBLIC), so it
       // can no longer be used to distinguish "private schedule" from "no recruitment" — that
       // distinction collapsed into the single NOT_FOUND_OR_ARCHIVED thrown above.
-      throw new NotFoundException({ code: 'GUEST_RECRUITMENT_NOT_FOUND', message: 'Guest recruitment was not found' });
+      throw new NotFoundException({ code: 'GUEST_RECRUITMENT_NOT_FOUND', message: '삭제됐거나 볼 수 없는 용병 모집이에요.' });
     }
 
     // P0-2 fix: the comment that used to sit here claimed a hidden MEMBERS recruitment threw the
@@ -120,7 +124,7 @@ export class GuestRecruitmentService {
     // the identical GUEST_RECRUITMENT_NOT_FOUND code/message; only the schedule-visibility gate
     // above (private/missing schedule) keeps its own, separately-collapsed NOT_FOUND_OR_ARCHIVED.
     if (recruitment.visibility === 'MEMBERS' && !isMember) {
-      throw new NotFoundException({ code: 'GUEST_RECRUITMENT_NOT_FOUND', message: 'Guest recruitment was not found' });
+      throw new NotFoundException({ code: 'GUEST_RECRUITMENT_NOT_FOUND', message: '삭제됐거나 볼 수 없는 용병 모집이에요.' });
     }
 
     const counts = await this.countApplications(this.prisma, recruitment.id);
@@ -148,7 +152,7 @@ export class GuestRecruitmentService {
         if (replay.payloadHash !== payloadHash) {
           throw new ConflictException({
             code: 'IDEMPOTENCY_PAYLOAD_CONFLICT',
-            message: 'Idempotency key was already used with a different payload',
+            message: '같은 요청 키로 다른 내용을 이미 보냈어요. 새로고침한 뒤 다시 시도해 주세요.',
           });
         }
         return { ...(replay.responseBody as unknown as RecruitmentResponse), replayed: true };
@@ -164,18 +168,18 @@ export class GuestRecruitmentService {
         SELECT id FROM v1_team_schedules WHERE id = ${scheduleId} AND team_id = ${teamId} FOR UPDATE
       `;
       if (lock.length === 0) {
-        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
       }
       const schedule = await tx.v1TeamSchedule.findUniqueOrThrow({ where: { id: scheduleId } });
       if (schedule.state !== 'SCHEDULED') {
-        throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: 'Schedule is no longer active' });
+        throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: '더 이상 진행 중이 아닌 일정이에요.' });
       }
 
       const existing = await tx.v1ScheduleGuestRecruitment.findUnique({ where: { scheduleId } });
       if (existing) {
         throw new ConflictException({
           code: 'GUEST_RECRUITMENT_ALREADY_EXISTS',
-          message: 'Guest recruitment already exists for this schedule — use PATCH instead',
+          message: '이 일정에는 이미 용병 모집이 열려 있어요. 기존 모집을 수정해 주세요.',
         });
       }
 
@@ -190,6 +194,8 @@ export class GuestRecruitmentService {
           version: 0,
         },
       });
+
+      await enqueueAutoGuestRecruitmentCloseReminder(tx, scheduleId, created.closesAt);
 
       const response: RecruitmentResponse = { ...this.toView(created, { applicantCount: 0, approvedCount: 0 }), replayed: false };
       await tx.v1IdempotencyRecord.create({
@@ -249,7 +255,7 @@ export class GuestRecruitmentService {
         if (replay.payloadHash !== payloadHash) {
           throw new ConflictException({
             code: 'IDEMPOTENCY_PAYLOAD_CONFLICT',
-            message: 'Idempotency key was already used with a different payload',
+            message: '같은 요청 키로 다른 내용을 이미 보냈어요. 새로고침한 뒤 다시 시도해 주세요.',
           });
         }
         return { ...(replay.responseBody as unknown as RecruitmentResponse), replayed: true };
@@ -264,7 +270,7 @@ export class GuestRecruitmentService {
         SELECT id, state FROM v1_team_schedules WHERE id = ${scheduleId} AND team_id = ${teamId} FOR UPDATE
       `;
       if (teamLock.length === 0) {
-        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
       }
       // W4 fix: a CANCELLED schedule's recruitment must stay terminal. Without this check a
       // manager could PATCH { expectedVersion, state: "open" } straight after cancellation and
@@ -272,26 +278,26 @@ export class GuestRecruitmentService {
       // was previously treated as terminal here. Re-read the *locked* schedule row's state (not a
       // stale pre-lock read) so this is checked atomically with the recruitment mutation below.
       if (teamLock[0].state !== 'SCHEDULED') {
-        throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: 'Schedule is already terminal' });
+        throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: '이미 종료된 일정이에요. 새로고침한 뒤 확인해 주세요.' });
       }
 
       const recruitmentLock = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM v1_schedule_guest_recruitments WHERE schedule_id = ${scheduleId} FOR UPDATE
       `;
       if (recruitmentLock.length === 0) {
-        throw new NotFoundException({ code: 'GUEST_RECRUITMENT_NOT_FOUND', message: 'Guest recruitment was not found' });
+        throw new NotFoundException({ code: 'GUEST_RECRUITMENT_NOT_FOUND', message: '삭제됐거나 볼 수 없는 용병 모집이에요.' });
       }
       const recruitment = await tx.v1ScheduleGuestRecruitment.findUniqueOrThrow({ where: { scheduleId } });
 
       if (recruitment.version !== dto.expectedVersion) {
         throw new ConflictException({
           code: 'VERSION_CONFLICT',
-          message: 'Guest recruitment version is stale',
+          message: '다른 곳에서 먼저 용병 모집이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
           details: { expectedVersion: dto.expectedVersion, currentVersion: recruitment.version },
         });
       }
       if (recruitment.state === 'FILLED') {
-        throw new ConflictException({ code: 'GUEST_RECRUITMENT_TERMINAL', message: 'Guest recruitment is already filled' });
+        throw new ConflictException({ code: 'GUEST_RECRUITMENT_TERMINAL', message: '이미 마감된 용병 모집이에요.' });
       }
 
       const nextSlots = dto.slots ?? recruitment.slots;
@@ -321,7 +327,7 @@ export class GuestRecruitmentService {
       if (nextSlots < approvedCount) {
         throw new ConflictException({
           code: 'GUEST_RECRUITMENT_SLOTS_BELOW_APPROVED_COUNT',
-          message: 'New slots is lower than the current number of approved applicants',
+          message: '이미 승인한 신청자 수보다 모집 인원을 적게 줄일 수 없어요.',
           details: { slots: nextSlots, approvedCount },
         });
       }
@@ -343,8 +349,10 @@ export class GuestRecruitmentService {
         WHERE id = ${recruitment.id} AND version = ${dto.expectedVersion}
       `;
       if (updated !== 1) {
-        throw new ConflictException({ code: 'VERSION_CONFLICT', message: 'Guest recruitment version changed during the write' });
+        throw new ConflictException({ code: 'VERSION_CONFLICT', message: '처리하는 사이 용병 모집이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.' });
       }
+
+      if (nextState === 'OPEN') await enqueueAutoGuestRecruitmentCloseReminder(tx, scheduleId, nextClosesAt);
 
       // Closing recruitment (state -> CLOSED) never cascades onto existing V1ScheduleGuestApplication
       // rows: they remain in whatever state they were in (PENDING/APPROVED/REJECTED/WITHDRAWN) and
@@ -399,7 +407,7 @@ export class GuestRecruitmentService {
         if (replay.payloadHash !== payloadHash) {
           throw new ConflictException({
             code: 'IDEMPOTENCY_PAYLOAD_CONFLICT',
-            message: 'Idempotency key was already used with a different payload',
+            message: '같은 요청 키로 다른 내용을 이미 보냈어요. 새로고침한 뒤 다시 시도해 주세요.',
           });
         }
         return { ...(replay.responseBody as unknown as ApplicationResponse), replayed: true };
@@ -415,7 +423,7 @@ export class GuestRecruitmentService {
         SELECT id FROM v1_teams WHERE id = ${teamId} AND status = 'active' AND deleted_at IS NULL FOR SHARE
       `;
       if (teamLock.length === 0) {
-        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Team was not found' });
+        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 팀이에요. 목록에서 다시 찾아 주세요.' });
       }
 
       // W2 fix: lock the schedule row FOR UPDATE *before* reading its state, using the same lock
@@ -441,14 +449,14 @@ export class GuestRecruitmentService {
         FROM v1_team_schedules WHERE id = ${scheduleId} AND team_id = ${teamId} FOR UPDATE
       `;
       if (scheduleLock.length === 0) {
-        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
       }
       const isMember = await this.hasActiveMembership(teamId, user.id);
       if (scheduleLock[0].visibility !== 'PUBLIC' && !isMember) {
-        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
       }
       if (scheduleLock[0].state !== 'SCHEDULED') {
-        throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: 'Schedule is no longer active' });
+        throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: '더 이상 진행 중이 아닌 일정이에요.' });
       }
 
       // Same fix, recruitment side: lock the recruitment row FOR UPDATE (second in lock order,
@@ -464,10 +472,10 @@ export class GuestRecruitmentService {
         FROM v1_schedule_guest_recruitments WHERE schedule_id = ${scheduleId} FOR UPDATE
       `;
       if (recruitmentLock.length === 0) {
-        throw new NotFoundException({ code: 'GUEST_RECRUITMENT_NOT_FOUND', message: 'Guest recruitment was not found' });
+        throw new NotFoundException({ code: 'GUEST_RECRUITMENT_NOT_FOUND', message: '삭제됐거나 볼 수 없는 용병 모집이에요.' });
       }
       if (recruitmentLock[0].visibility === 'MEMBERS' && !isMember) {
-        throw new NotFoundException({ code: 'GUEST_RECRUITMENT_NOT_FOUND', message: 'Guest recruitment was not found' });
+        throw new NotFoundException({ code: 'GUEST_RECRUITMENT_NOT_FOUND', message: '삭제됐거나 볼 수 없는 용병 모집이에요.' });
       }
       const recruitment = await tx.v1ScheduleGuestRecruitment.findUniqueOrThrow({ where: { scheduleId } });
 
@@ -502,10 +510,10 @@ export class GuestRecruitmentService {
       }
 
       if (recruitment.state === 'CLOSED' || recruitment.state === 'FILLED') {
-        throw new ConflictException({ code: 'GUEST_RECRUITMENT_TERMINAL', message: 'Guest recruitment is no longer accepting applications' });
+        throw new ConflictException({ code: 'GUEST_RECRUITMENT_TERMINAL', message: '더 이상 지원을 받지 않는 용병 모집이에요.' });
       }
       if (recruitment.closesAt.getTime() < Date.now()) {
-        throw new ConflictException({ code: 'GUEST_RECRUITMENT_DEADLINE_PASSED', message: 'Guest recruitment deadline has passed' });
+        throw new ConflictException({ code: 'GUEST_RECRUITMENT_DEADLINE_PASSED', message: '용병 모집 마감 시간이 지났어요.' });
       }
 
       // W3 fix: insert with `ON CONFLICT ... DO NOTHING RETURNING` instead of a Prisma
@@ -561,9 +569,9 @@ export class GuestRecruitmentService {
       // this transaction's commit and that detached promise's execution could lose the
       // notification forever, with no retry path (and the old test suite never asserted the mock
       // was even called, so deleting the whole side effect stayed green). Recording a durable
-      // outbox row in the SAME transaction that inserts the application (mirrors
-      // team-schedules.service.ts's triggerReminder — an identical INSERT INTO v1_outbox_events
-      // with a business key) makes the notification's existence atomic with the application it
+      // outbox row in the SAME transaction that inserts the application (the same business-key
+      // outbox pattern as the schedule reminders in schedule-auto-reminders.ts)
+      // makes the notification's existence atomic with the application it
       // describes: if this transaction rolls back, the outbox row rolls back with it; if it
       // commits, the durable worker handler
       // (ScheduleReminderService.guestApplicationManagerNotificationHandler, registered in
@@ -601,17 +609,17 @@ export class GuestRecruitmentService {
       select: { id: true },
     });
     if (!schedule) {
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
     }
 
     const isManager = await this.hasActiveManagerRole(teamId, user.id);
     if (!isManager) {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Only team owners or managers can view guest applications' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '팀장·매니저만 용병 지원 내역을 볼 수 있어요.' });
     }
 
     const recruitment = await this.prisma.v1ScheduleGuestRecruitment.findUnique({ where: { scheduleId: schedule.id } });
     if (!recruitment) {
-      throw new NotFoundException({ code: 'GUEST_RECRUITMENT_NOT_FOUND', message: 'Guest recruitment was not found' });
+      throw new NotFoundException({ code: 'GUEST_RECRUITMENT_NOT_FOUND', message: '삭제됐거나 볼 수 없는 용병 모집이에요.' });
     }
 
     const applications = await this.prisma.v1ScheduleGuestApplication.findMany({
@@ -656,7 +664,7 @@ export class GuestRecruitmentService {
         if (replay.payloadHash !== payloadHash) {
           throw new ConflictException({
             code: 'IDEMPOTENCY_PAYLOAD_CONFLICT',
-            message: 'Idempotency key was already used with a different payload',
+            message: '같은 요청 키로 다른 내용을 이미 보냈어요. 새로고침한 뒤 다시 시도해 주세요.',
           });
         }
         return { ...(replay.responseBody as unknown as ReviewApplicationResponse), replayed: true };
@@ -668,14 +676,14 @@ export class GuestRecruitmentService {
         SELECT id FROM v1_team_schedules WHERE id = ${scheduleId} AND team_id = ${teamId} FOR UPDATE
       `;
       if (scheduleLock.length === 0) {
-        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
       }
 
       const recruitmentLock = await tx.$queryRaw<Array<{ id: string; slots: number; state: string }>>`
         SELECT id, slots, state::text AS state FROM v1_schedule_guest_recruitments WHERE schedule_id = ${scheduleId} FOR UPDATE
       `;
       if (recruitmentLock.length === 0) {
-        throw new NotFoundException({ code: 'GUEST_RECRUITMENT_NOT_FOUND', message: 'Guest recruitment was not found' });
+        throw new NotFoundException({ code: 'GUEST_RECRUITMENT_NOT_FOUND', message: '삭제됐거나 볼 수 없는 용병 모집이에요.' });
       }
       const recruitment = recruitmentLock[0];
 
@@ -688,7 +696,7 @@ export class GuestRecruitmentService {
         FOR UPDATE
       `;
       if (applicationLock.length === 0) {
-        throw new NotFoundException({ code: 'GUEST_APPLICATION_NOT_FOUND', message: 'Guest application was not found' });
+        throw new NotFoundException({ code: 'GUEST_APPLICATION_NOT_FOUND', message: '삭제됐거나 볼 수 없는 용병 지원이에요.' });
       }
       const application = applicationLock[0];
       const targetState = dto.state === 'approved' ? 'APPROVED' : 'REJECTED';
@@ -724,7 +732,7 @@ export class GuestRecruitmentService {
         }
         throw new ConflictException({
           code: 'GUEST_APPLICATION_NOT_PENDING',
-          message: 'Guest application has already been reviewed',
+          message: '이미 승인하거나 거절한 용병 지원이에요.',
           details: { currentState: application.state },
         });
       }
@@ -736,7 +744,7 @@ export class GuestRecruitmentService {
         if (approvedCount >= recruitment.slots) {
           throw new ConflictException({
             code: 'GUEST_RECRUITMENT_FULL',
-            message: 'Guest recruitment slots are already full',
+            message: '용병 모집 인원이 이미 다 찼어요.',
             details: { slots: recruitment.slots, approvedCount },
           });
         }
@@ -917,7 +925,7 @@ export class GuestRecruitmentService {
       SELECT id FROM v1_teams WHERE id = ${teamId} AND status = 'active' AND deleted_at IS NULL FOR SHARE
     `;
     if (teamRows.length === 0) {
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Team was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 팀이에요. 목록에서 다시 찾아 주세요.' });
     }
 
     const membershipRows = await tx.$queryRaw<Array<{ id: string }>>`
@@ -928,7 +936,7 @@ export class GuestRecruitmentService {
     if (membershipRows.length === 0) {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Only team owners or managers can manage guest recruitment',
+        message: '팀장·매니저만 용병 모집을 관리할 수 있어요.',
       });
     }
   }

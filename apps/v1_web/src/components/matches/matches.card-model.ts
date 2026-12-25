@@ -71,6 +71,7 @@ export function buildSportSummary(params: URLSearchParams, items: V1Match[], fal
   const fixedSports = FIXED_MATCH_SPORT_NAMES.map((name) => {
     const sport = masterSports?.find((item) => item.name === name);
     return {
+      key: sport?.code,
       label: name,
       count: facetCounts && sport?.id ? facetCounts.get(sport.id) ?? 0 : counts.get(name) ?? 0,
       active: sport?.id !== undefined && sport.id === selectedSportId,
@@ -81,7 +82,7 @@ export function buildSportSummary(params: URLSearchParams, items: V1Match[], fal
   });
 
   return [
-    { label: fallback.sports[0]?.label ?? '전체', count: facetCounts ? [...facetCounts.values()].reduce((sum, count) => sum + count, 0) : items.length, active: !selectedSportId, href: buildMatchHref(params, { sportId: null, filter: null }) },
+    { key: 'all', label: fallback.sports[0]?.label ?? '전체', count: facetCounts ? [...facetCounts.values()].reduce((sum, count) => sum + count, 0) : items.length, active: !selectedSportId, href: buildMatchHref(params, { sportId: null, filter: null }) },
     ...fixedSports,
   ];
 }

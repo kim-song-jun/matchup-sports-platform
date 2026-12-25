@@ -36,6 +36,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-v1-api')>()),
+}));
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-v1-app-shell')>()),
   useV1AuthMe: () => mocks.useV1AuthMe(),
 }));
 vi.mock('@/hooks/use-v1-game-operations', async (importOriginal) => ({
@@ -166,6 +169,18 @@ describe('TeamMatchOperateConsole — source binding and ordinary host actions',
     }));
   });
 
+  it('pins the score card to the viewport top because this page has no app header above it', async () => {
+    mountOrdinaryConsole();
+    await screen.findByRole('group', { name: '경기 진행 조작' });
+
+    // 이 화면에는 위에 앱 헤더가 없다 — 52px 아래에 붙이면 카드가 본래 자리(16px)에서 밀려 내려와
+    // 바로 아래의 연결 상태 줄을 처음부터 덮는다.
+    const scoreCard = document.querySelector('[data-console-guide="overview"]');
+    expect(scoreCard).not.toBeNull();
+    expect(scoreCard).toHaveClass('top-0');
+    expect(scoreCard?.className).not.toMatch(/top-\[52px\]/);
+  });
+
   it('does not expose live controls or roster data when the returned Game does not match the TeamMatch', () => {
     mountOrdinaryConsole(ordinaryGameDetail({ id: 'game-other' }));
 
@@ -231,10 +246,10 @@ describe('TeamMatchOperateConsole — source binding and ordinary host actions',
     const waitForDismissal = vi.spyOn(overlayHistory, 'waitForOverlayHistory').mockReturnValue(dismissal);
     const view = mountOrdinaryConsole();
 
-    fireEvent.click(screen.getByRole('button', { name: '일시 중지' }));
+    fireEvent.click(screen.getByRole('button', { name: '전반 종료' }));
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('일시 중지');
-    fireEvent.click(within(dialog).getByRole('button', { name: '일시 중지' }));
+    expect(dialog).toHaveTextContent('전반 종료');
+    fireEvent.click(within(dialog).getByRole('button', { name: '전반 종료' }));
     await waitFor(() => expect(waitForDismissal).toHaveBeenCalledTimes(1));
     view.unmount();
 
@@ -302,13 +317,11 @@ describe('TeamMatchOperateConsole — source binding and ordinary host actions',
     });
     mountOrdinaryConsole(finishedPeriods);
 
-    expect(screen.getByText(/정규 시간이 끝났어요/)).toBeInTheDocument();
+    expect(screen.getByText(/기록을 확인한 뒤 결과를 보내 주세요\./)).toBeInTheDocument();
     expect(screen.queryByText(/‘경기 종료’를 눌러주세요/)).not.toBeInTheDocument();
-    const resultLink = screen.getByRole('link', { name: '결과 제출 화면 열기' });
-    expect(resultLink).toHaveAttribute(
-      'href',
-      '/team-matches/team-match-1/result',
-    );
-    expect(resultLink).toHaveStyle({ minHeight: 'var(--size-touch-min)' });
+    // 결과 제출 화면으로 가는 길은 점수 카드 바닥의 「결과 보내기」 하나다.
+    const resultLinks = screen.getAllByRole('link').filter((link) => link.getAttribute('href') === '/team-matches/team-match-1/result');
+    expect(resultLinks).toHaveLength(1);
+    expect(resultLinks[0]).toHaveAccessibleName('결과 보내기');
   });
 });

@@ -1,6 +1,7 @@
 import { PrismaService } from '../src/prisma/prisma.service';
 import { EmailVerificationService } from '../src/verification/email-verification.service';
 import { PhoneVerificationService } from '../src/verification/phone-verification.service';
+import { SmsDailyCapService, smsSendCapKeys } from '../src/verification/sms-daily-cap.service';
 import { SmsEventLogService } from '../src/verification/sms-event-log.service';
 import { VerificationDispatcherService } from '../src/verification/verification-dispatcher.service';
 
@@ -20,6 +21,7 @@ describe('verification delivery with a real database', () => {
       { enabled: false, send: jest.fn() },
       events,
       prisma,
+      new SmsDailyCapService(prisma, events),
     );
     phone = new PhoneVerificationService(prisma, dispatcher, events);
     email = new EmailVerificationService(prisma, dispatcher, events);
@@ -31,9 +33,13 @@ describe('verification delivery with a real database', () => {
     else process.env.V1_VERIFICATION_DEV_ECHO = oldEcho;
   });
 
-  it('fails a real phone request without an SMS sender and deletes the newly created challenge', async () => {
-    await expect(phone.issueChallenge('01012345678')).rejects.toMatchObject({ response: { code: 'SMS_NOT_CONFIGURED' } });
+  it('fails a real phone request without an SMS sender, deletes the newly created challenge and gives back its daily count', async () => {
+    await expect(phone.issueChallenge('01012345678', '198.51.100.40')).rejects.toMatchObject({ response: { code: 'SMS_NOT_CONFIGURED' } });
     expect(await prisma.v1PhoneVerificationChallenge.findUnique({ where: { phone: '01012345678' } })).toBeNull();
+    const counted = await prisma.v1SmsDailySendCount.findMany({
+      where: { keyHash: { in: smsSendCapKeys('01012345678', '198.51.100.40').map((key) => key.keyHash) } },
+    });
+    expect(counted.map((row) => row.sendCount)).toEqual([0, 0]);
   });
 
   it.each([true, false])('fails a real email request equally when deliver=%s and creates no challenge', async (deliver) => {

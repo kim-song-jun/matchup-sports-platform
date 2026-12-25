@@ -2,12 +2,15 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { V1ApiError } from '@/lib/api-client';
 import type { V1TeamDetail } from '@/types/api';
+import { walkToLastStep } from '@/test/team-create-wizard';
 import { TeamCreatePageClient, TeamEditPageClient } from './teams-form-client';
 
 const api = vi.hoisted(() => ({
   detail: vi.fn(), update: vi.fn(), create: vi.fn(), push: vi.fn(), confirm: vi.fn(),
 }));
 
+// 홈구장 칸은 장소 검색(React Query)을 쓴다 — 칸 자체는 team-home-place.test.tsx 가 검증한다.
+vi.mock('./team-home-place-field', () => ({ TeamHomePlaceField: () => null }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: api.push, replace: vi.fn() }),
   usePathname: () => '/teams/team-futsal/edit',
@@ -150,12 +153,26 @@ describe('팀 레벨 편집 — 실제 client와 공용 폼 렌더', () => {
     expect(screen.getByRole('textbox', { name: '팀 소개' })).toHaveValue('소개만 고쳤어요');
   });
 
-  it('팀 만들기의 기본 전체 레벨은 기존 전체 범위 저장 계약을 유지한다', async () => {
+  it('팀 만들기에서 레벨을 고르지 않으면 기존처럼 전체 범위 코드로 저장한다', async () => {
     render(<TeamCreatePageClient />);
-    fireEvent.change(screen.getByRole('textbox', { name: '팀 이름' }), { target: { value: '새 풋살 팀' } });
-    fireEvent.click(screen.getByRole('button', { name: /더 꾸미기/ }));
-    expect(screen.getByRole('combobox', { name: '레벨' })).toHaveValue('전체 레벨');
+    await walkToLastStep();
+    const group = screen.getByRole('group', { name: '팀 레벨 선택' });
+    expect(within(group).getAllByRole('button').map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false', 'false']);
     fireEvent.click(screen.getAllByRole('button', { name: '팀 만들기' })[0]);
-    await waitFor(() => expect(api.create).toHaveBeenCalledWith(expect.objectContaining({ skillLevelText: '전체 레벨', minLevelCode: 'beginner', maxLevelCode: 'advanced' })));
+    await waitFor(() => expect(api.create).toHaveBeenCalledWith(expect.objectContaining({ skillLevelText: null, minLevelCode: 'beginner', maxLevelCode: 'advanced' })));
+  });
+
+  it.each([
+    { picks: ['초보'], text: '초보', min: 'novice', max: 'novice' },
+    { picks: ['초보', '중수'], text: '초보-중수', min: 'novice', max: 'intermediate' },
+    { picks: ['입문', '초보', '중수'], text: '입문-중수', min: 'beginner', max: 'intermediate' },
+    { picks: ['입문', '고수'], text: '전체 레벨', min: 'beginner', max: 'advanced' },
+  ])('팀 만들기에서 레벨 칩 $picks 를 고르면 "$text" 범위로 저장한다', async ({ picks, text, min, max }) => {
+    render(<TeamCreatePageClient />);
+    await walkToLastStep();
+    const group = screen.getByRole('group', { name: '팀 레벨 선택' });
+    for (const label of picks) fireEvent.click(within(group).getByRole('button', { name: label }));
+    fireEvent.click(screen.getAllByRole('button', { name: '팀 만들기' })[0]);
+    await waitFor(() => expect(api.create).toHaveBeenCalledWith(expect.objectContaining({ skillLevelText: text, minLevelCode: min, maxLevelCode: max })));
   });
 });

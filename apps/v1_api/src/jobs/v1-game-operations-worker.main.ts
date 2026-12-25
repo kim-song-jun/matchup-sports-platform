@@ -1,3 +1,9 @@
+import {
+  ABSENCE_ATTENDANCE_SCAN_TYPE,
+  AbsenceAttendanceScanService,
+  scheduleNextAbsenceAttendanceScan,
+} from './absence-attendance/absence-attendance-scan.service';
+import { ABSENCE_REGISTERED_NOTIFICATION_TYPE } from '../team-schedules/absence-notice';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -20,24 +26,68 @@ import { WithdrawalFinalizationSlackNotifier } from '../users/withdrawal-finaliz
 import { LINEUP_INCLUDED_NOTIFICATION_TYPE } from '../team-matches/team-match-lineup.service';
 import {
   SCHEDULE_CANCELLED_NOTIFICATION_TYPE,
+  SCHEDULE_CHANGED_NOTIFICATION_TYPE,
   SCHEDULE_CREATED_NOTIFICATION_TYPE,
 } from '../team-schedules/team-schedules.service';
+import {
+  INDEXNOW_SUBMIT_SCAN_TYPE,
+  IndexNowSubmitService,
+  scheduleNextIndexNowScan,
+} from './indexnow/indexnow-submit.service';
 import {
   LINEUP_REMINDER_SCAN_TYPE,
   LineupReminderService,
   scheduleNextScan,
 } from './lineup-reminders/lineup-reminder.service';
 import {
+  scheduleNextRecruitmentScan,
+  TEAM_RECRUITMENT_SCAN_TYPE,
+  TeamRecruitmentScanService,
+} from './team-recruitment/team-recruitment-scan.service';
+import {
   LOGIN_SECURITY_RETENTION_SCAN_TYPE,
   LoginSecurityRetentionService,
   scheduleNextLoginSecurityRetentionScan,
 } from './login-security-retention/login-security-retention.service';
+import {
+  OUTBOX_RETENTION_SCAN_TYPE,
+  OutboxRetentionService,
+  scheduleNextOutboxRetentionScan,
+} from './outbox-retention/outbox-retention.service';
+import {
+  DAILY_METRICS_ROLLUP_SCAN_TYPE,
+  DailyMetricsRollupService,
+  scheduleNextDailyMetricsRollup,
+} from './daily-metrics/daily-metrics-rollup.service';
 import { ScheduleReminderService } from './schedule-reminders/schedule-reminder.service';
+import {
+  scheduleNextScheduleAutoCompleteScan,
+  TEAM_SCHEDULE_AUTO_COMPLETE_SCAN_TYPE,
+  TeamScheduleAutoCompleteService,
+} from './team-schedule-auto-complete/team-schedule-auto-complete.service';
 import {
   scheduleNextNoOpponentScan,
   TEAM_MATCH_NO_OPPONENT_SCAN_TYPE,
   TeamMatchNoOpponentCancelService,
 } from './team-match-no-opponent/team-match-no-opponent-cancel.service';
+import {
+  PUSH_CAMPAIGN_DELIVER_TYPE,
+  PUSH_CAMPAIGN_EXPIRE_TYPE,
+  PushCampaignDeliveryService,
+} from '../admin/push-campaign-delivery';
+import {
+  CHAT_PUSH_SEND_TYPE,
+  CHAT_PUSH_TYPE,
+  ChatPushDeliveryService,
+} from '../chat/chat-notification-delivery';
+import { SmsEventLogService } from '../verification/sms-event-log.service';
+import { GabiaSmsSender } from '../verification/sms/gabia-sms-sender';
+import { selectSmsSender } from '../verification/sms/sms-sender';
+import { SolapiSmsSender } from '../verification/sms/solapi-sms-sender';
+import {
+  MARKETING_CONSENT_RECONFIRM_TYPE,
+  MarketingConsentReconfirmService,
+} from './marketing-consent/marketing-consent-reconfirm.service';
 import { V1GameOperationsWorkerModule } from './v1-game-operations-worker.module';
 import { V1GameOperationsWorkerService } from './v1-game-operations-worker.service';
 
@@ -103,9 +153,11 @@ async function bootstrap(): Promise<void> {
     'SCHEDULE_GUEST_APPLICATION_MANAGER_NOTIFICATION',
     scheduleReminders.guestApplicationManagerNotificationHandler,
   );
-  // 일정 생성·취소 알림(Task 180 H1) — team-schedules.service.ts 가 같은 트랜잭션에 넣은 outbox 행.
+  // 일정 생성·취소·시간 변경 알림(Task 180 H1) — team-schedules.service.ts 가 같은 트랜잭션에 넣은 outbox 행.
   worker.registerHandler(SCHEDULE_CREATED_NOTIFICATION_TYPE, scheduleReminders.scheduleCreatedNotificationHandler);
   worker.registerHandler(SCHEDULE_CANCELLED_NOTIFICATION_TYPE, scheduleReminders.scheduleCancelledNotificationHandler);
+  worker.registerHandler(SCHEDULE_CHANGED_NOTIFICATION_TYPE, scheduleReminders.scheduleChangedNotificationHandler);
+  worker.registerHandler(ABSENCE_REGISTERED_NOTIFICATION_TYPE, scheduleReminders.absenceRegisteredNotificationHandler);
 
   // 라인업 리마인더 lane. 이벤트가 아니라 "아직 안 한 상태"를 감지해야 하므로 주기
   // 스캔이 필요한데, 두 번째 스케줄러를 들이지 않고 이 워커의 outbox 루프를 그대로
@@ -128,10 +180,59 @@ async function bootstrap(): Promise<void> {
   worker.registerHandler(TEAM_MATCH_NO_OPPONENT_SCAN_TYPE, noOpponentCancel.scanHandler);
   await prisma.$transaction((tx) => scheduleNextNoOpponentScan(tx, new Date()));
 
+  // 끝난 지 24시간이 지난 「예정」 훈련·모임을 알림 없이 「완료」로 바꾼다(2026-11-23). 같은 자기 예약 스캔이다.
+  const scheduleAutoComplete = new TeamScheduleAutoCompleteService(prisma);
+  worker.registerHandler(TEAM_SCHEDULE_AUTO_COMPLETE_SCAN_TYPE, scheduleAutoComplete.scanHandler);
+  await prisma.$transaction((tx) => scheduleNextScheduleAutoCompleteScan(tx, new Date()));
+
+  // 결장 기간에 새로 걸린 일정의 자동 불참(2026-12-24). 같은 자기 예약 스캔이다.
+  const absenceAttendance = new AbsenceAttendanceScanService(prisma);
+  worker.registerHandler(ABSENCE_ATTENDANCE_SCAN_TYPE, absenceAttendance.scanHandler);
+  await prisma.$transaction((tx) => scheduleNextAbsenceAttendanceScan(tx, new Date()));
+
+  // 팀원 모집 끝남 처리·끝나기 3일 전 연장 안내(2026-12-07). 같은 자기 예약 스캔이다.
+  const recruitmentScan = new TeamRecruitmentScanService(prisma, webPush);
+  worker.registerHandler(TEAM_RECRUITMENT_SCAN_TYPE, recruitmentScan.scanHandler);
+  await prisma.$transaction((tx) => scheduleNextRecruitmentScan(tx, new Date()));
+
   // 로그인 시도 기록·만료 챌린지 보관 정리(30일/7일). 같은 자기 예약 스캔이다.
   const loginSecurityRetention = new LoginSecurityRetentionService(prisma);
   worker.registerHandler(LOGIN_SECURITY_RETENTION_SCAN_TYPE, loginSecurityRetention.scanHandler);
   await prisma.$transaction((tx) => scheduleNextLoginSecurityRetentionScan(tx, new Date()));
+
+  // 하루 한 번 바뀐 공개 주소를 IndexNow 로 알린다. 운영에서만 켜지고(INDEXNOW_KEY 필요), 같은 자기 예약 스캔이다.
+  const indexNowSubmit = new IndexNowSubmitService(prisma, { slackWebhookUrl: process.env.SLACK_INQUIRY_WEBHOOK_URL });
+  worker.registerHandler(INDEXNOW_SUBMIT_SCAN_TYPE, indexNowSubmit.scanHandler);
+  await prisma.$transaction((tx) => scheduleNextIndexNowScan(tx, new Date()));
+
+  // 어드민 발송 캠페인의 예약·청크 발송과 승인 대기 만료(Task 20261219 P2-2). 일감은 API 가 승인·요청 트랜잭션에 넣는다.
+  const pushCampaigns = new PushCampaignDeliveryService(prisma, webPush);
+  worker.registerHandler(PUSH_CAMPAIGN_DELIVER_TYPE, pushCampaigns.deliverHandler);
+  worker.registerHandler(PUSH_CAMPAIGN_EXPIRE_TYPE, pushCampaigns.expireHandler);
+
+  // 채팅 푸시: 보내는 요청이 메시지와 같은 트랜잭션에 방·창마다 일감 하나를 넣고, 여기서 모아 보낸다(Task 20261220 P5).
+  const chatPushes = new ChatPushDeliveryService(prisma, webPush);
+  worker.registerHandler(CHAT_PUSH_TYPE, chatPushes.pushHandler);
+  worker.registerHandler(CHAT_PUSH_SEND_TYPE, chatPushes.sendHandler);
+
+  // 광고성 정보 수신 동의 2년 확인 안내. 동의할 때 예약된 일감이라 첫 고리를 심지 않는다.
+  // 푸시가 한 곳에도 안 닿은 회원은 문자로 보충한다(MARKETING_RECONFIRM_SMS_ENABLED=true 일 때만).
+  const smsEventLog = new SmsEventLogService(prisma);
+  const marketingReconfirm = new MarketingConsentReconfirmService(
+    webPush,
+    selectSmsSender<SolapiSmsSender | GabiaSmsSender>(new SolapiSmsSender(smsEventLog), new GabiaSmsSender(smsEventLog)),
+  );
+  worker.registerHandler(MARKETING_CONSENT_RECONFIRM_TYPE, marketingReconfirm.handler);
+
+  // 30일이 지난 완료 일감 정리(지워도 되는 종류만). 같은 자기 예약 스캔이다.
+  const outboxRetention = new OutboxRetentionService(prisma);
+  worker.registerHandler(OUTBOX_RETENTION_SCAN_TYPE, outboxRetention.scanHandler);
+  await prisma.$transaction((tx) => scheduleNextOutboxRetentionScan(tx, new Date()));
+
+  // 어드민 사용자 지표: KST 00:10 마다 지난 90일 집계를 덮어쓰고 90일 지난 활동 기록을 지운다. 같은 자기 예약 스캔이다.
+  const dailyMetricsRollup = new DailyMetricsRollupService(prisma);
+  worker.registerHandler(DAILY_METRICS_ROLLUP_SCAN_TYPE, dailyMetricsRollup.scanHandler);
+  await prisma.$transaction((tx) => scheduleNextDailyMetricsRollup(tx, new Date()));
 
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(new ValidationPipe({

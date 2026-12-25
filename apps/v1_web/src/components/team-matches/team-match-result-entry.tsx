@@ -9,7 +9,7 @@ import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { Button } from '@/components/v1-ui/button';
 import { ChatIcon } from '@/components/v1-ui/icons';
 import { chatRoomHref } from '@/lib/chat-route';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 
 export function TeamMatchResultEntry({ teamMatchId, approval = false }: { teamMatchId: string; approval?: boolean }) {
   const query = useTeamMatchRecord(teamMatchId);
@@ -61,6 +61,8 @@ function OpponentLineupPending({ teamMatchId, data }: { teamMatchId: string; dat
   const viewer = useV1TeamMatch(teamMatchId).data?.viewer;
   const manages = viewer?.manageableHostTeam === true || viewer?.manageableOpponentTeam === true;
   const resolveChatRoom = useV1ResolveChatRoom();
+  // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알리니 같은 뜻의 문구를 겹쳐 그리지 않는다(null).
+  const chatError = resolveChatRoom.isError ? extractErrorMessageUnlessGated(resolveChatRoom.error, '채팅방을 열지 못했어요. 다시 시도해 주세요.') : null;
   const missing = new Set(data.missingSides.map((side) => side.sideId));
   return (
     <main className="tm-page-shell">
@@ -71,10 +73,8 @@ function OpponentLineupPending({ teamMatchId, data }: { teamMatchId: string; dat
           {data.sides.map((side) => <li key={side.id}>{side.name} · {missing.has(side.id) ? '미제출' : '제출 완료'}</li>)}
         </ul>
         <p className="tm-text-caption" style={{ marginTop: 16, lineHeight: 1.6, color: 'var(--text-muted)' }}>상대가 킥오프 뒤에 내도 바로 기록을 시작할 수 있어요.</p>
-        {resolveChatRoom.isError ? (
-          <p role="alert" className="tm-text-caption" style={{ marginTop: 12, color: 'var(--red700)' }}>
-            {extractErrorMessage(resolveChatRoom.error, '채팅방을 열지 못했어요. 다시 시도해 주세요.')}
-          </p>
+        {chatError ? (
+          <p role="alert" className="tm-text-caption" style={{ marginTop: 12, color: 'var(--red700)' }}>{chatError}</p>
         ) : null}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 20 }}>
           {manages ? (

@@ -2,14 +2,13 @@
 
 import { useEffect, type ReactNode } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import Link from 'next/link';
 import { ShieldOff } from 'lucide-react';
+import { AdminButton, AdminLinkButton } from '@/components/admin/admin-button';
 import {
-  useV1AuthMe,
   useV1MyTournamentStaffAssignments,
-  useV1Tournament,
   useV1TournamentStaffAssignments,
 } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { findMyTournamentGroup } from '@/hooks/use-v1-my-staff-assignments';
 import { getTournamentOpsOrigin, saveTournamentOpsOrigin } from '@/lib/session-storage';
 import { TOURNAMENT_STAFF_ENTRY_LABEL } from '@/lib/tournament-staff-entry-label';
@@ -19,6 +18,7 @@ import { TournamentOpsShell } from '@/components/tournament-ops/tournament-ops-s
 import { FieldOperatorConsoleFrame } from '@/components/tournament-ops/field-operator-console-frame';
 import { TournamentOpsRoleProvider } from '@/components/tournament-ops/role-context';
 import { fixtureIdFromConsolePath, isAdminLiveConsolePath } from '@/lib/tournament-live-routes';
+import { PublicDetailAccessContext, publicDetailAccessOf, useOperationsTournamentDetail } from './result-public-view';
 
 // ── 역할 도출 ────────────────────────────────────────────────────────────
 /**
@@ -114,10 +114,10 @@ function deriveMyRole(
 // ── 화면 ──────────────────────────────────────────────────────────────────
 function GateLoadingScreen() {
   return (
-    <div className="min-h-screen bg-[var(--surface-soft)] flex items-center justify-center px-4">
+    <div className="min-h-screen bg-[var(--admin-canvas)] flex items-center justify-center px-4">
       <div className="animate-pulse flex flex-col items-center gap-3 w-full max-w-[320px]">
-        <div className="h-8 w-8 rounded-full bg-gray-200 dark:bg-white/10" />
-        <div className="h-4 w-40 rounded-lg bg-gray-200 dark:bg-white/10" />
+        <div className="h-8 w-8 rounded-full bg-[var(--surface-soft)]" />
+        <div className="h-4 w-40 rounded-lg bg-[var(--surface-soft)]" />
       </div>
     </div>
   );
@@ -125,9 +125,9 @@ function GateLoadingScreen() {
 
 function AccessDenied({ scopeNotYetSupported, fixtureScope = false }: { scopeNotYetSupported: boolean; fixtureScope?: boolean }) {
   return (
-    <div className="min-h-screen bg-[var(--surface-soft)] flex items-center justify-center px-4">
+    <div className="min-h-screen bg-[var(--admin-canvas)] flex items-center justify-center px-4">
       <div className="flex flex-col items-center gap-3 text-center max-w-[340px]">
-        <span className="text-gray-300 dark:text-gray-600" aria-hidden="true">
+        <span className="text-[var(--text-muted)]" aria-hidden="true">
           <ShieldOff size={48} />
         </span>
         <h1 className="text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)]">
@@ -145,13 +145,14 @@ function AccessDenied({ scopeNotYetSupported, fixtureScope = false }: { scopeNot
         </p>
         {/* `/tournament-ops` 에는 page.tsx 가 없다(layout.tsx 만 있음) — 예전 링크는 404 로
             떨어져서, 막힌 담당자가 갈 곳이 아예 없는 막다른 길이었다. 담당 대회 목록으로 보낸다. */}
-        <Link
+        <AdminLinkButton
           href={scopeNotYetSupported ? '/my/tournament-staff' : '/home'}
-          className="mt-2 inline-flex items-center justify-center h-[44px] px-6 bg-blue-500 hover:bg-blue-600 text-white text-[length:var(--font-size-body-sm)] font-semibold rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-          style={{ color: 'var(--static-white)' }}
+          variant="primary"
+          size="md"
+          className="mt-2"
         >
-          {scopeNotYetSupported ? `${TOURNAMENT_STAFF_ENTRY_LABEL}으로 가기` : '서비스로 돌아가기'}
-        </Link>
+          {scopeNotYetSupported ? `${TOURNAMENT_STAFF_ENTRY_LABEL}으로 가기` : '홈으로 돌아가기'}
+        </AdminLinkButton>
       </div>
     </div>
   );
@@ -159,7 +160,7 @@ function AccessDenied({ scopeNotYetSupported, fixtureScope = false }: { scopeNot
 
 function GateErrorScreen({ onRetry }: { onRetry: () => void }) {
   return (
-    <div className="min-h-screen bg-[var(--surface-soft)] flex items-center justify-center px-4">
+    <div className="min-h-screen bg-[var(--admin-canvas)] flex items-center justify-center px-4">
       <div className="flex flex-col items-center gap-3 text-center max-w-[320px]">
         <h1 className="text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)]">
           잠시 문제가 생겼어요
@@ -167,14 +168,14 @@ function GateErrorScreen({ onRetry }: { onRetry: () => void }) {
         <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)] leading-relaxed">
           일시적인 오류로 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.
         </p>
-        <button
-          type="button"
+        <AdminButton
+          variant="primary"
+          size="md"
           onClick={onRetry}
-          className="mt-2 inline-flex items-center justify-center h-[44px] px-6 bg-blue-500 hover:bg-blue-600 text-white text-[length:var(--font-size-body-sm)] font-semibold rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-          style={{ color: 'var(--static-white)' }}
+          className="mt-2"
         >
           다시 시도
-        </button>
+        </AdminButton>
       </div>
     </div>
   );
@@ -198,7 +199,12 @@ export function TournamentLiveGate({ children, tournamentId }: TournamentLiveGat
   const ownGroup = findMyTournamentGroup(myAssignments.data, tournamentId);
   // 비공개 대회도 자기 배정 응답에는 제목·종류가 있다. 공개 상세의 404로
   // 운영 셸이 대회 이름을 잃거나 리그를 대회 관리로 안내하지 않게 한다.
-  const tournament = useV1Tournament(tournamentId);
+  // 공개 상세가 열리는지도 그 응답이 알려 주므로, 닫힌 대회는 공개 상세를 아예 묻지 않는다.
+  const detailAccess = publicDetailAccessOf(myAssignments, tournamentId);
+  const tournament = useOperationsTournamentDetail(tournamentId, detailAccess);
+  const withDetailAccess = (node: ReactNode) => (
+    <PublicDetailAccessContext.Provider value={detailAccess}>{node}</PublicDetailAccessContext.Provider>
+  );
   const tournamentTitle = ownGroup?.tournamentTitle ?? tournament.data?.title;
   const ownAssignmentRole = deriveMyRole(myAssignments.data, tournamentId);
   const ownConsoleAccess =
@@ -262,7 +268,7 @@ export function TournamentLiveGate({ children, tournamentId }: TournamentLiveGat
 
   if (fixtureId !== null && ownConsoleAccess && ownAssignmentRole !== null) {
     if (ownAssignmentRole === 'FIELD_OPERATOR') {
-      return (
+      return withDetailAccess(
         <TournamentOpsRoleProvider role="FIELD_OPERATOR">
           <FieldOperatorConsoleFrame
             tournamentTitle={tournamentTitle}
@@ -270,10 +276,10 @@ export function TournamentLiveGate({ children, tournamentId }: TournamentLiveGat
           >
             {children}
           </FieldOperatorConsoleFrame>
-        </TournamentOpsRoleProvider>
+        </TournamentOpsRoleProvider>,
       );
     }
-    return (
+    return withDetailAccess(
       <TournamentOpsRoleProvider role={ownAssignmentRole}>
         <TournamentOpsShell
           tournamentId={tournamentId}
@@ -285,7 +291,7 @@ export function TournamentLiveGate({ children, tournamentId }: TournamentLiveGat
         >
           {children}
         </TournamentOpsShell>
-      </TournamentOpsRoleProvider>
+      </TournamentOpsRoleProvider>,
     );
   }
 
@@ -309,7 +315,7 @@ export function TournamentLiveGate({ children, tournamentId }: TournamentLiveGat
     return <AccessDenied scopeNotYetSupported={false} />;
   }
 
-  return (
+  return withDetailAccess(
     <TournamentOpsRoleProvider role={role}>
       <TournamentOpsShell
         tournamentId={tournamentId}
@@ -321,6 +327,6 @@ export function TournamentLiveGate({ children, tournamentId }: TournamentLiveGat
       >
         {children}
       </TournamentOpsShell>
-    </TournamentOpsRoleProvider>
+    </TournamentOpsRoleProvider>,
   );
 }

@@ -48,6 +48,8 @@ export type TournamentMatchCreationInput = {
   status?: V1TeamMatchStatus;
   createdByUserId: string | null;
   competitionConfigVersionId: string;
+  /** Pre-resolved competition config version ID (e.g. hoisted outside batch loops). */
+  resolvedCompetitionConfigVersionId?: string;
   home: TournamentMatchCreationTeam;
   away: TournamentMatchCreationTeam;
   actor: GameActorScope;
@@ -174,7 +176,7 @@ export async function createTournamentMatchInTx(
   assertLegalInitialStatus(input.status);
   assertNoParticipantsOnTbd(input);
   if (!/^[a-f0-9]{64}$/i.test(input.payloadHash)) {
-    throw new UnprocessableEntityException({ code: 'EVENT_INVALID', message: 'Payload hash must be a SHA-256 hex digest' });
+    throw new UnprocessableEntityException({ code: 'EVENT_INVALID', message: '보낸 내용을 확인하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.' });
   }
   const payloadHash = input.payloadHash.toLowerCase();
 
@@ -216,12 +218,14 @@ export async function createTournamentMatchInTx(
       schedulesCreated,
     };
   }
-  const competitionConfigVersionId = await resolveTournamentStageCompetitionConfigVersionId(tx, {
-    tournamentId: input.tournamentId,
-    groupId: input.groupId,
-    round: input.round,
-    defaultCompetitionConfigVersionId: input.competitionConfigVersionId,
-  });
+  const competitionConfigVersionId =
+    input.resolvedCompetitionConfigVersionId ??
+    await resolveTournamentStageCompetitionConfigVersionId(tx, {
+      tournamentId: input.tournamentId,
+      groupId: input.groupId,
+      round: input.round,
+      defaultCompetitionConfigVersionId: input.competitionConfigVersionId,
+    });
   await assertTournamentReferences(tx, input);
   const goalkeeperDefaults = await assertParticipantRoster(tx, input);
   let participants = [...(input.home.participants ?? []), ...(input.away.participants ?? [])];

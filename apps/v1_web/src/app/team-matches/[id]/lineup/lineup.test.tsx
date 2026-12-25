@@ -465,6 +465,8 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1SubmitTeamMatchLineup: () => ({ mutate: hoisted.submitMutate, isPending: false }),
   useV1ChangeMembershipJersey: () => ({ mutate: hoisted.changeJerseyMutate, isPending: false }),
   useV1AddLateTeamMatchLineupParticipant: () => ({ mutate: hoisted.lateAddMutate, isPending: false, isError: false, error: null }),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   // AppChrome 헤더/데스크톱 nav의 알림 벨이 호출한다 — 라인업 화면과 무관하지만 모듈 전체를
   // 모킹하는 이상 실제로 렌더되는 하위 트리가 쓰는 훅도 채워줘야 한다.
   useV1NotificationUnreadSummary: () => ({ data: undefined }),
@@ -984,6 +986,23 @@ describe('TeamMatchLineupPageClient', () => {
 
     await waitFor(() => expect(hoisted.refetchLineup).toHaveBeenCalled());
     expect(screen.queryByText('참석명단이 그새 변경됐어요.')).not.toBeInTheDocument();
+  });
+
+  // 「게스트 추가」 버튼과 이름 입력이 할 일을 말하므로 도움말은 기록이 남는 곳만 알린다.
+  it('guest add card only says where guest records are kept', () => {
+    hoisted.useV1TeamMatchLineupMock.mockReturnValue({
+      data: baseLineup({ starters: [GUEST_STARTER] }),
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: hoisted.refetchLineup,
+    });
+
+    render(<TeamMatchLineupPageClient teamMatchId="tm-1" />);
+
+    expect(screen.getByText('게스트 기록은 팀 기록에만 남아요.')).toBeInTheDocument();
+    expect(screen.queryByText(/이름만으로 추가할 수 있어요/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '게스트 추가' })).toBeInTheDocument();
   });
 
   it('network loss: going offline blocks editing and surfaces an offline banner', async () => {

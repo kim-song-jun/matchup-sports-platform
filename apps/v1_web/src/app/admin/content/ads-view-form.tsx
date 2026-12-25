@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
+import { AdminButton } from '@/components/admin';
 import { useV1CreateAdCampaign, useV1UpdateAdCampaign } from '@/hooks/use-v1-ads';
-import { useV1DeleteAdminContentAsset, useV1UploadAdminContentAsset } from '@/hooks/use-v1-api';
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { useV1DeleteAdminContentAsset, useV1UploadAdminContentAsset } from '@/hooks/admin/use-v1-admin-console';
+import { extractErrorCode, extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdCampaign } from '@/types/ads';
 import { AdChannelFields, AdTextField } from './ads-view-form-fields';
 import {
@@ -114,7 +115,7 @@ export function AdForm({
     try {
       await onReload();
     } catch (reloadError) {
-      setError(extractErrorMessage(reloadError, '최신 내용을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
+      setError(extractOperatorErrorMessage(reloadError, '최신 내용을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'));
     } finally {
       setReloading(false);
     }
@@ -181,35 +182,36 @@ export function AdForm({
           onImageBusyChange={(popup) => setImagesBusy((current) => ({ ...current, popup }))}
         />
 
-        <p className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-caption)] leading-5 text-[var(--text-muted)]">
+        <p className="rounded-xl border border-[var(--list-row-border)] px-3 py-2 text-[length:var(--font-size-caption)] leading-5 text-[var(--text-muted)]">
           {campaign?.status === 'published'
             ? '게시 중인 광고라서 저장하면 바로 반영돼요. 비워 둔 채널은 내려가요.'
             : '저장해도 바로 게시되지 않아요. 게시는 저장한 뒤 목록이나 상세에서 눌러 주세요.'}
         </p>
 
         {error ? (
-          <div role="alert" className="flex flex-col items-start gap-1 rounded-xl border border-[var(--tint-red-border)] bg-[var(--tint-red)] px-3 py-2">
+          <div role="alert" className="flex flex-col items-start gap-2 rounded-xl border border-[var(--tint-red-border)] bg-[var(--tint-red)] px-3 py-2">
             <p className="text-[length:var(--font-size-label)] font-medium text-[var(--red700)]">{error}</p>
             {conflict ? (
-              <button
-                type="button"
+              <AdminButton
+                variant="secondary"
+                size="sm"
                 onClick={() => void reload()}
                 disabled={reloading}
-                className="inline-flex min-h-[44px] items-center rounded-lg px-1 text-[length:var(--font-size-label)] font-semibold text-[var(--blue700)] underline underline-offset-2 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
               >
                 {reloading ? '불러오는 중…' : '최신 내용 다시 불러오기'}
-              </button>
+              </AdminButton>
             ) : null}
           </div>
         ) : null}
 
-        <button
+        <AdminButton
           type="submit"
+          variant="primary"
           disabled={locked || uploadingImage}
-          className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-blue-500 px-4 text-[length:var(--font-size-body-sm)] font-semibold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:bg-gray-300 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+          className="w-full"
         >
           {saving ? '저장 중…' : campaign ? '수정 저장' : '초안으로 저장'}
-        </button>
+        </AdminButton>
       </form>
     </div>
   );

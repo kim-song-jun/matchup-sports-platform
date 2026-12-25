@@ -2,14 +2,14 @@
 
 import { useId, useState } from 'react';
 import { Globe } from 'lucide-react';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton, useAdminPageActionItems } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { AlertBanner } from '@/components/v1-ui/primitives';
 import { SideSheet } from '@/components/v1-ui/side-sheet';
-import { useV1PublishTournamentBracket, useV1UnpublishTournamentBracket } from '@/hooks/use-v1-api';
+import { useV1PublishTournamentBracket, useV1UnpublishTournamentBracket } from '@/hooks/admin/use-v1-admin-tournaments';
 import { isBracketPublished } from '@/lib/bracket-visibility';
 import { formatAdminKstDateTime } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 import { KNOCKOUT_PHASES, tournamentRoundLabel } from '@/lib/tournament-round-label';
 import type { V1AdminBracketFixture, V1AdminBracketGroup, V1TournamentStatus } from '@/types/api';
@@ -31,8 +31,8 @@ export function summarizeBracket(groups: readonly V1AdminBracketGroup[], fixture
 export interface BracketPublishControlProps {
   tournamentId: string;
   canWrite: boolean;
-  /** inline = 데스크톱 도구 줄, bar = 폰 아래 고정 막대. */
-  layout: 'inline' | 'bar';
+  /** inline = 768px 이상 도구 줄, chip = 폰의 상태 글자(바꾸기는 「설정」 패널 스위치). */
+  layout: 'inline' | 'chip';
   bracketPublishedAt: string | null | undefined;
   bracketPublishScheduledAt: string | null | undefined;
   registrationDeadlineAt: string | null | undefined;
@@ -80,7 +80,7 @@ export function BracketPublishControl({
           : result.bracketPublishScheduledAt ? `${formatAdminKstDateTime(result.bracketPublishScheduledAt)}에 공개되도록 예약했어요.` : '대진표를 공개했어요.', 'success');
         setOpen(false);
       },
-      onError: (err) => setError(extractErrorMessage(err, '대진표 공개에 실패했어요.')),
+      onError: (err) => setError(extractOperatorErrorMessage(err, '대진표 공개에 실패했어요.')),
     });
   };
 
@@ -114,14 +114,32 @@ export function BracketPublishControl({
         showToast(result.alreadyUnpublished ? '이미 비공개 상태예요.' : '대진표를 비공개로 되돌렸어요.', 'success');
         setOpen(false);
       },
-      onError: (err) => setError(extractErrorMessage(err, '공개 취소에 실패했어요.')),
+      onError: (err) => setError(extractOperatorErrorMessage(err, '공개 취소에 실패했어요.')),
     });
   };
 
+  // 폰에서는 버튼 대신 「설정」 패널의 스위치가 같은 공개 시트를 연다 — 켜짐은 공개·예약, 꺼짐은 비공개.
+  useAdminPageActionItems(
+    'bracket-publish',
+    layout === 'chip' && canWrite
+      ? [{
+          key: 'bracket-publish',
+          label: '참가자에게 대진 공개',
+          description: settings ? statusText : blockedReason ?? statusText,
+          groupLabel: '공개·화면',
+          checked: settings,
+          disabled: !settings && blockedReason !== null,
+          disabledReason: blockedReason,
+          onSelect: openSheet,
+        }]
+      : [],
+    5,
+  );
+
   const trigger = canWrite ? (
-    <Button variant={settings ? 'outline' : 'primary'} size="md" disabled={!settings && blockedReason !== null} onClick={openSheet}>
+    <AdminButton variant={settings ? 'secondary' : 'primary'} size="md" disabled={!settings && blockedReason !== null} onClick={openSheet}>
       {settings ? '공개 설정' : '대진 공개'}
-    </Button>
+    </AdminButton>
   ) : null;
   const badge = (
     <span className={`tm-badge tm-badge-sm ${published ? 'tm-badge-green' : scheduled ? 'tm-badge-blue' : 'tm-badge-grey'}`} style={{ gap: 4 }}>
@@ -182,19 +200,19 @@ export function BracketPublishControl({
   );
   const sheetFooter = settings ? (
     <div className="flex flex-wrap justify-end gap-2">
-      <Button variant="outline" onClick={close} disabled={pending}>닫기</Button>
+      <AdminButton variant="secondary" onClick={close} disabled={pending}>닫기</AdminButton>
       {scheduled ? (
         <>
-          <Button variant="outline" onClick={publishNow} loading={publish.isPending} disabled={pending}>지금 공개</Button>
-          <Button variant="primary" onClick={schedule} loading={publish.isPending} disabled={pending}>시각 바꾸기</Button>
+          <AdminButton variant="secondary" onClick={publishNow} disabled={pending}>지금 공개</AdminButton>
+          <AdminButton variant="primary" onClick={schedule} disabled={pending}>시각 바꾸기</AdminButton>
         </>
       ) : null}
-      <Button variant="danger" onClick={() => void revert()} loading={unpublish.isPending} disabled={pending}>{published ? '비공개로 되돌리기' : '예약 취소'}</Button>
+      <AdminButton variant="danger" onClick={() => void revert()} disabled={pending}>{published ? '비공개로 되돌리기' : '예약 취소'}</AdminButton>
     </div>
   ) : (
     <div className="flex justify-end gap-2">
-      <Button variant="outline" onClick={close} disabled={pending}>닫기</Button>
-      <Button variant="primary" onClick={submit} loading={publish.isPending} disabled={pending}>{mode === 'now' ? '지금 공개' : '예약하기'}</Button>
+      <AdminButton variant="secondary" onClick={close} disabled={pending}>닫기</AdminButton>
+      <AdminButton variant="primary" onClick={submit} disabled={pending}>{mode === 'now' ? '지금 공개' : '예약하기'}</AdminButton>
     </div>
   );
 
@@ -202,21 +220,13 @@ export function BracketPublishControl({
     <SideSheet open={open} title={settings ? '공개 설정' : '대진을 공개할까요?'} onClose={close} footer={sheetFooter}>{sheetBody}</SideSheet>
   ) : null;
 
-  if (layout === 'bar') {
+  if (layout === 'chip') {
     return (
-      <div className="sticky z-10 flex flex-col gap-1 border-t border-[var(--border)] bg-[var(--card-surface)] px-4 py-3"
-        style={{ bottom: 'var(--v1-shell-safe-bottom, 0px)' }}>
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            {badge}
-            {!settings ? <span className="tm-text-caption text-[var(--text-muted)]">참가자에게 아직 대진이 안 보여요</span> : null}
-          </div>
-          {trigger}
-        </div>
-        {reason}
+      <>
+        {badge}
         {sheet}
         {ConfirmModal}
-      </div>
+      </>
     );
   }
   return (

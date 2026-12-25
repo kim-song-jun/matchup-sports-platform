@@ -2,16 +2,18 @@
 
 import Link from 'next/link';
 import { Copy, Link2, RefreshCw, Share2, UserPlus } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AlertBanner, Card, ErrorState } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { useConfirm, type ConfirmOptions } from '@/components/v1-ui/confirm-modal';
 import { useToast } from '@/components/v1-ui/toast';
+import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
 import { useV1TeamDetail, useV1TeamInviteLink, useV1WriteTeamInviteLink } from '@/hooks/use-v1-api';
-import { formatKstMeridiemTime, formatTournamentDateMedium } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { isTeamOperatorRole } from '@/lib/team-role';
+import { isTeamAtCapacity } from '@/lib/v1-status-labels';
 import { TeamBatchInviteCard } from './team-batch-invite-card';
+import { TeamSentInvitations } from './team-sent-invitations';
 
 /** 링크를 담을 웹 주소. 서버는 토큰만 주고 주소는 지금 열린 사이트(alpha·prod)를 따른다. */
 export function teamInviteLinkUrl(token: string) {
@@ -30,19 +32,15 @@ async function writeClipboard(text: string): Promise<boolean> {
   }
 }
 
-function expiryLabel(expiresAt: string | null) {
-  const date = formatTournamentDateMedium(expiresAt);
-  const time = formatKstMeridiemTime(expiresAt);
-  return date && time ? `${date} ${time}` : null;
-}
-
-/** 팀장 첫 5분 "멤버 모으기"(Task 180 G12 B-2) — 초대 링크와 여러 명 초대. */
+/** 팀장 첫 5분 "멤버 모으기"(Task 180 G12 B-2) — 초대 링크·여러 명 초대와, 보낸 초대가 어떻게 됐는지 보는 목록. */
 export function TeamInviteGatherPageClient({ teamId }: { teamId: string }) {
   const teamHref = `/teams/${teamId}`;
   const team = useV1TeamDetail(teamId);
   const canInvite = isTeamOperatorRole(team.data?.viewer.role);
   const { confirm, ConfirmModal } = useConfirm();
   const { showToast, toast } = useToast();
+  const fixedCtaRef = useRef<HTMLDivElement>(null);
+  useCreateCtaSpace(fixedCtaRef, !team.isPending && !team.isError && canInvite);
 
   if (team.isPending) return <PageSkeleton variant="form" />;
   if (team.isError) {
@@ -59,6 +57,7 @@ export function TeamInviteGatherPageClient({ teamId }: { teamId: string }) {
   }
 
   const goal = team.data.profile.memberGoalCount;
+  const full = goal !== null && isTeamAtCapacity({ memberCount: team.data.memberCount, memberGoalCount: goal });
   return (
     <>
       <div style={{ padding: '16px var(--v1-shell-page-x) calc(120px + var(--v1-shell-safe-bottom))' }}>
@@ -74,12 +73,19 @@ export function TeamInviteGatherPageClient({ teamId }: { teamId: string }) {
             지금 <b>{team.data.memberCount}명</b>{goal !== null ? ` · 정원 ${goal}명` : ''}
           </div>
         </div>
+        {full ? (
+          <div style={{ marginTop: 20 }}>
+            <AlertBanner tone="warning" message={`정원 ${team.data.memberCount}/${goal}명이 다 찼어요. 정원을 늘리면 다시 초대할 수 있어요.`} />
+            <Link className="tm-btn tm-btn-md tm-btn-neutral" href={`${teamHref}/edit`} style={{ marginTop: 8, minHeight: 44 }}>정원 바꾸기</Link>
+          </div>
+        ) : null}
         <div style={{ marginTop: 20, display: 'grid', gap: 12 }}>
-          <TeamInviteLinkCard teamId={teamId} teamName={team.data.name} confirm={confirm} onToast={showToast} />
-          <TeamBatchInviteCard teamId={teamId} onToast={showToast} />
+          <TeamInviteLinkCard teamId={teamId} teamName={team.data.name} confirm={confirm} onToast={showToast} locked={full} />
+          <TeamBatchInviteCard teamId={teamId} onToast={showToast} locked={full} />
         </div>
+        <TeamSentInvitations teamId={teamId} confirm={confirm} onToast={showToast} />
       </div>
-      <div className="tm-fixed-cta">
+      <div ref={fixedCtaRef} className="tm-fixed-cta">
         <Link className="tm-btn tm-btn-lg tm-btn-neutral tm-btn-block" href={teamHref}>팀 홈으로</Link>
       </div>
       {ConfirmModal}
@@ -93,29 +99,41 @@ function TeamInviteLinkCard({
   teamName,
   confirm,
   onToast,
+  locked,
 }: {
   teamId: string;
   teamName: string;
   confirm: (options: ConfirmOptions) => Promise<boolean>;
   onToast: (text: string) => void;
+  /** 정원이 다 찬 팀 — 새 가입 신청을 받을 수 없으니 링크를 만들거나 보여 주지 않는다. */
+  locked: boolean;
 }) {
+  const lockedId = useId();
   const link = useV1TeamInviteLink(teamId);
   const write = useV1WriteTeamInviteLink(teamId);
   const issue = write.mutate;
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
+  // 활동 정보·휴대폰 인증 게이트에 막힘 — 안내 창이 따로 있으니 오류 배너 없이 "아직 링크 없음"으로 보여 준다.
+  const [gateBlocked, setGateBlocked] = useState(false);
   const [canShare, setCanShare] = useState(false);
   const autoIssued = useRef(false);
-  const status = link.data?.status;
+  // 링크는 만료되지 않는다. 'expired' 는 만료를 없애기 전에 만든 옛 링크가 남았을 때뿐이라 '없음'과 같게 다룬다.
+  const missing = link.data?.status === 'none' || link.data?.status === 'expired';
 
   useEffect(() => setCanShare(typeof navigator !== 'undefined' && typeof navigator.share === 'function'), []);
 
+  const showIssueError = useCallback((err: unknown) => {
+    if (isGloballyHandledError(err)) setGateBlocked(true);
+    else setError(extractErrorMessage(err, '초대 링크를 만들지 못했어요.'));
+  }, []);
+
   // 처음 열었는데 링크가 없으면 바로 만든다 — 살아 있는 링크가 있으면 서버가 그대로 돌려준다(새로 만들지 않는다).
   useEffect(() => {
-    if (status !== 'none' || autoIssued.current) return;
+    if (locked || !missing || autoIssued.current) return;
     autoIssued.current = true;
-    issue({ reissue: false }, { onError: (err) => setError(extractErrorMessage(err, '초대 링크를 만들지 못했어요.')) });
-  }, [status, issue]);
+    issue({ reissue: false, automatic: true }, { onError: showIssueError });
+  }, [locked, missing, issue, showIssueError]);
 
   const writeLink = (reissue: boolean, done: string | null) => {
     setError(null);
@@ -123,13 +141,12 @@ function TeamInviteLinkCard({
       { reissue },
       {
         onSuccess: () => (done ? onToast(done) : undefined),
-        onError: (err) => setError(extractErrorMessage(err, '초대 링크를 만들지 못했어요.')),
+        onError: showIssueError,
       },
     );
   };
 
   const url = link.data?.status === 'active' && link.data.token ? teamInviteLinkUrl(link.data.token) : null;
-  const expiresLabel = expiryLabel(link.data?.expiresAt ?? null);
 
   const copy = async () => {
     if (!url) return;
@@ -154,7 +171,7 @@ function TeamInviteLinkCard({
   const reissue = async () => {
     const ok = await confirm({
       title: '새 링크로 바꿀까요?',
-      message: '이전 링크는 더 이상 쓸 수 없어요. 이미 보낸 링크로는 가입 신청을 받지 못해요.',
+      message: '이미 보낸 링크로는 더 이상 가입 신청을 받지 못해요.',
       confirmLabel: '새 링크 만들기',
     });
     if (ok) writeLink(true, '새 링크를 만들었어요. 이전 링크는 이제 쓸 수 없어요.');
@@ -166,7 +183,11 @@ function TeamInviteLinkCard({
         <Link2 size={18} aria-hidden="true" />초대 링크로 한 번에 부르기
       </div>
       <div className="tm-text-caption" style={{ marginTop: 4 }}>단톡방에 링크를 올리면 눌러서 바로 가입 신청해요.</div>
-      {link.isPending || (status === 'none' && !error) ? (
+      {locked ? (
+        <div id={lockedId} className="tm-text-caption" role="status" style={{ marginTop: 12 }}>
+          정원이 다 차서 지금은 쓸 수 없어요. 정원을 늘리면 다시 쓸 수 있어요.
+        </div>
+      ) : link.isPending || (missing && !error && !gateBlocked) ? (
         <div className="tm-text-caption" role="status" style={{ marginTop: 12 }}>링크를 준비하고 있어요…</div>
       ) : link.isError ? (
         <div style={{ marginTop: 12 }}>
@@ -184,7 +205,7 @@ function TeamInviteLinkCard({
             </button>
           </div>
           <div className="tm-text-caption" style={{ marginTop: 8 }}>
-            링크로 온 분은 가입 신청으로 접수돼요 · {expiresLabel ? `${expiresLabel}까지 쓸 수 있어요` : '7일 동안 쓸 수 있어요'}
+            링크로 온 분은 가입 신청으로 접수돼요 · 새 링크로 바꾸기 전까지 계속 쓸 수 있어요
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4, marginLeft: -8 }}>
             {canShare ? (
@@ -199,9 +220,7 @@ function TeamInviteLinkCard({
         </>
       ) : (
         <div style={{ marginTop: 12 }}>
-          {status === 'expired' ? (
-            <div className="tm-text-caption">{expiresLabel ? `${expiresLabel}에 링크가 만료됐어요.` : '링크가 만료됐어요.'} 새 링크를 만들어 보내 주세요.</div>
-          ) : null}
+          <div className="tm-text-caption">아직 초대 링크가 없어요.</div>
           <button className="tm-btn tm-btn-md tm-btn-primary" type="button" style={{ marginTop: 8 }} disabled={write.isPending} onClick={() => writeLink(false, null)}>
             {write.isPending ? '만드는 중' : '새 링크 만들기'}
           </button>

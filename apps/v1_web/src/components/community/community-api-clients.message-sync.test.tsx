@@ -4,7 +4,8 @@ import { http, HttpResponse } from 'msw';
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { clients, deferred, message, pageInfo, releaseMessageSyncRequests, renderSendConsumer, renderSender, sendResult, server, state, timestamp } from './community-api-clients.message-sync.fixture';
+import { v1Keys } from '@/lib/query-keys';
+import { clients, deferred, message, pageInfo, releaseMessageSyncRequests, renderSendConsumer, renderSender, restoreViewport, sendResult, server, setDesktopViewport, state, timestamp } from './community-api-clients.message-sync.fixture';
 import { ChatListPageClient, ChatRoomPageClient } from './community-api-clients';
 
 const socket = vi.hoisted(() => ({ listeners: new Map<string, Set<(payload: unknown) => void>>() }));
@@ -35,6 +36,7 @@ beforeEach(() => {
   state.refreshGate = undefined;
 });
 afterEach(() => {
+  restoreViewport();
   releaseMessageSyncRequests();
   cleanup();
   for (const client of clients) client.clear();
@@ -45,6 +47,8 @@ afterEach(() => {
 });
 function renderPage(page: 'list' | 'room') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  // The fixture's messages are written by user-a; the shell has already loaded who is signed in.
+  client.setQueryData(v1Keys.authMe(), { user: { id: 'user-a' } });
   clients.push(client);
   return render(<QueryClientProvider client={client}>
     {page === 'list' ? <ChatListPageClient /> : <ChatRoomPageClient roomId="room-1" />}
@@ -149,6 +153,33 @@ describe('채팅 메시지 동기화 — 실제 화면·조회 훅·HTTP', () =>
     expect({ list: state.listRequests, ...state.reads }).toEqual({ list: 4, detail: 2, messages: 2 });
   });
 
+  it('전송 성공과 내 메시지 이벤트는 방 상세를 다시 받지 않는다', async () => {
+    server.use(http.post('*/api/v1/chat/rooms/room-1/messages', () => {
+      state.messages.push(message('msg-new', '보낸 메시지'));
+      return sendResult();
+    }));
+    const client = await renderSender();
+    client.setQueryData(v1Keys.authMe(), { user: { id: 'user-a' } });
+    fireEvent.click(screen.getByRole('button', { name: 'HTTP 메시지 보내기' }));
+    await waitFor(() => expect(screen.getByLabelText('history')).toHaveTextContent('보낸 메시지'));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(state.reads.detail).toBe(1);
+
+    act(() => {
+      for (const listener of socket.listeners.get('chat:message') ?? []) {
+        listener({
+          roomId: 'room-1', messageId: 'msg-new', messageType: 'text', content: '보낸 메시지', imageUrl: null, shareCard: null,
+          file: null, status: 'sent', sentAt: timestamp, senderUserId: 'user-a',
+          sender: { userId: 'user-a', displayName: '나', profileImageUrl: null },
+        });
+      }
+    });
+    await act(async () => {});
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+
+    expect({ list: state.listRequests, ...state.reads }).toEqual({ list: 4, detail: 1, messages: 2 });
+  });
+
   it('조회 진행 중 새 고유 이벤트가 연속 도착해도 최종 메시지를 놓치지 않는다', async () => {
     // Given a snapshot of the first socket refresh is held at the HTTP boundary.
     const client = await renderSender();
@@ -223,8 +254,43 @@ describe('채팅 메시지 동기화 — 실제 화면·조회 훅·HTTP', () =>
     expect(posts).toBe(2);
   });
 
+  it('상대가 보낸 메시지의 전체 이벤트는 다시 받지 않고 화면에 붙이고, 그 메시지까지 읽음 처리한다', async () => {
+    // Given an open room whose cached history already holds the other member's earlier message.
+    const peer = { userId: 'user-b', displayName: '상대', profileImageUrl: null };
+    state.messages = [{ ...message('msg-peer-old', '상대의 이전 메시지'), sender: peer, mine: false }];
+    const readMarks: unknown[] = [];
+    server.events.on('request:start', async ({ request }) => {
+      if (request.method === 'PATCH' && request.url.endsWith('/chat/rooms/room-1/me')) {
+        readMarks.push(await request.clone().json());
+      }
+    });
+    renderPage('room');
+    await waitFor(() => expect(screen.getAllByText('상대의 이전 메시지').length).toBeGreaterThan(0));
+    await waitFor(() => expect(clients[0].isFetching()).toBe(0));
+    const reads = { ...state.reads };
+
+    // When the server's full chat:message payload arrives.
+    act(() => {
+      for (const listener of socket.listeners.get('chat:message') ?? []) {
+        listener({
+          roomId: 'room-1', messageId: 'msg-peer-new', messageType: 'text', content: '바로 붙는 메시지',
+          imageUrl: null, shareCard: null, file: null, status: 'sent', sentAt: '2026-10-08T10:05:00.000Z', senderUserId: 'user-b', sender: peer,
+        });
+      }
+    });
+
+    // Then the bubble renders from the cache, with no message or room refetch, and the read mark moves to it.
+    const thread = document.querySelector('.tm-chat-thread') as HTMLElement;
+    await waitFor(() => expect(within(thread).getByText('바로 붙는 메시지')).toBeInTheDocument());
+    await waitFor(() => expect(readMarks).toContainEqual({ lastReadMessageId: 'msg-peer-new' }));
+    await waitFor(() => expect(clients[0].isFetching()).toBe(0));
+    expect(state.reads).toEqual(reads);
+    server.events.removeAllListeners();
+  });
+
   it('발신자 메시지 이벤트만으로 열려 있는 본문과 사이드 목록 미리보기를 함께 갱신한다', async () => {
-    // Given the same account's other tab has loaded the old message and preview.
+    // Given the same account's other tab has loaded the old message and preview, on a desktop-width split view.
+    setDesktopViewport(true);
     renderPage('room');
     await waitFor(() => expect(screen.getAllByText('이전 메시지')).toHaveLength(2));
     state.messages.push(message('msg-new', '다른 탭에서 보낸 메시지'));

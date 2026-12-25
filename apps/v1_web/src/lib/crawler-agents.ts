@@ -9,8 +9,9 @@
 /**
  * AI 크롤러는 용도가 세 갈래이고, 셋 다 우리에게 필요하다:
  *
- * - **학습**(GPTBot·ClaudeBot·Google-Extended·CCBot·Applebot-Extended): 모델이 "팀밋"이라는
- *   서비스를 아예 알게 되는 경로. 막으면 미래 모델이 우리를 모른다.
+ * - **학습**(ClaudeBot·Google-Extended·CCBot·Applebot-Extended): 모델이 "팀밋"이라는
+ *   서비스를 아예 알게 되는 경로. 막으면 미래 모델이 우리를 모른다. GPTBot 은 아래
+ *   `BLOCKED_CRAWLER_USER_AGENTS` 로 따로 막는다.
  * - **검색 색인**(OAI-SearchBot·Claude-SearchBot·PerplexityBot): ChatGPT/Claude/Perplexity가
  *   검색할 때 쓰는 자체 인덱스. 막으면 AI 검색 인용이 원천 차단된다.
  * - **실시간 열람**(ChatGPT-User·Perplexity-User·Claude-User): 사용자가 질문한 그 순간
@@ -20,7 +21,6 @@
  */
 export const AI_CRAWLER_USER_AGENTS = [
   // 학습
-  'GPTBot',
   'ClaudeBot',
   'Google-Extended',
   'CCBot',
@@ -36,13 +36,19 @@ export const AI_CRAWLER_USER_AGENTS = [
 ] as const;
 
 /**
+ * robots.txt 에서 `Disallow: /` 로 통째로 막는 크롤러. GPTBot 은 OpenAI 학습 수집기로, 엣지 WAF 가 막는 것과
+ * 같은 뜻으로 robots 도 맞춘다. 같은 OpenAI 의 OAI-SearchBot(검색 색인)·ChatGPT-User(실시간 열람)는 위 목록에서 계속 허용한다.
+ */
+export const BLOCKED_CRAWLER_USER_AGENTS = ['GPTBot'] as const;
+
+/**
  * 네이버 크롤러. 한국 생활체육 서비스의 검색 유입 절반이 네이버에서 오는데,
  * `User-agent: *`만 두면 네이버 AI 브리핑·검색 색인 정책이 암묵에 맡겨진다.
  * Yeti를 명시해 두는 것이 서치어드바이저 진단에서도 권장 사항이다.
  */
 export const NAVER_USER_AGENT = 'Yeti';
 
-/** robots.txt 에 이름으로 규칙을 받는 크롤러(`*` 제외). */
+/** robots.txt 가 이름으로 열어 둔 크롤러(`*`·차단 대상 제외). */
 export const ROBOTS_NAMED_USER_AGENTS: readonly string[] = [NAVER_USER_AGENT, ...AI_CRAWLER_USER_AGENTS];
 
 /**

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useV1AuthMe } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { Card, ErrorState } from '@/components/v1-ui/primitives';
 import { usePublicUserRecords } from '@/components/public-game-records/use-public-game-records';
 import { UserRecordRow } from '@/components/public-game-records/user-records-content';
@@ -89,7 +89,7 @@ export function RecordConsentFirstAnswer({
             ))}
           </Card>
           <div className="tm-text-caption tm-my-settings-footnote">
-            이름은 닉네임으로 나와요. 팀 라인업에 내 계정으로 연결된 경기만 해당돼요. 지금까지 참가한 경기도 함께 공개돼요.
+            이름은 닉네임으로 나와요. 팀 라인업에 내 계정으로 연결된 경기만 해당돼요. 지금까지 참가한 경기도 함께 공개돼요. 팀 명예의 전당의 참석 횟수도 함께 공개돼요.
           </div>
         </section>
       )}

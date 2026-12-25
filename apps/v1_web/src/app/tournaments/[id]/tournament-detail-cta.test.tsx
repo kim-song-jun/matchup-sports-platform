@@ -1,9 +1,10 @@
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render as rtlRender, screen, within } from '@testing-library/react';
+import { act, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OtherTeamApplicationLink, ApplyCTA, TournamentDetailView, getBracketEntryCtaLabel, showsNextLeagueInvite } from './tournament-detail-client';
-import type { V1TournamentDetail, V1TournamentGroup, V1TournamentRegistration, V1TournamentStatus } from '@/types/api';
+import type { V1TournamentDetail, V1TournamentFixture, V1TournamentGroup, V1TournamentRegistration, V1TournamentStatus } from '@/types/api';
+import { makeDetailFixture } from '@/test/msw/scoreboard-fixtures';
 
 /**
  * 대회 상세 §A-1~5 회귀 방지:
@@ -258,6 +259,50 @@ describe('정규 리그 LIVE — 한국 시간 경기 당일', () => {
   });
 });
 
+describe('대회 LIVE — 뛰는 대진이 있거나 한국 시간 경기 당일일 때만', () => {
+  afterEach(() => vi.useRealTimers());
+
+  function fixture(scheduledAt: string | null, liveStatus: V1TournamentFixture['liveStatus'] = 'scheduled'): V1TournamentFixture {
+    return {
+      id: 'fx-1', groupId: null, round: 'R1', fixtureNumber: 1, legNumber: 1, scheduledAt, venue: null,
+      status: 'scheduled', liveStatus,
+      homeRegistrationId: null, homeTeamId: 'a', homeTeamName: 'A팀', homeTeamLogoUrl: null,
+      awayRegistrationId: null, awayTeamId: 'b', awayTeamName: 'B팀', awayTeamLogoUrl: null,
+      homeSlotLabel: null, awaySlotLabel: null, result: null, videos: [],
+    };
+  }
+  const tournament = (...fixtures: V1TournamentFixture[]) =>
+    makeTournament({ id: 'cup-day', status: 'in_progress', format: 'knockout', fixtures });
+
+  it.each([
+    { name: '남은 경기가 다른 날 하나뿐', fixtures: [fixture('2026-10-27T01:00:00.000Z')], live: false },
+    { name: '대진이 아직 없다', fixtures: [], live: false },
+    { name: '오늘 경기가 있다(KST 19일 21:00)', fixtures: [fixture('2026-10-19T12:00:00.000Z')], live: true },
+    { name: 'KST 20일 00:00 경기는 오늘이 아니다', fixtures: [fixture('2026-10-19T15:00:00.000Z')], live: false },
+    { name: '오늘 경기라도 취소됐다', fixtures: [fixture('2026-10-19T05:00:00.000Z', 'cancelled')], live: false },
+    { name: '날짜가 없는 대진', fixtures: [fixture(null)], live: false },
+    { name: '자정을 넘겨 지금 뛰는 대진(다른 날 시작)', fixtures: [fixture('2026-10-18T14:00:00.000Z', 'live')], live: true },
+  ])('$name: LIVE $live', ({ fixtures, live }) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-19T03:00:00Z') });
+    render(<TournamentDetailView tournament={tournament(...fixtures)} myRegistration={null} />);
+    // 모바일 상단 입구와 데스크톱 레일, 둘 다 같은 판정이다. 문구는 그대로 두고 LIVE 칩만 뺀다.
+    expect(screen.queryAllByText('LIVE')).toHaveLength(live ? 2 : 0);
+    expect(screen.getAllByText('진행 중인 대회 보기')).toHaveLength(2);
+  });
+
+  // 본문의 참가비 줄은 데스크톱에서 숨겨져 레일이 유일한 자리다 — LIVE 가 아니어도 레일에 남아야 한다.
+  it.each([
+    { name: '오늘 경기 없음(중립 레일)', fixtures: [] as V1TournamentFixture[] },
+    { name: '오늘 경기 있음(LIVE 레일)', fixtures: [fixture('2026-10-19T05:00:00.000Z')] },
+  ])('$name: 데스크톱 레일에 참가비가 있다', ({ fixtures }) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-19T03:00:00Z') });
+    render(<TournamentDetailView tournament={{ ...tournament(...fixtures), entryFee: 30000 }} myRegistration={null} />);
+    const rail = screen.getByRole('complementary', { name: '대회 진행 상태' });
+    expect(within(rail).getByText('참가비')).toBeInTheDocument();
+    expect(within(rail).getByText('30,000원')).toBeInTheDocument();
+  });
+});
+
 describe('TournamentDetailView — 통합 CTA가 실제 화면에 상태별로 반영된다', () => {
   it.each([
     ['regular_league', '시즌 진행 중'],
@@ -454,6 +499,22 @@ describe('대회 상세 — 신청한 팀의 입구는 카드 하나', () => {
     expect(myLinks(container).length).toBeGreaterThan(0);
   });
 
+  it('신청 시작 클릭 라벨은 처음 신청은 first, 취소 뒤 재신청은 retry 이고 마감 상태에는 없다', () => {
+    const open = makeTournament({ id: 't-r1', status: 'open', format: 'knockout' });
+    const first = render(<ApplyCTA tournament={open} myRegistration={null} />);
+    expect(first.getByRole('link', { name: '참가 신청하기' })).toHaveAttribute('data-ga-option', 'first');
+    expect(first.getByRole('link', { name: '참가 신청하기' })).toHaveAttribute('data-ga', 'tournament_apply_start');
+    first.unmount();
+
+    const retry = render(<ApplyCTA tournament={open} myRegistration={registration('cancelled')} />);
+    expect(retry.getByRole('link', { name: '대회 다시 신청하기' })).toHaveAttribute('data-ga-option', 'retry');
+    retry.unmount();
+
+    const full = render(<ApplyCTA tournament={makeTournament({ id: 't-r1', status: 'open', format: 'knockout', registrationDeadlineAt: '2000-01-01T00:00:00.000Z' })} myRegistration={null} />);
+    expect(full.getByText('신청 마감')).toBeInTheDocument();
+    expect(full.container.querySelector('[data-ga]')).toBeNull();
+  });
+
   it('대조군: 취소한 신청만 있으면 [다시 신청하기]가 남는다', () => {
     const tournament = makeTournament({ id: 't-r1', status: 'open', format: 'knockout' });
     render(<ApplyCTA tournament={tournament} myRegistration={registration('cancelled')} />);
@@ -626,5 +687,108 @@ describe('다른 팀으로 신청하기', () => {
   it.each(['single', 'member', 'sport', 'registered', 'closed', 'deadline', 'full', 'error'])('%s 상태에서는 표시하지 않는다', (condition) => {
     arrange(condition);
     expect(screen.queryByRole('link', { name: '다른 팀으로 신청하기' })).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * 「전체 화면 보기」 입구 — 기존 진행 입구(진행 중인 대회·리그 보기 / 일정 보기)의 문구·목적지는 그대로 두고 그 바로 아래에만 붙는다.
+ * jsdom 은 CSS 를 적용하지 않아 모바일 묶음과 데스크톱 진행 칸이 함께 그려진다.
+ */
+describe('공개 상세 — 전체 화면 보기 입구 자리', () => {
+  afterEach(() => vi.useRealTimers());
+
+  const NOW = new Date('2026-10-19T03:00:00Z'); // 한국 시각 10월 19일 12:00
+  const leagueAt = (startAt: string) => makeTournament({
+    id: 'league-sb', status: 'in_progress', format: 'group_knockout', kind: 'regular_league',
+    leagueFixtures: [{ teamMatchId: 'm1', title: '3주차', homeTeamId: 'a', awayTeamId: 'b', startAt, status: 'matched', placeName: '구장' }],
+  });
+  const tournamentWith = (status: V1TournamentStatus) => makeTournament({
+    id: 't-sb', status, format: 'knockout', fixtures: [makeDetailFixture({ id: 'fx-sb' })],
+  });
+  const entryButtons = () => screen.queryAllByRole('button', { name: /전체 화면 보기/ });
+  const mobileEntry = (container: HTMLElement) => container.querySelector('.tm-tournament-detail-entry') as HTMLElement;
+  const rail = (name: string) => screen.getByRole('complementary', { name });
+
+  it('리그 진행 중(경기 없는 날): 모바일 묶음에서 일정 보기 바로 다음 형제로 붙고 일정 보기는 그대로다', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+    const { container } = render(<TournamentDetailView tournament={leagueAt('2026-10-26T05:00:00Z')} myRegistration={null} />);
+    const entry = mobileEntry(container);
+    expect(entry.children[0]).toHaveAttribute('aria-label', '일정 보기');
+    expect(entry.children[0]).toHaveAttribute('href', '/tournaments/league-sb/bracket');
+    expect(entry.children[1]).toBe(within(entry).getByRole('button', { name: /전체 화면 보기/ }));
+    expect(entry.children).toHaveLength(2);
+  });
+
+  it('리그 경기 당일(LIVE): 모바일은 진행 중인 리그 보기 아래, 데스크톱은 진행 칸의 LIVE 링크 바로 아래', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+    const { container } = render(<TournamentDetailView tournament={leagueAt('2026-10-19T05:00:00Z')} myRegistration={null} />);
+    const entry = mobileEntry(container);
+    expect(entry.children[0]).toHaveAttribute('aria-label', '진행 중인 리그 보기');
+    expect(entry.children[1]).toBe(within(entry).getByRole('button', { name: /전체 화면 보기/ }));
+
+    const link = within(rail('리그 진행 상태')).getByRole('link', { name: '진행 중인 리그 보기' });
+    expect(link).toHaveAttribute('href', '/tournaments/league-sb/bracket');
+    expect(link.nextElementSibling).toBe(within(rail('리그 진행 상태')).getByRole('button', { name: /전체 화면 보기/ }));
+    expect(entryButtons()).toHaveLength(2);
+  });
+
+  it('리그 데스크톱(경기 없는 날): 진행 칸의 일정 보기 링크 바로 아래', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+    render(<TournamentDetailView tournament={leagueAt('2026-10-26T05:00:00Z')} myRegistration={null} />);
+    const link = within(rail('리그 진행 상태')).getByRole('link', { name: '일정 보기' });
+    expect(link.nextElementSibling).toBe(within(rail('리그 진행 상태')).getByRole('button', { name: /전체 화면 보기/ }));
+  });
+
+  it.each([
+    ['in_progress', '대회 진행 상태', '진행 중인 대회 보기'],
+    ['closed', '대진표·일정', '대진표 · 일정 보기'],
+  ] as const)('대회 %s: 모바일 묶음과 데스크톱 진행 칸에서 기존 입구 바로 아래', (status, railName, label) => {
+    const { container } = render(<TournamentDetailView tournament={tournamentWith(status)} myRegistration={null} />);
+    const entry = mobileEntry(container);
+    expect(entry.children[0]).toHaveAttribute('aria-label', label);
+    expect(entry.children[1]).toBe(within(entry).getByRole('button', { name: /전체 화면 보기/ }));
+
+    const desktop = rail(railName);
+    const link = desktop.querySelector('a[href="/tournaments/t-sb/bracket"]') as HTMLElement;
+    expect(link.nextElementSibling).toBe(within(desktop).getByRole('button', { name: /전체 화면 보기/ }));
+  });
+
+  it('고르기 창은 묶음 밖(body)에 뜬다 — 고정 묶음의 쌓임 맥락에 갇히지 않는다', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+    // 구장 목록을 받는 요청은 이 시험의 관심사가 아니다 — 끝나지 않는 요청으로 둔다(브라우저 API 대역).
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+    try {
+      const { container } = render(<TournamentDetailView tournament={leagueAt('2026-10-26T05:00:00Z')} myRegistration={null} />);
+      const entry = mobileEntry(container);
+      fireEvent.click(within(entry).getByRole('button', { name: /전체 화면 보기/ }));
+
+      const dialog = screen.getByRole('dialog', { name: '전체 화면 보기' });
+      expect(entry.contains(dialog)).toBe(false);
+      expect(rail('리그 진행 상태').contains(dialog)).toBe(false);
+      expect(container.contains(dialog)).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('모집 중에는 어디에도 없다 — 리그 신청 칸 안에도, 대회에도', () => {
+    const { unmount } = render(<TournamentDetailView tournament={makeTournament({ id: 'league-open', status: 'open', format: 'group_knockout', kind: 'regular_league', leagueFixtures: leagueAt('2026-10-26T05:00:00Z').leagueFixtures })} myRegistration={null} />);
+    expect(rail('리그 참가 신청')).toBeInTheDocument();
+    expect(entryButtons()).toHaveLength(0);
+    unmount();
+
+    render(<TournamentDetailView tournament={tournamentWith('open')} myRegistration={null} />);
+    expect(entryButtons()).toHaveLength(0);
+  });
+
+  it.each(['completed', 'draft', 'cancelled'] as const)('대회 %s 상세에는 없다', (status) => {
+    render(<TournamentDetailView tournament={tournamentWith(status)} myRegistration={null} />);
+    expect(entryButtons()).toHaveLength(0);
+  });
+
+  it('대조군: 예정 시각이 있는 대진이 없는 진행 중 대회에는 입구가 없고 기존 입구만 남는다', () => {
+    render(<TournamentDetailView tournament={makeTournament({ id: 't-empty', status: 'in_progress', format: 'knockout' })} myRegistration={null} />);
+    expect(entryButtons()).toHaveLength(0);
+    expect(screen.getAllByText('진행 중인 대회 보기')).toHaveLength(2);
   });
 });

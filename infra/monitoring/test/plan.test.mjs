@@ -4,10 +4,11 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from '../install.mjs';
 import {
-  alarmMetrics, buildInstallPlan, buildTeardownPlan, DEFAULTS, lambdaPolicy, serverPolicy,
+  alarmMetrics, buildInstallPlan, buildTeardownPlan, DEFAULTS, lambdaPolicy, RETIRED_ALARMS, serverPolicy,
 } from '../lib/plan.mjs';
+import { buildMetricData } from '../lib/metrics.mjs';
 import { assertApplicable, firstLine, normalizeCapture, renderCommand, runPlan } from '../lib/run-plan.mjs';
-import { RULES, rulesFor, HEALTH_CHECKS } from '../lib/thresholds.mjs';
+import { EDGE_WAF_ALARMS, RULES, rulesFor, HEALTH_CHECKS } from '../lib/thresholds.mjs';
 
 const ids = { prodInstanceId: 'i-prod', alphaInstanceId: 'i-alpha', rdsId: 'rds-main' };
 const INSTALL = fileURLToPath(new URL('../install.mjs', import.meta.url));
@@ -77,7 +78,10 @@ test('apply runs steps in order and threads captured values (account, health che
 const aws = (calls, over = {}) => async (args) => {
   calls.push(args.join(' '));
   if (args[0] === 'sts') return '111122223333';
-  if (args[1] === 'get-metric-statistics') return over[args.at(args.indexOf('--namespace') + 1)] ?? 'None\n';
+  if (args[1] === 'get-metric-statistics') {
+    const ns = args.at(args.indexOf('--namespace') + 1);
+    return over[`${ns}:${args.at(args.indexOf('--metric-name') + 1)}`] ?? over[ns] ?? 'None\n';
+  }
   return '';
 };
 
@@ -105,7 +109,30 @@ test('the Heartbeat check is read-only, looks at the last 15 minutes of the righ
   assert.equal(arg('--end-time'), '2026-11-21T03:00:00.000Z');
   assert.ok(plan.findIndex((s) => s.id === 'heartbeat-prod') < plan.findIndex((s) => s.id === 'alarm-prod-collector-silent'));
   assert.equal(plan.find((s) => s.id === 'alarm-prod-collector-silent').requires, 'heartbeat-prod');
-  assert.equal(plan.filter((s) => s.requires).length, 2, 'no other alarm is gated');
+  assert.deepEqual(plan.filter((s) => s.requires).map((s) => s.id).sort(), [
+    'alarm-alpha-collector-silent', 'alarm-alpha-nginx-log-archive', 'alarm-prod-collector-silent', 'alarm-prod-nginx-log-archive',
+  ], 'no other alarm is gated');
+});
+
+test('the log archive alarm is only created once a success is in the completed hours of the last day', async () => {
+  const now = Date.parse('2026-11-30T04:20:00Z');
+  const plan = buildInstallPlan({ ...ids, now });
+  const gate = plan.find((s) => s.id === 'archive-prod');
+  assert.equal(gate.readonly, true);
+  const arg = (name) => gate.args[gate.args.indexOf(name) + 1];
+  assert.deepEqual([arg('--namespace'), arg('--metric-name'), arg('--statistics')], ['Teameet/Ops/Prod', 'NginxLogArchiveSuccess', 'Sum']);
+  // The current hour (04:00-04:20) is left out: the alarm's hourly evaluation may not count it yet.
+  assert.deepEqual([arg('--start-time'), arg('--end-time'), arg('--period')], ['2026-11-29T04:00:00.000Z', '2026-11-30T04:00:00.000Z', '86400']);
+  assert.ok(plan.findIndex((s) => s.id === 'archive-prod') < plan.findIndex((s) => s.id === 'alarm-prod-nginx-log-archive'));
+
+  const calls = [];
+  const logs = [];
+  await runPlan(plan, {
+    apply: true, exec: aws(calls, { 'Teameet/Ops/Prod:NginxLogArchiveSuccess': '1.0\n' }), log: (l) => logs.push(l), buildZip: async () => '/x',
+  });
+  assert.ok(calls.some((c) => c.includes('--alarm-name teameet-prod-nginx-log-archive')), 'prod reported a success, alarm created');
+  assert.ok(!calls.some((c) => c.includes('--alarm-name teameet-alpha-nginx-log-archive')), 'alpha reported none, alarm withheld');
+  assert.ok(logs.some((l) => /alpha 서버의 nginx 로그 보관 성공 숫자가/.test(l)));
 });
 
 test('the dry run shows which alarm is gated on the Heartbeat check', async () => {
@@ -176,13 +203,79 @@ test('a second apply tolerates "already exists" but not other errors', async () 
   await assert.rejects(runPlan(buildInstallPlan(ids), { apply: true, exec: bad, log() {}, buildZip: async () => '/x' }), /role 실패/);
 });
 
-test('plan creates one alarm per rule (prod + alpha subset) plus Lambda-errors and 2 health alarms', () => {
+test('plan creates one alarm per rule (prod + alpha subset) plus Lambda-errors, 2 health and 2 edge WAF alarms', () => {
   const alarms = buildInstallPlan(ids).filter((s) => s.args?.[1] === 'put-metric-alarm');
-  assert.equal(alarms.length, rulesFor('prod').length + rulesFor('alpha').length + 1 + HEALTH_CHECKS.length);
+  assert.equal(alarms.length, rulesFor('prod').length + rulesFor('alpha').length + 1 + HEALTH_CHECKS.length + EDGE_WAF_ALARMS.length);
   assert.equal(buildInstallPlan({ ...ids, includeAlpha: false }).filter((s) => s.id.startsWith('alarm-alpha')).length, 0);
   for (const a of alarms) {
     assert.ok(a.args.includes('--alarm-actions') && a.args.includes('--ok-actions'), 'recovery must notify too');
   }
+});
+
+test('the Route 53 checks probe the API health endpoint and the static web manifest, not a rendered page', () => {
+  const probed = Object.fromEntries(buildInstallPlan(ids).filter((s) => s.args?.[1] === 'create-health-check').map((s) => {
+    const config = JSON.parse(s.args[s.args.indexOf('--health-check-config') + 1]);
+    return [s.id, config.ResourcePath];
+  }));
+  assert.deepEqual(probed, { 'health-api': '/api/v1/health', 'health-web': '/manifest.webmanifest' });
+});
+
+test('the Route 53 checks run from the three regions the live checks use, not the default eight', () => {
+  const checks = buildInstallPlan(ids).filter((s) => s.args?.[1] === 'create-health-check');
+  assert.equal(checks.length, 2);
+  for (const s of checks) {
+    const config = JSON.parse(s.args[s.args.indexOf('--health-check-config') + 1]);
+    assert.deepEqual(config.Regions, ['ap-northeast-1', 'ap-southeast-1', 'us-east-1'], s.id);
+  }
+});
+
+test('a health check whose create is refused as existing still gets its alarm, on the id found by CallerReference', async () => {
+  const puts = [];
+  const exec = async (args) => {
+    if (args[0] === 'sts') return '111122223333';
+    if (args[1] === 'list-health-checks') return args.some((a) => a.includes("'teameet-ops-health-web'")) ? 'hc-web\n' : 'hc-api\n';
+    if (args[1] === 'create-health-check') throw Object.assign(new Error('boom'), { stderr: 'An error occurred (HealthCheckAlreadyExists)' });
+    if (args[1] === 'put-metric-alarm') puts.push(args);
+    return '';
+  };
+  await runPlan(buildInstallPlan(ids), { apply: true, exec, log() {}, buildZip: async () => '/x' });
+  const checkId = (name) => {
+    const a = puts.find((x) => x[x.indexOf('--alarm-name') + 1] === name);
+    assert.ok(a, `${name} was not put`);
+    return JSON.parse(a[a.indexOf('--metrics') + 1])[0].MetricStat.Metric.Dimensions[0].Value;
+  };
+  assert.equal(checkId('teameet-prod-health-web'), 'hc-web');
+  assert.equal(checkId('teameet-prod-health-api'), 'hc-api');
+});
+
+test('the two edge WAF alarms read the shared web ACL in us-east-1, page the us-east-1 topic and are torn down with the stack', () => {
+  const plan = buildInstallPlan(ids);
+  const alarm = (name) => {
+    const s = plan.find((x) => x.args?.[1] === 'put-metric-alarm' && x.args[x.args.indexOf('--alarm-name') + 1] === name);
+    assert.ok(s, name);
+    const a = (flag) => s.args[s.args.indexOf(flag) + 1];
+    return {
+      shape: [a('--region'), a('--comparison-operator'), a('--threshold'), a('--evaluation-periods'), a('--datapoints-to-alarm'), a('--treat-missing-data')],
+      actions: [a('--alarm-actions'), a('--ok-actions')], metrics: JSON.parse(a('--metrics')),
+    };
+  };
+  const USE1 = 'arn:aws:sns:us-east-1:{{account}}:teameet-ops-alerts-use1';
+  const series = (m) => [m.MetricStat.Metric.Namespace, m.MetricStat.Metric.MetricName,
+    ...m.MetricStat.Metric.Dimensions.map((d) => `${d.Name}=${d.Value}`), m.MetricStat.Period, m.MetricStat.Stat];
+  const ip = alarm('teameet-edge-waf-ip3000-blocked');
+  const auth = alarm('teameet-edge-waf-auth-rate-matched');
+  for (const x of [ip, auth]) {
+    assert.deepEqual(x.shape, ['us-east-1', 'GreaterThanThreshold', '0', '1', '1', 'notBreaching']);
+    assert.deepEqual(x.actions, [USE1, USE1]);
+  }
+  assert.deepEqual(ip.metrics.map(series), [['AWS/WAFV2', 'BlockedRequests', 'WebACL=teameet-edge-waf', 'Rule=edge-RateLimitPerIp', 300, 'Sum']]);
+  assert.deepEqual(auth.metrics.filter((m) => m.MetricStat).map(series), [
+    ['AWS/WAFV2', 'BlockedRequests', 'WebACL=teameet-edge-waf', 'Rule=edge-RateLimitAuthEndpoints', 300, 'Sum'],
+    ['AWS/WAFV2', 'CountedRequests', 'WebACL=teameet-edge-waf', 'Rule=edge-RateLimitAuthEndpoints', 300, 'Sum'],
+  ]);
+  assert.deepEqual(auth.metrics.filter((m) => m.ReturnData).map((m) => m.Expression), ['FILL(m1, 0) + FILL(m2, 0)']);
+  const torn = buildTeardownPlan(ids).find((s) => s.id === 'delete-alarms-us-east-1').args;
+  for (const name of ['teameet-edge-waf-ip3000-blocked', 'teameet-edge-waf-auth-rate-matched']) assert.ok(torn.includes(name), name);
 });
 
 test('the webhook is only ever referenced by parameter name', () => {
@@ -229,6 +322,43 @@ test('alarm metrics: restarts sum the four containers, FILLing gaps with 0', () 
   assert.deepEqual(m.filter((x) => x.ReturnData).map((x) => x.Id), ['e1']);
 });
 
+test('every container-summing alarm adds up exactly the containers the collector publishes that metric for', () => {
+  const published = (metricName) => buildMetricData('prod', { nowMs: 0, restarts: {}, heapOom: {}, failed: [] })
+    .filter((d) => d.MetricName === metricName).map((d) => d.Dimensions[0].Value);
+  const summing = RULES.filter((r) => r.source.kind === 'sum-containers');
+  for (const id of ['web-restart', 'heap-oom', 'restart-loop']) assert.ok(summing.some((r) => r.id === id), `${id} sums containers`);
+  for (const rule of summing) {
+    const m = alarmMetrics('prod', rule, { instanceIds: {}, rdsId: '' });
+    const summed = m.filter((x) => x.MetricStat).map((x) => x.MetricStat.Metric.Dimensions[0].Value);
+    const expected = published(rule.source.metricName);
+    assert.ok(expected.length >= 3, `${rule.id}: the collector publishes ${rule.source.metricName} per container`);
+    assert.deepEqual(summed, expected, rule.id);
+    assert.equal(m.at(-1).Expression, expected.map((_, i) => `FILL(m${i + 1},0)`).join('+'), rule.id);
+  }
+});
+
+test('alpha restart and heap alarms read the one total the alpha collector publishes, with no metric math', () => {
+  const published = buildMetricData('alpha', { nowMs: 0, restarts: {}, heapOom: {}, failed: [] });
+  for (const rule of rulesFor('alpha').filter((r) => r.source.kind === 'sum-containers')) {
+    const m = alarmMetrics('alpha', rule, { instanceIds: {}, rdsId: '' });
+    assert.equal(m.length, 1, rule.id);
+    const { Namespace, MetricName, Dimensions } = m[0].MetricStat.Metric;
+    assert.equal(Namespace, 'Teameet/Ops/Alpha');
+    assert.equal(Dimensions, undefined, rule.id);
+    assert.ok(published.some((d) => d.MetricName === MetricName && !d.Dimensions), `${rule.id}: the collector publishes ${MetricName}`);
+  }
+});
+
+test('every alpha alarm reads a metric the alpha collector publishes', () => {
+  const sample = { nowMs: 0, restarts: {}, heapOom: {}, diskUsedPct: 50, errorLogWriteFailures: 0, nginxLogArchiveSuccessMs: 1, failed: [] };
+  const published = new Set(buildMetricData('alpha', sample).map((d) => d.MetricName));
+  for (const rule of rulesFor('alpha')) {
+    for (const m of alarmMetrics('alpha', rule, { instanceIds: {}, rdsId: '' }).filter((x) => x.MetricStat)) {
+      assert.ok(published.has(m.MetricStat.Metric.MetricName), `${rule.id} reads ${m.MetricStat.Metric.MetricName}`);
+    }
+  }
+});
+
 test('alarm metrics: EC2 and RDS rules carry their own dimension values, alpha never reads prod namespaces', () => {
   const p = { instanceIds: { prod: 'i-prod', alpha: 'i-alpha' }, rdsId: 'rds-main' };
   const ec2 = alarmMetrics('prod', RULES.find((r) => r.id === 'ec2-cpu-high'), p)[0].MetricStat.Metric;
@@ -239,12 +369,42 @@ test('alarm metrics: EC2 and RDS rules carry their own dimension values, alpha n
   assert.equal(alpha.Namespace, 'Teameet/Ops/Alpha');
 });
 
+test('install deletes the alarms of removed rules, and none of them is an alarm the plan still creates', () => {
+  const plan = buildInstallPlan(ids);
+  const retire = plan.filter((s) => s.args?.[1] === 'delete-alarms');
+  assert.equal(retire.length, 1);
+  const names = retire[0].args.slice(retire[0].args.indexOf('--alarm-names') + 1);
+  assert.deepEqual(names, RETIRED_ALARMS.map((a) => a.name));
+  assert.equal(retire[0].args[retire[0].args.indexOf('--region') + 1], 'ap-northeast-2');
+  const created = new Set(plan.filter((s) => s.args?.[1] === 'put-metric-alarm').map((s) => s.args[s.args.indexOf('--alarm-name') + 1]));
+  for (const n of names) assert.ok(!created.has(n), `${n} would be created and deleted in one run`);
+  assert.ok(!names.some((n) => /backup|slack-errors/.test(n)), 'hand-made and delivery-failure alarms are never retired');
+  const prodOnly = buildInstallPlan({ ...ids, includeAlpha: false }).find((s) => s.id === 'retire-alarms').args;
+  assert.ok(!prodOnly.some((a) => a.includes('alpha')), '--no-alpha leaves alpha alarms alone');
+});
+
+test('teardown also removes alarms of removed rules', () => {
+  const seoul = buildTeardownPlan(ids).find((s) => s.id === 'delete-alarms-ap-northeast-2').args;
+  for (const { name } of RETIRED_ALARMS) assert.ok(seoul.includes(name), name);
+});
+
+test('the CPU surplus alarm sums one day of charged credits', () => {
+  const a = buildInstallPlan(ids).find((s) => s.id === 'alarm-prod-ec2-credit-surplus').args;
+  const [m] = JSON.parse(a[a.indexOf('--metrics') + 1]);
+  assert.equal(m.MetricStat.Metric.MetricName, 'CPUSurplusCreditsCharged');
+  assert.equal(m.MetricStat.Period, 86400);
+  assert.equal(m.MetricStat.Stat, 'Sum');
+  assert.equal(a[a.indexOf('--threshold') + 1], '300');
+  assert.equal(buildInstallPlan(ids).find((s) => s.id === 'alarm-prod-ec2-credit-low'), undefined);
+});
+
 test('the collector-silent alarm treats missing data as breaching, a counter alarm does not', () => {
   const arg = (id) => {
     const a = buildInstallPlan(ids).find((s) => s.id === id).args;
     return a[a.indexOf('--treat-missing-data') + 1];
   };
   assert.equal(arg('alarm-prod-collector-silent'), 'breaching');
+  assert.equal(arg('alarm-prod-nginx-log-archive'), 'breaching', 'a stopped archive timer sends nothing at all');
   assert.equal(arg('alarm-prod-web-restart'), 'notBreaching');
 });
 

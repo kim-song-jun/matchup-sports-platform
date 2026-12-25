@@ -23,10 +23,13 @@ vi.mock('@/lib/seo', async (importOriginal) => ({
 vi.mock('@/components/home/home-client', () => ({ HomePageClient: () => null }));
 const { metadata: homeMetadata } = await import('./home/page');
 
-const rules = () => {
+const allRules = () => {
   const value = robots().rules;
   return Array.isArray(value) ? value : [value];
 };
+/** 통째로 막는 학습 수집기. 아래 「열어 둔 로봇」 계약 시험은 이 그룹을 빼고 돌고, 이 그룹은 맨 아래 전용 시험이 맡는다. */
+const BLOCKED_USER_AGENT = 'GPTBot';
+const rules = () => allRules().filter((rule) => rule.userAgent !== BLOCKED_USER_AGENT);
 const listOf = (value: string | string[] | undefined) => (Array.isArray(value) ? value : value ? [value] : []);
 
 /**
@@ -80,8 +83,9 @@ const EDITOR_PATHS = [
 const LOGIN_ONLY_PATHS = [
   '/tournament-management', '/tournament-ops/tournaments/1/operations', '/admin-content-preview',
   '/team-matches/1/edit/rules', '/team-matches/1/lineup/opponent', '/team-matches/1/result/approval', '/team-matches/1/operate',
-  '/teams/1/games/2/roster', '/teams/1/tactics/2', '/teams/1/invite', '/teams/1/dissolve', '/teams/1/game-rosters',
+  '/teams/1/games/2/roster', '/teams/1/tactics/2', '/teams/1/invite', '/teams/1/dissolve', '/teams/1/game-rosters', '/teams/1/competition-entries',
   '/teams/1/contact/settings', '/teams/1/schedules/new', '/teams/1/schedules/2/edit', '/teams/1/contact/new',
+  '/teams/1/internal-matches/new', '/teams/1/internal-matches/2',
 ];
 const PUBLIC_PATHS = [
   '/landing', '/matches', '/matches/1', '/teams', '/teams/1', '/teams/1/records', '/teams/1/schedules', '/teams/1/schedules/2',
@@ -127,6 +131,15 @@ describe('robots', () => {
     expect(await robotsTagsFor(pathname)).toEqual([expect.stringContaining('noindex')]);
   });
 
+  // 주소의 토큰이 곧 접근 수단이다. 수집을 막으면 크롤러가 검색 제외 표시를 읽지 못해 주소만 검색 결과에 남으므로
+  // 수집은 허용하고, 색인·보관(noarchive)을 응답 헤더로 막는다.
+  it('팀 초대 링크는 수집은 막지 않고 응답 헤더로 색인·보관을 막는다', async () => {
+    for (const rule of rules()) {
+      expect(crawlAllowed(rule, '/invite/tok-abc'), `${String(rule.userAgent)} 가 초대 링크 수집을 막는다`).toBe(true);
+    }
+    expect(await robotsTagsFor('/invite/tok-abc')).toEqual(['noindex, nofollow, noarchive']);
+  });
+
   it.each(PUBLIC_PATHS)('공개 화면 %s 에는 검색 제외 헤더가 걸리지 않는다', async (pathname) => {
     expect(await robotsTagsFor(pathname)).toEqual([]);
   });
@@ -164,7 +177,7 @@ describe('robots', () => {
   });
 
   it('AI 크롤러와 네이버 Yeti 를 명시적으로 다룬다', () => {
-    const agents = rules().map((rule) => rule.userAgent);
+    const agents = allRules().map((rule) => rule.userAgent);
 
     expect(agents).toContain('*');
     expect(agents).toContain('Yeti');
@@ -215,7 +228,7 @@ describe('robots', () => {
     ];
     const CANONICAL = ['/terms', '/terms?document=privacy', `/tournaments/${ID}`, `/tournaments?kind=league`, `/teams/${ID}/records?tab=x`, `/matches/${ID}`, '/help', '/for/clubs'];
 
-    it('AI 크롤러 11종 전부가 Allow 접두마다 짝이 되는 from= 차단을 가진다', () => {
+    it('열어 둔 AI 크롤러 전부가 Allow 접두마다 짝이 되는 from= 차단을 가진다', () => {
       expect(aiRules()).toHaveLength(AI_CRAWLER_USER_AGENTS.length);
       for (const rule of aiRules()) {
         const allow = listOf(rule.allow);
@@ -261,6 +274,47 @@ describe('robots', () => {
       'https://teameet.co.kr/notices/feed.xml',
     ]);
     expect(result).not.toHaveProperty('host');
+  });
+});
+
+/**
+ * GPTBot(OpenAI 학습 수집기)만 통째로 막는다. 같은 OpenAI 의 검색 색인(OAI-SearchBot)·실시간 열람(ChatGPT-User)은
+ * 검색 노출을 위해 열어 두고, Googlebot·Bingbot·Daumoa 는 이름 있는 그룹 없이 `*` 그룹을 받는다.
+ * 로봇은 자기 이름에 가장 구체적으로 맞는 그룹 하나만 따르므로, 효력은 이름 있는 그룹의 구성이 정한다.
+ */
+describe('GPTBot 만 통째로 막는다', () => {
+  const groupsOf = (agent: string) => allRules().filter((rule) => rule.userAgent === agent);
+
+  it('GPTBot 그룹은 하나이고 어떤 경로도 허용하지 않는다', () => {
+    const [group, ...rest] = groupsOf('GPTBot');
+    expect(rest).toEqual([]);
+    expect(listOf(group.allow)).toEqual([]);
+    expect(listOf(group.disallow)).toEqual(['/']);
+    for (const pathname of PUBLIC_PATHS) {
+      expect(crawlAllowed(group, pathname), `GPTBot 이 ${pathname} 를 읽는다`).toBe(false);
+    }
+  });
+
+  it('같은 OpenAI 의 OAI-SearchBot·ChatGPT-User 와 다른 AI·검색 로봇은 공개 화면을 읽고 비공개 영역은 막힌다', () => {
+    for (const agent of ['*', 'Yeti', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'PerplexityBot']) {
+      const [group, ...rest] = groupsOf(agent);
+      expect(group, `${agent} 그룹이 없다`).toBeDefined();
+      expect(rest, `${agent} 그룹이 둘 이상이다`).toEqual([]);
+      for (const pathname of PUBLIC_PATHS) {
+        expect(crawlAllowed(group, pathname), `${agent} 가 ${pathname} 를 읽지 못한다`).toBe(true);
+      }
+      for (const pathname of PRIVATE_PATHS) {
+        expect(crawlAllowed(group, pathname), `${agent} 가 ${pathname} 를 읽는다`).toBe(false);
+      }
+    }
+  });
+
+  it('Googlebot·Bingbot·Daumoa 는 이름 있는 그룹 없이 `*` 그룹을 그대로 받는다', () => {
+    for (const agent of ['Googlebot', 'Bingbot', 'Daumoa']) {
+      expect(groupsOf(agent), `${agent} 에 따로 그룹이 생겨 \`*\` 규칙에서 갈라졌다`).toEqual([]);
+    }
+    // `*` 그룹은 꼬리 주소 차단 없이 공개 규칙 그대로다 — 정식 주소 신호(canonical)를 읽어야 해서다.
+    expect(listOf(groupsOf('*')[0].disallow).filter((pattern) => pattern.includes('from'))).toEqual([]);
   });
 });
 

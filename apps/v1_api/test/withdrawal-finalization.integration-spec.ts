@@ -51,9 +51,27 @@ describe('withdrawal grace finalization against PostgreSQL', () => {
     return user;
   }
 
+  /** Both kinds of read-only token (one of them revoked) and a Live Activity push token on the widget token. */
+  async function givePersonalTokens(userId: string) {
+    await prisma.v1AccessToken.create({ data: { userId, kind: 'calendar_feed' } });
+    await prisma.v1AccessToken.create({ data: { userId, kind: 'widget', revokedAt: new Date(NOW.getTime() - DAY_MS) } });
+    const widget = await prisma.v1AccessToken.create({ data: { userId, kind: 'widget' } });
+    await prisma.v1WidgetLiveActivity.create({ data: { tokenId: widget.id, userId, gameId: randomUUID(), pushToken: `${prefix}-${userId}` } });
+  }
+
+  async function tokenRowsOf(userId: string) {
+    const [tokens, liveActivities] = await Promise.all([
+      prisma.v1AccessToken.count({ where: { userId } }),
+      prisma.v1WidgetLiveActivity.count({ where: { userId } }),
+    ]);
+    return { tokens, liveActivities };
+  }
+
   afterAll(async () => {
     const userIds = Object.values(ids);
     await prisma.v1OutboxEvent.deleteMany({ where: { type: WITHDRAWAL_FINALIZATION_REPORT_TYPE } });
+    await prisma.v1WidgetLiveActivity.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.v1AccessToken.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.v1StatusChangeLog.deleteMany({ where: { targetId: { in: userIds } } });
     await prisma.v1AdminUser.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.v1User.deleteMany({ where: { id: { in: userIds } } });
@@ -63,6 +81,9 @@ describe('withdrawal grace finalization against PostgreSQL', () => {
   it('keeps an account inside the 30 days, destroys one past them, and frees the phone number', async () => {
     const inside = await withdrawingUser('inside', 30 * DAY_MS - 60 * 60_000);
     const past = await withdrawingUser('past', 30 * DAY_MS + 60_000);
+    const bystander = await prisma.v1User.create({ data: { onboardingStatus: 'completed' } });
+    ids.bystander = bystander.id;
+    for (const user of [inside, past, bystander]) await givePersonalTokens(user.id);
 
     const result = await newService().finalizeDue(NOW);
 
@@ -99,6 +120,11 @@ describe('withdrawal grace finalization against PostgreSQL', () => {
       adminUserId: null,
       reason: 'withdrawal_grace_elapsed',
     });
+
+    // The destroyed account's tokens go with it, Live Activity push tokens included; nobody else's are touched.
+    await expect(tokenRowsOf(past.id)).resolves.toEqual({ tokens: 0, liveActivities: 0 });
+    await expect(tokenRowsOf(inside.id)).resolves.toEqual({ tokens: 3, liveActivities: 1 });
+    await expect(tokenRowsOf(bystander.id)).resolves.toEqual({ tokens: 3, liveActivities: 1 });
 
     // The number the destroyed account held can be registered again.
     const reused = await prisma.v1User.create({ data: { phone: past.phone, onboardingStatus: 'completed' } });

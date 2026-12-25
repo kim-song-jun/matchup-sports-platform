@@ -100,10 +100,11 @@ describe('ROUTE_CHROME_TABLE — 골든 샘플(전 세그먼트 통합, U39)', (
     ['community', '/chat', '채팅'],
     ['community', '/notifications', '알림'],
     ['reviews', '/my/reviews', '리뷰'],
-    ['my-home', '/my', '마이페이지'],
+    ['my-home', '/my', '마이'],
     ['my-settings', '/my/settings/theme', '화면 테마'],
     ['my-settings', '/my/settings/login-methods', '로그인 방법'],
     ['my-settings', '/my/settings/devices', '로그인 기기'],
+    ['my-settings', '/my/settings/chat-blocks', '채팅 차단 관리'],
     ['my-secondary', '/my/inquiries', '문의'],
     ['my-secondary', '/my/phone-verify', '휴대폰 본인인증'],
     ['my-secondary', '/my/email-verify', '이메일 인증'],
@@ -122,7 +123,7 @@ describe('ROUTE_CHROME_TABLE — 골든 샘플(전 세그먼트 통합, U39)', (
   it('패턴 충돌 쌍: /my vs /my/inquiries — 세그먼트 수가 달라 겹치지 않는다', () => {
     // my-home(U36)이 등록한 '/my'(1세그먼트)가 my-secondary(U38)가 등록한
     // '/my/inquiries'(2세그먼트)를 삼키면 안 된다.
-    expect(resolveRouteChrome('/my')?.chrome.title).toBe('마이페이지');
+    expect(resolveRouteChrome('/my')?.chrome.title).toBe('마이');
     expect(resolveRouteChrome('/my/inquiries')?.chrome.title).toBe('문의');
   });
 
@@ -147,7 +148,7 @@ describe('ROUTE_CHROME_TABLE — 골든 샘플(전 세그먼트 통합, U39)', (
     expect(typeof registration?.chrome.backHref === 'function' ? registration.chrome.backHref(registration.params) : registration?.chrome.backHref).toBe('/tournaments/c-1/my');
   });
 
-  it('/events(팀밋이 여는 대회) — 뒤로가기가 있고 ?from= 이 없을 때의 고정 목적지는 대회 탭이다', () => {
+  it('/events(팀밋이 여는 대회) — 뒤로가기가 있고 들어온 화면이 없을 때의 고정 목적지는 대회 탭이다', () => {
     // 이 화면은 대회 탭의 배너로 들어오는 하위 화면인데 backHref 가 없어 모바일 헤더에 뒤로가기가 아예 없었다.
     expect(resolveRouteChrome('/events')?.chrome.backHref).toBe('/tournaments');
   });

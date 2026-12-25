@@ -47,6 +47,7 @@ import {
   UpdateAdminNoticeDto,
   UpdateAdminPopupDto,
   UpdateAdminDto,
+  RemoveAdminFromRosterDto,
 } from './dto/admin.dto';
 import { SetMatchOnlineDto } from './dto/set-match-online.dto';
 import { AdminService } from './admin.service';
@@ -186,6 +187,11 @@ export class AdminController {
   @Get('action-logs')
   actionLogs(@CurrentUser() user: V1AuthUser, @Query() query: AdminLogsQueryDto): ReturnType<AdminService['actionLogs']> {
     return this.adminService.actionLogs(user, query);
+  }
+
+  @Get('game-start-reverts')
+  gameStartReverts(@CurrentUser() user: V1AuthUser, @Query() query: AdminLogsQueryDto) {
+    return this.adminService.gameStartReverts(user, query);
   }
 
   @Get('status-change-logs')
@@ -388,6 +394,15 @@ export class AdminController {
   @Post('admins')
   grantAdmin(@CurrentUser() user: V1AuthUser, @Body() dto: GrantAdminDto) {
     return this.adminService.grantAdmin(user, dto);
+  }
+
+  @Post('admins/:userId/remove')
+  removeAdminFromRoster(
+    @CurrentUser() user: V1AuthUser,
+    @Param('userId') userId: string,
+    @Body() _dto: RemoveAdminFromRosterDto,
+  ) {
+    return this.adminService.removeAdminFromRoster(user, userId);
   }
 
   @Patch('admins/:userId')

@@ -13,11 +13,13 @@ import {
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { excludeUnfilledSlotFixturesWhere } from '../common/competition/unfilled-slot-gate';
+import { leagueTeamsVisibleMatchWhere, PUBLIC_COMPETITION_TEAM_MATCH_WHERE } from '../common/competition/competition-visibility';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { formatKstMonthDayTime } from '../common/kst-datetime';
 import { GamesService } from '../games/games.service';
 import { FUTSAL_V1_CONFIG } from '../tournaments/competition-config/competition-config.presets';
+import { friendlyTeamMatchWhere } from './team-match-public-where';
 import { TeamMatchesService } from './team-matches.service';
 import { V1AuthUser } from '../auth/v1-auth-user';
 
@@ -765,6 +767,64 @@ describe('TeamMatchesService', () => {
     expect(args.where.startAt.lt).toBeInstanceOf(Date);
   });
 
+  it('myTeamMatches: kind=friendly 는 공유 해석과 같은 조건(리그·대회 제외, 상세가 열리는 것)을 AND 로 건다', async () => {
+    prisma.v1TeamMembership.findMany.mockResolvedValue([{ teamId: 'team-host', role: 'owner' }]);
+    prisma.v1TeamMatch.findMany.mockResolvedValue([]);
+
+    await service.myTeamMatches(manager, { scope: 'hosted', kind: 'friendly' });
+    expect(prisma.v1TeamMatch.findMany.mock.calls[0][0].where.AND).toEqual(expect.arrayContaining([friendlyTeamMatchWhere()]));
+
+    prisma.v1TeamMatch.findMany.mockClear();
+    await service.myTeamMatches(manager, { scope: 'hosted' });
+    expect(prisma.v1TeamMatch.findMany.mock.calls[0][0].where.AND).not.toEqual(expect.arrayContaining([friendlyTeamMatchWhere()]));
+  });
+
+  it('myTeamMatches: scope=applied 에 status=approved 를 주면 승인된 신청만 조회·노출한다', async () => {
+    prisma.v1TeamMembership.findMany.mockResolvedValue([{ teamId: 'team-applicant', role: 'owner' }]);
+    prisma.v1TeamMatch.findMany.mockResolvedValue([]);
+
+    await service.myTeamMatches(manager, { scope: 'applied', status: 'approved', kind: 'friendly', from: '2026-12-21T00:00:00.000Z' });
+
+    const args = prisma.v1TeamMatch.findMany.mock.calls[0][0];
+    expect(args.where.OR).toEqual([{ applications: { some: { applicantTeamId: { in: ['team-applicant'] }, status: 'approved' } } }]);
+    expect(args.include.applications.where).toEqual({ applicantTeamId: { in: ['team-applicant'] }, status: 'approved' });
+  });
+
+  it('myTeamMatches: from 은 startAt 하한으로 걸리고 커서·정렬은 그대로다', async () => {
+    prisma.v1TeamMembership.findMany.mockResolvedValue([{ teamId: 'team-host', role: 'owner' }]);
+    prisma.v1TeamMatch.findMany.mockResolvedValue([]);
+
+    await service.myTeamMatches(manager, { scope: 'all', from: '2026-12-21T03:00:00.000Z', cursor: 'cursor-1', limit: 50 });
+
+    const args = prisma.v1TeamMatch.findMany.mock.calls[0][0];
+    expect(args.where.AND).toEqual(expect.arrayContaining([{ startAt: { gte: new Date('2026-12-21T03:00:00.000Z') } }]));
+    expect(args.cursor).toEqual({ id: 'cursor-1' });
+    expect(args.orderBy).toEqual([{ startAt: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }]);
+    expect(args.take).toBe(51);
+  });
+
+  it('myTeamMatches: from 이 없으면 startAt 하한을 걸지 않는다', async () => {
+    prisma.v1TeamMembership.findMany.mockResolvedValue([{ teamId: 'team-host', role: 'owner' }]);
+    prisma.v1TeamMatch.findMany.mockResolvedValue([]);
+
+    await service.myTeamMatches(manager, { scope: 'all' });
+
+    const args = prisma.v1TeamMatch.findMany.mock.calls[0][0];
+    expect(JSON.stringify(args.where.AND)).not.toContain('"startAt"');
+    expect(args.where.startAt).toBeUndefined();
+  });
+
+  it('myTeamMatches: from 과 expired 를 함께 보내면 두 조건이 모두 걸린다', async () => {
+    prisma.v1TeamMembership.findMany.mockResolvedValue([{ teamId: 'team-host', role: 'owner' }]);
+    prisma.v1TeamMatch.findMany.mockResolvedValue([]);
+
+    await service.myTeamMatches(manager, { status: 'expired', from: '2026-01-01T00:00:00.000Z' });
+
+    const args = prisma.v1TeamMatch.findMany.mock.calls[0][0];
+    expect(args.where.startAt.lt).toBeInstanceOf(Date);
+    expect(args.where.AND).toEqual(expect.arrayContaining([{ startAt: { gte: new Date('2026-01-01T00:00:00.000Z') } }]));
+  });
+
   it('myTeamMatches: 신청 상태 필터(requested)는 내 신청 상태로 걸리고 hosted 분기를 제외한다', async () => {
     prisma.v1TeamMembership.findMany.mockResolvedValue([{ teamId: 'team-applicant', role: 'owner' }]);
     prisma.v1TeamMatch.findMany.mockResolvedValue([]);
@@ -957,7 +1017,7 @@ describe('TeamMatchesService', () => {
     expect(args.where.status).toBeUndefined();
     expect(args.where.startAt).toBeUndefined();
     expect(args.where.AND).toEqual([
-      { OR: [{ leagueId: null }, { league: { is: { isPublic: true } } }] },
+      PUBLIC_COMPETITION_TEAM_MATCH_WHERE,
       excludeUnfilledSlotFixturesWhere(),
       {
         OR: [
@@ -990,6 +1050,8 @@ describe('TeamMatchesService', () => {
           { endAt: null, OR: [{ startAt: null }, { startAt: { gte: expect.any(Date) } }] },
         ],
       },
+      // 비로그인은 접수 전·접수 중 리그의 대진을 목록에서 보지 않는다.
+      leagueTeamsVisibleMatchWhere(),
     ]);
   });
 
@@ -1008,16 +1070,61 @@ describe('TeamMatchesService', () => {
     applications: [],
     game: (overrides.game as { state: string } | undefined) ?? null,
   });
+  // 묶음 판정용 첫 조회(id 조건 없음) → 묶음별 id 조회(select id·orderBy) → 쪽 id 로 한 번 include 해 읽기.
   function serveList(rows: Array<Record<string, any>>) {
     prisma.v1TeamMatch.findMany.mockImplementation(async (args: any) => {
-      if (args.select) return rows;
+      if (!args.where?.id?.in) return rows;
       const ids: string[] = args.where.id.in;
       const group = rows.filter((row) => ids.includes(row.id));
+      if (args.include) return group;
       const from = args.cursor ? Math.max(0, group.findIndex((row) => row.id === args.cursor.id)) : 0;
-      return group.slice(from, from + args.take);
+      return group.slice(from, from + args.take).map((row) => ({ id: row.id }));
     });
   }
-  const groupCalls = () => prisma.v1TeamMatch.findMany.mock.calls.map(([args]: [any]) => args).filter((args: any) => !args.select);
+  const groupCalls = () => prisma.v1TeamMatch.findMany.mock.calls.map(([args]: [any]) => args).filter((args: any) => args.orderBy && args.where?.id?.in);
+  const loadCalls = () => prisma.v1TeamMatch.findMany.mock.calls.map(([args]: [any]) => args).filter((args: any) => args.include);
+
+  describe('list: 쪽을 id 로 정한 뒤 무거운 include 는 그 쪽 id 로 한 번만 읽는다', () => {
+    it('여러 묶음에 걸친 쪽도 include 조회는 1번이고, 쪽에 든 id 만 담는다 — 묶음별 조회는 id 만 읽는다', async () => {
+      serveList([
+        platformRow('ended', { status: 'completed', startAt: new Date(Date.now() - 48 * 60 * 60 * 1000) }),
+        platformRow('open-a'),
+        platformRow('open-b'),
+        platformRow('open-c'),
+      ]);
+
+      const first = await service.list(null, { limit: 2 });
+      expect(first.items.map((item: { teamMatchId: string }) => item.teamMatchId)).toEqual(['open-a', 'open-b']);
+      expect(loadCalls()).toHaveLength(1);
+      expect(loadCalls()[0].where).toEqual({ id: { in: ['open-a', 'open-b'] } });
+
+      prisma.v1TeamMatch.findMany.mockClear();
+      const second = await service.list(null, { limit: 2, cursor: first.pageInfo.nextCursor! });
+      expect(second.items.map((item: { teamMatchId: string }) => item.teamMatchId)).toEqual(['open-c', 'ended']);
+      expect(groupCalls().length).toBeGreaterThan(1);
+      for (const args of groupCalls()) {
+        expect(args.include).toBeUndefined();
+        expect(args.select).toEqual({ id: true });
+      }
+      expect(loadCalls()).toHaveLength(1);
+      expect(loadCalls()[0].where).toEqual({ id: { in: ['open-c', 'ended'] } });
+    });
+  });
+
+  describe('list: 사이트맵 갱신 시각', () => {
+    it('완료된 경기는 completedAt 과 updatedAt 을 각각 내고, 완료 전이면 completedAt 은 null 이다', async () => {
+      serveList([
+        platformRow('done', { status: 'completed', completedAt: new Date('2026-09-01T10:00:00.000Z'), updatedAt: new Date('2026-09-03T00:00:00.000Z') }),
+        platformRow('open', { completedAt: null, updatedAt: new Date('2026-10-05T07:08:09.000Z') }),
+      ]);
+
+      const result = await service.list(null, {});
+
+      const byId = new Map(result.items.map((item: any) => [item.teamMatchId, item]));
+      expect(byId.get('done')).toMatchObject({ completedAt: new Date('2026-09-01T10:00:00.000Z'), updatedAt: new Date('2026-09-03T00:00:00.000Z') });
+      expect(byId.get('open')).toMatchObject({ completedAt: null, updatedAt: new Date('2026-10-05T07:08:09.000Z') });
+    });
+  });
 
   describe('list: 상태 묶음 순서', () => {
     const now = Date.now();
@@ -1036,6 +1143,20 @@ describe('TeamMatchesService', () => {
       const result = await service.list(null, {});
 
       expect(result.items.map((item: { teamMatchId: string }) => item.teamMatchId)).toEqual(['live', 'open', 'scheduled', 'closed', 'ended']);
+    });
+
+    it('각 항목에 자기가 속한 묶음을 싣는다 — 지역을 주지 않으면 내 지역 표시는 모두 꺼져 있다', async () => {
+      serveList(rows);
+
+      const result = await service.list(null, {});
+
+      expect(result.items.map((item: { teamMatchId: string; listGroup: string; listPreferredRegion: boolean }) => [item.teamMatchId, item.listGroup, item.listPreferredRegion])).toEqual([
+        ['live', 'live', false],
+        ['open', 'open', false],
+        ['scheduled', 'scheduled', false],
+        ['closed', 'closed', false],
+        ['ended', 'ended', false],
+      ]);
     });
 
     it('한 묶음을 끝까지 보낸 뒤 다음 묶음으로 넘어가고, 다음 페이지는 남은 묶음부터 이어 읽는다', async () => {
@@ -1061,6 +1182,86 @@ describe('TeamMatchesService', () => {
       const byGroup = (id: string) => groupCalls().find((args: any) => args.where.id.in.includes(id));
       expect(byGroup('open').orderBy).toEqual([{ deadlineAt: { sort: 'asc', nulls: 'last' } }, { startAt: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }]);
       expect(byGroup('closed').orderBy).toEqual([{ startAt: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }]);
+    });
+  });
+
+  // 활동 지역 우선: 상태 묶음 순서는 그대로 두고, 각 묶음 앞에 "내 지역" 하위 묶음이 선다. 하위 묶음 이름은 커서에 그대로 실린다.
+  describe('list: 활동 지역 우선(preferRegionId)', () => {
+    const now = Date.now();
+    const HOUR = 60 * 60 * 1000;
+    const SEOUL = 'region-seoul';
+    // 지역은 구/군 단위에 저장된다 — 시/도(SEOUL)를 주면 그 하위 구/군(마포)도 내 지역이다.
+    const inDistrict = { regionId: 'region-mapo', region: { id: 'region-mapo', name: '마포구', parentId: SEOUL } };
+    const area = (id: string, regionId: string | null, overrides: Record<string, unknown> = {}) => ({ ...platformRow(id, { regionId, ...overrides }), region: regionId ? { id: regionId, name: '지역', parentId: null } : null });
+    const liveRow = (id: string, regionId: string | null) => area(id, regionId, { status: 'matched', approvedApplicantTeamId: 'team-b', startAt: new Date(now - HOUR), game: { state: 'LIVE' } });
+    const openRow = (id: string, regionId: string | null) => area(id, regionId, { deadlineAt: null, startAt: new Date(now + 24 * HOUR) });
+    const endedRow = (id: string, regionId: string | null) => area(id, regionId, { status: 'completed', startAt: new Date(now - 48 * HOUR) });
+    const rows = [
+      liveRow('live-other', 'region-busan'),
+      liveRow('live-mine', SEOUL),
+      openRow('open-other-a', 'region-busan'),
+      { ...openRow('open-district', 'region-mapo'), ...inDistrict },
+      openRow('open-other-b', 'region-incheon'),
+      endedRow('ended-other', 'region-busan'),
+      endedRow('ended-mine', SEOUL),
+    ];
+    const ids = (result: { items: Array<{ teamMatchId: string }> }) => result.items.map((item) => item.teamMatchId);
+
+    it('지역을 주지 않으면 묶음 안 순서 그대로다', async () => {
+      serveList(rows);
+
+      expect(ids(await service.list(null, {}))).toEqual(['live-other', 'live-mine', 'open-other-a', 'open-district', 'open-other-b', 'ended-other', 'ended-mine']);
+    });
+
+    it('상태 묶음 순서는 그대로 두고, 각 묶음 안에서 내 지역(시/도의 구/군 포함)이 먼저다', async () => {
+      serveList(rows);
+
+      expect(ids(await service.list(null, { preferRegionId: SEOUL }))).toEqual(['live-mine', 'live-other', 'open-district', 'open-other-a', 'open-other-b', 'ended-mine', 'ended-other']);
+    });
+
+    it('각 항목에 묶음과 내 지역 여부를 싣는다 — 같은 묶음 안에서 내 지역이 먼저다', async () => {
+      serveList(rows);
+
+      const result = await service.list(null, { preferRegionId: SEOUL });
+
+      expect(result.items.map((item: { teamMatchId: string; listGroup: string; listPreferredRegion: boolean }) => [item.teamMatchId, item.listGroup, item.listPreferredRegion])).toEqual([
+        ['live-mine', 'live', true],
+        ['live-other', 'live', false],
+        ['open-district', 'open', true],
+        ['open-other-a', 'open', false],
+        ['open-other-b', 'open', false],
+        ['ended-mine', 'ended', true],
+        ['ended-other', 'ended', false],
+      ]);
+    });
+
+    it('다른 지역의 진행 중 경기가 내 지역의 끝난 경기보다 위에 있다 — 묶음 순서가 지역보다 먼저다', async () => {
+      serveList([endedRow('ended-mine', SEOUL), liveRow('live-other', 'region-busan')]);
+
+      expect(ids(await service.list(null, { preferRegionId: SEOUL }))).toEqual(['live-other', 'ended-mine']);
+    });
+
+    it('내 지역 하위 묶음을 가로지르며 이어 읽어도 겹치거나 빠지지 않고, 커서에는 하위 묶음 이름이 실린다', async () => {
+      serveList(rows);
+
+      const first = await service.list(null, { preferRegionId: SEOUL, limit: 3 });
+      expect(ids(first)).toEqual(['live-mine', 'live-other', 'open-district']);
+      expect(first.pageInfo.nextCursor).toMatch(/^open~region:open-district@\d+$/);
+
+      const second = await service.list(null, { preferRegionId: SEOUL, limit: 3, cursor: first.pageInfo.nextCursor! });
+      expect(ids(second)).toEqual(['open-other-a', 'open-other-b', 'ended-mine']);
+    });
+
+    it('내 지역 하위 묶음도 원래 묶음의 정렬을 쓴다', async () => {
+      serveList(rows);
+
+      await service.list(null, { preferRegionId: SEOUL, sort: 'deadline' });
+
+      const byGroup = (id: string) => groupCalls().find((args: any) => args.where.id.in.includes(id));
+      const deadline = [{ deadlineAt: { sort: 'asc', nulls: 'last' } }, { startAt: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }];
+      expect(byGroup('open-district').orderBy).toEqual(deadline);
+      expect(byGroup('open-other-a').orderBy).toEqual(deadline);
+      expect(byGroup('ended-mine').orderBy).toEqual([{ startAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }]);
     });
   });
 
@@ -1100,7 +1301,7 @@ describe('TeamMatchesService', () => {
       await service.list(null, { limit: 1, cursor: `open:a@${T0.getTime()}` });
 
       const where = prisma.v1TeamMatch.findMany.mock.calls[0][0].where;
-      expect(where.AND[0]).toEqual({ OR: [{ leagueId: null }, { league: { is: { isPublic: true } } }] });
+      expect(where.AND[0]).toEqual(PUBLIC_COMPETITION_TEAM_MATCH_WHERE);
       const visibility = where.AND[2].OR;
       expect(visibility[0]).toEqual({ status: { in: ['recruiting', 'closed'] }, startAt: { gte: later } });
       expect(visibility[2].OR).toEqual([
@@ -2903,7 +3104,7 @@ describe('TeamMatchesService', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           AND: expect.arrayContaining([
-            { OR: [{ leagueId: null }, { league: { is: { isPublic: true } } }] },
+            PUBLIC_COMPETITION_TEAM_MATCH_WHERE,
             excludeUnfilledSlotFixturesWhere(),
           ]),
         }),
@@ -2919,7 +3120,7 @@ describe('TeamMatchesService', () => {
     const after = Date.now();
 
     const where = prisma.v1TeamMatch.findMany.mock.calls[0][0].where;
-    expect(where.AND[0]).toEqual({ OR: [{ leagueId: null }, { league: { is: { isPublic: true } } }] });
+    expect(where.AND[0]).toEqual(PUBLIC_COMPETITION_TEAM_MATCH_WHERE);
     const visibility = where.AND[2];
     expect(where.status).toBeUndefined();
     expect(visibility).toEqual({

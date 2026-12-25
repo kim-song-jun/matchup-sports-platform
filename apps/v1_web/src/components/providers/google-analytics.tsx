@@ -4,7 +4,9 @@ import Script from 'next/script';
 import { usePathname } from 'next/navigation';
 import { useReportWebVitals } from 'next/web-vitals';
 import { useEffect } from 'react';
-import { getGaMeasurementId, trackEvent, trackRoute } from '@/lib/analytics';
+import { hasMemberAccessHint } from '@/hooks/use-member-access';
+import { getGaMeasurementId, suppressAnalytics, trackEvent, trackRoute } from '@/lib/analytics';
+import { observeClickTracking } from '@/lib/click-analytics';
 
 type WebVitalsMetric = Parameters<Parameters<typeof useReportWebVitals>[0]>[0];
 
@@ -25,10 +27,17 @@ export function GoogleAnalytics() {
   const measurementId = getGaMeasurementId();
   const pathname = usePathname();
 
+  // Must run before the trackRoute effect: that one sends the landing page_view.
+  useEffect(() => {
+    if (measurementId && hasMemberAccessHint()) suppressAnalytics();
+  }, [measurementId]);
+
   useEffect(() => {
     if (!measurementId) return;
     trackRoute(pathname);
   }, [measurementId, pathname]);
+
+  useEffect(() => (measurementId ? observeClickTracking() : undefined), [measurementId]);
 
   useReportWebVitals(reportWebVitals);
 

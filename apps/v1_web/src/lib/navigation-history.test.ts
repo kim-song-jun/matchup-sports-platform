@@ -54,11 +54,11 @@ describe('push · replace · pop 분류', () => {
     expect(idx()).toBe(0);
 
     const nextState = { __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: { tree: ['x'] } };
-    window.history.pushState(nextState, '', '/teams/1?from=%2Fhome');
+    window.history.pushState(nextState, '', '/teams/1');
     expect(idx()).toBe(1);
     expect(window.history.state).toMatchObject(nextState);
 
-    window.history.replaceState({ __NA: true }, '', '/teams/1?from=%2Fhome&tab=members');
+    window.history.replaceState({ __NA: true }, '', '/teams/1?tab=members');
     expect(idx()).toBe(1);
   });
 
@@ -110,37 +110,28 @@ describe('push · replace · pop 분류', () => {
 describe('헤더 뒤로가기 — back 인가 replace 인가', () => {
   it('목적지가 바로 앞 앱 항목이면 back, 아니면 replace', () => {
     installNavigationHistory();
-    window.history.pushState({}, '', '/teams/1?from=%2Fhome');
+    window.history.pushState({}, '', '/teams/1');
 
     expect(decideBackAction('/home')).toBe('back');
     expect(decideBackAction('/teams')).toBe('replace');
   });
 
-  it('쿼리 인코딩만 다른 출처 체인도 같은 항목으로 본다', () => {
-    installNavigationHistory();
-    window.history.pushState({}, '', '/teams/1?from=%2Fteams');
-    window.history.pushState({}, '', '/league-matches/9?from=%2Fteams%2F1%3Ffrom%3D%252Fteams');
-
-    // AppBackLink 는 searchParams.get('from') 으로 디코딩된 값을 목적지로 쓴다.
-    expect(decideBackAction('/teams/1?from=/teams')).toBe('back');
-  });
-
-  it('출처 helper가 query 키를 재배치해도 바로 앞 같은 화면이면 back한다', () => {
-    freshTab('/league-matches/9/fixtures/1?from=%2Fleague-matches%2F9&view=record&mode=public#events');
+  it('query 키 순서만 다른 같은 화면이면 바로 앞 항목으로 보고 back 한다 — 값이 다르면 replace', () => {
+    freshTab('/league-matches/9/fixtures/1?view=record&mode=public#events');
     installNavigationHistory();
     window.history.pushState({}, '', '/users/player-one');
 
-    expect(decideBackAction('/league-matches/9/fixtures/1?mode=public&view=record&from=/league-matches/9#events')).toBe('back');
-    expect(decideBackAction('/league-matches/9/fixtures/1?mode=public&view=summary&from=/league-matches/9#events')).toBe('replace');
+    expect(decideBackAction('/league-matches/9/fixtures/1?mode=public&view=record#events')).toBe('back');
+    expect(decideBackAction('/league-matches/9/fixtures/1?mode=public&view=summary#events')).toBe('replace');
   });
 
   it('반복 query 키의 값 순서는 유지하며 다른 순서를 같은 화면으로 보지 않는다', () => {
-    freshTab('/league-matches/9/fixtures/1?from=%2Fhome&view=record&tag=home&tag=away');
+    freshTab('/league-matches/9/fixtures/1?view=record&tag=home&tag=away');
     installNavigationHistory();
     window.history.pushState({}, '', '/users/player-one');
 
-    expect(decideBackAction('/league-matches/9/fixtures/1?tag=home&view=record&tag=away&from=/home')).toBe('back');
-    expect(decideBackAction('/league-matches/9/fixtures/1?tag=away&view=record&tag=home&from=/home')).toBe('replace');
+    expect(decideBackAction('/league-matches/9/fixtures/1?tag=home&view=record&tag=away')).toBe('back');
+    expect(decideBackAction('/league-matches/9/fixtures/1?tag=away&view=record&tag=home')).toBe('replace');
   });
 
   it('query가 같아도 외부 origin으로 back하지 않는다', () => {
@@ -150,48 +141,6 @@ describe('헤더 뒤로가기 — back 인가 replace 인가', () => {
 
     expect(decideBackAction('https://outside.example/league-matches/9/fixtures/1?view=record')).toBe('replace');
     expect(decideBackAction('//outside.example/league-matches/9/fixtures/1?view=record')).toBe('replace');
-  });
-
-  it('안전한 중첩 출처는 query 키 순서만 무시하고 부모 조회 조건·앵커는 구분한다', () => {
-    const parent = '/league-matches/9?from=%2Fhome&tab=fixtures#schedule';
-    freshTab(`/league-matches/9/fixtures/1?view=record&from=${encodeURIComponent(parent)}`);
-    installNavigationHistory();
-    window.history.pushState({}, '', '/users/player-one');
-    const target = (ancestor: string) => `/league-matches/9/fixtures/1?from=${encodeURIComponent(ancestor)}&view=record`;
-
-    expect(decideBackAction(target('/league-matches/9?tab=fixtures&from=%2Fhome#schedule'))).toBe('back');
-    expect(decideBackAction(target('/league-matches/9?tab=standings&from=%2Fhome#schedule'))).toBe('replace');
-    expect(decideBackAction(target('/league-matches/9?tab=fixtures&from=%2Fhome#standings'))).toBe('replace');
-  });
-
-  it('중첩 부모의 반복 query 값 순서도 보존한다', () => {
-    const parent = '/league-matches/9?from=%2Fhome&tag=home&tag=away';
-    freshTab(`/league-matches/9/fixtures/1?from=${encodeURIComponent(parent)}`);
-    installNavigationHistory();
-    window.history.pushState({}, '', '/users/player-one');
-    const target = (ancestor: string) => `/league-matches/9/fixtures/1?from=${encodeURIComponent(ancestor)}`;
-
-    expect(decideBackAction(target('/league-matches/9?tag=home&tag=away&from=%2Fhome'))).toBe('back');
-    expect(decideBackAction(target('/league-matches/9?tag=away&tag=home&from=%2Fhome'))).toBe('replace');
-  });
-
-  it('출처 helper가 버린 비정상 부모를 같은 항목으로 정규화하지 않는다', () => {
-    freshTab('/league-matches/9/fixtures/1?view=record&from=https%3A%2F%2Foutside.example%2Fhome');
-    installNavigationHistory();
-    window.history.pushState({}, '', '/users/player-one');
-
-    expect(decideBackAction('/league-matches/9/fixtures/1?view=record')).toBe('replace');
-  });
-
-  it('지원 깊이보다 긴 출처를 잘라서 같은 항목으로 보지 않는다', () => {
-    let parent = '/home?tab=one';
-    for (let index = 0; index < 5; index += 1) parent = `/teams/team-${index}?from=${encodeURIComponent(parent)}`;
-    freshTab(`/league-matches/9/fixtures/1?from=${encodeURIComponent(parent)}`);
-    installNavigationHistory();
-    window.history.pushState({}, '', '/users/player-one');
-
-    expect(decideBackAction(`/league-matches/9/fixtures/1?from=${encodeURIComponent(parent)}`)).toBe('back');
-    expect(decideBackAction('/league-matches/9/fixtures/1?from=%2Fteams%2Fteam-4')).toBe('replace');
   });
 
   it('앞에 앱 항목이 없으면(첫 항목) replace — 앱 밖으로 back 하지 않는다', () => {
@@ -206,7 +155,7 @@ describe('헤더 뒤로가기 — back 인가 replace 인가', () => {
 
   it('새로고침 뒤에도 탭의 거울과 항목 순번으로 판단을 이어 간다', () => {
     installNavigationHistory();
-    window.history.pushState({}, '', '/teams/1?from=%2Fhome');
+    window.history.pushState({}, '', '/teams/1');
 
     __resetNavigationHistoryForTests(); // 문서가 새로 뜬 것처럼 — sessionStorage·history.state 는 남는다
     installNavigationHistory();
@@ -217,7 +166,7 @@ describe('헤더 뒤로가기 — back 인가 replace 인가', () => {
 
 describe('콜드스타트 부모 항목', () => {
   it('첫 항목이 상세면 부모를 앞에 끼워 브라우저 뒤로가 부모에 닿게 한다', async () => {
-    freshTab('/teams/1?from=%2Fteams');
+    freshTab('/teams/1');
     installNavigationHistory();
     const lengthBefore = window.history.length;
 
@@ -355,7 +304,7 @@ describe('previousPublicEntryUrl — RequireAuth 화면은 앞 항목으로 치�
 describe('도장 없는 항목(해시 앵커 등)', () => {
   it('도장 없는 항목에 도착하면 위치를 모른다고 보고 replace 로 간다 — 도장 있는 항목으로 돌아오면 다시 맞춘다', async () => {
     installNavigationHistory();
-    window.history.pushState({}, '', '/teams/1?from=%2Fhome');
+    window.history.pushState({}, '', '/teams/1');
     expect(decideBackAction('/home')).toBe('back');
 
     // 앵커 이동은 브라우저가 직접 만드는 state=null 항목이다(추적기 패치를 거치지 않는다).

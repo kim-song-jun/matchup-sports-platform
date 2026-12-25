@@ -16,6 +16,10 @@ import {
   LeagueResultEntryReminderService,
 } from './league-reminders/league-result-entry-reminder.service';
 import {
+  BRACKET_PUBLISH_NOTICE_TYPE,
+  BracketPublishNoticeService,
+} from './bracket-publish/bracket-publish-notice.service';
+import {
   IDENTITY_LINK_EXPIRY_TYPE,
   IdentityLinkExpiryService,
 } from './identity-link/identity-link-expiry.service';
@@ -83,12 +87,14 @@ export function withCompetitionRosterResync(handler: GameOperationHandler): Game
   };
 }
 
+/** 상태마다 세는 최대 행 수. 이 값이 보이면 그 이상이라는 뜻이다. */
+export const QUEUE_COUNT_CAP = 10_000;
+
 type QueueCounts = {
   pending: number;
   retry: number;
   processing: number;
   poisoned: number;
-  completed: number;
 };
 
 @Injectable()
@@ -133,7 +139,7 @@ export class V1GameOperationsWorkerService implements OnModuleDestroy {
     this.registerHandler('STAGE_AUTO_ADVANCE', async (claim, tx) => {
       if (!this.stagePlans) throw new Error('Stage auto-advancement service is not configured');
       if (claim.aggregateType !== 'TOURNAMENT') throw new Error('Stage auto-advancement requires a tournament aggregate');
-      const effects = await this.stagePlans.advanceReadyInTx(tx, claim.aggregateId);
+      const effects = await this.stagePlans.advanceReadyAndAnnounceInTx(tx, claim.aggregateId, { webPush: this.webPush, claim });
       if (claim.afterCommit) claim.afterCommit.push(...effects);
       else for (const effect of effects) await effect();
     });
@@ -165,6 +171,9 @@ export class V1GameOperationsWorkerService implements OnModuleDestroy {
     // 만료를 확정하고 신청자에게 통보한다(identity-link-expiry.service.ts).
     const identityLinkExpiry = new IdentityLinkExpiryService(this.webPush);
     this.registerHandler(IDENTITY_LINK_EXPIRY_TYPE, identityLinkExpiry.handler);
+    // 예약 공개된 대진표는 공개 시각이 지나는 순간 두 팀에게 경기 일정을 알린다. 공개 판정 자체는 조회 시점 비교라
+    // 이 잡은 알림만 맡는다(bracket-publish-notice.service.ts).
+    this.registerHandler(BRACKET_PUBLISH_NOTICE_TYPE, new BracketPublishNoticeService(this.webPush).handler);
     // Task 166: `GAME_RESULT_REJECTED`·`GAME_RESULT_SUPPLEMENT_REQUESTED` 핸들러를
     // 없앴다 — 그 두 결정(어드민이 팀에게 되돌려 보내는 왕복)이 사라졌으므로 그 이름의
     // 아웃박스 이벤트가 더는 만들어지지 않는다.
@@ -605,6 +614,7 @@ export class V1GameOperationsWorkerService implements OnModuleDestroy {
       activeHandlers: this.active.size,
       registeredHandlers: this.handlers.size,
       queue,
+      queueCountCap: QUEUE_COUNT_CAP,
     };
   }
 
@@ -618,6 +628,7 @@ export class V1GameOperationsWorkerService implements OnModuleDestroy {
       casFailures: this.casFailureCount,
       active: this.active.size,
       queue,
+      queueCountCap: QUEUE_COUNT_CAP,
     };
   }
 
@@ -681,17 +692,17 @@ export class V1GameOperationsWorkerService implements OnModuleDestroy {
     }
   }
 
+  // 배포 건강검사가 10초마다 부른다. COMPLETED 는 세지 않고, 상태를 글자로 적어 (status, available_at)
+  // 색인의 해당 구간만 읽게 하며, 상태마다 상한에서 멈춘다.
   private async getQueueCounts(): Promise<QueueCounts> {
     const [counts] = await this.prisma.$queryRaw<QueueCounts[]>`
       SELECT
-        COUNT(*) FILTER (WHERE status = 'PENDING')::int AS pending,
-        COUNT(*) FILTER (WHERE status = 'RETRY')::int AS retry,
-        COUNT(*) FILTER (WHERE status = 'PROCESSING')::int AS processing,
-        COUNT(*) FILTER (WHERE status = 'POISONED')::int AS poisoned,
-        COUNT(*) FILTER (WHERE status = 'COMPLETED')::int AS completed
-      FROM v1_outbox_events
+        (SELECT COUNT(*) FROM (SELECT 1 FROM v1_outbox_events WHERE status = 'PENDING' LIMIT ${QUEUE_COUNT_CAP}::int) capped)::int AS pending,
+        (SELECT COUNT(*) FROM (SELECT 1 FROM v1_outbox_events WHERE status = 'RETRY' LIMIT ${QUEUE_COUNT_CAP}::int) capped)::int AS retry,
+        (SELECT COUNT(*) FROM (SELECT 1 FROM v1_outbox_events WHERE status = 'PROCESSING' LIMIT ${QUEUE_COUNT_CAP}::int) capped)::int AS processing,
+        (SELECT COUNT(*) FROM (SELECT 1 FROM v1_outbox_events WHERE status = 'POISONED' LIMIT ${QUEUE_COUNT_CAP}::int) capped)::int AS poisoned
     `;
-    return counts ?? { pending: 0, retry: 0, processing: 0, poisoned: 0, completed: 0 };
+    return counts ?? { pending: 0, retry: 0, processing: 0, poisoned: 0 };
   }
 
   private boundedError(error: unknown): string {

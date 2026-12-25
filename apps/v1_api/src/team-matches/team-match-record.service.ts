@@ -1,8 +1,9 @@
 import { TIME_CORRECTION_ROW_FILTER, foldEventTimeCorrectionsInMatchOrder } from '../games/core/event-time-corrections';
 import { ConflictException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type V1GameParticipant } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { leagueTeamsVisibleMatchWhere, PUBLIC_COMPETITION_TEAM_MATCH_WHERE } from '../common/competition/competition-visibility';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { completeTeamMatchAtResultBoundary } from '../games/team-match-result-boundary';
 import { canonicalGameCommandPayloadHash, toGameHttpException } from '../games/games.service';
@@ -47,19 +48,21 @@ const include = {
   competitionConfig: { select: { periods: true } },
 } satisfies Prisma.V1GameInclude;
 type Loaded = Prisma.V1GameGetPayload<{ include: typeof include }> & { readonly effectiveRoster?: FriendlyEffectiveRoster | null };
+type IdentityLink = { participantId: string; userId: string };
+type LazyLinks = () => Promise<IdentityLink[]>;
 
 @Injectable()
 export class TeamMatchRecordService {
   constructor(private readonly prisma: PrismaService) {}
 
   async read(user: V1AuthUser | null, teamMatchId: string) {
-    return this.prisma.$transaction(async (tx) => {
-      const game = await this.load(tx, teamMatchId);
-      await this.assertVisible(tx, game, user);
-      return this.view(tx, game, user);
-    }, {
+    // Phase, version and roster come from rows mutate() changes together, so they need one snapshot: a torn read can
+    // show a just-confirmed game as `legacy`, and the web stops polling on any non-live phase. Viewer lookups do not.
+    const game = await this.prisma.$transaction((tx) => this.load(tx, teamMatchId), {
       isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
     });
+    await this.assertVisible(this.prisma, game, user);
+    return this.view(this.prisma, game, user);
   }
 
   private async load(tx: Tx, teamMatchId: string): Promise<Loaded> {
@@ -69,7 +72,13 @@ export class TeamMatchRecordService {
   }
 
   private async assertVisible(tx: Tx, game: Loaded, user: V1AuthUser | null) {
-    if (!['cancelled', 'archived'].includes(game.teamMatch!.status)) return;
+    const match = game.teamMatch!;
+    // 비공개·삭제·보류된 대회·리그의 경기도 취소 경기처럼 운영자에게만 보인다.
+    const onPublicCompetition = (match.leagueId === null && match.tournamentId === null) ||
+      (await tx.v1TeamMatch.count({
+        where: { id: match.id, AND: [PUBLIC_COMPETITION_TEAM_MATCH_WHERE, leagueTeamsVisibleMatchWhere(user?.id)] },
+      })) > 0;
+    if (onPublicCompetition && !['cancelled', 'archived'].includes(match.status)) return;
     const admin = user?.accountStatus === 'active'
       ? await tx.v1AdminUser.findFirst({ where: { userId: user.id, status: 'active', user: { accountStatus: 'active' } }, select: { id: true } })
       : null;
@@ -103,12 +112,22 @@ export class TeamMatchRecordService {
     return game.sides.find((side) => side.teamId === membership?.teamId)?.id ?? null;
   }
 
-  private async participantViews(tx: Tx, game: Loaded) {
+  /** Identity links of account-less entries (the only ones a link changes), fetched at most once per view. */
+  private lazyLinks(tx: Tx, participants: readonly Pick<V1GameParticipant, 'id' | 'userId'>[]): LazyLinks {
+    let pending: Promise<IdentityLink[]> | undefined;
+    return () => {
+      const ids = participants.filter((participant) => !participant.userId).map((participant) => participant.id);
+      pending ??= ids.length === 0 ? Promise.resolve([]) : tx.v1ParticipantIdentityLinkCurrent.findMany({
+        where: { participantId: { in: ids } },
+        select: { participantId: true, userId: true },
+      });
+      return pending;
+    };
+  }
+
+  private async participantViews(tx: Tx, game: Loaded, rosterLinks: LazyLinks) {
     const roster = this.roster(game);
-    const links = await tx.v1ParticipantIdentityLinkCurrent.findMany({
-      where: { participantId: { in: roster.filter((participant) => !participant.userId).map((participant) => participant.id) } },
-      select: { participantId: true, userId: true },
-    });
+    const links = await rosterLinks();
     const userIdByParticipant = new Map<string, string>();
     for (const participant of roster) {
       if (participant.userId) userIdByParticipant.set(participant.id, participant.userId);
@@ -149,17 +168,14 @@ export class TeamMatchRecordService {
     return stored.map((goal) => ({ ...(goal as Omit<SharedGoal, 'subMatchId'>), subMatchId: (goal as Partial<SharedGoal>).subMatchId ?? null }));
   }
 
-  private async actor(tx: Tx, game: Loaded, user: V1AuthUser | null) {
+  private async actor(tx: Tx, game: Loaded, user: V1AuthUser | null, rosterLinks: LazyLinks = this.lazyLinks(tx, this.roster(game))) {
     if (!user || user.accountStatus !== 'active') return null;
     if (this.phase(game) === 'official') {
       const corrector = await friendlyResultCorrector(tx, user, game.teamMatch!);
       if (corrector) return { sideId: null, displayNameSnapshot: 'Teameet 운영', operator: true as const, teamAuthority: false, adminId: corrector.id };
     }
     const roster = this.roster(game);
-    const links = await tx.v1ParticipantIdentityLinkCurrent.findMany({
-      where: { userId: user.id, participantId: { in: roster.filter((p) => !p.userId).map((p) => p.id) } },
-      select: { participantId: true },
-    });
+    const links = (await rosterLinks()).filter((link) => link.userId === user.id);
     const entries = roster.filter((p) => p.userId === user.id || (!p.userId && links.some((link) => link.participantId === p.id)));
     if (entries.length === 1) return { ...entries[0], operator: false as const, teamAuthority: false, adminId: null };
     if (entries.length === 0) {
@@ -205,17 +221,13 @@ export class TeamMatchRecordService {
     game: Loaded,
     goals: readonly PublicGoal[],
     showScore: boolean,
-    roster = this.roster(game),
+    roster: readonly V1GameParticipant[],
+    rosterLinks: LazyLinks,
   ) {
     if (!showScore || goals.length === 0) return [];
 
     const participantIds = roster.map((participant) => participant.id);
-    const identityLinks = participantIds.length === 0
-      ? []
-      : await tx.v1ParticipantIdentityLinkCurrent.findMany({
-          where: { participantId: { in: participantIds } },
-          select: { participantId: true, userId: true },
-        });
+    const identityLinks = await rosterLinks();
     const linkedUserIdByParticipant = new Map(
       identityLinks.map((link) => [link.participantId, link.userId] as const),
     );
@@ -290,26 +302,42 @@ export class TeamMatchRecordService {
   }
 
   private async view(tx: Tx, game: Loaded, user: V1AuthUser | null) {
-    const actor = await this.actor(tx, game, user);
-    const ownSideId = await this.viewerSideId(tx, game, user, actor?.sideId ?? null);
+    const rosterLinks = this.lazyLinks(tx, this.roster(game));
+    const actor = await this.actor(tx, game, user, rosterLinks);
     const readiness = this.lineupReadiness(game);
     const phase = this.phase(game);
     const record = game.sharedRecord;
     const goals = this.goals(game);
     const subMatches = phase === 'legacy' ? [] : this.subMatches(game);
     const privateView = !!actor && phase !== 'managed';
-    const visibility = privateView ? 'live' : effectivePublicVisibilityMode(game.visibilityPolicy?.mode ?? 'STATUS_ONLY', await isPublicLiveEnabled(tx));
-    if (visibility === 'hidden') throw new NotFoundException({ code: 'TEAM_MATCH_NOT_FOUND', message: '경기를 찾을 수 없어요.' });
     const existingRevision = phase === 'legacy' && game.currentOfficialRevision?.state === 'OFFICIAL' ? game.currentOfficialRevision : null;
     const existingScore = existingRevision ? parseTournamentFixtureOfficialScore(existingRevision.score) : null;
-    const showScore = privateView || visibility === 'live' || (visibility === 'official_only' && (phase === 'official' || existingScore !== null));
-    const goalEvents = phase === 'legacy'
-      ? showScore && existingScore && existingRevision
-        ? await this.publicGoalEvents(tx, game, await this.existingOfficialGoals(tx, game, existingRevision), true, game.participants)
-        : []
-      : phase === 'official' ? await this.publicGoalEvents(tx, game, goals, showScore) : [];
-    const changes = privateView ? await tx.v1TeamMatchRecordChange.findMany({ where: { gameId: game.id }, orderBy: { version: 'desc' }, take: 100 }) : [];
-    const privateParticipants = privateView ? await this.participantViews(tx, game) : [];
+    const visibilityRead = privateView
+      ? Promise.resolve('live' as const)
+      : isPublicLiveEnabled(tx).then((enabled) => effectivePublicVisibilityMode(game.visibilityPolicy?.mode ?? 'STATUS_ONLY', enabled));
+    const scoreShown = (visibility: Awaited<typeof visibilityRead>) =>
+      privateView || visibility === 'live' || (visibility === 'official_only' && (phase === 'official' || existingScore !== null));
+    const goalEventsRead = visibilityRead.then(async (visibility) => {
+      if (visibility === 'hidden') return [];
+      const showScore = scoreShown(visibility);
+      if (phase === 'official') return this.publicGoalEvents(tx, game, goals, showScore, this.roster(game), rosterLinks);
+      if (phase !== 'legacy' || !showScore || !existingScore || !existingRevision) return [];
+      // Legacy goals may name entries of any lineup revision, so names come from every participant.
+      const legacyGoals = await this.existingOfficialGoals(tx, game, existingRevision);
+      return this.publicGoalEvents(tx, game, legacyGoals, true, game.participants, this.lazyLinks(tx, game.participants));
+    });
+    const [ownSideId, visibility, goalEvents, changes, privateParticipants] = await Promise.all([
+      this.viewerSideId(tx, game, user, actor?.sideId ?? null),
+      visibilityRead,
+      goalEventsRead,
+      // Bounded by the snapshot version: a change committed after the snapshot must not run ahead of `version`.
+      privateView
+        ? tx.v1TeamMatchRecordChange.findMany({ where: { gameId: game.id, version: { lte: record?.version ?? 0 } }, orderBy: { version: 'desc' }, take: 100 })
+        : [],
+      privateView ? this.participantViews(tx, game, rosterLinks) : [],
+    ]);
+    if (visibility === 'hidden') throw new NotFoundException({ code: 'TEAM_MATCH_NOT_FOUND', message: '경기를 찾을 수 없어요.' });
+    const showScore = scoreShown(visibility);
     const kickoff = game.teamMatch?.startAt;
     const publicLineupAt = kickoff == null
       ? game.visibilityPolicy?.lineupAt ?? null

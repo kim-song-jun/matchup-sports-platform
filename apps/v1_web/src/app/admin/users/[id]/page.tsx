@@ -4,15 +4,17 @@ import Link from 'next/link';
 import { AdminEntityOperations } from '@/components/admin/admin-entity-operations';
 import { MemberAccessStartButton } from '@/components/admin/member-access';
 import { MemberBracketPreviewButton } from '@/components/admin/member-bracket-preview-button';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronRight, PhoneOff, Trash2 } from 'lucide-react';
 import {
+  AdminButton,
+  AdminDetailSkeleton,
   AdminEmpty,
+  AdminLinkButton,
   AdminPageHeader,
   AdminReasonConfirmDialog,
   AdminStatusPill,
-  AdminTableSkeleton,
   AdminToasts,
   useAdminToast,
 } from '@/components/admin';
@@ -20,10 +22,10 @@ import {
   useV1AdminUser,
   useV1DeleteAdminUser,
   useV1ReleaseAdminUserPhone,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-moderation';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { formatAdminDateTime } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { adminErrorMessage } from '@/lib/admin-error-messages';
 import { formatAuthProviders, formatGender, formatOnboardingStatus, formatUserTitle, maskPhoneNumber } from '@/lib/format-user';
 import { mergeUserTeams } from '@/lib/admin-user-teams';
 import type { V1AdminUserDetail } from '@/types/api';
@@ -50,7 +52,6 @@ function getTeamRoleCounts(user: V1AdminUserDetail) {
 
 export default function AdminUserDetailPage() {
   const params = useParams<{ id: string }>();
-  const router = useRouter();
   // '목록'은 회원 목록을 마지막으로 본 주소(검색·필터·페이지)로 돌아간다(MD-QA #21).
   const listHref = useAdminListReturnHref('/admin/users');
   const userId = params.id;
@@ -75,7 +76,7 @@ export default function AdminUserDetailPage() {
           showToast('회원을 삭제 처리했어요.', 'success');
         },
         onError: (err) => {
-          showToast(extractErrorMessage(err, '회원 삭제에 실패했어요.'), 'error');
+          showToast(adminErrorMessage(err, '회원 삭제에 실패했어요.'), 'error');
         },
       },
     );
@@ -90,14 +91,14 @@ export default function AdminUserDetailPage() {
           showToast('휴대폰 번호를 해제했어요.', 'success');
         },
         onError: (err) => {
-          showToast(extractErrorMessage(err, '휴대폰 번호 해제에 실패했어요.'), 'error');
+          showToast(adminErrorMessage(err, '휴대폰 번호 해제에 실패했어요.'), 'error');
         },
       },
     );
   }
 
   if (isPending) {
-    return <AdminTableSkeleton rows={6} />;
+    return <AdminDetailSkeleton />;
   }
 
   if (isError || !user) {
@@ -110,15 +111,14 @@ export default function AdminUserDetailPage() {
         />
         <AdminEmpty
           title="회원 정보를 불러오지 못했어요"
-          description={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
+          description={adminErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
           action={
-            <button
-              type="button"
+            <AdminButton
+              variant="primary"
               onClick={() => void refetch()}
-              className="inline-flex h-[44px] items-center justify-center rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white hover:bg-blue-600"
             >
               다시 시도
-            </button>
+            </AdminButton>
           }
         />
       </>
@@ -138,34 +138,34 @@ export default function AdminUserDetailPage() {
         action={<BackLink />}
       />
 
-      <div className="tm-content-enter grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="tm-content-enter grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <section className="flex min-w-0 flex-col gap-4" aria-label="회원 상세 정보">
-          <article className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5">
+          <article className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="break-words text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)]">{userTitle(user)}</h2>
-                <p className="mt-1 break-all text-sm text-[var(--text-muted)]">{user.email ?? '이메일 없음'}</p>
+                <p className="mt-1 break-all text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">{user.email ?? '이메일 없음'}</p>
               </div>
               <AdminStatusPill status={user.accountStatus} label={user.accountStatus === 'deleted' ? (user.deletedAt ? '최종 삭제 완료' : '이용 중지(삭제 상태)') : undefined} />
             </div>
 
-            <dl className="mt-4">
-              <DefinitionRow label="회원 ID" value={user.userId} />
-              <DefinitionRow label="이름" value={user.displayName} />
-              <DefinitionRow label="닉네임" value={user.nickname} />
-              <DefinitionRow label="이메일 인증" value={formatVerification(user.emailVerifiedAt)} />
-              <DefinitionRow label="전화번호" value={user.phone} />
-              <DefinitionRow label="전화번호 인증" value={formatVerification(user.phoneVerifiedAt)} />
-              <DefinitionRow label="성별" value={formatGender(user.gender)} />
-              <DefinitionRow label="생년월일" value={user.birthDate} />
-              <DefinitionRow label="활동 지역" value={user.displayRegion} />
-              <DefinitionRow label="로그인 방식" value={formatAuthProviders(user.authProviders)} />
-              <DefinitionRow label="온보딩" value={formatOnboardingStatus(user.onboardingStatus)} />
-              <DefinitionRow label="가입일" value={formatAdminDateTime(user.createdAt)} />
-              <DefinitionRow label="최근 로그인" value={formatAdminDateTime(user.lastLoginAt)} />
-              <DefinitionRow label="삭제일" value={formatAdminDateTime(user.deletedAt)} />
-              <DefinitionRow label="관리자 권한" value={user.adminRole ?? '없음'} />
-              {user.bio ? <DefinitionRow label="소개" value={<span className="whitespace-pre-wrap">{user.bio}</span>} /> : null}
+            <dl className="mt-5 grid grid-cols-1 border-t border-[var(--list-row-border)] sm:grid-cols-2 sm:gap-x-6">
+              <DetailField label="회원 ID" value={user.userId} />
+              <DetailField label="이름" value={user.displayName} />
+              <DetailField label="닉네임" value={user.nickname} />
+              <DetailField label="이메일 인증" value={formatVerification(user.emailVerifiedAt)} />
+              <DetailField label="전화번호" value={user.phone} />
+              <DetailField label="전화번호 인증" value={formatVerification(user.phoneVerifiedAt)} />
+              <DetailField label="성별" value={formatGender(user.gender)} />
+              <DetailField label="생년월일" value={user.birthDate} />
+              <DetailField label="활동 지역" value={user.displayRegion} />
+              <DetailField label="로그인 방식" value={formatAuthProviders(user.authProviders)} />
+              <DetailField label="온보딩" value={formatOnboardingStatus(user.onboardingStatus)} />
+              <DetailField label="가입일" value={formatAdminDateTime(user.createdAt)} />
+              <DetailField label="최근 로그인" value={formatAdminDateTime(user.lastLoginAt)} />
+              <DetailField label="삭제일" value={formatAdminDateTime(user.deletedAt)} />
+              <DetailField label="관리자 권한" value={user.adminRole ?? '없음'} />
+              {user.bio ? <DetailField label="소개" value={<span className="whitespace-pre-wrap">{user.bio}</span>} /> : null}
             </dl>
           </article>
 
@@ -173,11 +173,11 @@ export default function AdminUserDetailPage() {
             <section className="rounded-2xl border border-[var(--tint-orange-border)] bg-[var(--tint-orange)] p-5" aria-label="탈퇴 요청 메시지">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">탈퇴 요청 메시지</h2>
-                <time className="text-xs font-semibold text-[var(--orange700)]">
+                <time className="text-[length:var(--font-size-caption)] font-semibold text-[var(--orange700)]">
                   {formatAdminDateTime(user.withdrawalRequest.requestedAt)}
                 </time>
               </div>
-              <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--text-strong)]">
+              <p className="mt-3 whitespace-pre-wrap break-words text-[length:var(--font-size-body-sm)] leading-relaxed text-[var(--text-strong)]">
                 {user.withdrawalRequest.reason || '사용자가 별도 메시지를 남기지 않았어요.'}
               </p>
             </section>
@@ -230,51 +230,59 @@ export default function AdminUserDetailPage() {
 
         <aside className="flex flex-col gap-4" aria-label="회원 운영 정보">
           <MemberAccessStartButton userId={userId} enabled={canWrite && user.accountStatus === 'active' && user.adminAccessStatus !== 'active'} />
-          <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
+          <MemberBracketPreviewButton userId={userId} enabled={user.accountStatus === 'active'} />
+          <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">활동 요약</h2>
-            <dl className="mt-2">
-              <DefinitionRow label="개설 매치" value={user.hostedMatchCount} />
-              <DefinitionRow label="소유 팀(보관 포함)" value={user.ownedTeamCount} />
-              <DefinitionRow label="팀장 팀" value={teamRoles.owner} />
-              <DefinitionRow label="매니저 팀" value={teamRoles.manager} />
-              <DefinitionRow label="소속팀 전체" value={teamMemberships.length} />
-              <DefinitionRow label="일반 멤버 팀" value={teamRoles.member} />
-              <DefinitionRow label="리뷰 수" value={user.reputationSummary?.reviewCount ?? 0} />
+            <dl className="mt-3 divide-y divide-[var(--list-row-border)]">
+              {[
+                { label: '개설 매치', value: user.hostedMatchCount },
+                { label: '소유 팀(보관 포함)', value: user.ownedTeamCount },
+                { label: '팀장 팀', value: teamRoles.owner },
+                { label: '매니저 팀', value: teamRoles.manager },
+                { label: '소속팀 전체', value: teamMemberships.length },
+                { label: '일반 멤버 팀', value: teamRoles.member },
+                { label: '리뷰 수', value: user.reputationSummary?.reviewCount ?? 0 },
+              ].map((stat) => (
+                <div key={stat.label} className="flex items-center justify-between gap-3 py-2.5 text-[length:var(--font-size-body-sm)]">
+                  <dt className="text-[var(--text-muted)]">{stat.label}</dt>
+                  <dd className="font-bold tabular-nums text-[var(--text-strong)]">{stat.value}</dd>
+                </div>
+              ))}
             </dl>
           </section>
 
           {hasReleasablePhone ? (
-            <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
+            <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
               <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">휴대폰 번호 해제</h2>
               <p className="mt-2 text-[length:var(--font-size-body-sm)] leading-relaxed text-[var(--text-muted)]">
-                통신사가 번호를 다른 사람에게 다시 배정해 가입이 막힌 경우에 써요. 번호만 이 계정에서 빠지고 계정은 그대로 남아요. 처리 사유는 감사 로그에 남아요.
+                번호만 빠지고 계정은 그대로예요. 통신사가 번호를 다시 배정했을 때 써요.
               </p>
-              <button
-                type="button"
+              <AdminButton
+                variant="secondary"
                 disabled={!canWrite}
                 onClick={() => setReleaseOpen(true)}
-                className="mt-4 inline-flex h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-4 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500"
+                icon={<PhoneOff size={15} aria-hidden="true" />}
+                className="mt-4 w-full"
               >
-                <PhoneOff size={16} aria-hidden="true" />
                 휴대폰 번호 해제
-              </button>
+              </AdminButton>
             </section>
           ) : null}
 
-          <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
+          <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">삭제 처리</h2>
-            <p className="mt-2 text-sm leading-relaxed text-[var(--text-muted)]">
-              이 버튼은 최종 삭제를 처리해요. 상태만 삭제로 바뀐 계정도 최종 삭제할 수 있어요. 삭제하면 계정 상태가 삭제로 바뀌고 이메일, 전화번호, 카카오 같은 로그인 식별자가 재가입 가능하도록 마스킹돼요. 처리 사유는 감사 로그에 남아요.
+            <p className="mt-2 text-[length:var(--font-size-body-sm)] leading-relaxed text-[var(--text-muted)]">
+              삭제하면 되돌릴 수 없어요. 이메일·전화번호·카카오 같은 로그인 정보는 다시 가입할 수 있게 가려져요.
             </p>
-            <button
-              type="button"
+            <AdminButton
+              variant="danger"
               disabled={!canDelete}
               onClick={() => setDeleteOpen(true)}
-              className="mt-4 inline-flex h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-red-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-red-600 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500"
+              icon={<Trash2 size={15} aria-hidden="true" />}
+              className="mt-4 w-full"
             >
-              <Trash2 size={16} aria-hidden="true" />
               회원 삭제
-            </button>
+            </AdminButton>
           </section>
         </aside>
       </div>
@@ -318,31 +326,32 @@ export default function AdminUserDetailPage() {
         onClose={() => setReleaseOpen(false)}
       />
 
-      <MemberBracketPreviewButton userId={userId} enabled={user.accountStatus === 'active'} />
       <AdminToasts toasts={toasts} />
     </>
   );
 
   function BackLink() {
     return (
-      <button
-        type="button"
-        onClick={() => router.push(listHref)}
-        className="inline-flex h-[44px] items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-4 text-sm font-semibold text-[var(--text-body)] hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+      <AdminLinkButton
+        href={listHref}
+        variant="secondary"
+        size="sm"
+        icon={<ArrowLeft size={15} aria-hidden="true" />}
       >
-        <ArrowLeft size={16} aria-hidden="true" />
         목록
-      </button>
+      </AdminLinkButton>
     );
   }
 }
 
-function DefinitionRow({ label, value }: { label: string; value: ReactNode }) {
+function DetailField({ label, value }: { label: string; value: ReactNode }) {
   const isEmpty = value === null || value === undefined || value === '';
   return (
-    <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3 border-t border-[var(--border)] py-2.5 first:border-t-0">
-      <dt className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">{label}</dt>
-      <dd className="break-words text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">{isEmpty ? '-' : value}</dd>
+    <div className="min-w-0 border-b border-[var(--list-row-border)] py-3">
+      <dt className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">{label}</dt>
+      <dd className="mt-1 break-words text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
+        {isEmpty ? '-' : value}
+      </dd>
     </div>
   );
 }
@@ -361,7 +370,7 @@ function ListSection({
   children: ReactNode[];
 }) {
   return (
-    <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5">
+    <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">{title}</h2>
         <Link
@@ -393,7 +402,7 @@ function ListRow({
   tags?: string[];
 }) {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-[var(--border)] py-3 first:border-t-0">
+    <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-[var(--list-row-border)] py-3 first:border-t-0">
       <div className="min-w-0">
         <Link
           href={href}

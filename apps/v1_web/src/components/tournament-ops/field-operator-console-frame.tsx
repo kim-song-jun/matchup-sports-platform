@@ -6,9 +6,9 @@ import type { ReactNode } from 'react';
 import { staffRoleLabel } from './badges';
 
 /**
- * 필드 담당자(FIELD_OPERATOR)가 딥링크로 들어온 경기 콘솔의 최소 크롬.
+ * 구장 담당자(FIELD_OPERATOR)가 딥링크로 들어온 경기 콘솔의 최소 크롬.
  *
- * `TournamentOpsShell`을 쓰지 않는다: 셸의 내비게이션(운영 보드·결과 검토·스태프)은 전부
+ * `TournamentOpsShell`을 쓰지 않는다: 셸의 내비게이션(운영 보드·결과·스태프·구장·영상)은 전부
  * 대회 전역 화면이라 이 역할이 열면 403이 난다 — 누르면 막히는 링크를 만들지 않는 것이
  * 이 저장소의 원칙(D-16)이다. 대신 지금 어느 대회에 있는지와 돌아갈 곳(담당 경기 목록)만
  * 남긴다.
@@ -33,8 +33,8 @@ export function FieldOperatorConsoleFrame({
       : `/my/tournament-staff/${encodeURIComponent(tournamentId)}`;
   // TournamentOpsShell 과 같은 규칙: 문서 스크롤 끝에 하단 시스템 바 높이를 root 에서 한 번만 더한다.
   return (
-    <div className="tm-fullbleed-sheet-host min-h-screen bg-[var(--surface-soft)] flex flex-col pb-[var(--v1-shell-safe-bottom)]">
-      <header className="sticky top-0 z-20 bg-[var(--card-surface)] border-b border-[var(--border)] min-h-[52px] flex items-center gap-2 px-2">
+    <div className="tm-fullbleed-sheet-host min-h-screen bg-[var(--admin-canvas)] flex flex-col pb-[var(--v1-shell-safe-bottom)]">
+      <header className="sticky top-0 z-20 bg-[var(--card-surface)] border-b border-[var(--list-row-border)] min-h-[52px] flex items-center gap-2 px-2">
         <Link
           href={backHref}
           aria-label="담당 경기 목록으로 돌아가기"

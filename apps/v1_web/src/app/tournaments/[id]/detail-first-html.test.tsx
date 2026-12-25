@@ -85,7 +85,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// 실제 앱은 PersistQueryClientProvider 라 서버·첫 렌더에서 isRestoring=true 다(fetch 없음, isLoading=false).
+// 실제 앱은 PersistedQueryProvider 라 서버·첫 렌더에서 isRestoring=true 다(fetch 없음, isLoading=false).
 async function serverHtml(node: Promise<ReactNode>): Promise<string> {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const html = renderToString(
@@ -146,10 +146,12 @@ describe('대회 상세 첫 HTML', () => {
     tournamentDetail = {
       ...TOURNAMENT,
       status: 'completed',
+      minPlayers: 10,
       venueAddress: '서울특별시 송파구 올림픽로 240',
     };
 
     const html = await serverHtml(TournamentDetailPage({ params: Promise.resolve({ id: 't-1' }) }));
+    expect(html).toContain('팀당 10명');
     expect(html).toContain('>주소</div>');
     expect(html).toContain('서울특별시 송파구 올림픽로 240');
   });

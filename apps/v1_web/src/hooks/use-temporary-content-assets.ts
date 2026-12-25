@@ -1,8 +1,8 @@
 'use client';
 
 import { useCallback, useRef, useState } from 'react';
-import { useV1DeleteAdminContentAsset, useV1UploadAdminContentAsset } from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { useV1DeleteAdminContentAsset, useV1UploadAdminContentAsset } from '@/hooks/admin/use-v1-admin-console';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdminContentAsset, V1RichContentDocument, V1RichContentNode } from '@/types/api';
 
 export function useTemporaryContentAssets() {
@@ -23,7 +23,7 @@ export function useTemporaryContentAssets() {
     const failed = results.filter((result) => result.status === 'rejected');
     if (failed.length) {
       const reason = failed[0].status === 'rejected' ? failed[0].reason : undefined;
-      setCleanupError(extractErrorMessage(reason, '임시 이미지를 정리하지 못했어요. 서버에서 자동으로 다시 정리합니다.'));
+      setCleanupError(extractOperatorErrorMessage(reason, '임시 이미지를 정리하지 못했어요. 서버에서 자동으로 다시 정리합니다.'));
       return false;
     }
     return true;

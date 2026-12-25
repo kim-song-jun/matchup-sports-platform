@@ -113,6 +113,7 @@ function mockData(assignments: V1MyTournamentStaffAssignment[], entries: PublicS
           tournamentId: 't-1',
           tournamentTitle: '성수 5인제 컵',
           tournamentStatus: 'in_progress',
+          tournamentPublic: true,
           assignments,
           fixtures: entries.map(fixtureFromEntry),
         },
@@ -159,7 +160,7 @@ describe('selectMyFixtures', () => {
     expect(selectMyFixtures(entries.map(fixtureFromEntry), [assignment({ fieldId: 'f-1', fieldName: 'A구장' })])).toEqual([]);
   });
 
-  it('필드 담당자 배정이 없으면 아무것도 고르지 않는다', () => {
+  it('구장 담당자 배정이 없으면 아무것도 고르지 않는다', () => {
     const entries = [entry({ fixtureId: 'fx-1' })];
     expect(selectMyFixtures(entries.map(fixtureFromEntry), [assignment({ role: 'TOURNAMENT_DIRECTOR' })])).toEqual([]);
   });
@@ -174,7 +175,7 @@ describe('MyStaffFixturesPageClient', () => {
 
     render(<MyStaffFixturesPageClient tournamentId="t-1" />);
 
-    expect(screen.getByRole('link', { name: /\(테스트\)1010 · A조 · 조별리그 3라운드 3, 경기 운영 콘솔 열기/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /\(테스트\)1010 · A조 · 조별리그 3라운드 3, 경기 콘솔 열기/ })).toBeInTheDocument();
   });
 
   it('담당 경기만 보여주고 각 행이 경기 콘솔로 링크된다', () => {
@@ -188,7 +189,7 @@ describe('MyStaffFixturesPageClient', () => {
 
     render(<MyStaffFixturesPageClient tournamentId="t-1" />);
 
-    const link = screen.getByRole('link', { name: /성수 FC vs 망원 FC, 경기 운영 콘솔 열기/ });
+    const link = screen.getByRole('link', { name: /성수 FC vs 망원 FC, 경기 콘솔 열기/ });
     expect(link).toHaveAttribute('href', '/tournament-ops/tournaments/t-1/fixtures/fx-1/operate?from=staff');
     expect(screen.queryByText(/남의 팀/)).toBeNull();
     expect(screen.queryByText(/\(테스트\)1010/)).toBeNull();
@@ -200,7 +201,7 @@ describe('MyStaffFixturesPageClient', () => {
     ['LIVE', '진행 중'],
     ['PAUSED', '일시중지'],
     ['paused', '일시중지'],
-    ['completed', '종료'],
+    ['completed', '끝남'],
     ['cancelled', '취소됨'],
     ['unexpected', '상태 확인 필요'],
   ])('%s 경기 상태를 색상 외 아이콘과 텍스트로 함께 표시한다', (status, label) => {

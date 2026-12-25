@@ -47,7 +47,7 @@ describe('공개 경기 훅의 시작 전 자동 갱신', () => {
     try {
       await act(async () => { await vi.advanceTimersByTimeAsync(0); });
       expect(status()).toBe('scheduled');
-      expect(v1Get).toHaveBeenCalledWith(path);
+      expect(v1Get.mock.calls[0]?.[0]).toBe(path);
       await act(async () => { await vi.advanceTimersByTimeAsync(9_999); });
       expect(requests).toBe(1);
       await act(async () => { await vi.advanceTimersByTimeAsync(1); });

@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { CheckCircle2 } from 'lucide-react';
 import { AlertBanner, Card } from '@/components/v1-ui/primitives';
 import { sanitizeRedirectPath } from '@/lib/session-storage';
-import { useV1AuthMe } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { PhoneConflictNotice } from '@/components/auth/otp/phone-conflict-notice';
 import { useSignOutAndLeave } from '@/components/auth/use-sign-out-and-leave';
 import { formatPhone, normalizeSeparatedDigits } from '@/components/auth/signup-profile-validation';
@@ -88,7 +88,7 @@ export function PhoneVerifyPageClient() {
         <>
           <Card pad={16}>
             <p className="tm-text-body" style={{ margin: 0 }}>
-              안전한 이용을 위해 휴대폰 본인인증이 필요해요.
+              신청·등록 전에 한 번, 1분이면 끝나요.
             </p>
           </Card>
 
@@ -103,10 +103,12 @@ export function PhoneVerifyPageClient() {
               <label className="tm-auth-field">
                 <span className="tm-text-label">휴대폰 번호</span>
                 <input
+                  autoComplete="tel-national"
                   className="tm-input tm-auth-input"
                   inputMode="numeric"
                   onChange={(event) => setPhoneDigits(normalizeSeparatedDigits(event.target.value))}
                   placeholder="010-0000-0000"
+                  type="tel"
                   value={formatPhone(phoneDigits)}
                 />
               </label>

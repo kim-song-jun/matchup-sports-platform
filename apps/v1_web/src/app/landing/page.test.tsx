@@ -21,6 +21,7 @@ vi.mock('next/link', () => ({
 
 const hooks = vi.hoisted(() => ({ useV1Settings: vi.fn(), useV1UpdateSettings: vi.fn() }));
 vi.mock('@/hooks/use-v1-api', () => hooks);
+vi.mock('@/hooks/use-v1-app-shell', () => hooks);
 vi.mock('@/lib/session-storage', () => ({ hasStoredV1Session: () => false }));
 
 const siteInfo = vi.hoisted(() => ({ fetchPublicSiteInfo: vi.fn() }));
@@ -107,8 +108,8 @@ describe('LandingPage', () => {
     expect(metadata.alternates?.canonical).toBe('/landing');
     expect(metadata.openGraph?.url).toBe('/landing');
     expect(metadata.description).toContain('팀밋');
-    expect(metadata.title).toContain('팀밋');
-    expect(metadata.title).toContain('축구·풋살');
+    expect(metadata.title).toEqual({ absolute: expect.stringContaining('팀밋') });
+    expect(metadata.title).toEqual({ absolute: expect.stringContaining('축구·풋살') });
     expect(metadata.description).not.toContain('Teameet');
   });
 
@@ -136,6 +137,19 @@ describe('LandingPage', () => {
     ]);
     expect(stage!.querySelectorAll('.tm-landing-v4-scene-phone')).toHaveLength(5);
     expect(stage!.querySelector('.tm-landing-v4-rail')).toBeNull();
+  });
+
+  it('팀 매치가 흐를 만큼 많아도 머리에는 제목만 있다 — 폰에 없는 마우스·키보드 안내를 싣지 않는다', async () => {
+    const [first] = FIXTURE.teamMatches;
+    landingData.fetchLandingV4Data.mockResolvedValue({
+      ...FIXTURE,
+      teamMatches: [first, { ...first, id: 'tm-b' }, { ...first, id: 'tm-c' }],
+    });
+    const doc = await serverDoc();
+
+    expect(doc.querySelector('.tm-landing-v4-mq')?.getAttribute('data-flow')).toBe('true');
+    expect(squash(doc.querySelector('.tm-landing-v4-mq-head')?.textContent)).toBe('곧열리는팀매치');
+    expect(doc.body.textContent).not.toContain('마우스를 올리거나');
   });
 
   it('히어로 헤드라인은 서버 HTML 에 한 문장으로 있고 h1 은 하나다', async () => {
@@ -268,7 +282,7 @@ describe('LandingPage', () => {
     page.querySelector('#faq')?.remove();
     expect(container.querySelector('#faq')).not.toBeNull();
     expect(page.textContent).not.toMatch(forbidden);
-    expect(String(metadata.title)).not.toMatch(forbidden);
+    expect((metadata.title as { absolute: string }).absolute).not.toMatch(forbidden);
     expect(metadata.description).not.toMatch(forbidden);
   });
 });

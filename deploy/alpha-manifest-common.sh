@@ -137,6 +137,51 @@ validate_alpha_final_release_manifest() {
        .database.task168.schemaSha256 == "198a61d224431648bd95928cdf2426b3493b3328f9d073677c228c13f1d6a7e3" or
        .database.task168.schemaSha256 == "a0d738fb7bd910b4d95ab07eac9b05946cd7d9821fde0e62782a3f57980e3bae" or
        .database.task168.schemaSha256 == "616ec82475046627e4e58c6982c6312e95ddfd38831e44c5629a8b7eaa3d443b" or
+       .database.task168.schemaSha256 == "8f61189abd93224f4416733179af656caa3d7bbb56d3a6a8486b13ffddf9caa8" or
+       .database.task168.schemaSha256 == "df8a6ccbc35ed1b90ee7fe10dab5f22ded1c6146a493baa3b2bd54fed2234cc2" or
+       .database.task168.schemaSha256 == "f419153da99ef5650d472b280a319ecb910192519e238eabcc88ca04e8e74fbb" or
+       .database.task168.schemaSha256 == "78f9430c0ce27da3b8b24207987ad2128d40e5865bf695637440d018484935c6" or
+       .database.task168.schemaSha256 == "a0c882e7d5cb52239a0e8518cb4ed0a14bef14d4d178932e8fd471718ea7d2f0" or
+       .database.task168.schemaSha256 == "dd27116a9286bf009467c8abfc7f56819f0c2b38c132bda07c862ad9743d7ffa" or
+       .database.task168.schemaSha256 == "9ad39ea52c26ae3bd9071197f61b8b843043a6710d9c0c5e967ed9a6a5e781bf" or
+       .database.task168.schemaSha256 == "d3b31009af609b5784d03abfbc4538b6d6ad45113b5439070828c57fd43c1b8e" or
+       .database.task168.schemaSha256 == "4d4d142bb241acc1e1c7e38fdf23bcb7a13db2d58354ce6fb24d27e7b7c64451" or
+       .database.task168.schemaSha256 == "fdb3444fb85c3a9c0915d4acf5dc92f45ff8944d45077f309e28c13b1ce259f3" or
+       .database.task168.schemaSha256 == "50577963c9bb1a7e7afe72fb8622e4fb2e6e07b6ff24e66e1511f470211b66ab" or
+       .database.task168.schemaSha256 == "c257669603d182d1a4c9d6bebdd533b3e4490461c7a309922234b73671282b98" or
+       .database.task168.schemaSha256 == "b7a2b79a72cbff6e7e2f956b619a38be93368e14667e26464c2155ccaebe5069" or
+       .database.task168.schemaSha256 == "75826363317ca8a92a9c50c679df52748d529073b5ce6473fc0cd4a27d5a6dbf" or
+       .database.task168.schemaSha256 == "0958e9ed6482de217485d16fcce921407722b82e06cde6b25507de68eb336dc2" or
+       .database.task168.schemaSha256 == "e4c1bf017271f91baa5f9c9117e74d54e062be94092533f30ff3a2dfcbe58dab" or
+       .database.task168.schemaSha256 == "4b573ef00caa9a14139c38d1b89a7ad40d41ee9d11eae5c1e76f5c9ce834d106" or
+       .database.task168.schemaSha256 == "31a1432d8503faa81fc6136b9fce162c4b19c80ce2c02697b20f07ef79884151" or
+       .database.task168.schemaSha256 == "67638db5a02641bf1369eadc11deb9d22359983f07dc0c29ad5b5e5d7da7eaca" or
+       .database.task168.schemaSha256 == "d47bc381f9292631bb370769f96ab9b8e717ea5f383f6c34dc30e3afd19a6ef9" or
+       .database.task168.schemaSha256 == "aff45d7eaa4b78bba5b9b75fe4a6c08654143fafa5b5ccf15d673ef7ec4e6a43" or
+       .database.task168.schemaSha256 == "c8c04d917f874a8e73b4aa55931375c3e89892717fac805c72cd8b46fffb41f8" or
+       .database.task168.schemaSha256 == "0a5508b788a1d38beaf11f1c2be17078fdfe4a5b5cd03b4abd17aad93e06ea7f" or
+       .database.task168.schemaSha256 == "b8af30b92d1042c31afb5d88a038ce259c6213fb9ce35370c5012502d0d33c99" or
+       .database.task168.schemaSha256 == "f1209caebaeb9b5b7f9c7d655b9e64659455da3f5d73daa9eaebab460efba937" or
+       .database.task168.schemaSha256 == "af2188381f21e5e62809fbbcfbbb729ac8a89c5cb529ddced842dff8f7e5ed84" or
+       .database.task168.schemaSha256 == "8f992c73e56e5112c6805e47e2316d7db0553ba8c14dc7d60db0949923d0f616" or
+       .database.task168.schemaSha256 == "4ea3794c4827949a515ea50d25732d0285a08ef03b0f82ab8a15f2da92266a0d" or
+       .database.task168.schemaSha256 == "7611e24d188498ee9e96f1ec9c36a09f856ebd872cfcb0806af2ce20123df42e" or
+       .database.task168.schemaSha256 == "f79ffb01dd9941ff7996a4923251c8fcb78ac1a5d62c53d9c23d1b99beda880e" or
+       .database.task168.schemaSha256 == "cb7f7925dbcfd4b56219ab122dc18902fd213c5a62bcbac9b2a326e9dfba3af0" or
+       .database.task168.schemaSha256 == "e1ecb6b6b1659f40cd3db89fbb8611909d7319968c78be320b5afc6aac96e318" or
+       .database.task168.schemaSha256 == "b3bc8d90c79be502b837e09dc95a4906c0f3954a5f2c54001ef7f157741d0bef" or
+       .database.task168.schemaSha256 == "4344777ca030e85f34e6b8e8bf6f5b6863338f33add82d88c2927b0e066b5bc1" or
+       .database.task168.schemaSha256 == "64222ddd4a153a2a02db99827bfef522b7c156b2347983ee31af954a87423ac2" or
+       .database.task168.schemaSha256 == "2e997540f4574fbce7e62df559fa5d1c48221f69c5065e63602d39ee901d82ba" or
+       .database.task168.schemaSha256 == "dbb3d745b70b2ae825837d8639b8a7378192782475607efebd43f62b96bbf63b" or
+       .database.task168.schemaSha256 == "8b6ec2b732047fdc2d7a440e2f55c13e2ba41b6714987d6dc734c78b88bf41c6" or
+       .database.task168.schemaSha256 == "f8e640c60f57b186df490a1470334ed66b4e7c72bade9eb2ae0da3f038887d76" or
+       .database.task168.schemaSha256 == "001e834c2cf16c3e0106aeb6291b12cfe545e979a711fbaf6a157b6c1ae7cb6b" or
+       .database.task168.schemaSha256 == "393c75466c201902e71d400f9af76f4c0184add02a14543561c61371ceec847f" or
+       .database.task168.schemaSha256 == "f24c1aea3ea60f9053230b7b4dd062c318b5c27135f5a3a5a2b83571cb7b71c3" or
+       .database.task168.schemaSha256 == "49c1c6af0bbe8887671747d26963fc7f8acebf75682aca1437154bdee3dc4db0" or
+       .database.task168.schemaSha256 == "990db3888d9f8bd012a94f8003d5e51e968cd3969dec27a591cc120e9994a11e" or
+       .database.task168.schemaSha256 == "40d98233092f3d6b8dbbe9c601d2d7081ae6ec141b30cd703c00a03584474d3a" or
        .database.task168.schemaSha256 == "0f2588a68754399023e94bd171a0ceac4f1b3921c736ceea0ce7cc6efd2e174d" or
        .database.task168.schemaSha256 == "5c1f131cad5acefe13408405bdd222141cfaffdcf53de6a1599ed6a7008baf7d" or
        .database.task168.schemaSha256 == "65f3640c6129b81e1a503c6c5a2c11cbc79154e4e35acc598bed34f6110d50c1" or

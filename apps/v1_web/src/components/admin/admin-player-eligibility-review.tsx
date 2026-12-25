@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type {
   V1AdminTournamentPlayer,
   V1PlayerEligibilityMethod,
@@ -184,7 +184,7 @@ function PillRadio<T extends string>({
             <label
               key={option}
               htmlFor={id}
-              className={`tm-chip cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--blue500)]${selected ? ' tm-chip-active' : ''}`}
+              className={`tm-chip cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--blue500)] ${selected ? 'tm-chip-active' : ''}`}
             >
               <input
                 id={id}
@@ -247,7 +247,7 @@ export function EligibilityRulingPanel({
         ...(note !== originalNote ? { note } : {}),
       });
     } catch (err) {
-      setError(extractErrorMessage(err, '판정을 저장하지 못했어요.'));
+      setError(extractOperatorErrorMessage(err, '판정을 저장하지 못했어요.'));
     }
   }
 
@@ -292,7 +292,7 @@ export function EligibilityRulingPanel({
             rows={2}
             onChange={(event) => setNote(event.target.value)}
             placeholder="예: 소속내역에 동호인 팀만 있어요"
-            className="w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-label)] text-[var(--text-strong)] transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            className="w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-input)] text-[var(--text-strong)] transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           />
         </div>
         <p className="m-0 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">

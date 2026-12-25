@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { useV1UpdateLeagueDiscipline } from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { useV1UpdateLeagueDiscipline } from '@/hooks/admin/use-v1-admin-leagues';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdminLeagueDetail } from '@/types/league-match';
 
 export function LeagueDisciplineSettings({ league, canWrite, showToast }: {
@@ -39,7 +39,7 @@ export function LeagueDisciplineSettings({ league, canWrite, showToast }: {
       setEditing(false);
       showToast('출전정지 규정을 저장했어요.', 'success');
     } catch (cause) {
-      setError(extractErrorMessage(cause, '출전정지 규정을 저장하지 못했어요.'));
+      setError(extractOperatorErrorMessage(cause, '출전정지 규정을 저장하지 못했어요.'));
     }
   };
 
@@ -57,7 +57,7 @@ export function LeagueDisciplineSettings({ league, canWrite, showToast }: {
         {canWrite && !editing && loaded && !locked && <button type="button" onClick={startEditing} className="tm-btn tm-btn-sm tm-btn-neutral min-h-[44px]">수정</button>}
       </div>
       <p className="mt-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-        {locked ? '이미 시작한 경기가 있어 규정을 바꿀 수 없어요. 규정은 리그 첫 경기 전에 정해요.' : '리그 첫 경기 전에 정해요. 비우면 해당 출전정지를 적용하지 않아요.'}
+        {locked ? '이미 시작한 경기가 있어 규정을 바꿀 수 없어요.' : '리그 첫 경기 전에 정해요. 비우면 해당 출전정지를 적용하지 않아요.'}
       </p>
       {editing && <div className="mt-4 border-t border-[var(--border)] pt-4">
         <div className="grid gap-3 sm:grid-cols-2">

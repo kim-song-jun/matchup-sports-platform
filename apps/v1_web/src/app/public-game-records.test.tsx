@@ -5,10 +5,9 @@ import {
   formatScoreline,
   presentParticipantName,
   resultStateLabel,
-  teamRecordResultLabel,
-  userRecordResultLabel,
   WITHHELD_IDENTITY_LABEL,
 } from '@/components/public-game-records/format';
+import { teamRecordResultLabel, userRecordResultLabel } from '@/components/public-game-records/result-label';
 import { MatchDetailContent } from '@/components/public-game-records/match-detail-content';
 import { ScheduleContent } from '@/components/public-game-records/schedule-content';
 import { TeamRecordsContent } from '@/components/public-game-records/team-records-content';
@@ -221,7 +220,7 @@ function makeTeamRecords(overrides: Partial<PublicTeamRecordsResponse> = {}): Pu
     teamId: 'team-1',
     teamName: '서울 유나이티드',
     teamLogoUrl: '/uploads/teams/seoul.png',
-    availableSeasons: ['2026'],
+    availableSeasons: ['2026'], seasonCounts: [{ season: '2026', played: 0, byType: { tournament: 0, league: 0, friendly: 0 } }],
     summary: {
       played: 1,
       won: 1,
@@ -533,11 +532,7 @@ describe('TeamRecordsContent — 경기 기록 아코디언', () => {
       items: [{ ...makeTeamRecords().items[0], events: [makeTeamRecordEvent()] }],
     });
     const { container } = render(<TeamRecordsContent data={data} />);
-    // 뒤로가기가 이 팀 전적으로 돌아오도록 `?from=`을 함께 실어 보낸다(MD-QA #15 후속).
-    // CSS 속성 선택자는 href 값의 `?`를 못 다뤄 항상 null을 준다 — 배열에서 직접 찾는다.
-    const link = Array.from(container.querySelectorAll('a')).find(
-      (a) => a.getAttribute('href') === '/tournaments/tournament-1?from=%2Fteams%2Fteam-1%2Frecords',
-    );
+    const link = container.querySelector('a[href="/tournaments/tournament-1"]');
     expect(link).toBeInTheDocument();
     // 버튼은 <a> 안이 아니라 형제 요소여야 한다(a 안에 button 중첩 금지).
     expect(link?.querySelector('button')).toBeNull();
@@ -639,7 +634,6 @@ describe('UserRecordsContent — 종류 탭 (Task 166 BE-4)', () => {
       <UserRecordsContent
         data={{ ...legacy, summary: summaryWithoutByType } as typeof legacy}
         activeType="league"
-        onChangeType={vi.fn()}
       />,
     );
 
@@ -647,18 +641,8 @@ describe('UserRecordsContent — 종류 탭 (Task 166 BE-4)', () => {
     expect(screen.getByText('12')).toBeInTheDocument();
   });
 
-  it('팀 전적과 같은 순서로 전체·대회·리그·친선 탭을 배치한다', () => {
-    render(<UserRecordsContent data={withByType()} activeType="all" onChangeType={vi.fn()} />);
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-      '전체',
-      '대회',
-      '리그',
-      '친선',
-    ]);
-  });
-
   it('리그 탭을 고르면 KPI 가 summary.byType.league 값으로 바뀐다 (전체로 새로 계산하지 않는다)', () => {
-    render(<UserRecordsContent data={withByType()} activeType="league" onChangeType={vi.fn()} />);
+    render(<UserRecordsContent data={withByType()} activeType="league" />);
     // 숫자는 서로 겹치지 않게 골랐다 — KPIStat 이 값만 렌더해서, 다른 카드(매치 MVP 2,
     // 대회 수상 1)와 같은 숫자면 getByText 가 "여러 요소 매치" 로 실패한다.
     expect(screen.getByText('4')).toBeInTheDocument(); // 엔트리 = byType.league.appearances
@@ -669,7 +653,7 @@ describe('UserRecordsContent — 종류 탭 (Task 166 BE-4)', () => {
   });
 
   it('전체 탭이면 KPI 가 summary(전체 기준) 그대로다', () => {
-    render(<UserRecordsContent data={withByType()} activeType="all" onChangeType={vi.fn()} />);
+    render(<UserRecordsContent data={withByType()} activeType="all" />);
     expect(screen.getByText('12')).toBeInTheDocument();
     expect(screen.getByText('7')).toBeInTheDocument();
   });
@@ -678,14 +662,9 @@ describe('UserRecordsContent — 종류 탭 (Task 166 BE-4)', () => {
     // 전체 문구("아직 등록된 경기 기록이 없어요")를 그대로 쓰면, 다른 종류의 기록이
     // 있는데도 "기록이 없다" 로 읽힌다.
     render(
-      <UserRecordsContent data={makeUserRecords({ items: [] })} activeType="friendly" onChangeType={vi.fn()} />,
+      <UserRecordsContent data={makeUserRecords({ items: [] })} activeType="friendly" />,
     );
     expect(screen.getByText('아직 친선 경기가 없어요')).toBeInTheDocument();
-  });
-
-  it('onChangeType 을 안 넘기면 탭을 그리지 않는다 — 탭 없이 쓰는 화면 회귀', () => {
-    render(<UserRecordsContent data={withByType()} />);
-    expect(screen.queryAllByRole('tab')).toHaveLength(0);
   });
 });
 
@@ -829,7 +808,6 @@ describe('UserRecordsContent — 본인 전용 공개 안내 배너', () => {
       <UserRecordsContent
         data={makeUserRecords({ viewerIsOwner: true, consentGranted: false, items: [] })}
         activeType="league"
-        onChangeType={vi.fn()}
       />,
     );
     expect(screen.getByText('이 기록은 아직 나에게만 보여요')).toBeInTheDocument();

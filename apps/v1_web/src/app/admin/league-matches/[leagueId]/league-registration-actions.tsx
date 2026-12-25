@@ -1,12 +1,14 @@
 'use client';
 
 import { useId, useState } from 'react';
+import { AdminButton, useAdminPageActionItems } from '@/components/admin';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
-import { useV1CloseLeagueRegistration, useV1OpenLeagueRegistration, useV1UpdateLeagueEntryFee } from '@/hooks/use-v1-api';
+import { useV1CloseLeagueRegistration, useV1OpenLeagueRegistration, useV1UpdateLeagueEntryFee } from '@/hooks/admin/use-v1-admin-leagues';
 import { formatEntryFee, formatTournamentDateTimeShort } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 import type { V1AdminLeagueDetail, V1UpdateLeagueEntryFeePayload } from '@/types/league-match';
+import { LEAGUE_STATUS_GROUP } from './league-admin-actions';
 
 type ShowToast = (message: string, variant?: 'success' | 'error') => void;
 
@@ -23,33 +25,38 @@ export type LeagueRegistrationSource = Pick<
   | 'confirmedRegistrationCount'
 >;
 
-/** 대회 상단 상태 버튼과 같은 모양(파란 채움) — 앞으로 나아가는 전이다. */
-const ACTION_BUTTON =
-  'inline-flex min-h-[var(--size-touch-min)] items-center whitespace-nowrap rounded-xl bg-blue-500 px-4 text-[length:var(--font-size-label)] font-semibold text-white transition-colors hover:bg-blue-600 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
-
 /**
  * 리그 상단의 '접수 시작하기 / 접수 마감하기' — 대회 어드민과 같은 자리·같은 말이다(2026-10-27 사용자 선택).
  * 시작 전(초안·마감)이면 시작하기, 접수 중이면 마감하기를 그리고, 시작했거나 끝난 리그에는 없다.
+ * 헤더에 primary 라이프사이클 버튼('리그 시작하기')이 함께 있으면 accent / secondary 로 한 단계 낮춘다.
+ * `trigger="panel"` 은 버튼을 그리지 않고 같은 일을 「설정」 패널 항목으로 올린다(폰·태블릿 머리) — 확인 창은 같다.
  */
-export function LeagueRegistrationActions({ leagueId, league, showToast }: {
+export function LeagueRegistrationActions({ leagueId, league, showToast, pairedWithPrimary = true, trigger = 'button' }: {
   leagueId: string;
   league: LeagueRegistrationSource;
   showToast: ShowToast;
+  pairedWithPrimary?: boolean;
+  trigger?: 'button' | 'panel';
 }) {
   const status = league.lifecycleStatus;
-  if (status === 'draft' || status === 'closed') return <OpenRegistrationAction leagueId={leagueId} league={league} showToast={showToast} />;
-  if (status === 'open') return <CloseRegistrationAction leagueId={leagueId} league={league} showToast={showToast} />;
+  if (status === 'draft' || status === 'closed') return <OpenRegistrationAction leagueId={leagueId} league={league} showToast={showToast} pairedWithPrimary={pairedWithPrimary} trigger={trigger} />;
+  if (status === 'open') return <CloseRegistrationAction leagueId={leagueId} league={league} showToast={showToast} pairedWithPrimary={pairedWithPrimary} trigger={trigger} />;
   return null;
 }
+
+/** 접수 항목은 탭 안의 도구 항목 뒤, 머리 항목 앞에 놓인다. */
+const REGISTRATION_ITEM_ORDER = 100;
 
 function futureDeadlineLocal(iso: string | null): string {
   return iso !== null && Date.parse(iso) > Date.now() ? isoToKstDatetimeLocal(iso) : '';
 }
 
-function OpenRegistrationAction({ leagueId, league, showToast }: {
+function OpenRegistrationAction({ leagueId, league, showToast, pairedWithPrimary, trigger }: {
   leagueId: string;
   league: LeagueRegistrationSource;
   showToast: ShowToast;
+  pairedWithPrimary: boolean;
+  trigger: 'button' | 'panel';
 }) {
   const deadlineId = useId();
   const noDeadlineId = useId();
@@ -71,6 +78,13 @@ function OpenRegistrationAction({ leagueId, league, showToast }: {
     setError(null);
     setModalOpen(true);
   };
+  useAdminPageActionItems(
+    'league-registration',
+    trigger === 'panel'
+      ? [{ key: 'registration-open', label: '접수 시작하기', description: '팀장이 리그 화면에서 신청할 수 있어요.', groupLabel: LEAGUE_STATUS_GROUP, onSelect: openModal }]
+      : [],
+    REGISTRATION_ITEM_ORDER,
+  );
 
   const onConfirm = async () => {
     let registrationDeadlineAt: string | null = null;
@@ -99,7 +113,7 @@ function OpenRegistrationAction({ leagueId, league, showToast }: {
       try {
         await updateFee.mutateAsync(payload);
       } catch (feeError) {
-        setError(extractErrorMessage(feeError, '참가비를 저장하지 못했어요.'));
+        setError(extractOperatorErrorMessage(feeError, '참가비를 저장하지 못했어요.'));
         return;
       }
     }
@@ -108,7 +122,7 @@ function OpenRegistrationAction({ leagueId, league, showToast }: {
         setModalOpen(false);
         showToast('접수를 시작했어요. 팀장이 리그 화면에서 신청할 수 있어요.', 'success');
       },
-      onError: (openError) => setError(extractErrorMessage(openError, '접수를 시작하지 못했어요.')),
+      onError: (openError) => setError(extractOperatorErrorMessage(openError, '접수를 시작하지 못했어요.')),
     });
   };
 
@@ -120,7 +134,11 @@ function OpenRegistrationAction({ leagueId, league, showToast }: {
 
   return (
     <>
-      <button type="button" onClick={openModal} className={ACTION_BUTTON}>접수 시작하기</button>
+      {trigger === 'button' ? (
+        <AdminButton type="button" size="md" variant={pairedWithPrimary ? 'accent' : 'primary'} onClick={openModal}>
+          접수 시작하기
+        </AdminButton>
+      ) : null}
       <ConfirmModal
         open={modalOpen}
         title="접수를 시작할까요?"
@@ -138,7 +156,7 @@ function OpenRegistrationAction({ leagueId, league, showToast }: {
                 value={deadline}
                 disabled={noDeadline || busy}
                 onChange={(event) => setDeadline(event.target.value)}
-                className="block min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] disabled:opacity-50"
+                className="block min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] disabled:opacity-50"
               />
               {/* MD-QA #211: 정해 둔 마감이 있으면 아래 '마감 없이 받기' 때문에 마감이 사라지는 것처럼 보였다. */}
               {savedDeadline !== '' && deadline === savedDeadline && !noDeadline ? (
@@ -172,10 +190,12 @@ function OpenRegistrationAction({ leagueId, league, showToast }: {
   );
 }
 
-function CloseRegistrationAction({ leagueId, league, showToast }: {
+function CloseRegistrationAction({ leagueId, league, showToast, pairedWithPrimary, trigger }: {
   leagueId: string;
   league: LeagueRegistrationSource;
   showToast: ShowToast;
+  pairedWithPrimary: boolean;
+  trigger: 'button' | 'panel';
 }) {
   const close = useV1CloseLeagueRegistration(leagueId);
   const [modalOpen, setModalOpen] = useState(false);
@@ -183,6 +203,14 @@ function CloseRegistrationAction({ leagueId, league, showToast }: {
   const [error, setError] = useState<string | null>(null);
   const deadlineText = league.registrationDeadlineAt ? formatTournamentDateTimeShort(league.registrationDeadlineAt) ?? '' : '마감 없음';
   const waitingCount = Math.max(league.activeRegistrationCount - league.confirmedRegistrationCount, 0);
+  const openModal = () => { setError(null); setModalOpen(true); };
+  useAdminPageActionItems(
+    'league-registration',
+    trigger === 'panel'
+      ? [{ key: 'registration-close', label: '접수 마감하기', description: '새 신청을 받지 않아요.', groupLabel: LEAGUE_STATUS_GROUP, onSelect: openModal }]
+      : [],
+    REGISTRATION_ITEM_ORDER,
+  );
 
   const onConfirm = () => {
     const trimmed = reason.trim();
@@ -193,13 +221,17 @@ function CloseRegistrationAction({ leagueId, league, showToast }: {
         setReason('');
         showToast(result.alreadyProcessed ? '이미 접수가 끝난 리그예요.' : '접수를 마감했어요. 새 신청은 받지 않아요.', 'success');
       },
-      onError: (closeError) => setError(extractErrorMessage(closeError, '접수를 마감하지 못했어요.')),
+      onError: (closeError) => setError(extractOperatorErrorMessage(closeError, '접수를 마감하지 못했어요.')),
     });
   };
 
   return (
     <>
-      <button type="button" onClick={() => { setError(null); setModalOpen(true); }} className={ACTION_BUTTON}>접수 마감하기</button>
+      {trigger === 'button' ? (
+        <AdminButton type="button" size="md" variant={pairedWithPrimary ? 'secondary' : 'primary'} onClick={openModal}>
+          접수 마감하기
+        </AdminButton>
+      ) : null}
       <ConfirmModal
         open={modalOpen}
         title="접수를 마감할까요?"

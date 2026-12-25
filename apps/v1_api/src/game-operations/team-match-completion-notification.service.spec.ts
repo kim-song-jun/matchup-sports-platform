@@ -56,7 +56,10 @@ function fakeTx(options: {
       displayNameSnapshot: userId,
     })) ?? [],
   );
-  const createMany = jest.fn().mockResolvedValue({ count: 0 });
+  // createManyAndReturn 대역 — skipDuplicates 처럼 이미 있는 businessKey 는 건너뛰고, 만든 행만 id 와 함께 돌려준다.
+  const createMany = jest.fn().mockImplementation(({ data }: { data: Array<{ businessKey: string }> }) =>
+    Promise.resolve(data.filter((row) => !options.alreadyDelivered.includes(row.businessKey)).map((row) => ({ id: `nid:${row.businessKey}`, ...row }))),
+  );
   const tx = {
     v1Game: {
       findUnique: jest.fn().mockResolvedValue(
@@ -91,12 +94,7 @@ function fakeTx(options: {
     v1Tournament: {
       findUnique: jest.fn().mockResolvedValue({ title: '테스트 대회' }),
     },
-    v1Notification: {
-      findMany: jest
-        .fn()
-        .mockResolvedValue(options.alreadyDelivered.map((businessKey) => ({ businessKey }))),
-      createMany,
-    },
+    v1Notification: { createManyAndReturn: createMany },
   };
   return { tx: tx as never, createMany };
 }
@@ -140,8 +138,8 @@ describe('TeamMatchCompletionNotificationService', () => {
       expect(row.deepLink).toBe('/my/reviews/team_match/tm-1');
       expect(row.body).toBe(
         row.recipientUserId === 'user-host-owner'
-          ? '"테스트 팀매치" · 송파 FC 3 : 1 마포 FC · 승리. 팀매치 리뷰를 남겨보세요.'
-          : '"테스트 팀매치" · 송파 FC 3 : 1 마포 FC · 패배. 팀매치 리뷰를 남겨보세요.',
+          ? '승리 · 송파 FC 3 : 1 마포 FC. (테스트 팀매치) 팀매치 리뷰를 남겨보세요.'
+          : '패배 · 송파 FC 3 : 1 마포 FC. (테스트 팀매치) 팀매치 리뷰를 남겨보세요.',
       );
       expect(row.businessKey).toBe(`team-match-completed:tm-1:${row.recipientUserId}`);
     }
@@ -151,6 +149,10 @@ describe('TeamMatchCompletionNotificationService', () => {
       'user-host-owner',
       expect.objectContaining({ url: '/my/reviews/team_match/tm-1' }),
     );
+    // 푸시마다 그 사람의 알림함 행 id 를 싣는다 — 열람이 그 행에 기록된다.
+    for (const row of data) {
+      expect(webPush.sendToUser).toHaveBeenCalledWith(row.recipientUserId, expect.objectContaining({ notificationId: `nid:${String(row.businessKey)}` }));
+    }
   });
 
   // 알림은 후기 작성 화면(/my/reviews/team_match/:id)으로 간다 — 후기 작성 자격(F88)과 같은 판정으로
@@ -193,8 +195,8 @@ describe('TeamMatchCompletionNotificationService', () => {
 
     const data = createMany.mock.calls[0][0].data as Array<{ recipientUserId: string; body: string }>;
     const bodyOf = (userId: string) => data.find((row) => row.recipientUserId === userId)?.body ?? '';
-    expect(bodyOf('user-home')).toMatch(new RegExp(`· ${home}\\. 팀매치 리뷰를 남겨보세요\\.$`));
-    expect(bodyOf('user-away')).toMatch(new RegExp(`· ${away}\\. 팀매치 리뷰를 남겨보세요\\.$`));
+    expect(bodyOf('user-home')).toMatch(new RegExp(`^${home} · .+\\. \\(테스트 팀매치\\) 팀매치 리뷰를 남겨보세요\\.$`));
+    expect(bodyOf('user-away')).toMatch(new RegExp(`^${away} · .+\\. \\(테스트 팀매치\\) 팀매치 리뷰를 남겨보세요\\.$`));
   });
 
   describe('리그 결과 확정 (Task 180 G7)', () => {
@@ -204,7 +206,9 @@ describe('TeamMatchCompletionNotificationService', () => {
       resultRows: Array<{ participantId: string; sideId: string; userId: string | null; goals: number; assists: number }>;
       preferences?: Array<{ userId: string; teamMatchEnabled: boolean }>;
     }) {
-      const createMany = jest.fn().mockResolvedValue({ count: 0 });
+      const createMany = jest.fn().mockImplementation(({ data }: { data: Array<{ businessKey: string }> }) =>
+        Promise.resolve(data.map((row) => ({ id: `nid:${row.businessKey}`, ...row }))),
+      );
       const tx = {
         v1Game: {
           findUnique: jest.fn().mockResolvedValue({
@@ -233,7 +237,7 @@ describe('TeamMatchCompletionNotificationService', () => {
         // 경기일 두 날 중 두 번째 — "2주차"(저장된 제목의 주차가 아니라 경기일 순번).
         v1TeamMatch: { findMany: jest.fn().mockResolvedValue([{ startAt: new Date('2026-09-05T10:00:00Z') }, { startAt: new Date('2026-09-12T10:00:00Z') }]) },
         v1NotificationPreference: { findMany: jest.fn().mockResolvedValue(options.preferences ?? []) },
-        v1Notification: { findMany: jest.fn().mockResolvedValue([]), createMany },
+        v1Notification: { createManyAndReturn: createMany },
       };
       return { tx: tx as never, createMany };
     }
@@ -259,9 +263,9 @@ describe('TeamMatchCompletionNotificationService', () => {
 
       const data = createMany.mock.calls[0][0].data as Array<Record<string, unknown>>;
       expect(data.map((row) => [row.recipientUserId, row.body])).toEqual([
-        ['home-scorer', '가을 리그 2주차 · 성수 FC 2 : 1 망원 FC · 승리. 내 기록 1골 1도움이에요.'],
-        ['home-owner', '가을 리그 2주차 · 성수 FC 2 : 1 망원 FC · 승리.'],
-        ['away-manager', '가을 리그 2주차 · 성수 FC 2 : 1 망원 FC · 패배.'],
+        ['home-scorer', '승리 · 성수 FC 2 : 1 망원 FC. 내 기록 1골 1도움이에요. (가을 리그 2주차)'],
+        ['home-owner', '승리 · 성수 FC 2 : 1 망원 FC. (가을 리그 2주차)'],
+        ['away-manager', '패배 · 성수 FC 2 : 1 망원 FC. (가을 리그 2주차)'],
       ]);
       expect(data[0]).toMatchObject({
         title: '경기 결과가 확정됐어요',
@@ -286,8 +290,8 @@ describe('TeamMatchCompletionNotificationService', () => {
         );
         const data = createMany.mock.calls[0][0].data as Array<Record<string, unknown>>;
         expect(data.map((row) => [row.recipientUserId, row.body])).toEqual([
-          ['home-owner', '가을 리그 2주차 · 성수 FC 0 : 3 망원 FC · 몰수패.'],
-          ['away-manager', '가을 리그 2주차 · 성수 FC 0 : 3 망원 FC · 몰수승.'],
+          ['home-owner', '몰수패 · 성수 FC 0 : 3 망원 FC. (가을 리그 2주차)'],
+          ['away-manager', '몰수승 · 성수 FC 0 : 3 망원 FC. (가을 리그 2주차)'],
         ]);
       }
     });

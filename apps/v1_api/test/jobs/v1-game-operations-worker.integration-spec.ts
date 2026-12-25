@@ -282,22 +282,22 @@ describe('V1GameOperationsWorkerService database lease contract', () => {
     // 도 같은 이유로 빠졌다(11 → 10) — 어드민 확인을 건너뛰는 단계라 예약 자체를 지웠다.
     // Task 179 이 `COMPETITION_ROSTER_RESYNC`(경기 명단 재계산 후속 이벤트)를 더했다(10 → 11).
     // 단계형 대회의 `STAGE_AUTO_ADVANCE`가 공식 순위 뒤 별도 대회 aggregate에서 실행된다(11 → 12).
+    // 예약 공개된 대진표의 경기 일정 알림 `BRACKET_PUBLISH_NOTICE` 가 더해졌다(12 → 13).
     await expect(service.getHealth()).resolves.toMatchObject({
       status: 'healthy',
-      registeredHandlers: 12,
+      registeredHandlers: 13,
       queue: {
         pending: 0,
         retry: 0,
         processing: 0,
         poisoned: 0,
-        completed: 0,
       },
     });
 
     service.registerDurableAuditHandler('GAME_OPERATION_FLAG_CHANGED');
     await expect(service.getHealth()).resolves.toMatchObject({
       status: 'healthy',
-      registeredHandlers: 13,
+      registeredHandlers: 14,
     });
 
     await insertJob({ status: 'POISONED', attempts: 6 });
@@ -308,6 +308,20 @@ describe('V1GameOperationsWorkerService database lease contract', () => {
       queue: { poisoned: 1 },
     });
     expect(JSON.stringify(health)).not.toContain(service.owner);
+  });
+
+  it('counts each waiting or active status but never COMPLETED rows in health and metrics', async () => {
+    const service = new V1GameOperationsWorkerService(prisma);
+    for (const status of ['PENDING', 'RETRY', 'RETRY', 'PROCESSING', 'POISONED', 'COMPLETED', 'COMPLETED'] as const) {
+      await insertJob({ status, attempts: status === 'POISONED' ? 6 : 0 });
+    }
+    const expectedQueue = { pending: 1, retry: 2, processing: 1, poisoned: 1 };
+
+    const health = await service.getHealth();
+    expect(health.queue).toEqual(expectedQueue);
+    expect(health.queueCountCap).toBe(10_000);
+    const metrics = await service.getMetrics();
+    expect(metrics.queue).toEqual(expectedQueue);
   });
 
   function worker(): V1GameOperationsWorkerService {

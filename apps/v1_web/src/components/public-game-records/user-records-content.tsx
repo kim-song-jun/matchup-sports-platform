@@ -1,17 +1,16 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { EyeOff } from 'lucide-react';
+import { EyeOff, Info } from 'lucide-react';
 import { Card, EmptyState, KPIStat } from '@/components/v1-ui/primitives';
 import { formatTournamentDateShort } from '@/lib/date-utils';
 import { TournamentAwardIcon } from '@/components/tournaments/tournament-award-icon';
-import { userRecordResultLabel } from './format';
+import { userRecordResultLabel } from './result-label';
 import { resultChipStyle } from './result-emphasis';
-import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
-import { RECORD_TYPE_TABS, recordEmptyCopy, type RecordTypeFilter } from './record-category-tabs';
+import { recordEmptyCopy, type RecordTypeFilter } from './record-category-tabs';
 import { PersonalMatchRecordsSection } from './personal-match-records-section';
 import { competitionLabel, matchupLabel } from './record-consent-preview';
-import { withFromPath } from '@/lib/session-storage';
 import { bracketTrackLabel } from '@/lib/bracket-track';
 import { FORFEIT_RECORD_STAT_TAG } from '@/lib/match-outcome';
 import type { PublicUserRecordItem, PublicUserRecordsResponse } from './types';
@@ -22,6 +21,16 @@ import type { PublicUserRecordItem, PublicUserRecordsResponse } from './types';
  * `TeamRecordCategory`에는 넣지 않는다 -- 팀 전적에는 개인매치 개념 자체가 없다.
  */
 export type UserRecordTabFilter = RecordTypeFilter | 'personal';
+
+/** 필터에서 고른 팀 — 이름·소속 여부로 안내 문구와 팀 기록 링크를 그린다. */
+export interface UserRecordsSelectedTeam {
+  readonly id: string;
+  readonly name: string;
+  /** 기록 주인이 지금도 그 팀의 활동 멤버인가. */
+  readonly currentMember: boolean;
+  /** `false` 면 팀 기록 링크를 그리지 않는다 — 기록 목록에 없는 팀(옛 주소 등)이라 어떤 팀인지 모를 때. */
+  readonly linkable?: boolean;
+}
 
 /**
  * `viewerIsOwner && !consentGranted`일 때만 뜬다 — 본인은 동의 없이도 자기 기록을
@@ -68,19 +77,18 @@ function hasStatRecords(item: PublicUserRecordItem): boolean {
   return item.goals + item.assists + item.cards.yellow + item.cards.red > 0;
 }
 
-function userRecordHref(item: PublicUserRecordItem, fromHref: string): string | null {
-  // 뒤로가기가 이 활동 기록으로 돌아오도록 출처를 함께 넘긴다(각 상세 화면이 `?from=`을 읽는다).
+function userRecordHref(item: PublicUserRecordItem): string | null {
   if (item.leagueId && item.teamMatchId) {
-    return withFromPath(`/league-matches/${item.leagueId}/fixtures/${item.teamMatchId}`, fromHref);
+    return `/league-matches/${item.leagueId}/fixtures/${item.teamMatchId}`;
   }
   if (item.tournamentId && item.teamMatchId) {
-    return withFromPath(`/tournaments/${item.tournamentId}/matches/${item.teamMatchId}`, fromHref);
+    return `/tournaments/${item.tournamentId}/matches/${item.teamMatchId}`;
   }
   // 리그·대회 대진(위 두 분기)은 각 상세 화면이 곧 스코어·기록 전체화면이라 한 번에 들어간다.
   // 친선 팀매치만 매치 상세(관리용 요약)를 거쳐야 경기 기록에 닿는 구조였는데, 이 목록은
   // "경기 기록"을 보러 오는 화면이라 여기서도 곧장 전체화면 경기 기록으로 보내야 한다.
-  if (item.teamMatchId) return withFromPath(`/team-matches/${item.teamMatchId}/record`, fromHref);
-  if (item.tournamentId) return withFromPath(`/tournaments/${item.tournamentId}`, fromHref);
+  if (item.teamMatchId) return `/team-matches/${item.teamMatchId}/record`;
+  if (item.tournamentId) return `/tournaments/${item.tournamentId}`;
   return null;
 }
 
@@ -176,21 +184,23 @@ export function UserRecordsContent({
   isFetchingNextPage,
   onLoadMore,
   activeType,
-  onChangeType,
-  selfHref,
+  filterBar,
+  selectedTeam = null,
+  season,
 }: {
   data: PublicUserRecordsResponse;
   hasNextPage?: boolean;
   isFetchingNextPage?: boolean;
   onLoadMore?: () => void;
-  /** Task 166 BE-4. 미전달이면 탭을 그리지 않는다 — 아직 탭 없이 이 컴포넌트를 쓰는
-   *  화면이 있을 수 있어 팀 전적(`onChangeType`)과 같은 방식으로 optional 이다. */
+  /** 고른 구분. 미전달이면 '전체'. KPI 와 빈 상태 문구가 이 값을 따른다. */
   activeType?: UserRecordTabFilter;
-  onChangeType?: (next: UserRecordTabFilter) => void;
-  /** 상세로 넘길 출처. 이 화면이 받은 `?from=` 까지 담아야 여러 단계 뒤에도 처음 출처가 남는다. */
-  selfHref?: string;
+  /** 필터 한 줄(구분·팀·시즌, 2026-12-21). 미전달이면 그리지 않는다. */
+  filterBar?: ReactNode;
+  /** 필터에서 고른 팀. 없으면 전체 팀이다. */
+  selectedTeam?: UserRecordsSelectedTeam | null;
+  /** 필터에서 고른 시즌(YYYY). 서버 목록은 서버가 이미 좁혔고, 개인 매치 목록(서버 응답 밖)은 이 값으로 좁힌다. */
+  season?: string;
 }) {
-  const fromHref = selfHref ?? `/users/${data.userId}/records`;
   // 기록이 0건이면(대회 라인업에 아직 연결된 적 없음) 배너의 "이 기록은 아직 나에게만
   // 보여요" 문구가 바로 아래 EmptyState("아직 등록된 경기 기록이 없어요")와 모순된다 —
   // 숨겨진 기록이 실제로 있을 때만 보여준다.
@@ -205,9 +215,7 @@ export function UserRecordsContent({
   const resolvedActiveType: UserRecordTabFilter = activeType ?? 'all';
   // 개인매치 참여 내역은 본인에게만 노출한다 -- 팀 전적과 달리 공개 동의 개념 자체가
   // 없고, 지금까지 한 번도 타인에게 공개된 적 없는 데이터라 이번에 조용히 넓히지 않는다.
-  const tabItems = data.viewerIsOwner
-    ? [...RECORD_TYPE_TABS, { key: 'personal' as const, label: '개인' }]
-    : RECORD_TYPE_TABS;
+  // (「개인」 구분은 필터 시트가 본인 페이지에서만 보여 준다.)
   // 탭별 KPI 는 서버가 이미 계산해 보낸 `summary.byType[종류]` 를 읽는다 — 팀 전적과
   // 같은 계약이라 탭을 바꿔도 KPI 를 다시 받지 않는다. '전체'만 최상위 summary 다.
   //
@@ -226,20 +234,21 @@ export function UserRecordsContent({
     <div style={{ padding: '16px 20px 40px', display: 'flex', flexDirection: 'column', gap: 20 }}>
       {showOwnerVisibilityBanner && resolvedActiveType !== 'personal' ? <OwnerVisibilityBanner /> : null}
 
-      {onChangeType ? (
-        <SegmentedTabs
-          items={tabItems.map((tab) => ({ id: tab.key, label: tab.label }))}
-          activeId={resolvedActiveType}
-          onSelect={(id) => onChangeType(id as UserRecordTabFilter)}
-          ariaLabel="경기 종류"
-          role="tablist"
-        />
-      ) : null}
+      {filterBar}
 
       {resolvedActiveType === 'personal' ? (
-        <PersonalMatchRecordsSection fromHref={fromHref} />
+        <PersonalMatchRecordsSection season={season} />
       ) : (
         <>
+          {selectedTeam && !selectedTeam.currentMember ? (
+            <div className="tm-record-left-note" role="note">
+              <Info size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
+              {data.viewerIsOwner
+                ? '지금은 소속이 아닌 팀이에요. 이 팀에서 뛴 기록은 그대로 남아요.'
+                : '지금은 이 선수가 소속되지 않은 팀이에요.'}
+            </div>
+          ) : null}
+
           <Card>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(88px, 1fr))', gap: 12 }}>
               {/* "출전"이 아니라 "엔트리" — 이 숫자는 **명단에 이름이 오른 경기 수**다.
@@ -264,7 +273,7 @@ export function UserRecordsContent({
                   return (
                     <Link
                       key={award.id}
-                      href={withFromPath(`/tournaments/${award.tournamentId}`, fromHref)}
+                      href={`/tournaments/${award.tournamentId}`}
                       style={{
                         display: 'flex',
                         alignItems: 'center',
@@ -315,9 +324,20 @@ export function UserRecordsContent({
           <section>
             <h3 className="tm-hub-section-title" style={{ marginBottom: 12 }}>활동 기록</h3>
             {data.items.length === 0 ? (
-              // 탭이 걸려 있으면 "이 종류가 없다" 가 정확한 설명이다 — 전체 문구를 그대로
-              // 쓰면 기록이 있는데도 "아직 등록된 경기 기록이 없어요" 로 읽힌다.
-              resolvedActiveType !== 'all' ? (
+              // 팀·시즌을 골랐으면 "그 조건에 없다" 가 정확한 설명이다. 구분만 골랐으면 아래 "이 종류가 없다" 문구다.
+              selectedTeam && resolvedActiveType === 'all' && season === undefined ? (
+                <EmptyState
+                  illustration={{ name: 'journey-done' }}
+                  title={`${selectedTeam.name}에서 뛴 공식 경기가 아직 없어요`}
+                  sub="경기 결과가 확정되면 이곳에 쌓여요."
+                />
+              ) : selectedTeam || season !== undefined ? (
+                <EmptyState
+                  illustration={{ name: 'journey-done' }}
+                  title="조건에 맞는 경기 기록이 없어요"
+                  sub="필터를 바꾸거나 초기화해 보세요."
+                />
+              ) : resolvedActiveType !== 'all' ? (
                 <EmptyState illustration={{ name: 'journey-done' }} {...recordEmptyCopy(resolvedActiveType, { title: '', sub: '' })} />
               ) : data.viewerIsOwner ? (
                 // 본인 페이지에서 0건이면 본인은 동의 여부와 무관하게 이미 자기 기록을 볼 수
@@ -349,18 +369,18 @@ export function UserRecordsContent({
             ) : (
               <Card pad={0}>
                 {data.items.map((item) => {
-                  const href = userRecordHref(item, fromHref);
+                  const href = userRecordHref(item);
                   return href ? (
                     <Link
                       key={item.id}
                       href={href}
                       style={{ display: 'block', textDecoration: 'none', color: 'inherit' }}
                     >
-                      <UserRecordRow item={item} />
+                      <UserRecordRow item={item} privateBadge={item.hiddenFromOthersByTeam === true} />
                     </Link>
                   ) : (
                     <div key={item.id}>
-                      <UserRecordRow item={item} />
+                      <UserRecordRow item={item} privateBadge={item.hiddenFromOthersByTeam === true} />
                     </div>
                   );
                 })}
@@ -378,6 +398,12 @@ export function UserRecordsContent({
               </button>
             ) : null}
           </section>
+
+          {selectedTeam?.currentMember && selectedTeam.linkable !== false ? (
+            <Link className="tm-record-team-link tm-pressable" href={`/teams/${encodeURIComponent(selectedTeam.id)}?tab=records`}>
+              {`${selectedTeam.name} 팀 기록 보기 ›`}
+            </Link>
+          ) : null}
         </>
       )}
     </div>

@@ -15,6 +15,7 @@
   알파 오버레이/스크림도 `--scrim`·`--overlay-text` 류 토큰으로(값 동일하게 정의 후 var() 참조).
   모달 배경 요소의 `tm-modal-scrim`은 페이드만 정의한다. 새 창에는 `bg-[var(--scrim-dark-32)]`를 함께 넣는다. `--scrim-*` 토큰이나 기존 `bg-gray-900/숫자`가 없으면 `v1-pattern-check.mjs`가 막는다.
 - 폰트: `globals.css` `:root`의 `--font-size-*` 토큰(치수 토큰은 `tokens.css` `@theme` — `DESIGN.md` §1). `text-[Npx]`/`font-size:Npx` 임의값 금지.
+- 텍스트 입력·textarea 의 폰 폭 글자 크기는 16px 이상이다(iOS 는 16px 미만 입력에 포커스하면 화면을 확대한다). Tailwind 는 데스크톱 크기를 `md:` 로 되돌려 폰 폭만 올리고(`text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)]`), `tm-*` 클래스는 `globals.css` 폰 폭 블록(`@media (max-width: 767px)`)에 올리고, `.tm-text-*` 같은 글자 클래스와 같이 쓰는 입력에는 `tm-field-text` 를 함께 붙인다. 놓치면 `v1-pattern-check.mjs`가 막는다(부모에서 상속받거나 다른 파일에서 오는 클래스는 판단하지 않는다).
 - 컴포넌트 CSS가 참조하는 토큰은 반드시 `:root`에 정의(미정의 var는 런타임 silent fail — WS1 사고).
 - 다크모드(2026-08-10 도입, `bb9600797`): 사용자가 라이트/다크/시스템을 고른다. 기본값은 light이고 OS 설정을 자동으로
   따르지 않는다(`lib/theme.ts`, 서버 enum `V1ThemePreference`). `components/providers/theme-provider.tsx`가
@@ -32,13 +33,17 @@
 - **정적 하드코딩 id 금지** — 같은 컴포넌트가 다중 렌더되면 `aria-labelledby`/`htmlFor`가 깨진다.
   `useId()` 사용(WS11 Rank5).
 - 모달: `role="dialog"` + `aria-modal` + ESC + focus-trap(공유 Modal 컴포넌트 사용).
+- 탭·라디오 묶음(`role="tablist"`·`role="radiogroup"`): 탭 정지는 묶음당 하나(선택된 항목), 방향키·Home·End 로 이동한다.
+  `SegmentedTabs` 를 쓰고, 손으로 만든 묶음은 `components/v1-ui/roving-focus.ts`(`rovingTabIndexes` + `onRadioGroupKeyDown`/`onTabListKeyDown`)를 붙인다.
+- 필수·선택 표시: 생성 폼은 필수에 `RequiredMark`(별표, `aria-required`), 선택에 `OptionalMark`("(선택)")를 둔다 — `components/v1-ui/required-mark.tsx`, `CreateField`의 `requirement`.
 - 컬러만으로 정보 전달 금지(아이콘/텍스트 병행).
 
 ## 4. 카피 — 해요체 단일 어조
 - 모든 UI/에러 문구 **해요체**(`~해요`·`~돼요`·`~예요`). 합니다체(`~입니다`·`~습니다`·`~됩니다`) 금지.
 - 파괴적 작업의 정확 입력 계약처럼 문구 자체가 검증값인 `확인했습니다`는 예외로 허용한다.
 - 영문 enum/raw 코드 사용자 노출 금지(§1). placeholder 영문 예시 금지. 용어 일관(대회/매치/팀…).
-- 에러 메시지는 `extractErrorMessage(err, '…해요')` 사용, 직접 타입단언 금지.
+- 에러 메시지는 `extractErrorMessage(err, '…해요')` 사용, 직접 타입단언 금지. 서버의 영어 문장은 이 함수가 가려 코드별 공통 문구(`lib/error-code-messages.ts`)나 화면 fallback 으로 바꾼다.
+- **운영자 화면**(어드민·대회 운영 콘솔·경기 기록 콘솔·결과 검토)은 거절 사유를 읽어야 하므로 `extractOperatorErrorMessage`(`UnlessGated` 판 포함)를 쓴다 — 서버의 4xx 문장을 언어와 상관없이 그대로 보이고, 5xx·`INTERNAL_ERROR` 의 영어 기본 문구만 fallback 으로 바꾼다. 일반 사용자가 닿는 화면에는 쓰지 않는다(영어가 그대로 보인다). 두 종류 사용자가 함께 쓰는 공용 모듈은 호스트가 정책을 넘긴다(예: 경기 콘솔의 `OperateConsoleRuntime.errorMessage`).
 
 ## 5. 컴포넌트 패턴
 - 인라인 마크업 전 공유 컴포넌트 확인·재사용: `EmptyState`/`Card`/`ListItem`/`Modal`/`StateCard`.

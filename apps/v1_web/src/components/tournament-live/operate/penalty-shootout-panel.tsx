@@ -1,9 +1,10 @@
 'use client';
 
-import { useId } from 'react';
+import { useCallback, useId, useRef } from 'react';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { Check, X } from 'lucide-react';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton } from '@/components/admin/admin-button';
+import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import type { GameSide } from '@/types/game-operations';
 import {
   nextPenaltyKicker,
@@ -118,6 +119,31 @@ export function PenaltyShootoutPanel({
   finishing,
 }: PenaltyShootoutPanelProps) {
   const firstKickGroupId = useId();
+  const { confirm, ConfirmModal: CancelConfirmModal } = useConfirm();
+  const cancelConfirmOpenRef = useRef(false);
+  const hasProgress = kicks.length > 0 || firstKickSideId !== null;
+
+  const requestCancel = useCallback(async () => {
+    if (finishing) return;
+    if (kicks.length === 0) {
+      onCancel();
+      return;
+    }
+    if (cancelConfirmOpenRef.current) return;
+    cancelConfirmOpenRef.current = true;
+    try {
+      const ok = await confirm({
+        title: '승부차기 입력을 닫을까요?',
+        message: `지금까지 기록한 ${kicks.length}개의 킥이 모두 사라져요.`,
+        confirmLabel: '입력 닫기',
+        cancelLabel: '계속 입력',
+        tone: 'danger',
+      });
+      if (ok) onCancel();
+    } finally {
+      cancelConfirmOpenRef.current = false;
+    }
+  }, [confirm, finishing, kicks.length, onCancel]);
 
   // ESC·focus trap·포커스 복원·스크롤 잠금을 공용 훅에 맡긴다.
   // 이 패널이 자기 안에서 풀어 뒀던 "라디오 그룹의 tab stop 은 하나뿐" 처리는
@@ -126,7 +152,10 @@ export function PenaltyShootoutPanel({
   // 새로 생긴다(원래 없어서 뒤 콘솔이 같이 스크롤됐다).
   const { dialogRef } = useModalA11y<HTMLElement, HTMLDivElement>({
     open: true,
-    onClose: onCancel,
+    onClose: () => {
+      void requestCancel();
+    },
+    pending: finishing,
   });
 
   const score = penaltyScoreBySideId(kicks);
@@ -141,10 +170,11 @@ export function PenaltyShootoutPanel({
   const firstKickLocked = kicks.length > 0;
 
   return (
+    <>
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-gray-900/50 p-0 sm:items-center sm:p-4"
+      className="tm-modal-scrim fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim-dark-32)] p-0 sm:items-center sm:p-4"
       onClick={(event) => {
-        if (event.target === event.currentTarget) onCancel();
+        if (event.target === event.currentTarget && !hasProgress && !finishing) onCancel();
       }}
     >
       <div
@@ -152,7 +182,7 @@ export function PenaltyShootoutPanel({
         role="dialog"
         aria-modal="true"
         aria-labelledby="penalty-shootout-title"
-        className="flex max-h-[85vh] w-full max-w-[480px] flex-col rounded-t-2xl bg-[var(--card-surface)] pb-[var(--v1-shell-safe-bottom,0px)] shadow-[0_8px_32px_rgba(20,28,45,0.2)] sm:rounded-2xl"
+        className="tm-modal-panel flex max-h-[85vh] w-full max-w-[480px] flex-col rounded-t-2xl bg-[var(--card-surface)] pb-[var(--v1-shell-safe-bottom,0px)] shadow-[var(--shadow-modal)] sm:rounded-2xl"
       >
         <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
           <div className="min-w-0">
@@ -160,7 +190,7 @@ export function PenaltyShootoutPanel({
               승부차기
             </h2>
             {regulationScoreBySideId && sides.length === 2 ? (
-              <p className="mt-0.5 flex items-center gap-2 text-xs text-[var(--text-muted)]">
+              <p className="mt-0.5 flex items-center gap-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                 <span>정규 시간</span>
                 <span className="font-bold tabular-nums text-[var(--text-strong)]">
                   {regulationScoreBySideId.get(sides[0].id) ?? 0} : {regulationScoreBySideId.get(sides[1].id) ?? 0}
@@ -170,7 +200,7 @@ export function PenaltyShootoutPanel({
           </div>
           <button
             type="button"
-            onClick={onCancel}
+            onClick={() => void requestCancel()}
             aria-label="승부차기 입력 닫기"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-body)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
           >
@@ -184,7 +214,7 @@ export function PenaltyShootoutPanel({
               없어 항상 홈이 먼저 차는 것으로 굳어 있었다(사용자 보고 결함). 선택 전에는
               성공/실패 버튼이 잠기므로, 선축을 모르는 채로 킥이 기록되는 상태는 없다. */}
           <fieldset className="mb-4 rounded-2xl border border-[var(--border)] p-3">
-            <legend className="px-1 text-sm font-semibold text-[var(--text-strong)]">
+            <legend className="px-1 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
               누가 먼저 차나요?
             </legend>
             <div className="mt-1 grid grid-cols-2 gap-2">
@@ -196,7 +226,7 @@ export function PenaltyShootoutPanel({
                     htmlFor={inputId}
                     className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 transition-colors ${
                       firstKickSideId === side.id
-                        ? 'border-[var(--blue500)] bg-[var(--blue50)] dark:bg-blue-500/10'
+                        ? 'border-[var(--blue500)] bg-[var(--tint-blue)]'
                         : 'border-[var(--border)] hover:bg-[var(--surface-soft)]'
                     } ${firstKickLocked ? 'cursor-not-allowed opacity-60' : ''}`}
                   >
@@ -217,7 +247,7 @@ export function PenaltyShootoutPanel({
                         index === 0 ? 'bg-[var(--blue500)]' : 'bg-[var(--orange500)]'
                       }`}
                     />
-                    <span className="truncate text-sm font-semibold text-[var(--text-strong)]">
+                    <span className="truncate text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
                       {side.displayNameSnapshot}
                     </span>
                   </label>
@@ -239,15 +269,15 @@ export function PenaltyShootoutPanel({
                 <div
                   key={side.id}
                   className={`rounded-2xl border p-3 ${
-                    isTurn ? 'border-[var(--blue500)] bg-[var(--blue50)] dark:bg-blue-500/10' : 'border-[var(--border)]'
+                    isTurn ? 'border-[var(--blue500)] bg-[var(--tint-blue)]' : 'border-[var(--border)]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <p className="truncate text-sm font-semibold text-[var(--text-strong)]">
+                    <p className="truncate text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
                       {side.displayNameSnapshot}
-                      {isTurn ? <span className="ml-2 text-xs font-semibold text-[var(--blue700)]">다음 순서</span> : null}
+                      {isTurn ? <span className="ml-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)]">다음 순서</span> : null}
                     </p>
-                    <p className="text-xl font-bold tabular-nums text-[var(--text-strong)]">{score.get(side.id) ?? 0}</p>
+                    <p className="text-[length:var(--font-size-subhead)] font-bold tabular-nums text-[var(--text-strong)]">{score.get(side.id) ?? 0}</p>
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-2" aria-label={`${side.displayNameSnapshot} 킥 기록`}>
                     {sideKicks.length === 0 ? (
@@ -281,47 +311,46 @@ export function PenaltyShootoutPanel({
 
           {/* 결판 뒤 킥을 더 받으면 킥 수가 어긋나 결판이 풀린다 — 잘못 눌렀다면 되돌리기로 고친다. */}
           <div className="mt-4 grid grid-cols-2 gap-2">
-            <Button
-              size="lg"
-              variant="success"
+            <AdminButton
+              size="md"
+              variant="primary"
+              className="h-[44px] bg-[var(--static-green)] text-[var(--static-white)] hover:bg-[var(--static-green)] hover:brightness-95"
               disabled={nextSideId === null || decisive}
               onClick={() => nextSideId !== null && onRecordKick(nextSideId, 'SCORED')}
+              icon={<Check size={16} aria-hidden="true" />}
             >
-              <Check size={16} aria-hidden="true" />
-              성공
-            </Button>
-            <Button
-              size="lg"
+              <span className="text-[length:var(--font-size-label)] font-semibold">성공</span>
+            </AdminButton>
+            <AdminButton
+              size="md"
               variant="danger"
+              className="h-[44px] bg-[var(--static-red)] text-[var(--static-white)] hover:bg-[var(--static-red)] hover:brightness-95"
               disabled={nextSideId === null || decisive}
               onClick={() => nextSideId !== null && onRecordKick(nextSideId, 'MISSED')}
+              icon={<X size={16} aria-hidden="true" />}
             >
-              <X size={16} aria-hidden="true" />
-              실패
-            </Button>
+              <span className="text-[length:var(--font-size-label)] font-semibold">실패</span>
+            </AdminButton>
           </div>
 
-          {/* 요구사항 3(과제 2) — 킥 오조작 복구. 이 되돌리기는 로컬 상태
-              되감기일 뿐 서버 호출이 없다(아직 아무것도 안 보냈다) — 그래서
-              사용자 결정("모든 액션에 확인")의 대상이 아니다. revert-period가
-              확인 없이 즉시 실행되는 것과 같은 이유: 되돌리기 자체가 이미
-              교정 행동이다. */}
-          <Button size="md" variant="outline" block className="mt-2" disabled={kicks.length === 0} onClick={onUndoLastKick}>
-            방금 킥 되돌리기
-          </Button>
+          {/* 킥 되돌리기는 로컬 상태 되감기일 뿐 서버 호출이 없어 확인을 두지 않는다
+              (승부차기 시작·종료만 확인을 거친다). */}
+          <AdminButton size="md" variant="secondary" className="mt-2 w-full" disabled={kicks.length === 0} onClick={onUndoLastKick}>
+            <span className="text-[length:var(--font-size-label)] font-semibold">방금 킥 되돌리기</span>
+          </AdminButton>
         </div>
 
         <div className="border-t border-[var(--border)] px-5 py-4">
-          <Button
-            size="lg"
+          <AdminButton
+            size="md"
             variant="primary"
-            block
-            disabled={!decisive}
-            loading={finishing}
+            className="h-[44px] w-full"
+            disabled={!decisive || finishing}
+            aria-busy={finishing}
             onClick={() => onFinish({ override: false })}
           >
-            승부차기 종료
-          </Button>
+            <span className="text-[length:var(--font-size-label)] font-semibold">{finishing ? '처리 중…' : '승부차기 종료'}</span>
+          </AdminButton>
           <p className="mt-2 text-center tm-text-caption text-[var(--text-muted)]">
             {decisive
               ? '결판이 났어요. 잘못 기록했다면 방금 킥 되돌리기를 눌러주세요.'
@@ -329,22 +358,24 @@ export function PenaltyShootoutPanel({
           </p>
           {/* 우회 종료는 `OVERRIDABLE`일 때만 — `BLOCKED`(사이드 미정 · 선축 미선택 · 동점)에서
               열어 주면 눌러도 서버가 되돌리거나 애초에 보낼 값이 없다. 자동 종료와 시각적으로
-              분명히 갈라 두려고 primary가 아닌 outline이고, 위 사유 문구 바로 아래에 둬서
+              분명히 갈라 두려고 primary가 아닌 secondary이고, 위 사유 문구 바로 아래에 둬서
               "왜 막혔는지 → 그래도 닫는 길" 순서로 읽히게 한다. */}
           {availability === 'OVERRIDABLE' ? (
-            <Button
+            <AdminButton
               size="md"
-              variant="outline"
-              block
-              className="mt-3"
-              loading={finishing}
+              variant="secondary"
+              className="mt-3 w-full"
+              disabled={finishing}
+              aria-busy={finishing}
               onClick={() => onFinish({ override: true })}
             >
-              그래도 종료
-            </Button>
+              <span className="text-[length:var(--font-size-label)] font-semibold">{finishing ? '처리 중…' : '그래도 종료'}</span>
+            </AdminButton>
           ) : null}
         </div>
       </div>
     </div>
+    {CancelConfirmModal}
+    </>
   );
 }

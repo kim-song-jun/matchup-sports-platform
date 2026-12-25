@@ -21,9 +21,21 @@ describe('ReleaseVersionWatcher', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
+
+  function setTabHidden(hidden: boolean) {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden);
+  }
+
+  // A real tab return fires focus and visibilitychange back to back.
+  function returnToTab() {
+    setTabHidden(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('focus'));
+  }
 
   async function renderAndFlush() {
     render(<ReleaseVersionWatcher />);
@@ -92,5 +104,57 @@ describe('ReleaseVersionWatcher', () => {
 
     await advance(3 * 60 * 1000);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips interval checks while the tab is hidden and resumes once it is visible', async () => {
+    fetchMock.mockResolvedValue(mockHealthResponse('1.0.0-alpha.20260723.gaaaaaaaaaaa'));
+    await renderAndFlush();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    setTabHidden(true);
+    await advance(3 * 3 * 60 * 1000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    setTabHidden(false);
+    await advance(3 * 60 * 1000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('checks once per tab return even though focus, visibilitychange and pageshow all fire', async () => {
+    fetchMock.mockResolvedValue(mockHealthResponse('1.0.0-alpha.20260723.gaaaaaaaaaaa'));
+    await renderAndFlush();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    returnToTab();
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    await advance(1000);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not check on events that arrive while the tab is hidden', async () => {
+    fetchMock.mockResolvedValue(mockHealthResponse('1.0.0-alpha.20260723.gaaaaaaaaaaa'));
+    await renderAndFlush();
+
+    setTabHidden(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await advance(1000);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('still takes the baseline from the first check of a tab that loaded in the background and detects a release on return', async () => {
+    setTabHidden(true);
+    fetchMock
+      .mockResolvedValueOnce(mockHealthResponse('1.0.0-alpha.20260723.gaaaaaaaaaaa'))
+      .mockResolvedValueOnce(mockHealthResponse('1.0.0-alpha.20260723.gbbbbbbbbbbb'));
+
+    await renderAndFlush();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    returnToTab();
+    await advance(1000);
+
+    expect(screen.getByRole('status')).toHaveTextContent('새 버전으로 업데이트하고 있어요');
   });
 });

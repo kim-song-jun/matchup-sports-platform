@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import type { GenerateLeagueFixturesDto } from './dto/admin-league.dto';
 import { COMPETITION_ROSTER_RESYNC_TYPE } from '../games/roster/roster-resync-events';
+import * as scheduleNotice from './fixture-schedule-notice';
 import {
   assertLeagueGenerationAllowed,
   buildLeagueFixtureRows,
@@ -310,6 +311,7 @@ describe('LeagueFixtureGeneratorService.generate', () => {
       update: jest.fn(),
       findUnique: jest.fn(),
       findUniqueOrThrow: jest.fn(),
+      findMany: jest.fn(),
       count: jest.fn(),
     },
     v1TeamSchedule: { create: jest.fn(), updateMany: jest.fn(), count: jest.fn() },
@@ -320,8 +322,11 @@ describe('LeagueFixtureGeneratorService.generate', () => {
   };
   const adminContext = { getTournamentMutationAdmin: jest.fn(), logAdminAction: jest.fn() };
   const games = { createFromSourceInTransaction: jest.fn() };
+  const notifications = { emitToManyDeferred: jest.fn() };
 
   let service: LeagueFixtureGeneratorService;
+  // Only the delivery edge is replaced: the before/after capture the generator performs stays real.
+  let notice: jest.SpiedFunction<typeof scheduleNotice.notifyFixtureSchedule>;
 
   /** 이 트랜잭션이 남긴 명단 재계산 이벤트(outbox payload). 팀마다 한 번만 남는다. */
   function rosterResyncEvents(): Array<{ scope: string; competitionId: string; teamId: string }> {
@@ -473,6 +478,7 @@ describe('LeagueFixtureGeneratorService.generate', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    notice = jest.spyOn(scheduleNotice, 'notifyFixtureSchedule').mockImplementation(() => undefined);
     writeLog = [];
     prisma.$transaction.mockImplementation((cb: (tx: typeof prisma) => Promise<unknown>) => cb(prisma));
     adminContext.getTournamentMutationAdmin.mockResolvedValue(admin);
@@ -516,6 +522,7 @@ describe('LeagueFixtureGeneratorService.generate', () => {
     );
     prisma.v1TeamMatch.findUnique.mockResolvedValue(null);
     prisma.v1TeamMatch.count.mockResolvedValue(0);
+    prisma.v1TeamMatch.findMany.mockResolvedValue([]);
     prisma.v1TeamMatch.findUniqueOrThrow.mockResolvedValue({ hostTeamId: 'team-r1', approvedApplicantTeamId: 'team-r2' });
     prisma.v1TeamSchedule.create.mockResolvedValue({});
     prisma.v1TeamSchedule.updateMany.mockResolvedValue({ count: 0 });
@@ -538,8 +545,11 @@ describe('LeagueFixtureGeneratorService.generate', () => {
       adminContext as any,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       games as any,
+      notifications as never,
     );
   });
+
+  afterEach(() => notice.mockRestore());
 
   function dto(overrides: Partial<GenerateLeagueFixturesDto> = {}): GenerateLeagueFixturesDto {
     return { groupId: 'group-a', legs: 1, ...overrides } as GenerateLeagueFixturesDto;
@@ -881,10 +891,10 @@ describe('LeagueFixtureGeneratorService.generate', () => {
   });
 
   // ── D4: 앱 상한이 프록시 상한보다 낮아야 한다 ─────────────────────────────
-  // 예전 값(120초)은 앞단 ALB idle_timeout 60초보다 커서, 운영자가 504 를 받고 "실패했다"고
+  // 예전 값(120초)은 앞단 CloudFront 오리진 응답 대기 60초보다 커서, 운영자가 504 를 받고 "실패했다"고
   // 믿는 동안 백엔드는 계속 돌아 그대로 커밋했다. 그 조는 방금 만들어진 게임 때문에 교체도
   // 안 돼 영영 잠긴다. 상수 자체가 아니라 **부등식**을 못박는다.
-  it('D4: 트랜잭션 상한은 앞단 프록시(ALB idle 60초)보다 낮다', async () => {
+  it('D4: 트랜잭션 상한은 앞단 프록시(CloudFront 오리진 응답 대기 60초)보다 낮다', async () => {
     prisma.v1TournamentGroup.findFirst.mockResolvedValue(groupOf('group-a', ['r1', 'r2']));
 
     await service.generate(user, 't1', dto());
@@ -1071,5 +1081,74 @@ describe('LeagueFixtureGeneratorService.generate', () => {
     const secondRows = createdFixtureRows();
 
     expect(secondRows).toEqual(firstRows);
+  });
+
+  describe('경기 일정 알림', () => {
+    const KICKOFF = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+    const snapshotRow = (id: string, startAt: Date | null) => ({
+      id,
+      startAt,
+      placeName: null,
+      updatedAt: new Date('2026-12-01T00:00:00Z'),
+      hostTeamId: 'team-r1',
+      hostTeam: { name: 'r1' },
+      approvedApplicantTeamId: 'team-r2',
+      approvedApplicantTeam: { name: 'r2' },
+    });
+    const requestedIds = (args: { where: { AND: Array<{ id?: { in: string[] } }> } }) => args.where.AND[1].id?.in ?? [];
+
+    it('새로 만든 대진 전부를 이전 상태 없이 알림 대상으로 넘긴다', async () => {
+      prisma.v1TournamentGroup.findFirst.mockResolvedValue(groupOf('group-a', ['r1', 'r2', 'r3', 'r4']));
+      prisma.v1TeamMatch.findMany.mockImplementation(async (args) => requestedIds(args).map((id) => snapshotRow(id, KICKOFF)));
+
+      await service.generate(user, 't1', dto());
+
+      const createdIds = createdFixtureRows().map((row) => String(row.teamMatchId));
+      expect(createdIds).toHaveLength(6);
+      expect(notice).toHaveBeenCalledTimes(1);
+      const [, input] = notice.mock.calls[0];
+      expect(input.competitionId).toBe('t1');
+      expect(input.after.map((fixture) => fixture.id).sort()).toEqual([...createdIds].sort());
+      expect(input.before?.size).toBe(0);
+    });
+
+    it('교체로 시각이 바뀌면 바뀌기 전 시각과 바뀐 뒤 시각을 함께 넘긴다', async () => {
+      const previous = new Date('2026-09-01T20:00:00.000Z');
+      prisma.v1TournamentGroup.findFirst.mockResolvedValue(groupOf('group-a', ['r1', 'r2']));
+      prisma.v1TournamentMatchDetails.findMany.mockResolvedValue([
+        existingFixture('fx-old-1', { id: 'game-fx-old-1' }, { fixtureNumber: 1, startAt: previous }),
+      ]);
+      prisma.v1TeamMatch.findMany
+        .mockResolvedValueOnce([snapshotRow('fx-old-1', previous)])
+        .mockResolvedValueOnce([snapshotRow('fx-old-1', KICKOFF)]);
+
+      await service.generate(user, 't1', dto({ replaceExisting: true }));
+
+      expect(notice).toHaveBeenCalledTimes(1);
+      const [, input] = notice.mock.calls[0];
+      expect(input.before?.get('fx-old-1')?.startAt).toEqual(previous);
+      expect(input.after).toEqual([expect.objectContaining({ id: 'fx-old-1', startAt: KICKOFF })]);
+    });
+
+    it('이미 같은 대진이면 아무것도 바뀌지 않았으므로 알림 대상을 만들지 않는다', async () => {
+      prisma.v1TournamentGroup.findFirst.mockResolvedValue(groupOf('group-a', ['r1', 'r2']));
+      prisma.v1TournamentMatchDetails.findMany.mockResolvedValue([
+        existingFixture('fx-old-1', { id: 'game-fx-old-1' }, { fixtureNumber: 1 }),
+      ]);
+
+      const result = await service.generate(user, 't1', dto());
+
+      expect(result.created).toBe(0);
+      expect(notice).not.toHaveBeenCalled();
+    });
+
+    it('생성이 거부되어 롤백되면 알림 대상도 만들지 않는다', async () => {
+      prisma.v1Tournament.findFirst.mockResolvedValue({ id: 't1', format: 'league', minMatchesPerTeam: null, competitionConfigVersionId: null });
+      prisma.v1TournamentGroup.findFirst.mockResolvedValue(groupOf('group-a', ['r1', 'r2']));
+
+      await expect(service.generate(user, 't1', dto())).rejects.toMatchObject({ response: { code: 'COMPETITION_CONFIG_REQUIRED' } });
+
+      expect(notice).not.toHaveBeenCalled();
+    });
   });
 });

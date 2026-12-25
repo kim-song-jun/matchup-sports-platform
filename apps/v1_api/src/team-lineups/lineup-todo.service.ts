@@ -9,7 +9,7 @@ import { summarizeGameRoster, type GameRosterSummary } from '../games/roster/gam
 import { PrismaService } from '../prisma/prisma.service';
 import { loadTeamCompetitionGameOrder } from '../tournaments/discipline/team-game-order';
 import { competitionMatchLabel } from '../tournaments/tournament-round-label';
-import { NOT_IN_HELD_LEAGUE_WHERE } from '../league-matches/league-hold';
+import { LIVE_COMPETITION_TEAM_MATCH_WHERE } from '../common/competition/competition-visibility';
 import { compareScheduledAtNullLast, orderUntimedByProgress } from './untimed-game-order';
 
 /** 라인업이 아직 끝나지 않은 상태. 완료(SUBMITTED/LOCKED)는 아예 목록에 오르지 않는다. */
@@ -74,6 +74,8 @@ interface TeamMatchCollectionOptions {
   includeElapsedScheduledTournamentGames?: boolean;
   /** Keep not-yet-started tournament games whose kickoff time has not been set; they sort after timed games. */
   includeUntimedTournamentGames?: boolean;
+  /** Skip the timed read; only the not-yet-timed tournament games are collected. */
+  untimedOnly?: boolean;
 }
 
 /** An unfinished tournament fixture that is still waiting to be played. */
@@ -95,6 +97,7 @@ function untimedPublishedTournamentGameWhere(now: Date): Prisma.V1TeamMatchWhere
     AND: [
       { startAt: null },
       UNSTARTED_TOURNAMENT_GAME_WHERE,
+      LIVE_COMPETITION_TEAM_MATCH_WHERE,
       { tournament: { OR: [{ bracketPublishedAt: { not: null } }, { bracketPublishScheduledAt: { lte: now } }] } },
     ],
   };
@@ -103,10 +106,10 @@ function untimedPublishedTournamentGameWhere(now: Date): Prisma.V1TeamMatchWhere
 function scheduleFilterOf(now: Date, options: TeamMatchCollectionOptions): Prisma.V1TeamMatchWhereInput {
   const timed = { startAt: { gte: new Date(now.getTime() - (options.startedWithinMs ?? 0)) } };
   if (!options.includeElapsedScheduledTournamentGames) {
-    return { ...timed, AND: [NOT_IN_HELD_LEAGUE_WHERE] };
+    return { ...timed, AND: [LIVE_COMPETITION_TEAM_MATCH_WHERE] };
   }
   return {
-    AND: [NOT_IN_HELD_LEAGUE_WHERE, { OR: [timed, { startAt: { lt: now }, ...UNSTARTED_TOURNAMENT_GAME_WHERE }] }],
+    AND: [LIVE_COMPETITION_TEAM_MATCH_WHERE, { OR: [timed, { startAt: { lt: now }, ...UNSTARTED_TOURNAMENT_GAME_WHERE }] }],
   };
 }
 
@@ -189,6 +192,28 @@ export class LineupTodoService {
   ): Promise<TeamUpcomingGame[]> {
     if (teamIds.length === 0) return [];
     return this.collectWithLineupState([...teamIds], now, options);
+  }
+
+  /**
+   * The first element of {@link listUpcomingForTeams} (same ordering and filters) without the work the home
+   * "next game" card never uses: no lineup state is read, and the not-yet-timed tournament games are read only
+   * when no timed game exists, because timed games always sort ahead of them. As a consequence a malformed
+   * not-yet-timed fixture (see TOURNAMENT_MATCH_METADATA_INCOMPLETE) cannot fail a read that a timed game answers.
+   */
+  async nextUpcomingForTeams(
+    teamIds: readonly string[],
+    now: Date,
+    options: Pick<TeamMatchCollectionOptions, 'startedWithinMs' | 'includeUntimedTournamentGames'> = {},
+  ): Promise<Omit<TeamUpcomingGame, 'lineupState'> | null> {
+    if (teamIds.length === 0) return null;
+    const ids = [...teamIds];
+    const timed = await this.loadTeamMatches(ids, now, { startedWithinMs: options.startedWithinMs });
+    const rows =
+      timed.length > 0 || !options.includeUntimedTournamentGames
+        ? timed
+        : await this.loadTeamMatches(ids, now, { includeUntimedTournamentGames: true, untimedOnly: true });
+    rows.sort((a, b) => compareScheduledAtNullLast(a.scheduledAt, b.scheduledAt));
+    return rows[0] ?? null;
   }
 
   /**
@@ -312,19 +337,25 @@ export class LineupTodoService {
       return rows;
     };
 
+    // 삭제·보류된 대회·리그의 경기는 목록·알림에서 뺀다 — 남기면 "경기 상세" 링크가 404 로 끊긴다.
+    // 시각 있는·없는 두 조회의 일정 조건(scheduleFilterOf·untimedPublishedTournamentGameWhere)이 함께 건다.
     const timedWhere = { ...candidateWhere, ...scheduleFilterOf(now, options) };
     // The stable tie-breaker lets the roster-only path continue after a cursor without dropping matches that
     // share a kickoff time. Every row this filter returns has a `startAt`, so the cursor comparison never meets NULL.
-    const timedMatches = options.includeElapsedScheduledTournamentGames
-      ? await readAllPages(timedWhere, [{ startAt: 'asc' }, { id: 'asc' }])
-      : await readPage(timedWhere, { startAt: 'asc' });
+    const readTimed = () =>
+      options.includeElapsedScheduledTournamentGames
+        ? readAllPages(timedWhere, [{ startAt: 'asc' }, { id: 'asc' }])
+        : readPage(timedWhere, { startAt: 'asc' });
     // Untimed rows are a separate read: a cursor over `(startAt, id)` compares `startAt` with `>`, which drops
     // NULL rows, so they are paged on `id` alone.
-    const untimedMatches = options.includeUntimedTournamentGames
-      ? orderUntimedByProgress(
-          await readAllPages({ ...candidateWhere, ...untimedPublishedTournamentGameWhere(now) }, { id: 'asc' }),
-        )
-      : [];
+    const readUntimed = async () =>
+      orderUntimedByProgress(
+        await readAllPages({ ...candidateWhere, ...untimedPublishedTournamentGameWhere(now) }, { id: 'asc' }),
+      );
+    const [timedMatches, untimedMatches] = await Promise.all([
+      options.untimedOnly ? [] : readTimed(),
+      options.includeUntimedTournamentGames ? readUntimed() : [],
+    ]);
     const matches = [...timedMatches, ...untimedMatches];
 
     // `startAt` is null only for tournament fixtures whose kickoff is not set yet, and only when the caller
@@ -512,7 +543,7 @@ export interface GameRosterSummaryEntry {
 export async function loadRosterSummaries(
   tx: Prisma.TransactionClient,
   teamId: string,
-  games: readonly TeamUpcomingGame[],
+  games: readonly Pick<TeamUpcomingGame, 'gameId' | 'competitionKind' | 'tournamentId'>[],
 ): Promise<Map<string, GameRosterSummaryEntry>> {
   const sides = await tx.v1GameSide.findMany({
     where: { gameId: { in: games.map((game) => game.gameId) }, teamId },
@@ -522,8 +553,11 @@ export async function loadRosterSummaries(
   const preloaded = new Map<string, Awaited<ReturnType<typeof preload>>>();
   async function preload(competitionId: string, isLeague: boolean) {
     const scope = { competitionId, isLeague, teamId };
-    const base = await loadCompetitionRosterBase(tx, scope);
-    return { base, orderedGames: base === null ? [] : await loadTeamCompetitionGameOrder(tx, scope) };
+    const [base, orderedGames] = await Promise.all([
+      loadCompetitionRosterBase(tx, scope),
+      loadTeamCompetitionGameOrder(tx, scope),
+    ]);
+    return { base, orderedGames: base === null ? [] : orderedGames };
   }
 
   const result = new Map<string, GameRosterSummaryEntry>();

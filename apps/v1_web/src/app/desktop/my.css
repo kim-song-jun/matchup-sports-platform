@@ -18,8 +18,7 @@
  * Those modifiers only add scoped rules inside @media (min-width:1024px). */
 .tm-my-desktop-layout,
 .tm-my-desktop-sidebar,
-.tm-my-desktop-main,
-.tm-my-desktop-menu-grid {
+.tm-my-desktop-main {
   display: contents;
 }
 
@@ -92,7 +91,7 @@
     display: grid;
     gap: 16px;
     position: sticky;
-    top: 80px; /* 64px nav + 16px breathing */
+    top: calc(var(--v1-desktop-nav-height) + 16px); /* nav + 16px breathing */
     align-self: start;
   }
 
@@ -104,56 +103,107 @@
     min-width: 0;
   }
 
-  /* Profile head: reset negative margins that exist for the mobile "bleed"
-     effect — on desktop the section sits inside a card, not edge-to-edge. */
-  .tm-my-desktop-sidebar .tm-my-profile-head {
-    margin: 0;
-    border-radius: var(--radius-container);
-    /* 페이지 배경(--bg) 위 --grey50 한 단계 — main과 동일
-       (globals.css .tm-my-profile-head와 동일 근거). 경계는 모바일 변형과 같은
-       --border(grey200) — main의 grey100은 grey50 배경 위에서 ~1.03:1로 보이지 않는다. */
-    border: 1px solid var(--border);
-    background: var(--grey50);
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 20px;
-  }
-
-  .tm-my-desktop-sidebar .tm-my-home-profile-head::before {
-    display: none;
-  }
-
-  /* Avatar: slightly larger on desktop for visual weight. */
-  .tm-my-desktop-sidebar .tm-my-avatar {
-    width: 72px;
-    height: 72px;
-    font-size: var(--font-size-heading); /* 24px — R-T2 토큰, 구 28px */
-    border-radius: var(--radius-hero);
-  }
-
-  /* Stats strip: 이제 Card(border/radius/padding 내장) 안에 있으므로 독립 스타일 불필요.
-   * KPIStat 간격만 조정해 Card 내부 리듬을 유지함. */
-  .tm-my-desktop-sidebar .tm-my-profile-stats {
-    margin: 8px 0 0;
-  }
-
-  .tm-my-desktop-sidebar .tm-my-profile-stats > div {
-    padding: 4px 8px;
-  }
-
-  /* Monthly activity card: no extra overrides needed — .tm-card is fine. */
-
-  /* Menu sections on the right: 2-col grid when there are 2+ sections.
-     Override the mobile display:contents. */
-  .tm-my-desktop-menu-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px;
-  }
-
   /* Desktop page heading: use the shared .tm-desktop-page-head + .tm-desktop-back
      primitives from _shell.css. JSX already uses those class names directly. */
+
+  /* 마이 첫 화면: 윗줄은 [프로필·바로가기·설정 | 알림], 아랫줄은 월 달력이 두 열을 다 쓴다. */
+  .tm-my-home-shell .tm-my-desktop-layout {
+    grid-template-columns: 380px minmax(0, 1fr);
+    gap: 28px 40px;
+  }
+
+  /* 높이는 「알림」 제목 32px + 세 줄(56px)과 구분선 — 설정 버튼 아래가 셋째 줄 아래와 맞는다. */
+  .tm-my-home-shell .tm-my-desktop-sidebar {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: static;
+    height: 202px;
+  }
+
+  .tm-my-home-shell .tm-my-desktop-main {
+    display: contents;
+  }
+
+  /* [N개 더보기]를 제목 오른쪽에 올려 세 줄 아래 높이를 늘리지 않는다. */
+  .tm-my-todo {
+    position: relative;
+  }
+
+  .tm-my-todo .tm-my-todo-more {
+    position: absolute;
+    top: -6px;
+    right: 0;
+    width: auto;
+    margin: 0;
+  }
+
+  .tm-my-month {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  .tm-my-month .tm-team-detail-more-link {
+    margin-left: auto;
+  }
+
+  .tm-my-month-body {
+    display: grid;
+    grid-template-columns: minmax(0, 63fr) minmax(0, 37fr);
+    gap: 32px;
+    margin-top: 16px;
+  }
+
+  /* Month card placeholder. The head is 44px tall in the real card (its all-schedules link), and the grid column is
+     nav 44 + gap 8 + weekday row 18 + gap 4 + weeks × 51 (day cell) + (weeks − 1) × 4 (gap) = 70 + 55 × weeks. */
+  .tm-my-month .tm-my-month-skeleton-head {
+    min-height: 44px;
+  }
+
+  .tm-my-month-skeleton-grid {
+    height: calc(70px + 55px * var(--weeks, 5));
+    border-radius: var(--radius-field);
+  }
+
+  .tm-my-month-side {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+    padding-left: 32px;
+    border-left: 1px solid var(--grey100);
+  }
+
+  .tm-my-month-side h3 {
+    margin: 0;
+  }
+
+  .tm-my-month-side .tm-my-month-today {
+    color: var(--blue700);
+  }
+
+  /* 달 이동을 [‹ 2026년 12월 ›]로 가운데에 모은다. */
+  .tm-my-month .tm-team-cal-nav {
+    position: relative;
+    justify-content: center;
+  }
+
+  .tm-my-month .tm-team-cal-nav-buttons {
+    display: contents;
+  }
+
+  .tm-my-month .tm-team-cal-nav [aria-label='이전 달'] {
+    order: -1;
+  }
+
+  /* [오늘]은 흐름에서 빼 오른쪽에 둔다 — 생겼다 사라져도 ‹ › 자리가 밀리지 않는다. */
+  .tm-my-month .tm-team-cal-today {
+    position: absolute;
+    right: 0;
+    inset-block: 0;
+    margin-block: auto;
+    height: fit-content;
+  }
 }
 
 /* ─── /my/profile/edit: form centered ~600px ────────────────────────────────
@@ -446,7 +496,7 @@
  * NOTE: 이 파일의 규약("ALL rules MUST be inside @media(min-width:1024px|1440px)")과
  * 달리 아래 3개 규칙(.tm-my-logout-row / .tm-my-logout-card / .tm-logout-ghost)은
  * 의도적으로 media query 밖에 둔다 — 로그아웃 버튼은 모바일·데스크톱 동일한 마크업
- * (my-page.tsx의 SettingsPageView)에서 항상 렌더링되고, 두 뷰포트 모두에서 "파괴 액션을 낮은 시각 위계로"
+ * (settings-page-view.tsx의 SettingsPageView)에서 항상 렌더링되고, 두 뷰포트 모두에서 "파괴 액션을 낮은 시각 위계로"
  * 라는 동일한 의도가 적용돼야 한다. @media로 감싸면 모바일에서 이 스타일이 사라져
  * (여백 0, 밑줄·caption 컬러 없는 기본 ghost 버튼으로 되돌아감) 오히려 회귀가 된다. */
 .tm-my-logout-row {
@@ -594,7 +644,7 @@
   .tm-public-profile > .tm-player-card,
   .tm-public-profile > .tm-my-profile-head {
     position: sticky;
-    top: 80px; /* 64px 고정 nav + 16px — 데스크톱은 창이 스크롤한다(.tm-my-desktop-sidebar 와 같은 값) */
+    top: calc(var(--v1-desktop-nav-height) + 16px); /* 고정 nav + 16px — 데스크톱은 창이 스크롤한다(.tm-my-desktop-sidebar 와 같은 값) */
   }
 
   .tm-public-profile-main {

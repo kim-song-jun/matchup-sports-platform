@@ -7,10 +7,11 @@
  */
 import { Test } from '@nestjs/testing';
 import { getLoggerToken } from 'nestjs-pino';
-import { WebPushService } from '../notifications/web-push.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ChatService } from './chat.service';
+import { ShareCardOverlay } from './share-cards/share-card.overlay';
+import { ShareCardResolver } from './share-cards/share-card.resolve';
 
 type Row = Record<string, any>;
 
@@ -33,6 +34,7 @@ function matches(row: Row, where: Row): boolean {
         if (operator === 'gte') return value >= argument;
         if (operator === 'gt') return value > argument;
         if (operator === 'not') return value !== argument;
+        if (operator === 'in') return (argument as unknown[]).includes(value);
         throw new Error(`fake prisma: unsupported operator ${key}.${operator}`);
       });
     }
@@ -66,11 +68,11 @@ function chatWorld(kind: RoomKind) {
   const prisma: Row = {
     v1ChatRoom: {
       findUnique: jest.fn(async () => room),
-      create: jest.fn(async () => room),
       findFirst: jest.fn(async ({ where }: { where: Row }) => (matches(room, where)
         ? roomShape(participants.filter((row) => row.userId === currentUserId).map(withUser))
         : null)),
-      findMany: jest.fn(async () => [roomShape(participants.map(withUser))]),
+      // The list select loads only the viewer's participant row.
+      findMany: jest.fn(async ({ select }: { select: Row }) => [roomShape(participants.filter((row) => row.userId === select.participants.where.userId).map(withUser))]),
       update: jest.fn(async ({ data }: { data: Row }) => Object.assign(room, data)),
       updateMany: jest.fn(async ({ data }: { data: Row }) => { Object.assign(room, data); return { count: 1 }; }),
     },
@@ -78,10 +80,10 @@ function chatWorld(kind: RoomKind) {
       findUnique: jest.fn(async ({ where }: { where: Row }) => participants.find((row) => (where.id
         ? row.id === where.id
         : row.chatRoomId === where.chatRoomId_userId.chatRoomId && row.userId === where.chatRoomId_userId.userId)) ?? null),
-      create: jest.fn(async ({ data }: { data: Row }) => {
-        const row = { id: nextId('participant'), lastReadMessageId: null, pinnedAt: null, mutedUntil: null, leftAt: null, ...data };
-        participants.push(row);
-        return row;
+      createMany: jest.fn(async ({ data }: { data: Row[] }) => {
+        const added = data.filter((entry) => !participants.some((row) => row.userId === entry.userId));
+        participants.push(...added.map((entry) => ({ id: nextId('participant'), lastReadMessageId: null, pinnedAt: null, mutedUntil: null, leftAt: null, ...entry })));
+        return { count: added.length };
       }),
       update: jest.fn(async ({ where, data }: { where: Row; data: Row }) => Object.assign(participants.find((row) => row.id === where.id) as Row, data)),
       updateMany: jest.fn(async ({ where, data }: { where: Row; data: Row }) => {
@@ -107,6 +109,13 @@ function chatWorld(kind: RoomKind) {
         return row;
       }),
       count: jest.fn(async ({ where }: { where: Row }) => messages.filter((row) => matches(row, where)).length),
+      // rooms() batches unread counts as one OR of per-room windows; evaluate each window.
+      groupBy: jest.fn(async ({ where }: { where: Row }) => {
+        const { OR: windows = [{}], ...rest } = where;
+        const counted = messages.filter((row) => matches(row, rest) && (windows as Row[]).some((window) => matches(row, window)));
+        const rooms = [...new Set(counted.map((row) => row.chatRoomId as string))];
+        return rooms.map((chatRoomId) => ({ chatRoomId, _count: { _all: counted.filter((row) => row.chatRoomId === chatRoomId).length } }));
+      }),
       findFirst: jest.fn(async ({ where }: { where: Row }) => messages.find((row) => matches(row, where)) ?? null),
       findUnique: jest.fn(async ({ where }: { where: Row }) => messages.find((row) => row.id === where.id) ?? null),
     },
@@ -125,7 +134,20 @@ function chatWorld(kind: RoomKind) {
     v1TeamMatch: { findFirst: jest.fn(async () => ({ hostTeamId: 'team-h', approvedApplicantTeamId: 'team-a' })) },
     v1TeamMembership: { findFirst: jest.fn(async () => ({ id: 'membership-1' })), findMany: jest.fn(async () => []) },
     v1TeamContact: { updateMany: jest.fn() },
-    $queryRaw: jest.fn(async () => []),
+    v1ChatUserBlock: { findMany: jest.fn().mockResolvedValue([]) },
+    // chat-room-reads 의 두 SQL(읽음 수용 참가자·목록 마지막 메시지)을 열람 경계·읽음 표시만 평가한다(차단은 이 스펙의 관심사가 아니다).
+    $queryRaw: jest.fn(async (sql: TemplateStringsArray, ...values: unknown[]) => {
+      const entered = (row: Row) => row.status === 'active' && row.visibleFromAt !== null;
+      const lastReadAt = (row: Row) => messages.find((message) => message.id === row.lastReadMessageId)?.sentAt ?? null;
+      if (sql.join('?').includes('"blockedWith"')) {
+        return participants.filter(entered).map((row) => ({ userId: row.userId, visibleFromAt: row.visibleFromAt, lastReadAt: lastReadAt(row), blockedWith: [] }));
+      }
+      const [viewerUserId] = values;
+      return participants.filter((row) => row.userId === viewerUserId && row.visibleFromAt !== null).flatMap((row) => {
+        const last = messages.filter((message) => message.sentAt >= row.visibleFromAt).sort((a, b) => b.sentAt - a.sentAt)[0];
+        return last ? [{ chatRoomId: room.id, id: last.id, body: last.body, sentAt: last.sentAt }] : [];
+      });
+    }),
     $transaction: jest.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback(prisma)),
   };
 
@@ -153,9 +175,10 @@ async function makeService(prisma: Row) {
   const module = await Test.createTestingModule({
     providers: [
       ChatService,
+      ShareCardResolver,
+      ShareCardOverlay,
       { provide: PrismaService, useValue: prisma },
       { provide: RealtimeGateway, useValue: { emitToUser: jest.fn() } },
-      { provide: WebPushService, useValue: { sendToUser: jest.fn().mockResolvedValue(undefined) } },
       { provide: getLoggerToken(ChatService.name), useValue: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() } },
     ],
   }).compile();
@@ -175,6 +198,17 @@ const freezeClock = (now: Date) => jest.useFakeTimers({
 const resolveDto = (kind: RoomKind) => ({ targetType: kind, targetId: 'target-1' });
 const textOf = (items: Array<{ content: string | null; messageType: string }>) =>
   items.filter((item) => item.messageType === 'text').map((item) => item.content);
+
+
+// The page's safetyVersion is keyed with the session secret.
+const savedSessionSecret = process.env.V1_SESSION_SECRET;
+beforeAll(() => {
+  process.env.V1_SESSION_SECRET = 'x'.repeat(48);
+});
+afterAll(() => {
+  if (savedSessionSecret === undefined) delete process.env.V1_SESSION_SECRET;
+  else process.env.V1_SESSION_SECRET = savedSessionSecret;
+});
 
 describe('ChatService — 팀매치 방 열람 경계 (F64)', () => {
   afterEach(() => jest.useRealTimers());

@@ -1,5 +1,5 @@
 import { V1ApiError } from '@/lib/api-client';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 
 /**
  * 백엔드 에러코드 → 운영자에게 보여줄 한국어 안내. 게이트 스위치(setSimplifiedGate)와 개별 플래그
@@ -23,5 +23,5 @@ export function friendlyGateErrorMessage(err: unknown): string {
         break;
     }
   }
-  return extractErrorMessage(err, '처리에 실패했어요.');
+  return extractOperatorErrorMessage(err, '처리에 실패했어요.');
 }

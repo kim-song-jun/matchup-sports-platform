@@ -132,7 +132,6 @@ describe('cold entry — dirty form + back', () => {
 
   it.each([
     ['the route chrome parent', FORM, '/team-matches'],
-    ['the sanitized ?from=', `${FORM}?from=%2Fteams%2F7`, '/teams/7'],
     ['/home when the form has no parent', '/zz-no-chrome/new', '/home'],
   ])('나가기 with the form as the tab\'s first entry (new tab, Android cold start) exits to %s', async (_label, url, exit) => {
     bootTabFirst(url);
@@ -282,5 +281,42 @@ describe('계속 작성 on the buffer, then submit', () => {
     await run(() => window.history.back());
     await run(() => window.history.back());
     expect(currentPath()).toBe('/landing');
+  });
+});
+
+function StepForm() {
+  const [name, setName] = useState('');
+  const [step, setStep] = useState(1);
+  const { UnsavedChangesModal } = useUnsavedChangesGuard(name !== '', {
+    stepBack: step > 1 ? () => setStep((current) => Math.max(1, current - 1)) : undefined,
+  });
+  return (
+    <>
+      <label htmlFor="name">팀 이름</label>
+      <input id="name" value={name} onChange={(event) => setName(event.target.value)} />
+      <output data-testid="step">{step}</output>
+      <button type="button" onClick={() => setStep((current) => current + 1)}>다음</button>
+      {UnsavedChangesModal}
+    </>
+  );
+}
+
+describe('cold entry — wizard past its first step', () => {
+  it('back goes one step back without asking and keeps the buffer, so the next back on step 1 asks', async () => {
+    bootAt({ previousDocument: false });
+    render(<StepForm />);
+    await type('풋살팀');
+    await run(() => fireEvent.click(screen.getByRole('button', { name: '다음' })));
+
+    await run(() => window.history.back());
+    expect(screen.getByTestId('step').textContent).toBe('1');
+    expect(leaveDialog()).toBeNull();
+    expect(input().value).toBe('풋살팀');
+    expect(currentPath()).toBe(FORM);
+    expect(currentEntryIsBuffer()).toBe(true);
+
+    await run(() => window.history.back());
+    expect(leaveDialog()).not.toBeNull();
+    expect(nextRouterPop).not.toHaveBeenCalled();
   });
 });

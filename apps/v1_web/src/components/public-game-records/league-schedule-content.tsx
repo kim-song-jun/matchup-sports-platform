@@ -15,19 +15,19 @@ function scopeFromHref(href?: string | null): TeamScope {
 }
 
 /** Filter memberships before live/round grouping, including time-unset fixtures. */
-export function LeagueScheduleContent({ tournamentId, data, fromHref, hasNextPage, isFetchingNextPage, onLoadMore }: {
+export function LeagueScheduleContent({ tournamentId, data, selfHref, hasNextPage, isFetchingNextPage, onLoadMore }: {
   tournamentId: string;
   data: PublicTournamentScheduleResponse;
-  fromHref?: string | null;
+  selfHref?: string | null;
   hasNextPage?: boolean;
   isFetchingNextPage?: boolean;
   onLoadMore: () => void;
 }) {
   const [sessionReady, setSessionReady] = useState(false);
   const [hasSession, setHasSession] = useState(false);
-  const [draft, setDraft] = useState(() => ({ tournamentId, scope: scopeFromHref(fromHref), href: fromHref }));
-  const scope = draft.tournamentId === tournamentId ? draft.scope : scopeFromHref(fromHref);
-  const currentHref = draft.tournamentId === tournamentId ? draft.href : fromHref;
+  const [draft, setDraft] = useState(() => ({ tournamentId, scope: scopeFromHref(selfHref), href: selfHref }));
+  const scope = draft.tournamentId === tournamentId ? draft.scope : scopeFromHref(selfHref);
+  const currentHref = draft.tournamentId === tournamentId ? draft.href : selfHref;
   const teams = useV1MyTeams(undefined, { enabled: sessionReady && hasSession });
 
   useEffect(() => {
@@ -36,8 +36,8 @@ export function LeagueScheduleContent({ tournamentId, data, fromHref, hasNextPag
   }, []);
 
   useEffect(() => {
-    if (!fromHref) return;
-    const source = new URL(fromHref, window.location.origin);
+    if (!selfHref) return;
+    const source = new URL(selfHref, window.location.origin);
     const sync = () => {
       if (source.origin !== window.location.origin || source.pathname !== window.location.pathname) return;
       const href = `${window.location.pathname}${window.location.search}${window.location.hash}`;
@@ -51,7 +51,7 @@ export function LeagueScheduleContent({ tournamentId, data, fromHref, hasNextPag
       window.removeEventListener('popstate', sync);
       window.removeEventListener('hashchange', sync);
     };
-  }, [fromHref, tournamentId]);
+  }, [selfHref, tournamentId]);
 
   function selectScope(next: TeamScope) {
     let href = currentHref;
@@ -125,7 +125,7 @@ export function LeagueScheduleContent({ tournamentId, data, fromHref, hasNextPag
   } else {
     hasScheduleControls = true;
     content = <ScheduleContent tournamentId={tournamentId} data={filtered} isRegularLeague prioritizeLiveGames
-      showStandings={false} showScheduleHeading={false} filterAction={teamSwitch} filterSummary={summary} myTeamIds={myTeamIds} fromHref={currentHref}
+      showStandings={false} showScheduleHeading={false} filterAction={teamSwitch} filterSummary={summary} myTeamIds={myTeamIds} selfHref={currentHref}
       hasNextPage={hasNextPage} isFetchingNextPage={isFetchingNextPage} onLoadMore={onLoadMore} />;
   }
 

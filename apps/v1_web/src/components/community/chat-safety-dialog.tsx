@@ -2,11 +2,9 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
 import { useChatSafety } from '@/hooks/use-chat-safety';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
-import { extractErrorMessage } from '@/lib/error-message';
-import { withFromPath } from '@/lib/session-storage';
+import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { INQUIRY_REPORT_REASON_OPTIONS } from '@/lib/v1-status-labels';
 import type { V1InquiryReportReason } from '@/types/api';
 
@@ -14,8 +12,6 @@ export type ChatSafetyTarget = { id: string; label: string };
 export function ChatSafetyDialog({ roomId, target, onClose }: {
   roomId: string; target: ChatSafetyTarget | null; onClose: () => void;
 }) {
-  // 신고 처리 내역에서 뒤로가면 이 채팅방(받은 출처 포함)으로 돌아온다.
-  const pathname = useCurrentHref();
   const { blocked, block, unblock, report } = useChatSafety(roomId, !target);
   const [reason, setReason] = useState<V1InquiryReportReason>('harassment');
   const [detail, setDetail] = useState('');
@@ -23,9 +19,11 @@ export function ChatSafetyDialog({ roomId, target, onClose }: {
   const [notice, setNotice] = useState('');
   const pending = block.isPending || unblock.isPending || report.isPending;
   const { dialogRef, onBackdropClick } = useModalA11y({ open: true, onClose, pending });
-  const error = block.error || unblock.error || report.error;
+  // 게이트(휴대폰 인증·활동 정보) 오류는 전역 안내 창이 알려 준다. 묵은 게이트 오류가 뒤의 다른 오류를 가리지 않게 게이트가 아닌 첫 오류만 본다.
+  const error = [block.error, unblock.error, report.error].find((e) => e && !isGloballyHandledError(e));
+  // 전역 안내 창(--z-modal)이 이 대화상자에 가려지지 않도록 그보다 낮은 층에 둔다.
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4" style={{ background: 'rgba(25,31,40,.45)' }} onClick={onBackdropClick}>
+    <div className="fixed inset-0 flex items-center justify-center p-4" style={{ background: 'color-mix(in srgb, var(--static-ink) 45%, transparent)', zIndex: 'var(--z-sheet)' }} onClick={onBackdropClick}>
       <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="chat-safety-title"
         className="w-full max-w-[420px] rounded-2xl p-5" style={{ background: 'var(--card-surface)', maxHeight: '85dvh', overflowY: 'auto' }}>
         <div className="flex items-center justify-between gap-3">
@@ -34,7 +32,7 @@ export function ChatSafetyDialog({ roomId, target, onClose }: {
         </div>
         {target ? <div className="grid gap-3 mt-4">
           <p className="tm-text-body">{target.label}님의 메시지</p>
-          {report.data ? <div role="status" className="tm-text-body">신고가 접수됐어요. <Link className="underline" href={withFromPath(`/my/inquiries/${report.data.inquiryId}`, pathname)}>처리 내역 보기</Link></div> : <>
+          {report.data ? <div role="status" className="tm-text-body">신고가 접수됐어요. <Link className="underline" href={`/my/inquiries/${report.data.inquiryId}`}>처리 내역 보기</Link></div> : <>
             <label className="tm-text-label" htmlFor="chat-report-reason">신고 사유</label>
             <select id="chat-report-reason" className="tm-input" value={reason} onChange={(e) => setReason(e.target.value as V1InquiryReportReason)} disabled={pending}>
               {INQUIRY_REPORT_REASON_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}

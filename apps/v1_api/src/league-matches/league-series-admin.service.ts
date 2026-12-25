@@ -862,11 +862,11 @@ export class LeagueSeriesAdminService {
         // 확정 한 번이 승강 이력 + 다음 시즌 리그(최대 3개) + 참가팀 + 감사 로그를 한 묶음으로
         // 처리한다. Prisma 기본값(maxWait 2초 · timeout 5초)으로는 동시 요청이 겹치는 순간
         // 커넥션을 못 잡고 줄줄이 실패했다 — alpha 실측: 동시 6~8건에서 대부분 503.
-        // 다만 **앞단 ALB idle_timeout(60초)** 을 넘겨선 안 된다. 120초로 두면 운영자가
+        // 다만 **앞단 CloudFront 오리진 응답 대기(60초)** 를 넘겨선 안 된다. 120초로 두면 운영자가
         // 60초에 504 를 받아 "실패했다"고 믿는 동안 승강이 **그대로 확정**되고, 다시
         // 누르면 PROMOTION_ALREADY_DECIDED 로 막혀 무슨 일이 일어난 건지 알 수 없다.
         // 45초 + maxWait 5초 = 최악 50초로 맞춘다(대진 생성·대회 레인과 같은 기준:
-        // tournaments/league-fixture-generator.service.ts, docs/ops/alb-idle-timeout.md).
+        // tournaments/league-fixture-generator.service.ts, docs/ops/origin-response-timeout.md).
         // 줄을 서서 성공한다는 원래 의도는 maxWait 5초로도 유지된다 — 실패 원인이던
         // Prisma 기본값(2초)보다 여전히 넉넉하다.
         maxWait: 5_000,

@@ -42,7 +42,7 @@ function records(overrides: Partial<PublicTeamRecordsResponse> = {}): PublicTeam
     teamName: 'LAW OB',
     teamLogoUrl: null,
     summary: summary(1, 1, 0, 0, 2, 1),
-    availableSeasons: ['2026', '2025'],
+    availableSeasons: ['2026', '2025'], seasonCounts: [{ season: '2026', played: 0, byType: { tournament: 0, league: 0, friendly: 0 } }, { season: '2025', played: 0, byType: { tournament: 0, league: 0, friendly: 0 } }],
     items: [{
       gameId: 'game-real-1', teamMatchId: null, tournamentId: 'cup-1', tournamentTitle: '실제 풋살컵',
       leagueId: null, leagueTitle: null, type: 'tournament', opponentTeamId: 'team-away',
@@ -251,6 +251,25 @@ describe('TeamRecordsPage first HTML', () => {
     expect(html).toContain('0·0·0');
     expect(html).toContain('아직 대회 경기가 없어요');
     expect(html).not.toContain('tm-skeleton');
+  });
+
+  it('기록 공개를 끈 팀(서버 403)은 404 로 돌리지 않고 시드 없이 클라이언트가 읽게 하며 검색에서 뺀다', async () => {
+    vi.mocked(fetchPublicV1).mockRejectedValue(new Error('SEO metadata request failed: /teams/team-real-2041/records (403)'));
+    api.get.mockResolvedValue(allRecords);
+
+    const metadata = await generateMetadata({ params: Promise.resolve({ id: 'team-real-2041' }) });
+    const html = await renderPage();
+
+    expect(metadata.robots).toMatchObject({ index: false });
+    // 서버 렌더에는 전적이 없다 — 팀원이면 클라이언트가 세션으로 읽어 채운다.
+    expect(html).not.toContain('실제 풋살컵');
+    expect(html).toContain('tm-skeleton');
+  });
+
+  it('403 이 아닌 서버 오류는 그대로 던진다', async () => {
+    vi.mocked(fetchPublicV1).mockRejectedValue(new Error('SEO metadata request failed: /teams/team-real-2041/records (500)'));
+
+    await expect(renderPage()).rejects.toThrow('(500)');
   });
 
   it('does not render a server seed belonging to another team while the current team query loads', async () => {

@@ -5,7 +5,6 @@ import type { ReactNode } from 'react';
 import { Card } from '@/components/v1-ui/primitives';
 import { MatchVideos } from '@/components/tournaments/match-videos';
 import { formatTournamentDateTimeLong } from '@/lib/date-utils';
-import { withFromPath } from '@/lib/session-storage';
 import { matchOutcomeReasonLabel, toDisplayableOutcomeReason } from '@/lib/match-outcome';
 import { pairSecondYellowRed } from '@/lib/second-yellow-red';
 import { AbnormalClockBadge } from './abnormal-clock-badge';
@@ -29,6 +28,7 @@ import {
 } from './format';
 import { PenaltyScoreline } from './penalty-scoreline';
 import { PublicRedCardPenalty } from './public-red-card-penalty';
+import { PublicTeamFoulsRow } from './public-team-fouls';
 import { ForfeitRecordsCaption } from './forfeit-records-caption';
 import { InlineChevronLink } from './inline-chevron-link';
 import { PlaceCard } from '@/components/v1-ui/place-card';
@@ -40,8 +40,8 @@ import { competitionMatchLabel } from '@/lib/tournament-round-label';
  * 내려주므로(없으면 `null`) 여기서 동의·계정 유무를 다시 따지지 않는다 — 각 선수 링크가
  * 각자 판단하면 언젠가 갈린다.
  */
-function ProfileLink({ href, from, children }: { href: string | null; from?: string; children: string }) {
-  return <InlineChevronLink href={href === null ? null : withFromPath(href, from)} label={children} />;
+function ProfileLink({ href, children }: { href: string | null; children: string }) {
+  return <InlineChevronLink href={href} label={children} />;
 }
 
 function sideLabel(side: PublicMatchDetail['home']): string {
@@ -56,13 +56,13 @@ function sideLabel(side: PublicMatchDetail['home']): string {
  * 모집 마감 전에는 서버가 신원을 가려 `teamId` 가 없다. 그때는 `ProfileLink` 와 같은
  * 규칙으로 평문이 된다 — 없는 팀 페이지로 보내지 않는다.
  */
-function SideName({ side, from }: { side: PublicMatchDetail['home']; from?: string }) {
+function SideName({ side }: { side: PublicMatchDetail['home'] }) {
   const label = sideLabel(side);
   // `teamId` 만 보면 **`'미정'` 이라는 글자가 팀 페이지로 링크된다** — 두 필드가 각각
   // nullable 이라 id 는 있고 이름만 가려진 조합이 나올 수 있다. 이름이 없으면 링크도 없다.
   if (!side?.teamId || !side.teamName) return <>{label}</>;
   const teamHref = `/teams/${encodeURIComponent(side.teamId)}`;
-  return <InlineChevronLink href={from ? withFromPath(teamHref, from) : teamHref} label={label} chevronSize={16} />;
+  return <InlineChevronLink href={teamHref} label={label} chevronSize={16} />;
 }
 
 /** `void`/`corrected` states need a visible badge so a stale-looking score is never mistaken for the live truth. */
@@ -121,7 +121,7 @@ function MatchOutcomeNotice({ outcome }: { outcome: PublicMatchDetail['outcome']
   );
 }
 
-function LineupColumn({ title, slots, from }: { title: string; slots: readonly PublicLineupSlot[]; from?: string }) {
+function LineupColumn({ title, slots }: { title: string; slots: readonly PublicLineupSlot[] }) {
   return (
     <div style={{ flex: 1 }}>
       <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-caption)', marginBottom: 8 }}>{title}</div>
@@ -135,7 +135,7 @@ function LineupColumn({ title, slots, from }: { title: string; slots: readonly P
                 <span className="tab-num" style={{ color: 'var(--text-caption)', width: 20 }}>{slot.jerseyNumber}</span>
               ) : null}
               <span style={{ color: 'var(--text-strong)', fontWeight: 600 }}>
-                <ProfileLink href={slot.profileHref} from={from}>{presentParticipantName(slot.displayName)}</ProfileLink>
+                <ProfileLink href={slot.profileHref}>{presentParticipantName(slot.displayName)}</ProfileLink>
               </span>
               {/* [P1-d] 포지션 표시를 걷어냈다 — 공개 응답에서 `position` 이 빠졌다(D4:
                   관중에게는 등번호와 이름만). 포지션은 팀이 짜 넣은 전술 정보라 전술보드
@@ -160,11 +160,9 @@ function LineupColumn({ title, slots, from }: { title: string; slots: readonly P
  */
 function EventRow({
   event,
-  from,
   secondYellowRed = false,
 }: {
   event: PublicMatchEvent;
-  from?: string;
   /** 이 레드가 같은 선수의 두 번째 옐로를 흡수한 경고 누적 퇴장이면 true — 겹친 카드 한 줄로 그린다. */
   secondYellowRed?: boolean;
 }) {
@@ -179,7 +177,7 @@ function EventRow({
           <span className="tab-num" style={{ color: 'var(--text-caption)', fontSize: 12 }}>{event.jerseyNumber}</span>
         ) : null}
         <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--text-strong)' }}>
-          <ProfileLink href={event.profileHref} from={from}>
+          <ProfileLink href={event.profileHref}>
             {presentGameEventParticipantName(event.type, event.participantName)}
           </ProfileLink>
         </span>
@@ -188,7 +186,7 @@ function EventRow({
         <span style={{ fontSize: 'var(--font-size-caption)', color: 'var(--text-caption)' }}>
           도움 ·{' '}
           {assist.jerseyNumber !== null ? <span className="tab-num">{assist.jerseyNumber} </span> : null}
-          <ProfileLink href={assist.profileHref} from={from}>{presentParticipantName(assist.participantName)}</ProfileLink>
+          <ProfileLink href={assist.profileHref}>{presentParticipantName(assist.participantName)}</ProfileLink>
         </span>
       ) : null}
     </span>
@@ -258,13 +256,11 @@ function EventsSection({
   events,
   isStatusOnly,
   isForfeit,
-  from,
   periodCount,
 }: {
   events: readonly PublicMatchEvent[];
   isStatusOnly: boolean;
   isForfeit: boolean;
-  from?: string;
   periodCount?: number | null;
 }) {
   if (events.length === 0) {
@@ -302,10 +298,20 @@ function EventsSection({
   }
   const periodNumbers = Array.from(byPeriod.keys()).sort((a, b) => a - b);
 
-  // 단판은 구간이 하나다 — 시간대 없는 기록도 "기타"로 떼지 않고 목록 끝에 합친다.
+  // 단판은 정규 구간이 하나다 — 시간대 없는 기록도 "기타"로 떼지 않고 목록 끝에 합친다.
   // 가를 구간이 없으니 머리말 글자는 그리지 않고 선만 둔다(`hideLabel`) — 이름은 스크린리더용 그룹 이름으로만 남는다.
+  // 연장 구간(둘째 이후)은 정규 구간과 가를 이유가 있으니 이름을 단 구간으로 따로 둔다.
+  const singleRegularEvents = [...periodNumbers.filter((period) => period < 2).flatMap((period) => byPeriod.get(period)!), ...unknownPeriodEvents];
+  const singleExtraGroups = periodNumbers
+    .filter((period) => period >= 2)
+    .map((period) => ({ id: `match-events-period-${period}`, label: periodLabel(period, periodCount), events: byPeriod.get(period)! }));
   const groups: Array<{ id: string; label: string; hideLabel?: boolean; events: readonly PublicMatchEvent[] }> = isSinglePeriod(periodCount)
-    ? [{ id: 'match-events-single', label: SINGLE_PERIOD_HEADING, hideLabel: true, events: [...periodNumbers.flatMap((period) => byPeriod.get(period)!), ...unknownPeriodEvents] }]
+    ? [
+        ...(singleRegularEvents.length > 0 || singleExtraGroups.length === 0
+          ? [{ id: 'match-events-single', label: SINGLE_PERIOD_HEADING, hideLabel: true, events: singleRegularEvents }]
+          : []),
+        ...singleExtraGroups,
+      ]
     : [
         ...periodNumbers.map((period) => ({ id: `match-events-period-${period}`, label: periodLabel(period), events: byPeriod.get(period)! })),
         ...(unknownPeriodEvents.length > 0 ? [{ id: 'match-events-period-unknown', label: '기타', events: unknownPeriodEvents }] : []),
@@ -332,7 +338,6 @@ function EventsSection({
                 <EventRow
                   key={`${event.type}-${event.sideId}-${group.id}-${index}`}
                   event={event}
-                  from={from}
                   secondYellowRed={secondYellowRed.yellowOfRed.has(event)}
                 />
               ))}
@@ -418,15 +423,16 @@ function HistorySection({
 
 export function MatchDetailContent({
   data,
-  from,
   afterHeader,
+  headerAction,
   showInlineStatus = true,
   placeBadge,
 }: {
   data: PublicMatchDetail;
-  from?: string;
   /** 헤더(스코어 카드) 바로 아래 자리 — 참가팀 전용 카드(우리 팀 출전)가 쓴다. */
   afterHeader?: ReactNode;
+  /** 헤더 제목 우측 보조 액션(예: 전광판 「전체 화면 보기」). */
+  headerAction?: ReactNode;
   /** false 면 일시 줄의 " · 예정" 을 뺀다 — 화면 위에 경기 상태 칩이 이미 있을 때(리그 경기 상세). */
   showInlineStatus?: boolean;
   /** 장소 카드 안에 붙는 보조 표식(예: 리그 "이 경기만 장소가 달라요"). */
@@ -437,16 +443,19 @@ export function MatchDetailContent({
   return (
     <div style={{ padding: '16px 20px 40px', display: 'flex', flexDirection: 'column', gap: 20 }}>
       <header>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
           <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-caption)' }}>
             {data.displayTitle || competitionMatchLabel({ groupName: data.groupName, round: data.round, legNumber: data.legNumber })}
           </span>
-          <ResultStateBadge state={data.resultState} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ResultStateBadge state={data.resultState} />
+            {headerAction}
+          </div>
         </div>
         <Card pad={16}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <span style={{ flex: 1, minWidth: 0, wordBreak: 'keep-all', overflowWrap: 'anywhere', textAlign: 'right', fontSize: 16, fontWeight: 700, color: 'var(--text-strong)' }}>
-              <SideName side={data.home} from={from} />
+              <SideName side={data.home} />
             </span>
             <span
               className="tab-num"
@@ -464,9 +473,18 @@ export function MatchDetailContent({
               {formatScoreline(data.score, data.scoreStatus)}
             </span>
             <span style={{ flex: 1, minWidth: 0, wordBreak: 'keep-all', overflowWrap: 'anywhere', textAlign: 'left', fontSize: 16, fontWeight: 700, color: 'var(--text-strong)' }}>
-              <SideName side={data.away} from={from} />
+              <SideName side={data.away} />
             </span>
           </div>
+          {/* 팀 파울 — 진행 중인 경기에서만(서버가 끝난 경기엔 값을 싣지 않는다). 팀 이름 바로 아래에 같은 열 폭으로 놓는다. */}
+          {data.status === 'live' && data.teamFouls ? (
+            <PublicTeamFoulsRow
+              teamFouls={data.teamFouls}
+              periodCount={data.periodCount}
+              homeName={sideLabel(data.home)}
+              awayName={sideLabel(data.away)}
+            />
+          ) : null}
           {/* 스코어 아래 보조 표기 — 승부차기가 없으면 렌더 없음. */}
           <PenaltyScoreline score={data.score} scoreStatus={data.scoreStatus} fontSize="var(--font-size-caption)" />
           {data.visibilityMode === 'official_only' && data.resultState === 'pending' ? (
@@ -514,6 +532,7 @@ export function MatchDetailContent({
               periodBreak={data.periodBreak}
               periodCount={data.periodCount}
               periodMinutes={data.periodMinutes}
+              endedPeriods={data.endedPeriods}
               homeName={sideLabel(data.home)}
               awayName={sideLabel(data.away)}
             />
@@ -560,7 +579,7 @@ export function MatchDetailContent({
         <Card pad={16}>
           <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-caption)', marginBottom: 4 }}>MVP</div>
           <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-strong)' }}>
-            <ProfileLink href={data.mvp.profileHref} from={from}>{presentParticipantName(data.mvp.displayName)}</ProfileLink>
+            <ProfileLink href={data.mvp.profileHref}>{presentParticipantName(data.mvp.displayName)}</ProfileLink>
           </div>
         </Card>
       ) : null}
@@ -575,8 +594,8 @@ export function MatchDetailContent({
           <h3 className="tm-hub-section-title" style={{ marginBottom: 12 }}>라인업</h3>
           <Card pad={16}>
             <div style={{ display: 'flex', gap: 20 }}>
-              <LineupColumn title={sideLabel(data.home)} slots={data.lineup.home} from={from} />
-              <LineupColumn title={sideLabel(data.away)} slots={data.lineup.away} from={from} />
+              <LineupColumn title={sideLabel(data.home)} slots={data.lineup.home} />
+              <LineupColumn title={sideLabel(data.away)} slots={data.lineup.away} />
             </div>
           </Card>
         </section>
@@ -591,7 +610,6 @@ export function MatchDetailContent({
             events={data.events}
             isStatusOnly={isStatusOnly}
             isForfeit={toDisplayableOutcomeReason(data.outcome?.reason) === 'FORFEIT'}
-            from={from}
             periodCount={data.periodCount}
           />
         </Card>
@@ -610,11 +628,7 @@ export function MatchDetailContent({
 
       {data.nextMatch ? (
         <Link
-          href={
-            from
-              ? withFromPath(`/tournaments/${data.tournamentId}/matches/${data.nextMatch.fixtureId}`, from)
-              : `/tournaments/${data.tournamentId}/matches/${data.nextMatch.fixtureId}`
-          }
+          href={`/tournaments/${data.tournamentId}/matches/${data.nextMatch.fixtureId}`}
           className="tm-pressable"
           style={{ textDecoration: 'none' }}
         >

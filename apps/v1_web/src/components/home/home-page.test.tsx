@@ -1,7 +1,9 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HomePageView } from './home-page';
+import { getIdleWeather } from './home-client-model';
+import { getHomeViewModel } from './home.view-model';
 import type { V1TeamMatch, V1TournamentListItem } from '@/types/api';
 import type { HomeMatchCard, HomeViewModel } from './home.types';
 
@@ -21,6 +23,30 @@ const useV1AllTournamentsMock = vi.hoisted(() =>
 const useV1TournamentsMock = vi.hoisted(() =>
   vi.fn(() => ({ data: { items: [] as V1TournamentListItem[] }, isPending: false, isError: false })),
 );
+// 옆 "진행 중인 대회" 위젯은 진행 중(in_progress) 대회 앞 4개를 따로 받는다(리그 추천의 kind=league 조회와 다른 요청).
+const sidebarTournamentsMock = vi.hoisted(() =>
+  vi.fn((_params?: { status?: string; limit?: number }) => ({ data: { items: [] as V1TournamentListItem[] }, isPending: false, isError: false, isLoading: false })),
+);
+const leaguesMock = vi.hoisted(() => {
+  const items = [
+    {
+      leagueId: 'league-1',
+      title: '테스트 리그',
+      state: 'active',
+      startsOn: '2026-09-01',
+      endsOn: '2026-11-01',
+      sport: { sportId: 's1', code: 'futsal', name: '풋살' },
+      region: { regionId: 'r1', name: '서울' },
+      seriesId: null,
+      tier: null,
+      tierLabel: null,
+      seasonNo: null,
+      seriesTitle: null,
+      teamCount: 2,
+    },
+  ];
+  return vi.fn(() => ({ data: { items }, isPending: false, isLoading: false, isError: false, refetch: vi.fn() }));
+});
 const useV1TeamMatchesMock = vi.hoisted(() =>
   vi.fn(() => ({ data: { items: [] as V1TeamMatch[] }, isPending: false, isError: false })),
 );
@@ -43,32 +69,10 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
     useV1PendingTournamentReviews: reviewMocks.tournamentPending,
     useV1Reviews: reviewMocks.eventPending,
     useV1AllTournaments: useV1AllTournamentsMock,
-    useV1Tournaments: useV1TournamentsMock,
+    useV1Tournaments: (params?: { kind?: string; status?: string; limit?: number }) =>
+      (params?.kind === 'league' ? useV1TournamentsMock() : sidebarTournamentsMock(params)),
     useV1TeamMatches: useV1TeamMatchesMock,
-    useV1LeagueMatches: () => ({
-      data: {
-        items: [
-          {
-            leagueId: 'league-1',
-            title: '테스트 리그',
-            state: 'active',
-            startsOn: '2026-09-01',
-            endsOn: '2026-11-01',
-            sport: { sportId: 's1', code: 'futsal', name: '풋살' },
-            region: { regionId: 'r1', name: '서울' },
-            seriesId: null,
-            tier: null,
-            tierLabel: null,
-            seasonNo: null,
-            seriesTitle: null,
-            teamCount: 2,
-          },
-        ],
-      },
-      isLoading: false,
-      isError: false,
-      refetch: vi.fn(),
-    }),
+    useV1LeagueMatches: () => leaguesMock(),
     useV1LineupTodos: () => ({ data: { items: [] }, isPending: false, isError: false, refetch: vi.fn() }),
   };
 });
@@ -115,7 +119,7 @@ function buildModel(overrides: Partial<HomeViewModel> = {}): HomeViewModel {
     popup: null,
     notices: [],
     bannerDecision: { showPhoneVerify: false, nudge: 'recordConsent', deferred: [] },
-    recordConsentNudge: { pendingCount: 2, mentionsRanking: false, saving: false, onGrant: vi.fn(), onDismiss: vi.fn() },
+    recordConsentNudge: { pendingCount: 2, mentionsRanking: false, saving: false, granting: false, onGrant: vi.fn(), onDecline: vi.fn(), onDismiss: vi.fn() },
     ...overrides,
   };
 }
@@ -164,42 +168,39 @@ describe('HomePageView — 오늘의 추천에 리그·팀매치', () => {
 
     render(<HomePageView model={buildModel()} />);
 
-    expect(screen.getByRole('link', { name: /리그 league-soon/ })).toHaveAttribute('href', '/tournaments/league-soon?from=%2Fhome');
+    expect(screen.getByRole('link', { name: /리그 league-soon/ })).toHaveAttribute('href', '/tournaments/league-soon');
     expect(screen.queryByRole('link', { name: /리그 league-later/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /리그 league-closed/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /토요일 친선전/ })).toHaveAttribute('href', '/team-matches/tm-1?from=%2Fhome');
+    expect(screen.getByRole('link', { name: /토요일 친선전/ })).toHaveAttribute('href', '/team-matches/tm-1');
     expect(screen.getByText('마포 풋살장 · FC 번개')).toBeInTheDocument();
-    // 홈 방문자마다 팀매치 목록을 15초마다 다시 받지 않는다.
-    expect(useV1TeamMatchesMock).toHaveBeenCalledWith(
-      { status: 'recruiting', kind: 'friendly', sort: 'recommended', limit: 1 },
-      { refetchInterval: false },
-    );
+    // 홈 방문자마다 팀매치 목록을 15초마다 다시 받지 않는다 — 폴링을 켜는 옵션 없이 부른다(훅 기본값이 꺼짐).
+    expect(useV1TeamMatchesMock).toHaveBeenCalledWith({ status: 'recruiting', kind: 'friendly', sort: 'recommended', limit: 1 });
   });
 });
 
-describe('HomePageView back-navigation from=/home', () => {
-  it('carries from=/home on the featured match card link', () => {
+describe('HomePageView 상세 링크는 돌아올 곳 꼬리 없이 주소 하나다', () => {
+  it('keeps the featured match card link clean', () => {
     render(<HomePageView model={buildModel()} />);
     const link = screen.getByRole('link', { name: /매치 featured-1/ });
-    expect(link).toHaveAttribute('href', '/matches/featured-1?from=%2Fhome');
+    expect(link).toHaveAttribute('href', '/matches/featured-1');
   });
 
-  it('carries from=/home on the recommended match rail link', () => {
+  it('keeps the recommended match rail link clean', () => {
     render(<HomePageView model={buildModel()} />);
     const link = screen.getByRole('link', { name: /매치 rec-1/ });
-    expect(link).toHaveAttribute('href', '/matches/rec-1?from=%2Fhome');
+    expect(link).toHaveAttribute('href', '/matches/rec-1');
   });
 
-  it('carries from=/home on the sidebar league card link', () => {
+  it('keeps the sidebar league card link clean', () => {
     render(<HomePageView model={buildModel()} />);
     const link = screen.getByRole('link', { name: /정규 리그 상세 보기 — 테스트 리그/ });
-    expect(link).toHaveAttribute('href', '/tournaments/league-1?from=%2Fhome');
+    expect(link).toHaveAttribute('href', '/tournaments/league-1');
   });
 
-  it('carries from=/home on the record-consent nudge "어떤 기록인지 보기" link', () => {
+  it('keeps the record-consent nudge "어떤 기록인지 보기" link clean', () => {
     render(<HomePageView model={buildModel()} />);
     const link = screen.getByRole('link', { name: '어떤 기록인지 보기' });
-    expect(link).toHaveAttribute('href', '/my/settings/record-consent?from=%2Fhome');
+    expect(link).toHaveAttribute('href', '/my/settings/record-consent');
   });
 
   it('shows the latest pending record in the record-consent nudge, and only promises what the user will actually get', () => {
@@ -209,7 +210,7 @@ describe('HomePageView back-navigation from=/home', () => {
       matchup: '마포 FC vs 합정 유나이티드',
       stats: '내 기록 · 1골 · 1도움',
     };
-    const nudge = { pendingCount: 2, saving: false, onGrant: vi.fn(), onDismiss: vi.fn() };
+    const nudge = { pendingCount: 2, saving: false, granting: false, onGrant: vi.fn(), onDecline: vi.fn(), onDismiss: vi.fn() };
     const { rerender } = render(
       <HomePageView model={buildModel({ recordConsentNudge: { ...nudge, latestRecord, mentionsRanking: true } })} />,
     );
@@ -229,15 +230,62 @@ describe('HomePageView back-navigation from=/home', () => {
     expect(screen.getByRole('button', { name: '공개하기' })).toBeInTheDocument();
   });
 
-  it('regression: does not omit from= when navigating away from home', () => {
-    render(<HomePageView model={buildModel()} />);
-    const link = screen.getByRole('link', { name: /매치 featured-1/ });
-    expect(link.getAttribute('href')).not.toBe('/matches/featured-1');
+  it('공개 저장이 실패하면 배너 안에 오류를 알리고, 다시 누를 수 있게 둔다', () => {
+    const nudge = { pendingCount: 2, mentionsRanking: false, saving: false, granting: false, onGrant: vi.fn(), onDecline: vi.fn(), onDismiss: vi.fn() };
+    const { rerender } = render(<HomePageView model={buildModel({ recordConsentNudge: nudge })} />);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    rerender(
+      <HomePageView
+        model={buildModel({ recordConsentNudge: { ...nudge, errorMessage: '공개하지 못했어요. 잠시 후 다시 시도해 주세요.' } })}
+      />,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent('공개하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    expect(screen.getByRole('button', { name: '공개하기' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '공개하지 않을래요' })).toBeEnabled();
   });
 
-  it('carries from=/home on the sidebar tournament widget link', () => {
-    useV1AllTournamentsMock.mockReturnValueOnce({
-      data: [
+  it('「공개하지 않을래요」는 X(이번만 넘기기)와 다른 동작을 부르고, 저장 중에는 두 버튼이 눌리지 않으며, 실패하면 배너 안에 알린다', () => {
+    const onDecline = vi.fn();
+    const onDismiss = vi.fn();
+    const onGrant = vi.fn();
+    const nudge = { pendingCount: 2, mentionsRanking: false, saving: false, granting: false, onGrant, onDecline, onDismiss };
+    const { rerender } = render(<HomePageView model={buildModel({ recordConsentNudge: nudge })} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '공개하지 않을래요' }));
+    expect(onDecline).toHaveBeenCalledTimes(1);
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(onGrant).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '경기 기록 공개 안내 닫기' }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(onDecline).toHaveBeenCalledTimes(1);
+
+    // 거절을 저장하는 동안에도 공개하기 글자는 그대로다 — 공개하기를 누른 적이 없다.
+    rerender(<HomePageView model={buildModel({ recordConsentNudge: { ...nudge, saving: true } })} />);
+    expect(screen.getByRole('button', { name: '공개하지 않을래요' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '공개하기' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '적용 중' })).not.toBeInTheDocument();
+
+    // 공개하기를 저장하는 동안에만 「적용 중」이다.
+    rerender(<HomePageView model={buildModel({ recordConsentNudge: { ...nudge, saving: true, granting: true } })} />);
+    expect(screen.getByRole('button', { name: '적용 중' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '공개하지 않을래요' })).toBeDisabled();
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    rerender(
+      <HomePageView
+        model={buildModel({ recordConsentNudge: { ...nudge, errorMessage: '공개 안 함을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.' } })}
+      />,
+    );
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('공개 안 함을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    expect(screen.getByRole('button', { name: '공개하지 않을래요' })).toBeEnabled();
+  });
+
+  it('keeps the sidebar tournament widget link clean', () => {
+    sidebarTournamentsMock.mockReturnValueOnce({
+      data: { items: [
         {
           id: 'tour-1',
           title: '테스트 대회',
@@ -247,17 +295,84 @@ describe('HomePageView back-navigation from=/home', () => {
           confirmedCount: 4,
           teamCount: 8,
         } as V1TournamentListItem,
-      ],
+      ] },
       isPending: false,
       isError: false,
       isLoading: false,
-      refetch: vi.fn(),
     });
 
     render(<HomePageView model={buildModel()} />);
 
     const link = screen.getByRole('link', { name: /테스트 대회/ });
-    expect(link).toHaveAttribute('href', '/tournaments/tour-1?from=%2Fhome');
+    expect(link).toHaveAttribute('href', '/tournaments/tour-1');
+  });
+
+  it('"진행 중인 대회" 위젯은 접수 중이 아니라 진행 중 상태의 대회만 요청한다', () => {
+    sidebarTournamentsMock.mockClear();
+    render(<HomePageView model={buildModel()} />);
+
+    expect(screen.getByText('진행 중인 대회')).toBeInTheDocument();
+    expect(sidebarTournamentsMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'in_progress' }));
+    expect(sidebarTournamentsMock).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'open' }));
+    // 비어 있을 때 문구도 제목과 같은 말이다 — 접수 중 대회가 없다는 안내가 아니다.
+    expect(screen.getByText('지금 진행 중인 대회가 없어요.')).toBeInTheDocument();
+    expect(screen.queryByText('현재 모집 중인 대회가 없어요.')).not.toBeInTheDocument();
+  });
+
+  // isLoading: false 는 서버 렌더에서 쿼리가 아직 돌지 않은 모양이다.
+  it.each([
+    ['아직 받지 못했으면', { isPending: true, isError: false }, '대회 목록을 가져오고 있어요…'],
+    ['받지 못하고 실패했으면', { isPending: false, isError: true }, '대회 목록을 불러오지 못했어요.'],
+  ])('대회 목록을 %s 「없어요」라고 말하지 않는다', (_when, state, text) => {
+    sidebarTournamentsMock.mockReturnValueOnce({ data: { items: [] }, isLoading: false, ...state });
+    render(<HomePageView model={buildModel()} />);
+
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.queryByText('지금 진행 중인 대회가 없어요.')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['아직 받지 못했으면', { isPending: true, isError: false }, '정규 리그 목록을 가져오고 있어요…'],
+    ['받지 못하고 실패했으면', { isPending: false, isError: true }, '정규 리그 목록을 불러오지 못했어요.'],
+    ['받았는데 0건이면', { isPending: false, isError: false }, '현재 진행 중인 정규 리그가 없어요.'],
+  ])('정규 리그 목록을 %s 그 상태 그대로 말한다', (_when, state, text) => {
+    leaguesMock.mockReturnValueOnce({ data: { items: [] }, isLoading: false, refetch: vi.fn(), ...state });
+    render(<HomePageView model={buildModel()} />);
+
+    const widget = screen.getByText('진행 중인 정규 리그').closest('.tm-home-sidebar-notices');
+    expect(widget?.querySelector(':scope > .tm-text-caption')?.textContent).toBe(text);
+  });
+
+  it('홈 응답이 실패하면 공지가 없다고 말하지 않는다', () => {
+    render(<HomePageView model={buildModel({ network: true, retry: vi.fn() })} />);
+
+    expect(screen.getByText('공지사항을 불러오지 못했어요.')).toBeInTheDocument();
+    expect(screen.queryByText('새 공지사항이 없어요.')).not.toBeInTheDocument();
+  });
+});
+
+describe('HomePageView — 대기 중인 신청 부제', () => {
+  const pendingStats = {
+    monthlyActivity: 0,
+    monthlyActivitySub: '대기 중인 신청 2건',
+    mannerScore: '90',
+    mannerScoreSub: '상위 10%',
+    joined: 0,
+    trustState: 'ok',
+    pending: '대기 중인 신청 2건',
+  };
+
+  it('링크가 있으면 부제를 눌러 신청·참여 매치(개인 매치)로 간다', () => {
+    render(<HomePageView model={buildModel({ stats: pendingStats, pendingApplicationsHref: '/my/matches/joined?type=personal' })} />);
+
+    expect(screen.getByRole('link', { name: '대기 중인 신청 2건' })).toHaveAttribute('href', '/my/matches/joined?type=personal');
+  });
+
+  it('대기 중인 신청이 없을 때의 부제는 링크가 아니라 글자만이다', () => {
+    render(<HomePageView model={buildModel({ stats: { ...pendingStats, monthlyActivitySub: '매치·팀 경기·대회 합산' } })} />);
+
+    expect(screen.getByText('매치·팀 경기·대회 합산')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '매치·팀 경기·대회 합산' })).not.toBeInTheDocument();
   });
 });
 
@@ -324,7 +439,7 @@ describe('HomePageView — 팀 초대·가입 신청 유도 배너 (Task 180 G7)
     );
     expect(screen.getByText('팀 초대 2건이 와 있어요')).toBeInTheDocument();
     expect(screen.getByText('한강 FC 외 1팀에서 초대했어요')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '팀 초대 2건이 와 있어요 — 확인하기' })).toHaveAttribute('href', '/my/invitations?from=%2Fhome');
+    expect(screen.getByRole('link', { name: '팀 초대 2건이 와 있어요 — 확인하기' })).toHaveAttribute('href', '/my/invitations');
 
     rerender(
       <HomePageView model={buildModel({ teamActivity, bannerDecision: { showPhoneVerify: false, nudge: 'joinRequests', deferred: [] } })} />,
@@ -332,7 +447,7 @@ describe('HomePageView — 팀 초대·가입 신청 유도 배너 (Task 180 G7)
     expect(screen.getByText('망원 FS 외 1팀 · 응답을 기다려요')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '가입 신청 4건이 기다려요 — 확인하기' })).toHaveAttribute(
       'href',
-      '/teams/team-m2/members?from=%2Fhome',
+      '/teams/team-m2/members',
     );
     expect(screen.queryByText('팀 초대 2건이 와 있어요')).not.toBeInTheDocument();
   });
@@ -570,7 +685,7 @@ describe('HomePageView — 남은 후기는 다음 경기와 같은 주 버튼�
     const slot = container.querySelector<HTMLElement>('.tm-home-banner-slot');
     if (!slot) throw new Error('배너 자리를 찾지 못했어요.');
 
-    expect(within(slot).getByRole('link', { name: '대회 후기 쓰기' })).toHaveAttribute('href', '/tournaments/tour-1/awards?from=%2Fhome');
+    expect(within(slot).getByRole('link', { name: '대회 후기 쓰기' })).toHaveAttribute('href', '/tournaments/tour-1/awards');
     expect(primaryLabels(slot)).toEqual(['이번 경기 출전 관리']);
   });
 
@@ -581,8 +696,105 @@ describe('HomePageView — 남은 후기는 다음 경기와 같은 주 버튼�
     const slot = container.querySelector<HTMLElement>('.tm-home-banner-slot');
     if (!slot) throw new Error('배너 자리를 찾지 못했어요.');
 
-    expect(within(slot).getByRole('link', { name: '경기 후기 3건 쓰기' })).toHaveAttribute('href', '/my/reviews?from=%2Fhome');
+    expect(within(slot).getByRole('link', { name: '경기 후기 쓰기' })).toHaveAttribute('href', '/my/reviews');
     expect(within(slot).getByRole('link', { name: '대회 후기 쓰기' })).toBeInTheDocument();
     expect(primaryLabels(slot)).toEqual(['이번 경기 출전 관리']);
+  });
+});
+
+describe('HomePageView — 날씨 띠는 상태만 말하고 좌표 고지는 ⓘ 안에 둔다', () => {
+  const promptNotice = '버튼을 누르면 권한을 요청하고 Teameet와 날씨·지역 확인 제공처에 좌표를 1회 전송해요.';
+  const grantedNotice = '버튼을 누를 때만 Teameet와 날씨·지역 확인 제공처에 좌표를 1회 전송해요.';
+  const renderWeather = (overrides: Partial<HomeViewModel>) => {
+    const { container } = render(<HomePageView model={buildModel({ refreshWeather: vi.fn(), ...overrides })} />);
+    const wrap = container.querySelector<HTMLElement>('.tm-home-sidebar-weather-wrap');
+    if (!wrap) throw new Error('날씨 영역을 찾지 못했어요.');
+    return wrap;
+  };
+
+  it('위치를 묻기 전: 제목 아래 설명이 없고 띠 한 줄만 있다. ⓘ 를 눌러야 고지가 보인다', () => {
+    const wrap = renderWeather({ weather: getIdleWeather('prompt'), weatherPermission: 'prompt' });
+
+    expect(wrap.querySelector('.tm-home-weather-head .tm-text-caption')).toBeNull();
+    expect(wrap.querySelector('.tm-weather-strip')).toHaveTextContent(/^↻ 누르면 날씨가 떠요 · 좌표 1회 전송$/);
+    expect(within(wrap).queryByText(promptNotice)).toBeNull();
+
+    fireEvent.click(within(wrap).getByRole('button', { name: '자세히 보기' }));
+    expect(within(wrap).getByText(promptNotice)).toBeInTheDocument();
+  });
+
+  it('위치를 허용한 뒤: "권한은 허용되어 있어요" 없이 같은 고지가 ⓘ 안에 남는다', () => {
+    const wrap = renderWeather({ weather: getIdleWeather('granted'), weatherPermission: 'granted' });
+
+    expect(wrap.querySelector('.tm-home-weather-head .tm-text-caption')).toBeNull();
+    expect(wrap).not.toHaveTextContent('권한은 허용되어 있어요');
+
+    fireEvent.click(within(wrap).getByRole('button', { name: '자세히 보기' }));
+    expect(within(wrap).getByText(grantedNotice)).toBeInTheDocument();
+  });
+
+  it('위치 꺼짐: 풀이는 제목 아래에 남고 띠는 상태만 짧게 말한다. 좌표를 보내지 않으니 ⓘ 는 없다', () => {
+    const wrap = renderWeather({ weather: getIdleWeather('denied'), weatherPermission: 'denied' });
+
+    expect(wrap.querySelector('.tm-home-weather-head .tm-text-caption')).toHaveTextContent('브라우저 설정에서 위치를 허용한 뒤 다시 확인해 주세요.');
+    expect(wrap.querySelector('.tm-weather-strip')).toHaveTextContent(/^위치가 꺼져 있어요$/);
+    expect(within(wrap).queryByRole('button', { name: '자세히 보기' })).toBeNull();
+  });
+
+  it('값이 없는 상태에서는 "-°"·"정보 없음"을 어느 줄에도 그리지 않는다', () => {
+    const states = ['prompt', 'granted', 'denied', 'unsupported'] as const;
+    for (const permission of states) {
+      const wrap = renderWeather({ weather: getIdleWeather(permission), weatherPermission: permission });
+      expect(wrap).not.toHaveTextContent('-°');
+      expect(wrap).not.toHaveTextContent('정보 없음');
+      expect(wrap.querySelector('.tm-weather-strip .tm-text-micro')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('날씨를 받은 뒤에는 값 줄이 있고 위치 허용 상태 고지는 그대로 ⓘ 에 있다', () => {
+    const wrap = renderWeather({ weatherPermission: 'granted' });
+
+    expect(wrap.querySelector('.tm-weather-strip')).toHaveTextContent('서울 20° · 맑음');
+    expect(wrap.querySelector('.tm-weather-strip .tm-text-micro')).toHaveTextContent('체감 20° · 바람 2m/s');
+    expect(within(wrap).getByRole('button', { name: '자세히 보기' })).toBeInTheDocument();
+  });
+});
+
+describe('HomePageView — 제목·이름이 이미 말하는 보조 문구를 되풀이하지 않는다', () => {
+  it('바로가기 4개는 이름만 있고, 쓸 수 없을 때만 이유를 아래에 적는다', () => {
+    const quickActions = [
+      ...getHomeViewModel().quickActions.slice(0, 3),
+      { key: 'my_team' as const, label: '나의 팀', sub: '팀에 가입한 뒤 이용할 수 있어요', disabled: true, color: 'var(--grey500)' },
+    ];
+    const { container } = render(<HomePageView model={buildModel({ quickActions })} />);
+    const tiles = [...container.querySelectorAll('.tm-quick-action')].map((tile) => tile.textContent);
+
+    expect(tiles).toEqual(['팀매치', '매치', '팀', '나의 팀팀에 가입한 뒤 이용할 수 있어요']);
+  });
+
+  it('오늘의 추천 제목 아래에 부제가 없다', () => {
+    const { container } = render(<HomePageView model={buildModel()} />);
+    const block = container.querySelector<HTMLElement>('.tm-home-featured-block .tm-section-title');
+    if (!block) throw new Error('오늘의 추천 제목을 찾지 못했어요.');
+
+    expect(block).toHaveTextContent(/^오늘의 추천$/);
+  });
+
+  it('활동 정보 안내는 필요한 것만 말하고, 팀이 없는 새 가입자 카드는 개인 매치 한 줄만 보탠다', () => {
+    const { container } = render(
+      <HomePageView
+        model={buildModel({
+          activityProfileNudge: { onEnter: vi.fn() },
+          teamActivity: { hasTeam: false, nextGame: null, pendingInvitations: null, pendingJoinRequests: null },
+        })}
+      />,
+    );
+
+    expect(screen.getByText('이름·생년월일·휴대폰 인증이 필요해요.')).toBeInTheDocument();
+    expect(container).not.toHaveTextContent('팀 만들기·참가 신청 전에');
+    const starter = screen.getByRole('region', { name: '먼저 해 볼 일' });
+    expect(within(starter).getByText('팀 없이도 개인 매치는 바로 할 수 있어요.')).toBeInTheDocument();
+    expect(starter).not.toHaveTextContent('팀을 만들거나 내 지역 팀을 찾아보세요');
   });
 });

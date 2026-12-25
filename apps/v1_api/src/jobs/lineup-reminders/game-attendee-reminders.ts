@@ -2,9 +2,10 @@ import { V1GameLineupState, type Prisma, type V1NotificationTargetType } from '@
 import { formatKstMonthDayTime, formatKstTime } from '../../common/kst-datetime';
 import { loadCompetitionRosterBase, loadGameRoster, type GameRosterPreload } from '../../games/roster/game-roster-loader';
 import { notificationCopyFor } from '../../notifications/notifications.service';
+import type { AlimtalkRequest } from '../../notifications/alimtalk/alimtalk-request';
 import { loadTeamCompetitionGameOrder } from '../../tournaments/discipline/team-game-order';
 import { isQuietHour, kstMidnight } from '../../common/quiet-hours';
-import { NOT_IN_HELD_LEAGUE_WHERE } from '../../league-matches/league-hold';
+import { LIVE_COMPETITION_TEAM_MATCH_WHERE } from '../../common/competition/competition-visibility';
 
 type Tx = Prisma.TransactionClient;
 
@@ -24,6 +25,7 @@ export interface ReminderGameSide {
   /** 리그면 leagueId, 대회면 tournamentId, 친선은 null. */
   readonly competitionId: string | null;
   readonly startAt: Date;
+  readonly teamName: string;
   readonly opponentName: string;
   readonly placeName: string | null;
 }
@@ -46,6 +48,8 @@ export interface ReminderRow {
   readonly body: string;
   readonly deepLink: string | null;
   readonly businessKey: string;
+  /** Sent instead of the push when it reaches no device (day-before and schedule notices only). */
+  readonly alimtalk?: AlimtalkRequest;
 }
 
 /**
@@ -61,8 +65,8 @@ export async function loadReminderGameSides(tx: Tx, startAt: Prisma.DateTimeNull
       hostTeamId: { not: null },
       approvedApplicantTeamId: { not: null },
       game: { isNot: null },
-      // 보류 리그의 경기는 전날·킥오프 알림을 보내지 않는다(league-hold.ts).
-      AND: [NOT_IN_HELD_LEAGUE_WHERE],
+      // 삭제·보류된 대회·리그의 경기는 전날·킥오프 알림을 보내지 않는다. 예약 행은 남기고 발화 때 거른다.
+      AND: [LIVE_COMPETITION_TEAM_MATCH_WHERE],
     },
     select: {
       id: true,
@@ -84,8 +88,9 @@ export async function loadReminderGameSides(tx: Tx, startAt: Prisma.DateTimeNull
     const kind: ReminderGameKind = match.leagueId !== null ? 'LEAGUE' : match.tournamentId !== null ? 'TOURNAMENT' : 'FRIENDLY';
     for (const side of match.game.sides) {
       if (side.teamId === null) continue;
-      const opponent = side.teamId === match.hostTeamId ? match.approvedApplicantTeam : match.hostTeam;
-      if (opponent === null) continue;
+      const [own, opponent] =
+        side.teamId === match.hostTeamId ? [match.hostTeam, match.approvedApplicantTeam] : [match.approvedApplicantTeam, match.hostTeam];
+      if (own === null || opponent === null) continue;
       sides.push({
         teamMatchId: match.id,
         gameId: match.game.id,
@@ -94,6 +99,7 @@ export async function loadReminderGameSides(tx: Tx, startAt: Prisma.DateTimeNull
         kind,
         competitionId: match.leagueId ?? match.tournamentId,
         startAt: match.startAt,
+        teamName: own.name,
         opponentName: opponent.name,
         placeName: match.placeName,
       });
@@ -231,7 +237,7 @@ export function buildKickoffReminderRows(side: ReminderGameSide, audience: SideA
 export function buildDayBeforeAttendeeRows(side: ReminderGameSide, audience: SideAudience): ReminderRow[] {
   if (audience.attendeeUserIds === null) return [];
   const { targetType, targetId } = reminderTarget(side);
-  const copy = notificationCopyFor('game_day_before_reminder', targetType, targetId);
+  const copy = notificationCopyFor('game_day_before_reminder', targetType, targetId, { matchup: matchup(side) });
   const alreadyNotified = side.kind === 'FRIENDLY' ? new Set<string>() : audience.managerUserIds;
   return [...audience.attendeeUserIds]
     .filter((userId) => !alreadyNotified.has(userId))
@@ -240,9 +246,16 @@ export function buildDayBeforeAttendeeRows(side: ReminderGameSide, audience: Sid
       targetType,
       targetId,
       title: `${formatKstMonthDayTime(side.startAt)} ${copy.title}`,
-      body: `${matchup(side)}. ${copy.defaultBody}`,
+      body: copy.defaultBody,
       deepLink: copy.deepLink,
       businessKey: `game-day-before:${side.gameId}:${side.startAt.getTime()}:${userId}`,
+      alimtalk: {
+        template: 'day_before',
+        prefField: 'teamMatchEnabled',
+        match: `${side.teamName} vs ${side.opponentName}`,
+        when: formatKstMonthDayTime(side.startAt),
+        place: side.placeName,
+      },
     }));
 }
 

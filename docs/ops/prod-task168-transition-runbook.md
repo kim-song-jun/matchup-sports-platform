@@ -397,7 +397,7 @@ WHERE onboarding_status = 'social_profile_deferred';
 
 - **점검 페이지가 없다.** Stage A~B 사이 API 오류 구간에 사용자는 우리가 만든 안내 화면이
   아니라 일반적인 API 오류(502/503 등)를 그대로 본다. `docs/ops/maintenance-mode.md` 의
-  ALB 고정응답 점검 페이지는 이 전환 절차에 아직 연결돼 있지 않다 — 필요하면 이 문서 범위
+  nginx 점검 모드는 이 전환 절차에 아직 연결돼 있지 않다 — 필요하면 이 문서 범위
   밖의 별도 UI 작업(3안 브레인스토밍 절차 포함)으로 처리한다.
 - **호스트의 `sudo docker ... --env-file <(...)` 는 동작하지 않는다(2026-09-27 SSM 실측).**
   `sudo` 가 프로세스 치환 파일서술자를 exec 전에 닫아버려("open /dev/fd/N: no such file or

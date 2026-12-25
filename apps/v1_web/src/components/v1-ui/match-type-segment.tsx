@@ -1,4 +1,5 @@
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
+import { gaClick } from '@/lib/click-analytics';
 
 type MatchType = 'personal' | 'team';
 
@@ -25,8 +26,8 @@ export function MatchTypeSegment({ active }: MatchTypeSegmentProps) {
   return (
     <SegmentedTabs
       items={[
-        { id: 'team', label: '팀', href: '/team-matches' },
-        { id: 'personal', label: '개인', href: '/matches' },
+        { id: 'team', label: '팀', href: '/team-matches', tracking: gaClick('match_type_segment', { option: 'team' }) },
+        { id: 'personal', label: '개인', href: '/matches', tracking: gaClick('match_type_segment', { option: 'personal' }) },
       ]}
       activeId={active}
       ariaLabel="매치 유형"

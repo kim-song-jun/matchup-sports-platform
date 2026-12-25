@@ -23,6 +23,7 @@ async function setup(overrides: Partial<V1TeamSchedule> = {}) {
     timezone: createDto.timezone, capacity: null, rsvpDeadlineAt: null,
     visibility: V1ScheduleVisibility.TEAM, state: V1ScheduleState.SCHEDULED, version: 0,
     cancelReason: null, createdAt: new Date('2026-10-01T00:00:00Z'), updatedAt: new Date('2026-10-01T00:00:00Z'),
+    placeName: null, placeAddress: null, placeLatitude: null, placeLongitude: null, placeProvider: null, placeProviderId: null,
     ...overrides,
   };
   const tx = {
@@ -32,7 +33,9 @@ async function setup(overrides: Partial<V1TeamSchedule> = {}) {
       create: jest.fn().mockResolvedValue(schedule),
       findUniqueOrThrow: jest.fn().mockResolvedValue(schedule),
     },
-    v1OutboxEvent: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    // 팀 내 경기(자체전)가 쓰는 일정인지 보는 가드 — 이 스펙의 일정은 어느 자체전과도 묶여 있지 않다.
+    v1TeamInternalMatch: { findUnique: jest.fn().mockResolvedValue(null) },
+    v1OutboxEvent: { createMany: jest.fn().mockResolvedValue({ count: 1 }), findMany: jest.fn().mockResolvedValue([]) },
     v1IdempotencyRecord: {
       findUnique: jest.fn().mockResolvedValue(null),
       create: jest.fn().mockResolvedValue({ id: 'record-1' }),
@@ -229,5 +232,133 @@ describe('TeamSchedulesService date order', () => {
     expect(response).toEqual({ id: 'schedule-1', version: 0, replayed: true });
     expect(tx.$queryRaw).not.toHaveBeenCalled();
     expectNoDataWrites(tx);
+  });
+});
+
+describe('TeamSchedulesService capacity guard', () => {
+  it('rejects lowering capacity below the GOING count with a coded Korean message and the counts the web shows', async () => {
+    // Given a capacity-8 schedule that already has 5 attending members.
+    const { service, tx } = await setup({ capacity: 8 });
+    tx.$queryRaw.mockImplementation(async (sql: TemplateStringsArray) =>
+      [{ id: 'locked-row', count: sql.join('').includes('COUNT(*)') ? BigInt(5) : BigInt(0) }]);
+    // When the manager lowers capacity to 3.
+    const operation = service.update(manager, 'team-1', 'schedule-1', { expectedVersion: 0, capacity: 3 }, 'patch-key');
+    // Then the 409 carries the domain code, details for the web copy, and a message that is not English.
+    await expect(operation).rejects.toMatchObject({
+      status: 409,
+      response: {
+        code: 'SCHEDULE_CAPACITY_BELOW_GOING_COUNT',
+        details: { capacity: 3, goingCount: 5 },
+        message: expect.stringMatching(/[가-힣]/),
+      },
+    });
+    expect(tx.$executeRaw.mock.calls.filter(([sql]) => /\bUPDATE\b/i.test(sql.join('')))).toHaveLength(0);
+  });
+});
+
+describe('TeamSchedulesService time-change notice', () => {
+  const FIXED_NOW = Date.parse('2026-10-01T00:00:00Z');
+  const changedRows = (tx: Awaited<ReturnType<typeof setup>>['tx']) =>
+    tx.v1OutboxEvent.createMany.mock.calls
+      .flatMap(([args]) => args.data as Array<{ type: string; businessKey: string; payload: unknown }>)
+      .filter((row) => row.type === 'SCHEDULE_CHANGED_NOTIFICATION');
+
+  /** `unsent`: 이 일정에 아직 안 나간 시간 변경 알림 행의 payload(없으면 처음 고치는 것). */
+  async function update(
+    patch: Partial<UpdateScheduleDto>,
+    next: { startAt?: string; endAt?: string } = {},
+    unsent?: unknown,
+    stored: Partial<V1TeamSchedule> = {},
+  ) {
+    const { service, tx, schedule } = await setup(stored);
+    Object.assign(tx.v1TeamSchedule, { update: jest.fn() });
+    tx.v1OutboxEvent.findMany.mockResolvedValue(unsent === undefined ? [] : [{ payload: unsent }]);
+    tx.v1TeamSchedule.findUniqueOrThrow.mockResolvedValueOnce(schedule).mockResolvedValue({
+      ...schedule, ...(next.startAt ? { startAt: new Date(next.startAt) } : {}), ...(next.endAt ? { endAt: new Date(next.endAt) } : {}), version: 1,
+    });
+    await service.update(manager, 'team-1', 'schedule-1', { expectedVersion: 0, ...patch }, 'patch-key');
+    return { tx, schedule };
+  }
+
+  beforeEach(() => jest.spyOn(Date, 'now').mockReturnValue(FIXED_NOW));
+  afterEach(() => jest.restoreAllMocks());
+
+  it('시작·종료 시각을 바꾸면 옛 시각과 새 시각을 담은 알림 행을 같은 트랜잭션에 남긴다', async () => {
+    const patch = { startAt: '2026-10-08T12:00:00+09:00', endAt: '2026-10-08T13:00:00+09:00' };
+    const { tx, schedule } = await update(patch, patch);
+
+    expect(changedRows(tx)).toEqual([
+      {
+        businessKey: 'schedule:schedule-1:changed-notification:1',
+        aggregateType: 'V1_TEAM_SCHEDULE',
+        aggregateId: 'schedule-1',
+        type: 'SCHEDULE_CHANGED_NOTIFICATION',
+        payload: {
+          scheduleId: 'schedule-1',
+          actorUserId: 'manager-1',
+          version: 1,
+          previousStartAt: schedule.startAt.toISOString(),
+          previousEndAt: schedule.endAt.toISOString(),
+          startAt: new Date(patch.startAt).toISOString(),
+          endAt: new Date(patch.endAt).toISOString(),
+        },
+        availableAt: new Date(FIXED_NOW + 60_000),
+      },
+    ]);
+  });
+
+  it('장소만 바꿔도 알림 행을 남긴다', async () => {
+    const { tx } = await update({ placeName: '마포 풋살장' }, {});
+
+    expect(changedRows(tx)).toHaveLength(1);
+    expect(changedRows(tx)[0].payload).toMatchObject({ placeChanged: true });
+  });
+
+  it('아직 안 나간 알림이 있으면 그 행의 옛 시각을 이어받아 한 건으로 알린다(A→B→C 는 A→C)', async () => {
+    const original = { previousStartAt: '2026-10-08T01:00:00.000Z', previousEndAt: '2026-10-08T02:00:00.000Z' };
+    const patch = { startAt: '2026-10-09T12:00:00+09:00', endAt: '2026-10-09T13:00:00+09:00' };
+    const b = { startAt: new Date('2026-10-08T05:00:00.000Z'), endAt: new Date('2026-10-08T06:00:00.000Z') };
+    const { tx } = await update(patch, patch, { ...original, startAt: b.startAt.toISOString(), endAt: b.endAt.toISOString() }, b);
+
+    expect(tx.v1OutboxEvent.findMany).toHaveBeenCalledWith({
+      where: { aggregateId: 'schedule-1', type: 'SCHEDULE_CHANGED_NOTIFICATION', status: { in: ['PENDING', 'RETRY', 'PROCESSING'] } },
+      orderBy: { createdAt: 'asc' },
+      select: { payload: true },
+    });
+    expect(changedRows(tx)).toHaveLength(1);
+    expect(changedRows(tx)[0].payload).toMatchObject({ ...original, startAt: new Date(patch.startAt).toISOString() });
+  });
+
+  it('처음 시각으로 되돌린 수정(A→B→A)은 알릴 변화가 없어 알림 행을 만들지 않는다', async () => {
+    const original = { previousStartAt: new Date(createDto.startAt).toISOString(), previousEndAt: new Date(createDto.endAt).toISOString() };
+    const b = { startAt: new Date('2026-10-09T03:00:00.000Z'), endAt: new Date('2026-10-09T04:00:00.000Z') };
+    const { tx } = await update(
+      { startAt: createDto.startAt, endAt: createDto.endAt },
+      {},
+      { ...original, startAt: b.startAt.toISOString(), endAt: b.endAt.toISOString() },
+      b,
+    );
+
+    expect(changedRows(tx)).toHaveLength(0);
+  });
+
+  it('종료 시각만 바꿔도 알린다', async () => {
+    const { tx } = await update({ endAt: '2026-10-08T12:00:00+09:00' });
+
+    expect(changedRows(tx)).toHaveLength(1);
+  });
+
+  it('시각이 그대로인 수정(제목)과 같은 시각을 다시 보낸 수정은 알리지 않는다', async () => {
+    const renamed = await update({ title: '이름만 바꿔요' });
+    const same = await update({ startAt: createDto.startAt, endAt: createDto.endAt });
+
+    expect(changedRows(renamed.tx)).toHaveLength(0);
+    expect(changedRows(same.tx)).toHaveLength(0);
+  });
+
+  it('새 종료 시각이 이미 지난 수정은 알리지 않는다', async () => {
+    const { tx } = await update({ startAt: '2026-09-20T10:00:00+09:00', endAt: '2026-09-20T11:00:00+09:00' });
+
+    expect(changedRows(tx)).toHaveLength(0);
   });
 });

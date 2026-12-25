@@ -21,6 +21,7 @@ vi.mock('next/link', () => ({
 
 const hooks = vi.hoisted(() => ({ useV1Settings: vi.fn(), useV1UpdateSettings: vi.fn() }));
 vi.mock('@/hooks/use-v1-api', () => hooks);
+vi.mock('@/hooks/use-v1-app-shell', () => hooks);
 vi.mock('@/lib/session-storage', () => ({ hasStoredV1Session: () => false }));
 vi.mock('@/lib/public-site/site-info', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/public-site/site-info')>();
@@ -106,6 +107,17 @@ describe.each(AUDIENCE_PAGES.map((page) => [page.slug, page] as const))('/for/%s
     const { container } = await renderPage(slug);
     const facts = container.querySelector('.tm-ps-aud-facts')!;
     expect(facts.textContent).not.toMatch(/\d/);
+  });
+});
+
+describe('/for/players', () => {
+  it('"아직 지원하지 않는 것" 의 맞춤 추천은 없는 기능을 앞세우지 않고 홈 추천이 무엇인지만 말한다', async () => {
+    const { container } = await renderPage('players');
+    const note = within(container).getByRole('complementary', { name: '아직 지원하지 않는 것' });
+
+    expect(note.textContent).toContain('맞춤 추천');
+    expect(note.textContent).toContain('홈 추천은 곧 시작하는 모집 중 매치예요.');
+    expect(note.textContent).not.toContain('가입할 때 고른 종목');
   });
 });
 

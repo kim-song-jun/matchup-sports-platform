@@ -1,5 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { Prisma, V1CompetitionKind } from '@prisma/client';
+import { PUBLIC_COMPETITION_WHERE } from '../common/competition/competition-visibility';
+import { PUBLIC_COMPETITION_STATUS_WHERE } from './tournaments-read.query';
 
 /**
  * **대회 단건 조회의 단 하나의 입구.**
@@ -36,23 +38,6 @@ export const ALL_COMPETITION_KINDS = [
   V1CompetitionKind.regular_tournament,
   V1CompetitionKind.regular_league,
 ] as const;
-
-/**
- * 공개 조회의 공개 여부 조건 — 대회·리그 모두 관리자가 비공개로 돌린 행은 일반 사용자에게 보이지
- * 않는다(관리자 운영 조회는 findTournamentOnSurface 를 그대로 쓴다). 예전엔 리그에만 걸었다.
- */
-export const PUBLIC_TOURNAMENT_VISIBILITY_WHERE: Prisma.V1TournamentWhereInput = { isPublic: true };
-
-/**
- * 공개 기록·집계에 실어도 되는 팀매치 — 비공개 리그(`leagueId`)나 비공개 대회(`tournamentId`)에
- * 속한 경기는 선수 기록·활동 수에서 뺀다. 일반 친선 팀매치는 둘 다 null 이라 그대로 통과한다.
- */
-export const PUBLIC_COMPETITION_TEAM_MATCH_WHERE: Prisma.V1TeamMatchWhereInput = {
-  AND: [
-    { OR: [{ leagueId: null }, { league: { is: { isPublic: true } } }] },
-    { OR: [{ tournamentId: null }, { tournament: { is: { isPublic: true } } }] },
-  ],
-};
 
 /**
  * `PrismaService` 와 `$transaction` 콜백이 주는 클라이언트를 **둘 다** 받는다.
@@ -110,7 +95,7 @@ export async function findTournamentOnSurface<Args extends Prisma.V1TournamentFi
   return result as Prisma.V1TournamentGetPayload<Args> | null;
 }
 
-/** Public counterpart. Keep admin and operational reads on findTournamentOnSurface. */
+/** 공개 화면용 — 비공개·삭제·보류된 행은 없는 행이다. 관리자·운영 조회는 findTournamentOnSurface 를 쓴다. */
 export async function findPublicTournamentOnSurface<Args extends Prisma.V1TournamentFindFirstArgs>(
   db: TournamentSurfaceClient,
   allowedKinds: readonly V1CompetitionKind[],
@@ -120,10 +105,59 @@ export async function findPublicTournamentOnSurface<Args extends Prisma.V1Tourna
   const result = await db.v1Tournament.findFirst({
     ...rest,
     where: {
-      AND: [tournamentKindCondition(allowedKinds), PUBLIC_TOURNAMENT_VISIBILITY_WHERE, where ?? {}],
+      AND: [tournamentKindCondition(allowedKinds), PUBLIC_COMPETITION_WHERE, where ?? {}],
     },
   });
   return result as Prisma.V1TournamentGetPayload<Args> | null;
+}
+
+/** 공개 대회 상세·통합 순위가 대회·리그를 여는 조건 — 종류, 공개 범위, 공개 상태, 호출부 조건을 이 순서로 AND 한다. */
+function publicCompetitionDetailWhere(where?: Prisma.V1TournamentWhereInput): Prisma.V1TournamentWhereInput {
+  return {
+    AND: [
+      tournamentKindCondition(ALL_COMPETITION_KINDS),
+      PUBLIC_COMPETITION_WHERE,
+      PUBLIC_COMPETITION_STATUS_WHERE,
+      where ?? {},
+    ],
+  };
+}
+
+/**
+ * 공개 대회 상세(`GET /tournaments/:id`)와 그 통합 순위가 대회·리그를 여는 단건 조회 — 조건에 맞지 않으면
+ * 둘 다 404 다. 조건은 `publicCompetitionDetailWhere` 하나가 갖고, 운영자 화면에 「참가자 화면이 열리는가」를
+ * 알리는 `findPublicCompetitionDetailIds` 도 같은 함수로 만든다.
+ */
+export async function findPublicCompetitionDetail<Args extends Prisma.V1TournamentFindFirstArgs>(
+  db: TournamentSurfaceClient,
+  args: Args,
+): Promise<Prisma.V1TournamentGetPayload<Args> | null> {
+  const { where, ...rest } = args;
+  const result = await db.v1Tournament.findFirst({ ...rest, where: publicCompetitionDetailWhere(where) });
+  return result as Prisma.V1TournamentGetPayload<Args> | null;
+}
+
+/** 위 단건 조회와 같은 조건의 여러 건 조회 — 채팅 카드처럼 한 화면에 여러 대회가 있을 때 한 번에 묻는다. */
+export async function findPublicCompetitionDetails<Args extends Prisma.V1TournamentFindManyArgs>(
+  db: { v1Tournament: { findMany: (args: Prisma.V1TournamentFindManyArgs) => Prisma.PrismaPromise<unknown> } },
+  args: Args,
+): Promise<Array<Prisma.V1TournamentGetPayload<Args>>> {
+  const { where, ...rest } = args;
+  const rows = await db.v1Tournament.findMany({ ...rest, where: publicCompetitionDetailWhere(where) });
+  return rows as Array<Prisma.V1TournamentGetPayload<Args>>;
+}
+
+/** 위 단건 조회가 찾을 수 있는 대회의 id 들. 쿼리 한 번으로 묻고, 빈 목록이면 묻지 않는다. */
+export async function findPublicCompetitionDetailIds(
+  db: { v1Tournament: { findMany: (args: Prisma.V1TournamentFindManyArgs) => Prisma.PrismaPromise<unknown> } },
+  ids: readonly string[],
+): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db.v1Tournament.findMany({
+    where: publicCompetitionDetailWhere({ id: { in: [...ids] } }),
+    select: { id: true },
+  });
+  return new Set((rows as Array<{ id: string }>).map((row) => row.id));
 }
 
 /**

@@ -7,8 +7,8 @@
 1. `apps/v1_api/src/admin/admin.controller.ts`
 2. `apps/v1_api/src/admin/dto/admin.dto.ts`
 3. `apps/v1_api/src/admin/admin.service.ts`
-4. `apps/v1_web/src/hooks/use-v1-api.ts`
-5. `apps/v1_api/src/admin/admin-ops.controller.ts`, `admin-ops.service.ts`, `admin-push-history.service.ts`
+4. `apps/v1_web/src/hooks/admin/*.ts`
+5. `apps/v1_api/src/admin/admin-ops.controller.ts`, `admin-ops.service.ts`, `push-campaigns.controller.ts`, `admin-push-history.service.ts`
 
 ## 공통 인증/권한
 
@@ -39,7 +39,7 @@
 |---|---|---|---|---|
 | `GET` | `/api/v1/admin/me` | - | active admin | 내 운영자 역할·capability |
 | `GET` | `/api/v1/admin/hub/inbox` | - | active admin | 처리할 대회 신청·결과 검토·문의·진행 중 대회 집계 |
-| `GET` | `/api/v1/admin/monitoring/summary` | - | active admin | 모니터링 허브 신호 스트립 `{ errorsLast24h, pushUnacked, smsUnacked, auditToday, loginAnomalies }`. `loginAnomalies = { last24hCount, latest }` — 최근 24시간에 시작된 로그인 실패 급증(password spray) 감지 수와, 시점과 무관한 가장 최근 1건 `{ startedAt, lastDetectedAt, failedCount, accountCount, ipCount, active }`(없으면 `null`). `active` 는 마지막 감지 후 30분 안 = 지금 모든 이메일 로그인이 추가 인증을 요구하는 중. 상세는 [Auth](./auth.md#email-login-step-up) |
+| `GET` | `/api/v1/admin/monitoring/summary` | - | active admin | 모니터링 허브 신호 스트립 `{ errorsLast24h, server5xxToday, lastServerErrorAt, lastClientErrorAt, pushUnacked, smsUnacked, auditToday, loginAnomalies }`. `server5xxToday`는 KST 자정 이후 저장된 서버 5xx 발생 횟수 합계. 최근 서버·브라우저 수신 시각은 ISO 문자열 또는 null. `loginAnomalies = { last24hCount, latest }` — 최근 24시간에 시작된 로그인 실패 급증(password spray) 감지 수와, 시점과 무관한 가장 최근 1건 `{ startedAt, lastDetectedAt, failedCount, accountCount, ipCount, active }`(없으면 `null`). `active` 는 마지막 감지 후 30분 안 = 지금 모든 이메일 로그인이 추가 인증을 요구하는 중. 상세는 [Auth](./auth.md#email-login-step-up) |
 | `GET` | `/api/v1/admin/overview` | `AdminOverviewQueryDto` | active admin | 운영 현황 요약 |
 | `GET` | `/api/v1/admin/action-logs` | `AdminLogsQueryDto` | active admin | 관리자 액션 로그 |
 | `GET` | `/api/v1/admin/status-change-logs` | `AdminLogsQueryDto` | active admin | 상태 변경 로그 |
@@ -83,6 +83,7 @@
 | `PATCH` | `/api/v1/admin/inquiries/:inquiryId/replies/:replyId` | `ReplyInquiryDto` | owner/ops | 답변 수정 |
 | `POST` | `/api/v1/admin/inquiries/:inquiryId/status` | `ChangeInquiryStatusDto` | owner/ops | 문의 상태 변경 |
 | `GET` | `/api/v1/admin/admins` | `AdminListQueryDto` | owner | 운영자 목록 |
+| `POST` | `/api/v1/admin/admins/:userId/remove` | `{ confirmation: "영구 삭제" }` | owner | 회수된 운영·지원 권한을 명단과 집계에서 제외. 회원·작업 이력 보존. 삭제와 admin.roster.remove 감사 로그는 한 트랜잭션. 재부여는 새 grant 필요. |
 | `POST` | `/api/v1/admin/admins` | `GrantAdminDto` | owner | 운영자 권한 부여·재부여 |
 | `PATCH` | `/api/v1/admin/admins/:userId` | `UpdateAdminDto` | owner | 운영자 역할·상태 변경 |
 
@@ -121,6 +122,12 @@ type AdminListSummary = {
 `byReportReason`과 `reportReasonTotal`은 `GET /api/v1/admin/inquiries`에만 오며, 현재 reportReason을 제외하고 status·category·reportedTeamId·검색어를 반영한다. `byReportReason`은 지정된 사유 5개만 센다. `reportReasonTotal`은 같은 조건의 총 건수로 사유 미지정(null) 신고를 포함하므로 '전체 사유' 숫자는 이 값을 쓴다. 따라서 사유별 건수의 합보다 클 수 있다(사유 없이 접수된 신고, 분류 필터가 없으면 신고가 아닌 문의까지).
 
 ## 요청/응답 핵심 계약
+
+### 모니터링 오류 조사
+
+- `GET /admin/monitoring/summary`의 `recentServer5xx`는 현재 구간 포함 12개 5분 구간, `server5xxTrend`는 현재 구간 포함 24개 시간 구간이다. `topServer5xxRoutes`는 같은 24개 시간 구간의 정규화된 경로 상위 5개다. 분 단위 집계는 마이그레이션 이후부터 기록한다.
+- `GET /admin/ops/errors?q=...`는 메시지·경로 부분 검색과 요청 ID 일치 검색을 지원한다. 그룹별 최신 요청 표본 16개와 최초 응답에 남은 ID를 검색할 수 있다. 이전 배포의 숫자 ID는 여러 요청에 해당할 수 있다.
+- 목록의 `releaseSha`는 해당 시간 그룹 최초 버전, `latestReleaseSha`는 가장 최근 기록 버전이다. `newInCurrentRelease`는 이 오류 지문이 보관 기록에서 현재 릴리스에 처음 등장했고 그룹의 최근 릴리스도 현재 버전일 때만 참이다. 상세의 `requestSamples`에는 요청 ID와 시각만 포함된다.
 
 ### 사용자 운영 (REST 엔드포인트 레벨)
 
@@ -333,7 +340,7 @@ type AdminListSummary = {
 - `apps/v1_api/src/admin/admin-terms.service.ts`
 - `apps/v1_api/src/admin/dto/admin-terms.dto.ts`
 - `apps/v1_api/prisma/migrations/20260719043000_v1_admin_active_account_invariant/migration.sql`
-- `apps/v1_web/src/hooks/use-v1-api.ts`
+- `apps/v1_web/src/hooks/admin/*.ts`
 
 ## 대시보드 신청 집계
 
@@ -350,6 +357,7 @@ type AdminListSummary = {
 `POST /admin/team-matches/:id/status` (owner/ops) rejects fixtures with either `leagueId` or `tournamentId` with HTTP 409 `COMPETITION_TEAM_MATCH_STATUS_MANAGED`, after locking and loading the target and before any status/audit write. Manage those fixtures through competition operations; generic status updates would bypass Game/schedule consistency. Friendly updates retain both action and status-change logs. Direct `completed` remains independently forbidden with `TEAM_MATCH_COMPLETION_ADMIN_FORBIDDEN`.
 
 Admin team-match list also accepts optional `kind=friendly|league|tournament`; DTO whitelist rejects other values. Friendly means both IDs null; league means non-null `leagueId`; tournament means null `leagueId` and non-null `tournamentId`. Pagination totals and status facets share this category filter (status itself remains excluded from status facets).
+The admin web team-match list sends `kind=friendly` when its URL has no `kind`, and omits `kind` only for its explicit 전체 choice; the API itself is unchanged and a request without `kind` still returns every category.
 
 ### Team-match status changes (2026-10-13, Task 181)
 - owner/ops only; existing service authorization and row locking remain. League/tournament fixtures return `COMPETITION_TEAM_MATCH_STATUS_MANAGED` (409).
@@ -370,34 +378,20 @@ Admin team-match list also accepts optional `kind=friendly|league|tournament`; D
 
 - MSW/demo에서는 실제 관리자 감사 기록을 만들 수 없으므로 두 endpoint 모두 503 `MEMBER_PREVIEW_REQUIRES_LIVE_API`로 명시적으로 거절한다. 가짜 성공이나 회원 조회 ID를 만들지 않는다.
 
-## 수동 푸시 발송과 이력
+## 과거 수동 푸시 발송 이력 (읽기 전용)
 
-정본: `admin/admin-ops.controller.ts`, `admin/admin-ops.service.ts`,
-`admin/admin-push-history.service.ts`, `admin/dto/admin-push-*.dto.ts`,
-`web/src/hooks/use-admin-push-history.ts` 및 `types/admin-push-history.ts`.
+발송 캠페인이 생기기 전의 즉시 발송 API 와 그 이력 조회 API 는 제거됐다.
+그때 남은 감사 로그(`action=push.manual_send`, `targetType=push`)만 읽는다. 정본: `admin/admin-push-history.service.ts`.
+화면은 발송 캠페인 보드의 「발송됨」 칸에서 `source:'legacy'` 항목으로 보고(`GET /admin/push-campaigns`),
+상세는 `GET /admin/push-campaigns/legacy/:id` 다. 새 감사 로그는 더 만들어지지 않는다.
 
-| Method | Path (`/api/v1` prefix) | 권한 | 계약 |
-|---|---|---|---|
-| POST | `/admin/ops/push-send` | active owner/ops | `{ target: 'user' \| 'broadcast', userId?, title, body?, url? }`. 단일 수신자는 UUID 필수. `title≤120`, `body≤2000`, `url≤500`, 이동 경로는 단일 `/`로 시작하고 `//`·역슬래시는 금지. 분당 5회. UI 입력 한도는 제목 60자·본문 200자. |
-| GET | `/admin/ops/push-history` | active owner/ops/support | `limit=1..50`(기본 20), `cursor?`, `target=user\|broadcast?`. `{ items, pageInfo: { hasNextPage, nextCursor } }`. 시각·ID 내림차순 keyset cursor. 잘못된 cursor는 400 `INVALID_CURSOR`. |
-| GET | `/admin/ops/push-history/:id` | active owner/ops/support | UUID 필수. 수동 발송 감사 로그만 상세 허용. 없거나 다른 액션은 404 `PUSH_HISTORY_NOT_FOUND`. |
+감사 로그 `afterJson` 은 `{ title, target, sent, skipped, failed }` 에 `gender`, `competitionId`, `competitionTitle`(대회·리그 대상),
+`historyVersion:1` 이후 기록에는 `body`, `url`, `push` 를 더 담는다. 대회·리그 발송의 감사 `targetId` 는 `competition:<id>`, 전체는 `broadcast`, 개인은 사용자 id 다.
 
-발송 결과 `{ sent, skipped, failed, push }`의 `sent`는 **회원 알림함 생성 수**다.
-`push.{subscriptions,delivered,failed,disabled}`는 웹 구독, `push.native?`
-`{devices,delivered,failed,disabled}`는 APNs/FCM 기기 집계다. `delivered`는 푸시 서비스 접수이며 실제 기기 도착·읽음 증명이 아니다.
-전체 대상은 활성 회원이고 `noticeEnabled=false`는 제외한다. 마케팅 동의 기반 광고 캠페인 기능은 아니며,
-이 변경은 수신 설정·발송 대상 계약을 바꾸지 않는다.
-동일 운영자·동일 제목/본문/링크의 전체 발송은 10분간 첫 결과를 재생하고 새 발송·이력을 생성하지 않는다.
-진행 중 동일 요청은 409 `BROADCAST_IN_PROGRESS`. 개인 발송에는 이 멱등 보호가 없다.
-
-새 감사 로그(`action=push.manual_send`, `targetType=push`)의 `afterJson`은 기존 집계에
-`historyVersion:1`, `body`, `url`, `push`를 추가한다. 스키마·마이그레이션은 없다.
-이미 발송한 뒤 감사 저장이 실패하면 성공 결과에 `historyRecorded:false`를 덧붙여 **발송 완료와 이력 저장 실패**를 구분한다.
-화면은 재발송을 권하지 않으며, 이력 API는 남지 않은 감사 로그를 가짜로 생성하지 않는다.
-
-목록 항목: `{ id, createdAt, title, target, recipientUserId, sender:{name,role}, sent, skipped, failed }`.
-상세는 `content:{source,body,url}`, `delivery:{web,native}`를 추가한다.
-각 channel은 `{total,delivered,failed,disabled}` 또는 `null`(미보관)이다.
+목록 항목: `{ id, createdAt, title, target, recipientUserId, gender, competition:{id,title}\|null, sender:{name,role}, sent, skipped, failed }`. `gender`·`competition` 은 예전 이력에서 `null` 이다. 시각·ID 내림차순 keyset cursor 이고, 잘못된 cursor 는 400 `INVALID_CURSOR`.
+상세는 `content:{source,body,url}`, `delivery:{web,native}` 를 추가한다.
+각 channel은 `{total,delivered,failed,disabled}` 또는 `null`(미보관)이다. 없거나 수동 발송이 아닌 로그는 404 `PUSH_HISTORY_NOT_FOUND`.
+`sent` 는 **회원 알림함 생성 수**, `delivered` 는 푸시 서비스 접수이며 실제 기기 도착·읽음 증명이 아니다.
 기기 토큰·브라우저 구독·관리자 이메일은 응답에 포함하지 않는다.
 
 - `content.source=snapshot`: 신규 발송 원본. `body=null`은 본문 없이 보냈다는 뜻이다.
@@ -407,12 +401,47 @@ Admin team-match list also accepts optional `kind=friendly|league|tournament`; D
 - `ambiguous`: 보관본의 본문·경로 조합이 여러 개라 특정할 수 없음. `body/url=null`, 미리보기 없음.
 - `unavailable`: 보관본 없음·생성 0건·잘못된 과거 데이터. `body/url=null`, 미리보기 없음.
 - 과거 push 집계는 미보관이면 `null`; 현재 기기 상태나 만료/삭제 가능한 멱등 레코드로 과거 통계를 추정하지 않는다.
-- 자동 경기·채팅 알림과 APNs 직접 발송은 수동 감사 이력 범위가 아니다.
 
-UI는 `/admin/ops/push-send`의 발송하기/발송 이력 탭이다. support는 이력만 열고 발송 탭은 비활성화한다.
 미리보기는 inert 텍스트이며 발송·경로 이동을 실행하지 않는다. 이동 경로는 상세에 텍스트로만 표시한다.
-MSW의 `[샘플]` 이력은 전용 fixture이며 실제 발송 완료처럼 생성하지 않는다.
 
+
+## 발송 캠페인 (Task 20261219 P2-2)
+
+정본: `admin/push-campaigns.controller.ts`, `admin/push-campaigns.service.ts`, `admin/push-campaign-reader.ts`,
+`admin/push-campaign-policy.ts`(시각·광고 틀 규칙), `admin/push-campaign-delivery.ts`(워커), `admin/dto/push-campaign.dto.ts`.
+관리자 푸시 발송의 유일한 경로다. 옛 즉시 발송 API 는 제거됐고, 과거 이력은 위 「과거 수동 푸시 발송 이력」으로만 읽는다.
+
+| Method | Path (`/api/v1` prefix) | 권한 | 계약 |
+|---|---|---|---|
+| GET | `/admin/push-campaigns` | owner/ops/support | `status?`(8상태), `scope?=created\|approval`, `cursor?`, `limit=1..50`(기본 20). `{ items, pageInfo }`. `status=sent` 이고 `scope` 가 없으면 옛 즉시 발송 이력도 `source:'legacy'` 항목으로 같은 (시각, id) 내림차순에 섞는다. 그 외는 만든 시각 내림차순. `scope=approval` 은 남이 만든 승인 대기(광고는 owner 에게만). |
+| GET | `/admin/push-campaigns/summary` | owner/ops/support | 보드 칸 숫자 `{ draft, pendingApproval, scheduled, sending, sentLast7Days, awaitingMyApproval, adTemplateApproved }`. `sentLast7Days` 는 최근 7일에 나간 캠페인 발송과 옛 즉시 발송 이력(목록 `status=sent` 가 섞어 주는 두 출처)을 함께 센다. |
+| POST | `/admin/push-campaigns/preview` | owner/ops/support | 본문은 대상 조건(아래). `{ audience, noticeOff, recipients }`. 분당 30회. |
+| GET | `/admin/push-campaigns/:id` | owner/ops/support | 상세 + `delivered`(광고 틀을 씌운 실제 제목·본문) + `results`(발송 시작 뒤에만: `recipients, skipped, opened, read, push:{web,native}`) + `history`(감사 로그) + `viewer`(`canEdit, canSubmit, canApprove, canCancel, canSendUrgent, canTestSend` — 버튼 표시용, 판정은 서버). |
+| GET | `/admin/push-campaigns/:id/audience` | owner/ops/support | 저장된 조건으로 지금 센 `{ audience, noticeOff, recipients }`. |
+| GET | `/admin/push-campaigns/legacy/:id` | owner/ops/support | 목록의 `source:'legacy'` 항목 상세(과거 수동 발송 이력, 위 「과거 수동 푸시 발송 이력」의 상세 응답). |
+| POST | `/admin/push-campaigns` | owner/ops | 초안 만들기. 광고는 owner 만. |
+| PATCH | `/admin/push-campaigns/:id` | 작성자 | `expectedVersion` 필수. 초안·반려·승인 대기·예약됨을 고칠 수 있고, 고치면 초안으로 돌아가 승인이 풀리고 `version` 이 오른다. |
+| POST | `/admin/push-campaigns/:id/submit` | 작성자 | `{ expectedVersion }`. 대량은 승인 대기(24시간 또는 예약 시각 중 이른 때 만료). 1명 대상은 승인 없이 바로 발송하고, 같은 사람·같은 제목·본문·링크를 10분 안에 다시 보내면 첫 발송을 `replayed:true` 로 돌려주고 이 초안은 취소한다. `urgentReason` 이 있는 1명 대상은 409 `CAMPAIGN_URGENT_SEND_REQUIRED`(`send-urgent` 로만 보낸다). `urgentReason` 이 있는 대량은 승인 요청이 되고, 승인되면 밤에도 바로 나간다 — 요청·승인 감사 기록에 사유가 남는다. |
+| POST | `/admin/push-campaigns/:id/approve` | 작성자가 아닌 owner/ops(광고는 owner) | `{ expectedVersion, lateSend?: 'now'\|'reschedule', rescheduleAt? }`. 밤에 미룬 9시가 지나 승인하면 409 `CAMPAIGN_SEND_TIME_PASSED`(`details.scheduledAt`) — 승인자가 `lateSend` 를 골라 다시 보낸다. |
+| POST | `/admin/push-campaigns/:id/reject` | 승인과 같음 | `{ expectedVersion, reason(1..500) }`. 작성자 알림함에 사유가 간다. |
+| POST | `/admin/push-campaigns/:id/cancel` | 예약됨·발송 중: owner/ops(광고는 owner) · 초안·대기·반려: 작성자 | `{ expectedVersion }` 필수 — 화면이 본 판이 아니면 409 `CAMPAIGN_VERSION_CONFLICT`(그 사이 고쳐 다시 승인된 발송을 옛 버튼이 취소하지 못한다). 발송 중이면 남은 청크를 멈춘다(이미 만든 알림은 남는다). |
+| POST | `/admin/push-campaigns/:id/send-urgent` | 작성자 | `{ expectedVersion }`. 일반 공지만, 저장된 `urgentReason` 필수, 승인 없이 밤에도 바로. 다른 owner/ops 알림함에 사후 알림. 1명 대상은 `submit` 과 같은 10분 중복 방지를 거쳐 중복이면 첫 발송을 `replayed:true` 로 돌려준다. 만료 시각이 지난 승인 대기는 409 `CAMPAIGN_EXPIRED`. 분당 5회. |
+| POST | `/admin/push-campaigns/:id/test-send` | owner/ops(광고는 owner) | 내 기기로만 「[시험] 」 머리를 붙여 보낸다. 알림함 행을 만들지 않는다. 광고 틀 확인 전에도 된다. 분당 5회. 내 웹 구독·앱 기기를 조회하지 못하면 503 `PUSH_TEST_SEND_LOOKUP_FAILED`(일부 기기에 갔을 수 있음). |
+
+쓰기 본문(`POST /`, `PATCH`): `title(1..120)`, `body?(≤2000)`, `deepLink?(≤500, 단일 / 시작)`, `requestedSendAt?`(비우면 「승인되면 바로」),
+`urgentReason?(≤500)`, `isAdvertisement?`, 대상 `target: user|broadcast|competition`, `targetUserId?`(user), `competitionId?`(competition),
+`gender?`, `sportIds?(≤10)`, `regionIds?(≤30)`, `lastLoginRule?: inactive_over|active_within` + `lastLoginDays(1..3650)`, `joinedFrom?`·`joinedTo?`(ISO).
+
+- 상태: `draft → pending_approval → scheduled → sending → sent`, 끝 상태 `expired`·`cancelled`·`rejected`. 고칠 때마다 `version` 이 올라 옛 예약·만료 일감은 워커가 무시한다.
+- 대상: 활성 회원 중 조건을 모두 만족하는 사람. `competition` 은 **참가 확정(`confirmed`) 신청이 있는 활성 팀의 활성 팀원**이다(삭제·정지·보관된 팀 제외, 대회와 리그는 같은 신청 테이블·같은 id 공간). `gender` 를 고르면 그 성별 **또는 성별 미입력**(프로필 없음·빈 값·`male`/`female` 이 아닌 값) 회원이 받는다 — 어느 성별 발송에서도 미입력 회원이 빠지지 않는다(2026-11-25 결정). 계산은 `admin/admin-push-audience.ts` 한 곳이고 확인창의 예상 인원과 실제 발송이 같은 where 를 쓴다. 종목은 선호 종목, 지역은 그 지역과 바로 아래 지역, `inactive_over` 는 로그인 기록이 없는 사람도 포함한다. 광고성은 광고 수신 동의 기록이 있는 회원만(`marketingEnabled=true` 이고 `marketingConsentedAt` 있음, `advertisingRecipientWhere`), 모두 `noticeEnabled=false` 는 발송 때 건너뛴다(`skipped`). 1명 대상에는 조건(400 `CAMPAIGN_SEGMENT_BULK_ONLY`)·광고(400 `CAMPAIGN_AD_BULK_ONLY`)를 붙일 수 없다.
+- 2인 승인: 대량은 작성자와 다른 owner/ops 가 승인한다(403 `CAMPAIGN_SELF_APPROVAL`). 광고는 작성·승인 모두 owner(403 `CAMPAIGN_AD_OWNER_ONLY`)이고, 활성 owner 가 2명 미만이면 409 `CAMPAIGN_AD_NEEDS_TWO_OWNERS`.
+- 밤(21~09시 KST): 일반 공지의 「바로」는 다음 9시로 예약된다(`nightDeferred`). 긴급만 밤에 바로 나간다. 광고는 밤에 「바로」(409 `CAMPAIGN_AD_QUIET_HOURS`)도, 9~21시 밖 예약(400 `CAMPAIGN_SCHEDULE_OUT_OF_WINDOW`)도 안 된다. 발송 도중 21시가 되면 일반 공지의 남은 청크는 9시로 미뤄진다.
+- 광고 고정 틀: 제목 앞 `(광고) 팀밋 · ` 와 본문 끝 수신거부 안내(`수신거부: 내 정보 › 알림 설정`)를 서버가 붙인다(`marketing-consent/advertising-message.ts` 공용 규칙). 광고는 9~21시(한국 시간)에만 나가고, 워커가 밤에 돌면 다음 9시로 미룬다. 링크는 `/events`·`/tournaments/campaigns/<slug>` 만(400 `CAMPAIGN_AD_LINK_NOT_EVENT_PAGE`). 서버 환경변수 `PUSH_AD_TEMPLATE_APPROVED=true`(운영 compose 가 `v1_api`·워커에 기본 `false` 로 넘긴다) 전에는 승인 요청(409 `CAMPAIGN_AD_TEMPLATE_UNAPPROVED`)과 워커 발송이 막히고 시험 발송만 된다.
+- 판 번호가 다르면 409 `CAMPAIGN_VERSION_CONFLICT`, 만료된 대기를 승인하면 409 `CAMPAIGN_EXPIRED`.
+- 발송: 워커 일감 `PUSH_CAMPAIGN_DELIVER` 가 100명씩 알림함 행(`targetType=notice`, `pushCampaignId`, 업무 키 `push-campaign:<id>:<userId>`)을 만들고 커밋 뒤 푸시한다. 워커가 죽어도 커서·청크 번호로 이어 가며 같은 사람에게 두 번 가지 않는다. 대상은 시작 때 목록으로 고정하지 않고 회원마다 자기 차례에 조건을 다시 확인한다 — 마지막 로그인 경계 시각만 발송 시작 시각(`sendStartedAt`)으로 고정하므로, 차례 전에 다시 로그인한 `inactive_over` 대상은 빠지고 그 사이 조건을 새로 만족한 회원은 들어간다. `estimatedRecipients` 는 예상치이고 실제 인원은 `recipientCount` 다 — 초안은 저장(생성·수정)할 때 센 값(1명 대상은 1)이고, 승인 요청 때 다시 센 뒤 승인 화면은 `/audience` 로 방금 센 값을 따로 받는다. 이 필드를 저장하기 전에 만든 초안은 `null` 일 수 있다. 승인 대기 만료는 `PUSH_CAMPAIGN_EXPIRE`.
+- `targetUserName`(목록·상세 항목): 1명 대상 발송의 받는 회원 닉네임(없으면 표시 이름, 둘 다 없거나 1명 대상이 아니면 `null`). 이메일·전화번호는 내리지 않는다.
+- `opened` 는 푸시를 눌러 연 인원(`pushOpenedAt`, 푸시 링크의 `nid` 로 기록), `read` 는 알림함에서 읽은 인원(`readAt`)이다. 푸시로 열면 읽음도 함께 남으므로 `read ⊇ opened`. 목록 항목도 같은 두 값을 내리고, 발송 시작 전·옛 이력 항목은 둘 다 `null`. 캠페인 푸시는 수신자별 알림 행 id 를 실어 보낸다.
+- 모든 쓰기는 감사 로그(`targetType=push_campaign`, `push_campaign.*`)를 남긴다.
 
 ## 회원·팀 운영 정보 (2026-11-19)
 
@@ -421,7 +450,7 @@ MSW의 `[샘플]` 이력은 전용 fixture이며 실제 발송 완료처럼 생�
 - 팀 context: `kind=team`, `ownerAccountStatus`, `ownerLastLoginAt`, `pendingJoinCount`(requested 신청), `lastPlayedAt`(삭제되지 않은 주최/참가 완료 경기의 가장 최근 과거 시작 시각). 생성·수정 시각이나 미래/취소 일정을 최근 활동으로 대신 표시하지 않는다.
 - `GET /api/v1/admin/{users|teams}/:id/operations/:section?page=1`: 같은 권한, id UUID, section 허용 목록, page 정수 1~10000. 응답 `{items,pageInfo:{page,pageSize:10,total,hasNext}}`. 모든 목록은 정렬 동점에 id를 적용한다. 항목 `{id,title,href,status,at,description,actor?,fromStatus?,reason?}`. 링크는 관리자 shell 안의 실제 경로다.
 - `history`: targetType+targetId로 격리한 상태 변경 로그. 처리 주체의 닉네임/식별자, 이전/이후 상태, 사유와 시각. 회원의 actorUser 관계는 그 회원이 **다른 대상에 행한 기록**도 포함하므로 대상 이력으로 사용하지 않는다.
-- `inquiries`: 회원은 본인이 작성한 문의와 relatedType=user 대상 문의를 구분한다. 팀은 reportedTeamId 또는 relatedType=team 연결을 사용한다. 문의 제목·현재 처리 상태·상세 링크만 요약하며 답변/처리 결과는 기존 문의 상세에서 확인한다.
+- `inquiries`: 회원은 본인이 작성한 문의와 relatedType=user 대상 문의를 구분한다. 팀은 reportedTeamId 또는 relatedType=team 연결을 사용한다. 후기 신고(relatedType=review)는 후기 id 를 가리키므로, 그 후기를 쓴 회원(reviewerUserId)·팀(reviewerTeamId)의 문의 목록에도 함께 잡힌다. 문의 제목·현재 처리 상태·상세 링크만 요약하며 답변/처리 결과는 기존 문의 상세에서 확인한다.
 - `matches`: 회원은 개인 매치 참가(취소·제외·불참 이력 포함), 팀은 주최/확정 상대 양쪽 경기. `upcoming`은 과거·취소·보관을 제외한 예정 항목이며 회원 참가 상태는 active로 제한한다.
 - `competitions`: 팀 참가 등록 또는 회원의 대회/리그 참가 명단. 명단에서 제외된 이력도 표시하며 **등록을 실제 출전으로 세지 않는다**.
 - `appearances`: 회원만 허용(팀은 400 INVALID_SECTION). 현재 신원 연결의 참가자에 대해 현재 공식 revision의 출전자 기록만 조회한다. 옛 정정본·초안은 제외하며 개인정보 공개 동의와 무관한 관리자 자료다. 회원·팀 참가 정보는 실제 DB 근거만 사용한다.
@@ -448,7 +477,43 @@ MSW의 `[샘플]` 이력은 전용 fixture이며 실제 발송 완료처럼 생�
 - 종료는 원본 start 기록을 바꾸지 않고 `user.member_access.end`를 추가한다. `accessId/endReason/endedAt`를 기록한다. 명시 종료·권한/epoch 변경·만료 판정 후 기존 marker를 다시 보내도 사용할 수 없다. 만료의 유효 종료 시각은 start의 expiresAt이며, 다음 조회에서 end 이벤트를 남길 때도 그 시각을 보존한다. 브라우저가 닫혀 이후 요청이 없으면 start의 만료 시각이 유효기간 종료 근거다(별도 만료 cron 없음).
 - 전역 `MemberAccessGuard`가 매 요청에 현재 관리자·대상 계정·양쪽 epoch·원래 세션 결합·종료 기록을 재확인한다. 검증된 HTTP Request 객체만 임시 회원 신원으로 해석한다. 요청 헤더나 body로 신원을 주입할 수 없다.
 - 조회 중 모든 POST/PUT/PATCH/DELETE는 `403 MEMBER_ACCESS_READ_ONLY`이며, 운영 경로(`/admin`, `/tournament-ops`)와 인증 발급/변경 경로의 GET도 차단한다(`MEMBER_ACCESS_SCOPE_DENIED`). 예외는 상태 확인 GET와 복귀 POST 두 개뿐이다. Socket.IO 신원 해석도 marker가 있으면 거부하며, 웹은 알림/채팅 소켓 구독을 중단한다. 실제 회원의 원래 권한·가입·약관 게이트는 유지한다.
-- `/auth/me`는 대리 조회 때 기존 이메일 설정 플래그를 수정하지 않는다. 회원 세션 발급 인터셉터의 우회 경로도 열지 않는다. 대리 조회 시작·종료 시 웹의 개인화 쿼리/지속 캐시·소켓을 비우고 전체 이동한다. 다른 탭의 marker 표시 변경도 캐시를 비운 뒤 새로고침한다.
+- `/auth/me`는 대리 조회 때 `memberAccess: true`를 싣는다. 웹은 브라우저 저장 표시가 없어도 이 값으로 복귀 배너와 상태 조회를 켠다(차단 판정은 계속 가드가 한다). `/auth/me`는 대리 조회 때 기존 이메일 설정 플래그를 수정하지 않는다. 회원 세션 발급 인터셉터의 우회 경로도 열지 않는다. 대리 조회 시작·종료 시 웹의 개인화 쿼리/지속 캐시·소켓을 비우고 전체 이동한다. 다른 탭의 marker 표시 변경도 캐시를 비운 뒤 새로고침한다.
 - 대표 오류: `401 UNAUTHENTICATED`, `403 RECENT_LOGIN_REQUIRED`, `MEMBER_ACCESS_UNAVAILABLE`, `MEMBER_ACCESS_INVALID`, `MEMBER_ACCESS_EXPIRED`, `MEMBER_ACCESS_ENDED`, `MEMBER_ACCESS_REVOKED`, `MEMBER_ACCESS_READ_ONLY`, `MEMBER_ACCESS_SCOPE_DENIED`; 중첩 시작은 `409 MEMBER_ACCESS_ACTIVE`. 소켓/HTTP 실제 경계와 위조·재사용·만료·권한 회수·복귀를 테스트한다.
 - 회원 목록은 상태 변경 선택지에서 deleted를 제거한다. 기존 상태만 deleted인 계정은 상세에서 최종 삭제할 수 있고, deletedAt이 기록된 최종 삭제 계정은 복구/중복 삭제할 수 없다. 목록에도 deletedAt과 adminAccessStatus를 반환해 삭제 상태와 활성 관리자 여부를 구분한다. 과거 클라이언트의 상태 전이 API 계약은 보존한다.
 - DB 스키마·migration 변경 없음. MSW는 실제 연결 필요 오류를 반환하며 대리 접속 성공을 흉내 내지 않는다. UI는 기존 표·상세·확인 모달을 확장하며 상단에 조회 전용 안내/복귀 버튼을 유지한다.
+
+활성 관리자는 `GET /api/v1/admin/game-start-reverts`로 대회·리그의 경기 시작 취소 이력을 조회한다. page/limit 또는 cursor로 페이지를 넘기며 최신순이다. 경기 운영 감사 원본에서 실행자 회원 ID, 경기 ID·경기명, 처리 시각, 전후 상태를 조회한다. 신규 취소의 afterState.cancelledEventCount는 해당 명령으로 무효화된 원본 이벤트 수다.
+
+## 사용자 지표 (2026-12-19, Task 20261219 P3-2)
+
+`GET /api/v1/admin/metrics?days=7|30|90` — owner·ops 만(support·일반 회원 `403 PERMISSION_DENIED`, 판정은 서비스 계층). `days` 기본 30, 다른 값은 400.
+
+- 기간은 **어제까지**(KST) `days` 일이다. `previous` 는 바로 앞 같은 길이 기간이다.
+- 응답은 밤 배치가 만든 집계 표 `v1_daily_metrics` 만 읽는다(회원·신청 원본 표를 열 때마다 훑지 않는다). 배치는 매일 KST 00:10 에 다시 계산해 덮어쓴다 — 신청·알림·가입 단계는 가장 긴 비교 범위인 180일(90일 + 직전 90일), 활성 사용자는 기록이 남은 90일. 그보다 오래된 활성 사용자 수는 기록을 지울 때 굳힌 값이다. `aggregatedAt` 은 가장 최근 집계 시각이다.
+- 값이 없는 날은 `null` 이다(0 이 아니다) — 배치 전, 또는 활동 기록을 시작하기 전 날짜. 합계·평균은 값이 있는 날만 쓰고, 전부 없으면 `null`.
+- 운영자 계정(`v1_admin_users` 행이 있는 회원)과 `@teameet.test` 시험 계정은 모든 지표에서 뺀다.
+
+```jsonc
+{
+  "days": 30,
+  "aggregatedAt": "2026-12-18T15:10:03.000Z",
+  "current":  { "from": "2026-11-19", "to": "2026-12-18", "activeUsersAverage": 545,
+                "applications": { "match": 471, "teamMatch": 150, "tournament": 70, "total": 691 },
+                "signup": { "completed": 1018, "onboardingCompleted": 742, "firstApplication": 311 },
+                "notifications": { "sent": 9120, "read": 5654 } },
+  "previous": { /* 같은 모양, 직전 30일 */ },
+  "daily": [ { "date": "2026-11-19", "activeUsers": 501,
+               "applications": { "match": 16, "teamMatch": 5, "tournament": 2 },
+               "signup": { "completed": 34, "onboardingCompleted": 25, "firstApplication": 10 },
+               "notifications": { "sent": 300, "read": 190 } } ]
+}
+```
+
+| 필드 | 뜻 |
+|---|---|
+| `activeUsers` | 그날(KST) 로그인 상태로 인증된 요청을 한 번이라도 보낸 회원 수. 인증 가드가 회원·날짜당 한 행(`v1_user_daily_activities`)을 남긴다. 회원별 행은 90일 뒤 지우고, 지우기 전에 날짜별 수를 집계 표에 굳힌다. |
+| `applications.*` | 그날 만든 신청 수. 취소·철회된 신청도 센다. 대회는 작성 중(`draft`) 신청서를 빼고, 시각은 신청서를 처음 만든 때다. |
+| `signup.*` | 그날 **계정을 만든** 회원 묶음이 지금까지 간 단계. `completed` = 회원 목록의 가입 단계 필터 `required_complete`, `onboardingCompleted` = `onboarding_complete`, `firstApplication` = 가입 완료 회원 중 매치·팀매치·대회 신청이 1건 이상. 이메일 가입은 계정이 가입 완료 때 만들어져 "가입 시작"을 서버가 알 수 없으므로 단계에 없다. |
+| `notifications.*` | 그날 만든 앱 안 알림 수와 그중 지금까지 읽힌 수. 푸시 열람률은 푸시 열람 기록(P1-3)이 dev 에 들어온 뒤 추가한다. |
+
+CSV 내려받기는 웹이 이 응답의 `daily` 로 만든다(별도 엔드포인트 없음).

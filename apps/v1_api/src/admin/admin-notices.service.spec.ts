@@ -1,5 +1,9 @@
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import * as fs from 'fs/promises';
+import * as os from 'os';
+import * as path from 'path';
+import { UploadsService } from '../uploads/uploads.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminService } from './admin.service';
 
@@ -427,6 +431,41 @@ describe('AdminService — notices and popups', () => {
 
     expect(storeFiles).toHaveBeenCalledTimes(1);
     expect(removeStoredUrl).toHaveBeenCalledWith(assetUrl);
+  });
+
+  it('returns the stored image size so the editor can save it on the image node', async () => {
+    const originalUploadBase = UploadsService.UPLOAD_BASE;
+    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'teameet-content-asset-size-'));
+    Object.defineProperty(UploadsService, 'UPLOAD_BASE', { configurable: true, value: tempDir });
+    // 다른 시험이 이미 읽어 본(파일 없는) assetUrl 과 겹치지 않게 따로 만든다 — 결과는 URL 별로 기억된다.
+    const sizedId = '223e4567-e89b-42d3-a456-426614174000';
+    const sizedUrl = `/uploads/2026/07/${sizedId}.webp`;
+    try {
+      await fs.mkdir(path.join(tempDir, '2026', '07'), { recursive: true });
+      await fs.copyFile(
+        path.join(__dirname, '../../test/fixtures/images/portrait-40x50-lossy.webp'),
+        path.join(tempDir, '2026', '07', `${sizedId}.webp`),
+      );
+      const storeFiles = jest.fn().mockResolvedValue({ urls: [sizedUrl] });
+      const imageService = new AdminService(prisma as unknown as PrismaService, { storeFiles, removeStoredUrl: jest.fn() } as any);
+      prisma.v1AdminUser.findUnique.mockResolvedValue(activeOpsAdminRecord);
+      prisma.v1ContentAsset.findMany.mockResolvedValueOnce([]);
+      prisma.v1ContentAsset.create.mockResolvedValueOnce(makeContentAsset({ id: sizedId, url: sizedUrl }));
+
+      await expect(imageService.createContentAsset(adminAuthUser, [{
+        fieldname: 'files',
+        originalname: 'popup.webp',
+        encoding: '7bit',
+        mimetype: 'image/webp',
+        size: 80,
+        destination: 'uploads',
+        filename: 'temporary',
+        path: 'uploads/temporary',
+      }])).resolves.toEqual({ assetId: sizedId, url: sizedUrl, status: 'temporary', width: 40, height: 50 });
+    } finally {
+      Object.defineProperty(UploadsService, 'UPLOAD_BASE', { configurable: true, value: originalUploadBase });
+      await fs.rm(tempDir, { recursive: true, force: true });
+    }
   });
 
   it('prevents direct deletion of an attached content image', async () => {

@@ -234,6 +234,16 @@ export interface GameDetail {
    * 읽는다 — 그쪽이 이전 동작보다 **엄격한** 쪽이라 안전한 폴백이다.
    */
   penaltyShootoutPolicy?: GamePenaltyShootoutPolicy;
+  /**
+   * 팀 파울 경고 기준(개) — 이 경기가 속한 대회·리그의 값을 서버가 해석해 내려준다. 팀 파울이 이 개수에
+   * 이르면 콘솔이 "다음부터 세컨 페널티킥"으로 예고하고, 넘는 파울부터 "세컨 페널티킥"으로 알린다. 값을 비워 둔 대회·리그와 친선 경기는 기본값(5개)이다.
+   *
+   * optional 인 이유는 `penaltyShootoutPolicy` 와 같다 — 이 필드가 없던 서버 응답(캐시된 쿼리·구버전 배포)에서도
+   * 콘솔이 렌더돼야 한다. 없으면 기본값(`DEFAULT_TEAM_FOUL_THRESHOLD`)으로 읽는다.
+   */
+  teamFoulThreshold?: number;
+  /** 카드를 기록할 때 팀 파울에 넣을지 묻는가(풋살). 이 필드가 없던 서버 응답에서는 묻지 않고 전처럼 센다. */
+  cardTeamFoulChoice?: boolean;
 }
 
 /** `result.penaltyShootout` from the game's pinned competition config, resolved
@@ -283,7 +293,7 @@ export interface GameEventsBackfill {
  * next_period`의 @deprecated 문서, apps/v1_api) 이 프런트 타입에서는
  * 아예 제거한다 — 새로 빌드되는 콘솔은 이 값을 절대 보내지 않는다.
  */
-export type GameCommandName = 'start' | 'pause' | 'resume' | 'end' | 'end-period' | 'start-period' | 'revert-period';
+export type GameCommandName = 'revert-start' | 'start' | 'pause' | 'resume' | 'end' | 'end-period' | 'start-period' | 'revert-period';
 
 export interface GameCommandRequest {
   expectedVersion: number;
@@ -302,6 +312,7 @@ export interface GameMutationResult {
 }
 
 export interface GameRevisionMutationResult extends GameMutationResult {
+  replacement?: { fixtureId: string; gameId: string };
   revisionId: string;
   revision: number;
   revisionState: string;
@@ -354,6 +365,22 @@ export interface AssignGoalAssistRequest {
 
 export interface AssignGoalAssistResult extends GameMutationResult {
   event: GameEventRecord;
+}
+
+/** 경기 중 기록의 선수 바꾸기(`POST /games/:gameId/events/:eventId/player`) — 백엔드 `ChangeGameEventPlayerDto`. */
+export interface ChangeGameEventPlayerRequest {
+  expectedVersion: number;
+  clientEventId: string;
+  takeoverToken?: string;
+  participantId: string;
+}
+
+/** 경기 중 카드의 팀 파울 여부 바꾸기(`POST /games/:gameId/events/:eventId/team-foul`) — 백엔드 `ChangeCardTeamFoulDto`. */
+export interface ChangeCardTeamFoulRequest {
+  expectedVersion: number;
+  clientEventId: string;
+  takeoverToken?: string;
+  teamFoul: boolean;
 }
 
 export interface GameTakeoverGrant {

@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
 const router = createHistoryRouter();
 vi.mock('next/navigation', () => ({
   useRouter: () => router,
+  usePathname: () => '/admin/matches',
   useSearchParams: () => {
     const query = useSyncExternalStore(
       (notify) => {
@@ -32,8 +33,11 @@ const row: V1AdminMatchRow = {
 const hiddenRow: V1AdminMatchRow = {
   ...row, matchId: 'hidden-match', title: '(테스트) 숨긴 경기', status: 'cancelled', hiddenAt: '2026-11-22T08:05:00Z',
 };
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminMe: () => ({ data: { capabilities: state.canWrite ? ['status:write'] : [] } }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
   useV1ChangeMatchStatus: () => ({ mutate: state.mutate, isPending: false }),
   useV1AdminMatches: (filters: { q?: string; status?: string; visibility?: string; page: number }) => {
     state.query(filters);
@@ -69,6 +73,13 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('관리자 매치 목록의 URL 조회 조건', () => {
+  it('제목 아래에 검색창·상태 필터가 말하는 소개 문장을 두지 않는다', () => {
+    render(<AdminMatchesPage />);
+
+    expect(screen.getByRole('heading', { name: '매치 관리' })).toBeInTheDocument();
+    expect(screen.queryByText(/상태를 검색하고 관리해요/)).not.toBeInTheDocument();
+  });
+
   it('새로 마운트할 때 검색·완료·페이지와 실제 목록 결과를 즉시 복원한다', () => {
     window.history.replaceState(null, '', '/admin/matches?q=1.0.3&status=completed&page=2');
     render(<AdminMatchesPage />);
@@ -105,7 +116,7 @@ describe('관리자 매치 목록의 URL 조회 조건', () => {
 
   it('빠른 검색과 상태 변경을 병합하고 API debounce·history 길이·다른 query/hash를 유지한다', () => {
     vi.useFakeTimers();
-    window.history.replaceState(null, '', '/admin/matches?from=hub#results');
+    window.history.replaceState(null, '', '/admin/matches?ref=hub#results');
     const length = window.history.length;
     render(<AdminMatchesPage />);
     act(() => {
@@ -116,7 +127,7 @@ describe('관리자 매치 목록의 URL 조회 조건', () => {
     expect(state.query.mock.lastCall?.[0].q).toBeUndefined();
     expect(params().get('q')).toBe('1.0.3');
     expect(params().get('status')).toBe('completed');
-    expect(params().get('from')).toBe('hub');
+    expect(params().get('ref')).toBe('hub');
     expect(window.location.hash).toBe('#results');
     expect(window.history.length).toBe(length);
     act(() => vi.advanceTimersByTime(300));
@@ -202,7 +213,10 @@ describe('관리자 매치 목록의 URL 조회 조건', () => {
     state.canWrite = true;
     window.history.replaceState(null, '', '/admin/matches?q=1.0.3&status=completed');
     render(<AdminMatchesPage />);
-    const openModal = () => fireEvent.click(screen.getAllByRole('button', { name: `${row.title} 상태 변경` })[0]);
+    const openModal = () => {
+      fireEvent.click(screen.getAllByRole('button', { name: `${row.title} 더보기` })[0]);
+      fireEvent.click(screen.getByRole('button', { name: '상태 변경' }));
+    };
     openModal();
     expect(screen.getByRole('dialog', { name: '매치 상태 변경' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
@@ -221,9 +235,13 @@ describe('관리자 매치 목록의 URL 조회 조건', () => {
     state.canWrite = true;
     state.mixed = true;
     render(<AdminMatchesPage />);
-    const hiddenButton = screen.getAllByRole('button', { name: `${hiddenRow.title} 상태 변경 — 숨긴 매치는 바꿀 수 없어요` })[0];
+    fireEvent.click(screen.getAllByRole('button', { name: `${hiddenRow.title} 더보기` })[0]);
+    const hiddenButton = screen.getByRole('button', { name: /상태 변경/ });
     expect(hiddenButton).toBeDisabled();
-    expect(screen.getAllByRole('button', { name: `${row.title} 상태 변경` })[0]).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+    fireEvent.click(screen.getAllByRole('button', { name: `${row.title} 더보기` })[0]);
+    expect(screen.getByRole('button', { name: '상태 변경' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
     // 숨김 배지는 숨긴 행에만 달린다. 목록이 표·카드 두 벌로 그려져도 행 수만큼이고, 필터의 '숨김' 옵션은 뺀다.
     const badges = screen.getAllByText('숨김').filter((node) => node.tagName !== 'OPTION');
     expect(badges.length).toBeGreaterThan(0);

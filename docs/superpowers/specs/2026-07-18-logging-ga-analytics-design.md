@@ -71,7 +71,7 @@ GA4 명명 규칙(snake_case) 준수. 카테고리별 이벤트 카탈로그:
 
 **유입/탐색**
 - `landing_cta_click { cta }`
-- `search { queryLength, resultCount, domain }` — 실제 전송 필드는 `query`가 아니라 `queryLength`(문자 길이, PII 방지)다. `domain`은 검색 결과가 있었던 도메인들을 콤마로 join한 문자열(`match`/`team_match`/`team`/`league` 중 0개 이상 조합, 전부 0건이면 빈 문자열 — `league`는 리그 발견성 감사, Task 153 Wave 3에서 추가). `tournament`는 통합검색 대상이 아니므로 포함되지 않는다(대회는 `/league-matches`와 달리 검색 API에 아직 편입되지 않았다) (구현: `apps/v1_web/src/components/search/search-experience.tsx`의 `trackEvent('search', { queryLength, resultCount, domain })`)
+- `search { queryLength, resultCount, domain }` — 실제 전송 필드는 `query`가 아니라 `queryLength`(문자 길이, PII 방지)다. `domain`은 검색 결과가 있었던 도메인들을 결과 칸의 순서대로 콤마로 join한 문자열(`tournament`/`match`/`team_match`/`team`/`league` 중 0개 이상 조합, 전부 0건이면 빈 문자열 — `league`는 리그 발견성 감사, Task 153 Wave 3에서, `tournament`는 2026-12-21 통합검색에 「대회」 묶음이 생기며 추가). 이전 값에는 `tournament`가 없었으므로 그 값이 없는 조합의 순서는 그대로다 (구현: `apps/v1_web/src/components/search/search-experience.tsx`의 `trackEvent('search', { queryLength, resultCount, domain })`)
 - `home_view {}`
 - `home_navigation_click { destination, destination_type }` — 홈에서 내부 링크를 누른 이동 의도. `destination`은 정해진 경로 종류만, `destination_type`은 `list`/`detail`/`create`/`page`만 보낸다. ID·이름·링크 문구·쿼리·해시는 보내지 않는다. 가입·신청 완료 지표로 사용하지 않는다.
 
@@ -105,6 +105,19 @@ GA4 명명 규칙(snake_case) 준수. 카테고리별 이벤트 카탈로그:
 - `review_submit { targetType }`
 - `notification_click { type }`
 - `push_subscribe_complete {}`
+
+#### 버튼 클릭 (2026-12-20 사용자 결정: B안 · 이름=C · 값=b)
+
+이름표가 붙은 버튼만 기록한다. 버튼에 `{...gaClick('<control>', { option, position, section })}`(`lib/click-analytics.ts`)를 펼쳐 붙이면, `GoogleAnalytics` 가 등록한 문서 전체 클릭 감시자(capture 단계) 하나가 이벤트를 보낸다. 이름표 목록·허용 값·화면 이름이 모두 `lib/click-analytics.ts` 한 곳에 있다.
+
+- 신청·만들기를 **시작하는** 버튼은 자기 이름으로 보낸다(주요 이벤트 지정용): `match_create_start` · `match_apply_start` · `team_match_create_start` · `team_match_apply_start` · `team_create_start` · `team_join_start { option: signed_in|signed_out }` · `tournament_apply_start { option: first|retry }`. 모두 `screen` 을 함께 보낸다.
+- 나머지는 `ui_click { screen, control, option?, position?, section? }` 하나다. `control` 은 필터·탭·카드·더 보기·공유·채팅 전송 등 등록된 이름, `option` 은 등록된 값(종목 키, 탭 이름, 필터 **종류**)만, `position` 은 목록 카드 순서·신청 단계 번호(1~500 정수), `section` 은 카드가 놓인 곳이다.
+- `screen` 은 주소를 정해진 화면 이름(`team_matches`·`team_detail`…)으로 바꾼 값이고, 주소·ID 는 보내지 않는다. 어드민·대회 운영 콘솔(`/admin`·`/tournament-ops`)은 보내지 않는다.
+- 목록에 없는 이름·값은 버린다. 이름·연락처·입력한 글·채팅 내용·내부 ID 는 보내지 않는다. GA 가 금액용으로 예약한 `value` 는 쓰지 않는다.
+- 값이 바뀔 때만 의미가 있는 것(정렬 `<select>`, 쪽 번호, 대회 필터의 「결과 보기」처럼 검증을 통과해야 적용되는 것)은 클릭이 아니라 `trackControl()` 로 그 순간에 보낸다. 입력칸(날짜·금액)은 기록하지 않는다.
+- 등록된 이름이 어느 화면에도 붙어 있지 않으면 `click-analytics.test.ts` 가 실패한다(버튼에서 이름표가 빠진 것을 잡는다).
+- `search` 이벤트에는 `search_source`(`typed` 직접 입력 / `recent` 최근 검색어 칩 / `url` 주소로 들어옴)를 더한다.
+- 검색어 자체는 GA 향상된 측정의 사이트 검색이 `/search?q=` 에서 읽어 `view_search_results { search_term }` 으로 보낸다(2026-12-20 alpha 실측). 인기 검색어는 이 「검색어」 보고서로 본다. 이 경로로는 검색어 원문이 GA 에 남는다 — 이번 변경 전부터 그랬고, 결정 ⑤ a안(원문을 가리는 c안 대신)으로 유지한다. 클릭 이벤트 자체에는 원문을 싣지 않는다.
 
 각 이벤트는 클릭/의도(예: `_click`)와 완료(`_complete`)를 구분해 퍼널 분석이 가능하도록 함. 실패 이벤트(`_failed`)는 계정 도메인에만 우선 적용(가장 분석 가치 높음), 나머지 도메인은 필요 시 후속 확장.
 

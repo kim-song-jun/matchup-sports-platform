@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { publicCompetitionTeamMatchSql } from '../../common/competition/competition-visibility';
 import {
   PUBLIC_OFFICIAL_TEAM_FACT_FILTER,
   PUBLIC_OFFICIAL_TEAM_FACT_JOINS,
@@ -70,6 +71,7 @@ describe('공개·공식 경기 조건 조각', () => {
     // 정책 row 가 없는 경기는 fail-closed 라 INNER JOIN 이다.
     expect(joins).toContain('INNER JOIN v1_game_visibility_policies vp');
     expect(filter).toContain("vp.mode IN ('LIVE', 'OFFICIAL_ONLY')");
-    expect(filter).toContain('league.is_public IS TRUE');
+    // 대회·리그 공개 판정은 공용 조각을 그대로 쓴다(동작은 competition-visibility 통합 스펙이 지킨다).
+    expect(filter).toContain(publicCompetitionTeamMatchSql('tm').sql.replace(/\s+/g, ' ').trim());
   });
 });

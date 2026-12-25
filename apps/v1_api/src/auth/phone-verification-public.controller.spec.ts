@@ -15,14 +15,14 @@ describe('PhoneVerificationPublicController (MT SMS OTP)', () => {
   }
 
   describe('issue', () => {
-    it('delegates to issueChallenge(phone) and returns its result', async () => {
+    it('delegates to issueChallenge(phone, requester IP) and returns its result', async () => {
       const { controller, phoneVerification } = buildController({
         issueChallenge: jest.fn().mockResolvedValue({ expiresAt: '2026-07-25T00:05:00.000Z', devCode: '123456' }),
       });
 
-      const result = await controller.issue({ phone: '01012345678' });
+      const result = await controller.issue({ phone: '01012345678' }, '203.0.113.7');
 
-      expect(phoneVerification.issueChallenge).toHaveBeenCalledWith('01012345678');
+      expect(phoneVerification.issueChallenge).toHaveBeenCalledWith('01012345678', '203.0.113.7');
       expect(result).toEqual({ expiresAt: '2026-07-25T00:05:00.000Z', devCode: '123456' });
     });
   });

@@ -37,6 +37,8 @@ import { reportClientError } from '@/lib/client-error-reporter';
 import { v1Keys } from '@/lib/query-keys';
 import type {
   AssignGoalAssistResult,
+  ChangeCardTeamFoulRequest,
+  ChangeGameEventPlayerRequest,
   GameEventRecord,
   GameRealtimeAuthorization,
   GameEventType,
@@ -170,7 +172,7 @@ function persistQueue(gameId: string, state: GameOperationsQueueState): boolean 
   }
 }
 
-const REALTIME_AUTHORIZATION_ERROR_MESSAGE = '이 경기의 실시간 권한을 확인하지 못했어요. 새로고침 후 다시 시도해주세요.';
+const REALTIME_AUTHORIZATION_ERROR_MESSAGE = '이 경기의 실시간 권한을 확인하지 못했어요. 새로고침 후 다시 시도해 주세요.';
 
 export type GameOperationsConnectionStatus = 'connecting' | 'connected' | 'disconnected';
 
@@ -206,7 +208,7 @@ export interface UseV1GameOperationsConsoleOptions {
    * 그렇게 썼고, 그게 alpha 실사고(2026-08)의 원인이었다: 서버에 이미
    * 기록된 이벤트가 있어도(예: 5건) 클라이언트는 그 이벤트를 한 번도 받은
    * 적이 없는데 "거기까지는 이미 안다"고 서버에 알리는 셈이라 서버가 빈
-   * 배열을 돌려줬다("아직 기록된 이벤트가 없어요"로 보임, 스코어도 0:0
+   * 배열을 돌려줬다("아직 기록이 없어요"로 보임, 스코어도 0:0
    * 고정). **모든** `game.subscribe`는 최초 구독이든 재연결/갭 복구든 항상
    * `afterSequence: 0`으로 전체 이력을 받는다(아래 소켓 라이프사이클 effect의
    * `resyncFromServer` 참고). 이 값이 실제로 쓰이는 곳은 두 군데뿐이다:
@@ -259,6 +261,12 @@ export interface UseV1GameOperationsConsoleResult {
    * (GamesService.assignGoalAssist의 문서 주석 참고).
    */
   assignAssist(input: { eventId: string; assistParticipantId: string | null }): Promise<void>;
+  /**
+   * 경기 중 기록의 선수 바꾸기. `assignAssist` 와 같은 이유로 큐를 거치지 않는 온라인 전용 REST 호출이다.
+   * 새 선수가 그 골의 어시스트였으면 서버가 어시스트를 비운다.
+   */
+  changeEventPlayer(input: { eventId: string; participantId: string }): Promise<void>;
+  changeCardTeamFoul(input: { eventId: string; teamFoul: boolean }): Promise<void>;
   /**
    * UX 감사 — `start`/`pause`/`resume`/`end`/`end-period`/`start-period`/
    * `revert-period` 커맨드는 항상 REST로만
@@ -653,7 +661,7 @@ export function useV1GameOperationsConsole(
               // durable queue untouched for a later explicit recovery.
               dispatchTakeover({ type: 'REVOKED', assignmentVersion: -1 });
             }
-            setBannerMessage('운영 권한이 없어 이 경기를 조회할 수 없어요. 새로고침 후 다시 시도해주세요.');
+            setBannerMessage('이 경기를 조회할 권한이 없어요. 새로고침 후 다시 시도해 주세요.');
           }
           if (resyncCoalesced) {
             resyncCoalesced = false;
@@ -776,7 +784,7 @@ export function useV1GameOperationsConsole(
           // 인수하지 않았다. "다른 운영자가 담당하고 있어요"는 재검증까지
           // 실패한 이 상태에서도 근거 없는 단정이라, 실제로 확인된 사실(재검증
           // 실패)만 말한다.
-          setBannerMessage('이 경기의 운영 권한을 다시 확인하지 못했어요. 새로고침 후 다시 시도해주세요.');
+          setBannerMessage('이 경기의 기록 권한을 다시 확인하지 못했어요. 새로고침 후 다시 시도해 주세요.');
         },
       );
     };
@@ -1265,7 +1273,7 @@ export function useV1GameOperationsConsole(
           takeoverTokenRef.current !== leaseToken
         ))
       ) {
-        throw new Error('경기 운영 권한이 없어 되돌릴 수 없어요.');
+        throw new Error('경기 기록 권한이 없어 되돌릴 수 없어요.');
       }
       const clientEventId = randomUuid();
       const result = await v1Post<{ gameId: string; state: GameState; version: number }>(
@@ -1306,7 +1314,7 @@ export function useV1GameOperationsConsole(
           takeoverTokenRef.current !== leaseToken
         ))
       ) {
-        throw new Error('경기 운영 권한이 없어 시각을 정정할 수 없어요.');
+        throw new Error('경기 기록 권한이 없어 시각을 고칠 수 없어요.');
       }
       const clientEventId = randomUuid();
       const result = await v1Post<{ gameId: string; state: GameState; version: number }>(
@@ -1351,7 +1359,7 @@ export function useV1GameOperationsConsole(
           takeoverTokenRef.current !== leaseToken
         ))
       ) {
-        throw new Error('경기 운영 권한이 없어 어시스트를 기록할 수 없어요.');
+        throw new Error('경기 기록 권한이 없어 어시스트를 기록할 수 없어요.');
       }
       const clientEventId = randomUuid();
       const result = await v1Post<AssignGoalAssistResult>(
@@ -1374,6 +1382,86 @@ export function useV1GameOperationsConsole(
     [gameId, realtimeAuthorizationReady, gameSnapshot, takeover, queryClient, advanceGameVersion],
   );
 
+  const changeEventPlayer = useCallback(
+    async (input: { eventId: string; participantId: string }) => {
+      const requiresLease = operationModeRef.current === 'tournament-leased';
+      const leaseToken = takeover.status === 'held' ? takeover.token : null;
+      if (
+        !isMountedRef.current ||
+        !writeAccessRef.current ||
+        !gameId ||
+        activeGameIdRef.current !== gameId ||
+        !gameSnapshot ||
+        (requiresLease && (
+          heldTakeoverGameIdRef.current !== gameId ||
+          !isTakeoverHeld(takeover) ||
+          takeoverStatusRef.current !== 'held' ||
+          leaseToken === null ||
+          takeoverTokenRef.current !== leaseToken
+        ))
+      ) {
+        throw new Error('경기 기록 권한이 없어 선수를 바꿀 수 없어요.');
+      }
+      const clientEventId = randomUuid();
+      const result = await v1Post<{ gameId: string; state: GameState; version: number }>(
+        `/games/${gameId}/events/${input.eventId}/player`,
+        {
+          expectedVersion: acceptedVersionRef.current,
+          clientEventId,
+          ...(requiresLease && leaseToken !== null ? { takeoverToken: leaseToken } : {}),
+          participantId: input.participantId,
+        } satisfies ChangeGameEventPlayerRequest,
+        { headers: { 'Idempotency-Key': clientEventId } },
+      );
+      if (!isMountedRef.current || activeGameIdRef.current !== gameId) return;
+      advanceGameVersion(result.version);
+      void queryClient.invalidateQueries({ queryKey: v1Keys.game(gameId) });
+      // 이미 받은 행의 선수가 바뀌므로 증분 이벤트로는 갱신되지 않는다 — 전체를 다시 읽는다.
+      resyncEventsRef.current?.();
+    },
+    [gameId, realtimeAuthorizationReady, gameSnapshot, takeover, queryClient, advanceGameVersion],
+  );
+
+  const changeCardTeamFoul = useCallback(
+    async (input: { eventId: string; teamFoul: boolean }) => {
+      const requiresLease = operationModeRef.current === 'tournament-leased';
+      const leaseToken = takeover.status === 'held' ? takeover.token : null;
+      if (
+        !isMountedRef.current ||
+        !writeAccessRef.current ||
+        !gameId ||
+        activeGameIdRef.current !== gameId ||
+        !gameSnapshot ||
+        (requiresLease && (
+          heldTakeoverGameIdRef.current !== gameId ||
+          !isTakeoverHeld(takeover) ||
+          takeoverStatusRef.current !== 'held' ||
+          leaseToken === null ||
+          takeoverTokenRef.current !== leaseToken
+        ))
+      ) {
+        throw new Error('경기 기록 권한이 없어 팀 파울을 바꿀 수 없어요.');
+      }
+      const clientEventId = randomUuid();
+      const result = await v1Post<{ gameId: string; state: GameState; version: number }>(
+        `/games/${gameId}/events/${input.eventId}/team-foul`,
+        {
+          expectedVersion: acceptedVersionRef.current,
+          clientEventId,
+          ...(requiresLease && leaseToken !== null ? { takeoverToken: leaseToken } : {}),
+          teamFoul: input.teamFoul,
+        } satisfies ChangeCardTeamFoulRequest,
+        { headers: { 'Idempotency-Key': clientEventId } },
+      );
+      if (!isMountedRef.current || activeGameIdRef.current !== gameId) return;
+      advanceGameVersion(result.version);
+      void queryClient.invalidateQueries({ queryKey: v1Keys.game(gameId) });
+      // 이미 받은 행의 팀 파울 여부가 바뀌므로 증분 이벤트로는 갱신되지 않는다 — 전체를 다시 읽는다.
+      resyncEventsRef.current?.();
+    },
+    [gameId, realtimeAuthorizationReady, gameSnapshot, takeover, queryClient, advanceGameVersion],
+  );
+
   // UX 감사 — REST 커맨드(start/pause/resume/end/end-period/start-period/
   // revert-period) 성공 응답을
   // 그 자리에서 gameSnapshot에 반영한다. 자세한 이유는
@@ -1381,36 +1469,61 @@ export function useV1GameOperationsConsole(
   const applyCommandResult = useCallback((result: { state: GameState; version: number }): boolean => {
     if (!isMountedRef.current || activeGameIdRef.current !== gameId || result.version < acceptedVersionRef.current) return false;
     acceptedVersionRef.current = result.version;
+    if (result.state === 'SCHEDULED') resyncEventsRef.current?.();
     setGameSnapshot((current) =>
       current ? { ...current, state: result.state, version: result.version } : current,
     );
     return true;
   }, [gameId]);
 
-  return {
-    canOperate,
-    connectionStatus,
-    sync,
-    takeover,
-    queue,
-    clockOffsetMs,
-    liveEvents,
-    gameSnapshot,
-    bannerMessage,
-    submitEvent,
-    retryFailedEvent,
-    requestTakeover,
-    reverseEvent,
-    correctEventTime,
-    assignAssist,
-    applyCommandResult,
-  };
+  return useMemo(
+    () => ({
+      canOperate,
+      connectionStatus,
+      sync,
+      takeover,
+      queue,
+      clockOffsetMs,
+      liveEvents,
+      gameSnapshot,
+      bannerMessage,
+      submitEvent,
+      retryFailedEvent,
+      requestTakeover,
+      reverseEvent,
+      correctEventTime,
+      assignAssist,
+      changeEventPlayer,
+      changeCardTeamFoul,
+      applyCommandResult,
+    }),
+    [
+      canOperate,
+      connectionStatus,
+      sync,
+      takeover,
+      queue,
+      clockOffsetMs,
+      liveEvents,
+      gameSnapshot,
+      bannerMessage,
+      submitEvent,
+      retryFailedEvent,
+      requestTakeover,
+      reverseEvent,
+      correctEventTime,
+      assignAssist,
+      changeEventPlayer,
+      changeCardTeamFoul,
+      applyCommandResult,
+    ],
+  );
 }
 
 export function gameOperationsErrorMessage(code: string): string {
   switch (code) {
     case 'TAKEOVER_TOKEN_EXPIRED':
-      return '운영 권한 토큰이 만료됐어요. 다시 가져오는 중이에요.';
+      return '기록 권한이 만료됐어요. 다시 가져오는 중이에요.';
     // 백로그 결함 수정(realtime-takeover-and-eviction-protocol): renew 실패
     // 중 "다른 콘솔이 방금 이 경기를 가져감"만 이 코드로 온다(자연 만료는
     // 여전히 TAKEOVER_TOKEN_EXPIRED). 이 경우엔 자동 재요청하지 않으므로
@@ -1418,7 +1531,7 @@ export function gameOperationsErrorMessage(code: string): string {
     // 실제로 아무것도 다시 시도하지 않는데 그렇게 말하면 운영자가 기다리기만
     // 하다 골을 놓친다.
     case 'TAKEOVER_SUPERSEDED':
-      return '다른 화면에서 이 경기 운영 권한을 가져갔어요. 지금은 보기만 할 수 있어요.';
+      return '다른 화면에서 이 경기 기록 권한을 가져갔어요. 지금은 보기만 할 수 있어요.';
     // MD-QA #165: 다른 사람이 운영 중이라 콘솔을 보기 모드로 열었다. 가져오려면 확인을 거친다.
     case 'TAKEOVER_HELD':
       return '다른 운영자가 이 경기를 운영하고 있어요. 지금은 보기만 할 수 있어요.';
@@ -1430,13 +1543,13 @@ export function gameOperationsErrorMessage(code: string): string {
       // 서버가 거부 사유 코드를 주지 않은 경우만 여기로 온다. 연결 자체는 살아 있을 수
       // 있으므로(실제로 "실시간 연결됨" 상태에서 이 코드가 뜬 사례가 있었다) 원인을
       // 단정하지 않는다.
-      return '경기 운영 권한을 가져오지 못했어요. 새로고침 후 다시 시도해 주세요.';
+      return '경기 기록 권한을 가져오지 못했어요. 새로고침 후 다시 시도해 주세요.';
     case 'VERSION_CONFLICT':
-      return '경기 상태가 변경되어 다시 시도해주세요.';
+      return '경기 상태가 변경되어 다시 시도해 주세요.';
     case 'CLOCK_DRIFT':
-      return '기기 시각이 서버와 많이 달라요. 시간을 확인해주세요.';
+      return '기기 시각이 서버와 많이 달라요. 시간을 확인해 주세요.';
     // alpha 실사고(2026-08) 근본 원인: 옐로카드/파울 기록이 이 코드로 거부됐는데
-    // 매핑이 없어 default("이벤트를 기록하지 못했어요")로 뭉개졌다. 실제 원인은
+    // 매핑이 없어 default("기록하지 못했어요")로 뭉개졌다. 실제 원인은
     // `medianOffsetMs()`가 소수(.5) offset을 반환해 `clockMs`가 정수가 아니게
     // 되고, 서버 `parseGameEvent`(`Number.isSafeInteger` 요구)가 거부한 것—
     // `game-operations-clock.ts`에서 고쳤다(새 캡처는 항상 정수). 다만 이 픽스
@@ -1445,57 +1558,57 @@ export function gameOperationsErrorMessage(code: string): string {
     // 보정하고 payloadHash를 다시 계산해 함께 보내므로(아래 구현) 재시도가
     // 실제로 복구 경로가 된다.
     case 'VALIDATION_ERROR':
-      return '이벤트 형식에 문제가 있어 기록하지 못했어요. 다시 시도해주세요.';
+      return '기록 형식에 문제가 있어 저장하지 못했어요. 다시 시도해 주세요.';
     // UX 감사 CRITICAL — 서버가 ack를 끝내 보내지 않아 'sending'에 고착되던
     // 상태를 클라이언트 타임아웃으로 감지한 경우에만 붙는 코드(서버가 던지는
     // 코드가 아니다). 네트워크가 끊겼거나 응답이 느린 경우가 대부분이라
     // 재시도로 풀릴 수 있다 — NON_RETRYABLE 목록에 없으므로 기본값대로
     // 재시도 가능으로 분류된다.
     case 'SEND_TIMEOUT':
-      return '서버 응답을 받지 못했어요. 네트워크를 확인하고 다시 시도해주세요.';
+      return '서버 응답을 받지 못했어요. 네트워크를 확인하고 다시 시도해 주세요.';
     case 'OFFLINE_EVENT_REBASE_CONFLICT':
-      return '오프라인 동안 기록한 이벤트를 다시 확인해주세요.';
+      return '연결이 끊긴 동안 남긴 기록을 다시 확인해 주세요.';
     // T1-0 fix round 2: this event path goes through the Socket.IO gateway
     // (game.error), NOT extractErrorMessage -- the design doc assumed the
     // server message would show as-is, but it never reaches this console
     // without an explicit case here. Before this, all four fell to the
-    // default "다시 시도해주세요", which is actively wrong for every one of
+    // default "다시 시도해 주세요", which is actively wrong for every one of
     // them: none of these are transient and retrying the exact same request
     // fails the exact same way every time until the operator does something
     // different (start the game, refresh, or end it).
     case 'PERIOD_NOT_STARTED':
       return '경기가 진행 중이 아니에요. 경기를 먼저 시작해 주세요.';
     case 'PERIOD_ALREADY_ENDED':
-      return '이미 종료된 피리어드예요. 새로고침 후 다시 확인해주세요.';
+      return '이미 종료된 경기 시간이에요. 새로고침 후 다시 확인해 주세요.';
     case 'NO_NEXT_PERIOD':
-      return '마지막 피리어드예요. 경기를 종료해 주세요.';
+      return '마지막 경기 시간이에요. 경기를 종료해 주세요.';
     case 'EVENT_LATE':
-      return '기록하려는 시점이 이미 지난 피리어드예요. 새로고침 후 다시 확인해주세요.';
+      return '기록하려는 시점이 이미 지난 경기 시간이에요. 새로고침 후 다시 확인해 주세요.';
     // 실측 사고(6건 시도 중 2건 실패) 사후조사에서 드러난 미매핑 코드 9개 — 서버는 이미
     // 이 코드들을 던질 수 있었는데(games.service.ts) 콘솔이 전부 default 로 뭉개
-    // "다시 시도해주세요" 를 보여주고 있었다. 아래는 재시도로 풀리는지 여부에 따라
+    // "다시 시도해 주세요" 를 보여주고 있었다. 아래는 재시도로 풀리는지 여부에 따라
     // 문구를 나눴다 — `isRetryableGameOperationsErrorCode()` 의 판정과 반드시 짝을
-    // 맞춰야 한다(둘이 갈라지면 "다시 시도해주세요" 인데 버튼이 없거나, 재시도해도
+    // 맞춰야 한다(둘이 갈라지면 "다시 시도해 주세요" 인데 버튼이 없거나, 재시도해도
     // 안 되는데 버튼만 있는 모순이 생긴다).
     case 'TERMINAL_GAME_IMMUTABLE':
-      return '이미 종료 처리된 경기라 더 이상 이벤트를 기록할 수 없어요.';
+      return '이미 끝난 경기라 더 기록할 수 없어요.';
     case 'EVENT_INVALID':
-      return '이벤트 정보가 올바르지 않아요. 새로고침 후 다시 기록해주세요.';
+      return '기록 정보가 올바르지 않아요. 새로고침 후 다시 기록해 주세요.';
     case 'PARTICIPANT_SIDE_MISMATCH':
-      return '선택한 선수가 해당 팀 소속이 아니에요. 새로고침 후 다시 기록해주세요.';
+      return '선택한 선수가 해당 팀 소속이 아니에요. 새로고침 후 다시 기록해 주세요.';
     case 'SCORER_REQUIRED':
-      return '이 대회는 득점자를 반드시 선택해야 해요. 새로고침 후 다시 기록해주세요.';
+      return '이 대회는 득점자를 반드시 선택해야 해요. 새로고침 후 다시 기록해 주세요.';
     // 라이브 선수 교체(교체 액션 + 풋살 빠른 교체 모드) — 서버가 던질 수 있는
     // SUBSTITUTION 전용 코드. 화면단 필터가 애초에 무효한 대상을 보여주지
     // 않으므로 실제로는 동시성(다른 운영자가 먼저 기록)으로만 도달할 가능성이
-    // 크지만, 그 경우에도 "다시 시도해주세요"는 오해를 준다 — 새로고침 후
+    // 크지만, 그 경우에도 "다시 시도해 주세요"는 오해를 준다 — 새로고침 후
     // 현재 피치 상태를 다시 확인하라고 안내한다.
     case 'SUBSTITUTION_INVALID':
-      return '교체 정보가 올바르지 않아요. 새로고침 후 다시 기록해주세요.';
+      return '교체 정보가 올바르지 않아요. 새로고침 후 다시 기록해 주세요.';
     case 'SUBSTITUTION_OUT_NOT_ON_PITCH':
-      return '나가는 선수가 이미 피치를 떠났어요. 새로고침 후 다시 확인해주세요.';
+      return '나가는 선수가 이미 피치를 떠났어요. 새로고침 후 다시 확인해 주세요.';
     case 'SUBSTITUTION_IN_ALREADY_ON_PITCH':
-      return '들어오는 선수가 이미 피치 위에 있어요. 새로고침 후 다시 확인해주세요.';
+      return '들어오는 선수가 이미 피치 위에 있어요. 새로고침 후 다시 확인해 주세요.';
     case 'SUBSTITUTION_LIMIT_REACHED':
       return '이 대회의 교체 횟수를 모두 사용했어요.';
     // 롤링(자유) 교체 종목은 교체를 기록하지 않는다(정본 §3). 콘솔은 그 종목에서 교체
@@ -1503,23 +1616,57 @@ export function gameOperationsErrorMessage(code: string): string {
     // 이 커맨드를 보낸다 — 그때 여기 없으면 기본 문구가 뜨고, 아래 non-retryable 목록에도
     // 없으면 영영 성공하지 않을 요청을 계속 재전송한다.
     case 'SUBSTITUTION_NOT_TRACKED':
-      return '이 대회는 교체를 따로 기록하지 않아요. 교체 없이 진행해주세요.';
+      return '이 대회는 교체를 따로 기록하지 않아요. 교체 없이 진행해 주세요.';
     case 'COMMAND_IDEMPOTENCY_KEY_MISMATCH':
     case 'IDEMPOTENCY_PAYLOAD_CONFLICT':
-      return '같은 요청 번호로 다른 내용이 이미 처리됐어요. 새로고침 후 다시 기록해주세요.';
+      return '같은 요청 번호로 다른 내용이 이미 처리됐어요. 새로고침 후 다시 기록해 주세요.';
     case 'INVALID_ACTOR_SCOPE':
       return '이 작업을 수행할 권한이 없어요.';
+    // 서버가 영어 문장으로 거절하는 코드 — 팀매치 콘솔(일반 팀장·매니저)도 만나므로 코드별 한국어가 필요하다.
+    // 모두 같은 요청을 다시 보내도 같은 이유로 거절되므로(`NON_RETRYABLE_GAME_OPERATIONS_ERROR_CODES`) 재시도를 권하지 않는다.
+    case 'ASSIST_INVALID':
+      return '어시스트로 올릴 수 없는 선수예요. 골 기록과 같은 팀의 다른 선수를 골라 주세요.';
+    case 'EVENT_ALREADY_REVERSED':
+      return '이미 취소된 기록이에요. 기록 목록을 새로 확인해 주세요.';
+    case 'EVENT_PLAYER_CHANGE_NOT_LIVE':
+      return '경기 중에만 선수를 바꿀 수 있어요. 끝난 경기는 결과 고치기를 이용해 주세요.';
+    case 'EVENT_PLAYER_NOT_CHANGEABLE':
+      return '선수를 바꿀 수 있는 기록이 아니에요.';
+    case 'EVENT_PLAYER_UNCHANGED':
+      return '지금 기록된 선수와 같아요. 다른 선수를 골라 주세요.';
+    case 'EVENT_PLAYER_CARD_CONFLICT':
+      return '다른 카드가 있는 선수의 카드는 바꿀 수 없어요. 기록을 취소하고 다시 기록해 주세요.';
+    case 'EVENT_TEAM_FOUL_CHANGE_NOT_LIVE':
+      return '경기 중에만 팀 파울 여부를 바꿀 수 있어요.';
+    case 'EVENT_TEAM_FOUL_NOT_CHANGEABLE':
+      return '팀 파울 여부를 바꿀 수 있는 카드가 아니에요. 경고 누적 퇴장은 두 번째 옐로카드에서 골라 주세요.';
+    case 'EVENT_TEAM_FOUL_UNCHANGED':
+      return '이미 그렇게 기록돼 있어요. 기록 목록을 새로 확인해 주세요.';
+    case 'GAME_EVENT_NOT_FOUND':
+      return '기록을 찾을 수 없어요. 기록 목록을 새로 확인해 주세요.';
+    case 'GAME_PARTICIPANT_NOT_FOUND':
+      return '이 경기의 선수를 찾을 수 없어요. 명단을 새로 불러와 주세요.';
+    case 'GAME_SIDE_NOT_FOUND':
+      return '이 경기에 뛰는 팀이 아니에요. 화면을 새로 열어 주세요.';
+    case 'GAME_NOT_FOUND':
+      return '경기를 찾을 수 없어요. 목록에서 다시 열어 주세요.';
+    case 'GAME_OUTCOME_REASON_INVALID':
+      return '경기를 끝내는 사유가 올바르지 않아요. 화면을 새로고침한 뒤 종료해 주세요.';
+    case 'TEAM_MATCH_GENERIC_COMMAND_FORBIDDEN':
+      return '팀매치는 이 버튼으로 끝낼 수 없어요. 결과 입력 화면에서 결과를 보내 주세요.';
+    case 'TEAM_MATCH_GENERIC_LINEUP_FORBIDDEN':
+      return '친선 팀매치의 명단은 팀매치 화면에서 바꿔 주세요.';
     case 'COMMAND_CONCURRENCY_CONFLICT':
-      return '다른 운영자가 동시에 처리하고 있어요. 잠시 후 다시 시도해주세요.';
+      return '다른 운영자가 동시에 처리하고 있어요. 잠시 후 다시 시도해 주세요.';
     case 'INTERNAL_ERROR':
       // 사용자가 고칠 수 있는 게 없다 — 입력을 바꾸라고 하지 않는다. 재시도는 여전히
       // 유효한 선택지다(원인이 payload 가 아니라 일시적 서버 오류일 수 있으므로) — 그래서
       // isRetryableGameOperationsErrorCode 는 이 코드를 재시도 가능으로 둔다.
-      return '일시적인 오류로 이벤트를 기록하지 못했어요. 다시 시도해도 계속되면 관리자에게 알려주세요.';
+      return '일시적인 오류로 기록하지 못했어요. 다시 시도해도 계속되면 관리자에게 알려 주세요.';
     default:
-      // 위 어디에도 없는, 서버가 새로 추가했을 수 있는 코드 — "다시 시도해주세요" 를
+      // 위 어디에도 없는, 서버가 새로 추가했을 수 있는 코드 — "다시 시도해 주세요" 를
       // 단정하지 않는다(그 코드가 재시도로 풀리는지 여기서는 알 수 없다).
-      return '이벤트를 기록하지 못했어요.';
+      return '기록하지 못했어요.';
   }
 }
 
@@ -1539,6 +1686,22 @@ const NON_RETRYABLE_GAME_OPERATIONS_ERROR_CODES = new Set<string>([
   'STAFF_SCOPE_DENIED',
   ACTIVITY_PROFILE_REQUIRED_CODE,
   'INVALID_ACTOR_SCOPE',
+  'ASSIST_INVALID',
+  'EVENT_ALREADY_REVERSED',
+  'EVENT_PLAYER_CHANGE_NOT_LIVE',
+  'EVENT_PLAYER_NOT_CHANGEABLE',
+  'EVENT_PLAYER_UNCHANGED',
+  'EVENT_PLAYER_CARD_CONFLICT',
+  'EVENT_TEAM_FOUL_CHANGE_NOT_LIVE',
+  'EVENT_TEAM_FOUL_NOT_CHANGEABLE',
+  'EVENT_TEAM_FOUL_UNCHANGED',
+  'GAME_EVENT_NOT_FOUND',
+  'GAME_PARTICIPANT_NOT_FOUND',
+  'GAME_SIDE_NOT_FOUND',
+  'GAME_NOT_FOUND',
+  'GAME_OUTCOME_REASON_INVALID',
+  'TEAM_MATCH_GENERIC_COMMAND_FORBIDDEN',
+  'TEAM_MATCH_GENERIC_LINEUP_FORBIDDEN',
   'TERMINAL_GAME_IMMUTABLE',
   'PERIOD_ALREADY_ENDED',
   'NO_NEXT_PERIOD',

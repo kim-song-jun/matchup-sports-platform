@@ -1,10 +1,40 @@
 services:
+  # alpha DB 는 같은 호스트의 이 컨테이너다. 운영은 RDS 라 베이스(docker-compose.prod.yml)에는 없다.
+  # 베이스에서 옮겨 온 정의 그대로다 — 바꾸면 alpha 배포 때 DB 컨테이너가 다시 만들어진다.
+  v1_postgres:
+    image: postgres:16-alpine
+    container_name: teameet_v1_postgres
+    restart: always
+    command: >
+      postgres
+      -c shared_buffers=128MB
+      -c effective_cache_size=384MB
+      -c max_connections=100
+      -c work_mem=4MB
+    environment:
+      POSTGRES_USER: ${V1_DB_USER:-teameet_v1}
+      POSTGRES_PASSWORD: ${V1_DB_PASSWORD:-${DB_PASSWORD}}
+      POSTGRES_DB: ${V1_DB_NAME:-teameet_v1}
+    volumes:
+      - v1_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${V1_DB_USER:-teameet_v1} -d ${V1_DB_NAME:-teameet_v1}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
   v1_uploads_init:
     image: ${ALPHA_API_IMAGE:?ALPHA_API_IMAGE must be an ECR digest URI}
 
   v1_api:
     image: ${ALPHA_API_IMAGE:?ALPHA_API_IMAGE must be an ECR digest URI}
     environment:
+      # 베이스는 DB 호스트 기본값이 없다(운영 RDS 전용). alpha 는 예전 베이스 식 그대로 v1_postgres 로 떨어진다.
+      DATABASE_URL: postgresql://${V1_DB_USER:-teameet_v1}:${V1_DB_APP_PASSWORD:-${V1_DB_PASSWORD:-${DB_PASSWORD}}}@${V1_DB_HOST:-v1_postgres}:5432/${V1_DB_NAME:-teameet_v1}
       V1_RELEASE: ${ALPHA_RELEASE_VERSION:-}
       V1_PUSH_ENVIRONMENT: alpha
       # alpha 앱은 다른 번들이라 Apple 이 발급한 토큰의 audience 도 다르다.
@@ -25,6 +55,10 @@ services:
       SOLAPI_API_KEY: ${SOLAPI_API_KEY:-}
       SOLAPI_API_SECRET: ${SOLAPI_API_SECRET:-}
       SOLAPI_SENDER_NUMBER: ${SOLAPI_SENDER_NUMBER:-}
+      # 알림톡은 허용 목록(쉼표로 구분한 번호)이 있을 때만 켜지고, 목록 밖 번호에는 보내지 않는다(alpha 시드 회원 번호가 실제 남의 번호일 수 있다).
+      # 이 두 변수는 이 오버레이에만 있다 — 운영 compose 에는 없어서 운영은 목록 없이 전체 발송이다. docs/ops/kakao-alimtalk.md
+      ALIMTALK_REQUIRE_ALLOWLIST: "true"
+      ALIMTALK_RECIPIENT_ALLOWLIST: ${ALIMTALK_RECIPIENT_ALLOWLIST:-}
       SES_REGION: ap-northeast-2
       EMAIL_FROM: alpha-no-reply@teameet.co.kr
       SES_ACCESS_KEY_ID: ${ALPHA_SES_ACCESS_KEY_ID:-}
@@ -38,7 +72,7 @@ services:
   # (alpha-release-common.sh 의 assert_running_release_digests 가
   #  running_worker_image == ALPHA_API_IMAGE 를 단언한다). 따라서 entrypoint 는
   #  API 이미지의 레이아웃(dist/src/...)을 따라야 한다 — Dockerfile.v1-api 의
-  #  CMD ["node", "dist/src/main.js"] 와 같은 규칙이다.
+  #  CMD 가 dist/src/main.js 를 실행하는 것과 같은 규칙이다.
   v1_game_operations_worker:
     image: ${ALPHA_API_IMAGE:?ALPHA_API_IMAGE must be an ECR digest URI}
     command: ["node", "dist/src/jobs/v1-game-operations-worker.main.js"]
@@ -51,20 +85,19 @@ services:
       APPLE_SIGN_IN_AUDIENCES: kr.co.teameet.alpha
       WORKER_PORT: ${WORKER_PORT:-8122}
       FRONTEND_URL: https://alpha.teameet.co.kr
+      # 경기 전날 알림톡은 이 워커가 보낸다 — API 와 같은 허용 목록 규칙(위 v1_api 주석 참고).
+      ALIMTALK_REQUIRE_ALLOWLIST: "true"
+      ALIMTALK_RECIPIENT_ALLOWLIST: ${ALIMTALK_RECIPIENT_ALLOWLIST:-}
       # 리그 명단 자동 확정 잡은 이 값이 "false" 일 때만 돈다. 프로덕션은 alpha 실측 뒤 따로 켠다(Task 170 D3).
       DISABLE_LEAGUE_ROSTER_AUTOCONFIRM_CRON: "false"
+    # 간격·명령 방식은 docker-compose.prod.yml 의 x-v1-web 건강검사와 같다. alpha 워커는 상태 코드만 본다.
     healthcheck:
-      test:
-        [
-          "CMD",
-          "node",
-          "-e",
-          "fetch('http://127.0.0.1:${WORKER_PORT:-8122}/api/v1/game-operations-worker/health').then((res) => { if (!res.ok) throw new Error('game operations worker health ' + res.status); }).catch(() => process.exit(1));",
-        ]
-      interval: 10s
+      test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:${WORKER_PORT:-8122}/api/v1/game-operations-worker/health"]
+      interval: 30s
       timeout: 5s
-      retries: 12
-      start_period: 20s
+      retries: 4
+      start_period: 30s
+      start_interval: 2s
     depends_on:
       v1_postgres:
         condition: service_healthy
@@ -80,3 +113,6 @@ services:
     volumes:
       # 나머지 nginx-live 마운트는 prod 와 같다. 안에 무엇을 두는지는 alpha-release-common.sh 의 sync_alpha_nginx_config 가 정한다.
       - ./nginx-live/robots:/etc/nginx/teameet-robots:ro
+
+volumes:
+  v1_postgres_data:

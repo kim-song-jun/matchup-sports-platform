@@ -10,6 +10,7 @@ import { CROSS_GROUP_LANES, validCrossGroupTopThree } from './multi-finals-seedi
 import type { TiePick } from './multi-finals-standings';
 import { crossSeedGroups } from './multi-finals-tie-picks';
 import { MultiFinalsService } from './multi-finals.service';
+import * as scheduleNotice from '../fixture-schedule-notice';
 
 jest.mock('../slots/tournament-slot.service', () => ({ assignSlotsBatchInTx: jest.fn() }));
 const user = { id: 'admin', email: 'admin@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
@@ -80,16 +81,19 @@ function harness(results: Record<string, Result[]>, finals: FinalSpec[] = [PREMI
       return hit ? { id: 'log', afterJson: hit.afterJson, createdAt: new Date() } : null;
     }) },
     v1OperationAudit: { findFirst: jest.fn(async () => null) },
+    v1TeamMatch: { findMany: jest.fn(async () => []) },
   };
   const admins = { getTournamentAdmin: jest.fn(async () => ({ id: 'admin' })), getTournamentMutationAdmin: jest.fn(async () => ({ id: 'admin' })),
     logAdminAction: jest.fn(async (_admin: unknown, input: { action: string; afterJson: { finalName?: string } }) => { audit.push({ action: input.action, afterJson: input.afterJson }); }) };
   const prisma = { $transaction: jest.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)) };
-  const service = new MultiFinalsService(prisma as unknown as PrismaService, admins as unknown as AdminContextService, {} as GamesService, {} as BracketTemplateService);
+  const service = new MultiFinalsService(prisma as unknown as PrismaService, admins as unknown as AdminContextService, {} as GamesService, {} as BracketTemplateService, { emitToManyDeferred: jest.fn() } as never);
   const preview = (finalName: string, assignmentPolicy: 'rank_order' | 'cross_group_top3' = 'rank_order', tiePicks?: TiePick[]) =>
     service.assignmentPreview(user, 't', { expectedRevision: row.multiFinalsRevision, finalName, assignmentPolicy, tiePicks });
   return { row, tx, admins, service, preview, get: () => service.get(user, 't') };
 }
-afterEach(() => jest.clearAllMocks());
+let notify: jest.SpyInstance;
+beforeEach(() => { notify = jest.spyOn(scheduleNotice, 'notifyFixtureSchedule').mockImplementation(() => undefined); });
+afterEach(() => { notify.mockRestore(); jest.clearAllMocks(); });
 
 const tiedOf = (view: Awaited<ReturnType<ReturnType<typeof harness>['get']>>, groupId: string) =>
   view.groupStandings.find(group => group.groupId === groupId)!.rows.map(row => [...row.tiedRegistrationIds].sort());

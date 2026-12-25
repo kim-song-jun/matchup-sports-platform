@@ -50,6 +50,8 @@ import {
   FORFEIT_WINNER_SCORE,
 } from '../league-matches/league-forfeit-result';
 import { promoteLeagueOnGameActivityInTx } from '../league-matches/league-slot-status';
+import { ALL_COMPETITION_KINDS, findTournamentOnSurface } from '../tournaments/tournament-surface-lookup';
+import { resolveTeamFoulThreshold } from '../tournaments/team-foul-threshold';
 import { assertPenaltyShootoutPersistable } from './core/penalty-shootout-outcome';
 import { isTeamMatchRosterDependentEventType } from './core/team-match-lineup-window';
 import { commandConcurrencyConflict, isCommandConcurrencyConflict } from './command-concurrency-error';
@@ -69,6 +71,7 @@ import {
   loadParticipantConsentEligibility,
 } from './public-records/public-consent';
 import { isPublicLiveEnabled } from './public-records/public-live-flag';
+import { PUBLIC_COMPETITION_GAME_WHERE } from '../common/competition/competition-visibility';
 import { effectivePublicVisibilityMode, isLineupPublished } from './public-records/public-visibility';
 import {
   loadParticipantNameProfiles,
@@ -131,6 +134,8 @@ import type { CancelGameDto, GameCommandDto } from './dto/game-command.dto';
 import type {
   AppendGameEventDto,
   AssignGoalAssistDto,
+  ChangeCardTeamFoulDto,
+  ChangeGameEventPlayerDto,
   CorrectGameEventTimeDto,
   ReverseGameEventDto,
 } from './dto/game-event.dto';
@@ -139,7 +144,11 @@ import {
   isTimeCorrectionEvent,
   overlayEventTimeCorrections,
 } from './core/event-time-corrections';
+import { changeEventPlayer } from './event-player-change';
+import { assertCardTeamFoulPayload, changeCardTeamFoul } from './event-team-foul-change';
 import { appendEventTimeCorrection, syncRevisionEventTimes } from './event-time-correction';
+import { assertCardBeforeSendOff } from './card-after-send-off';
+import { withSendOff } from './core/second-yellow';
 import type {
   CreateGameResultRevisionDto,
   DecideGameResultRevisionDto,
@@ -321,6 +330,7 @@ function parseStoredGameEventAppendResult(value: unknown): GameEventAppendResult
 
 export function gameAuthorizationAction(action: string): GameAuthorizationAction {
   switch (action) {
+    case 'game_revert_start':
     case 'game_start':
     case 'game_pause':
     case 'game_resume':
@@ -353,6 +363,10 @@ export function gameAuthorizationAction(action: string): GameAuthorizationAction
     // MD-QA #187: 사건 시각 정정도 이미 기록된 사건을 바로잡는 일이라 취소·어시스트와 같은
     // 권한 묶음이다(팀 매치는 호스트 owner/manager, 대회는 event_reverse 를 가진 스태프).
     case 'event_time_correct':
+      return 'event_reverse';
+    // 기록된 사건의 선수를 바로잡는 일이라 취소·어시스트·시각 정정과 같은 권한 묶음이다.
+    case 'event_player_change':
+    case 'event_team_foul_change':
       return 'event_reverse';
     case 'result_revision_create':
     case 'result_revision_submit':
@@ -441,6 +455,8 @@ export function toGameHttpException(error: GameContractError): HttpException {
     error.code === 'EVENT_INVALID' ||
     error.code === 'PARTICIPANT_INVALID' ||
     error.code === 'PARTICIPANT_SIDE_MISMATCH' ||
+    error.code === 'RESULT_SEND_OFF_DUPLICATED' ||
+    error.code === 'RESULT_SEND_OFF_MISSING' ||
     error.code === 'SCORE_EVENT_MISMATCH' ||
     error.code === 'SCORE_INVALID' ||
     error.code === 'SUBSTITUTION_INVALID' ||
@@ -636,7 +652,7 @@ export function extractEndOutcome(payload: Record<string, unknown>): {
   if (raw !== 'FORFEIT' && raw !== 'ABANDONED') {
     throw new UnprocessableEntityException({
       code: 'GAME_OUTCOME_REASON_INVALID',
-      message: "outcomeReason must be one of 'NORMAL', 'FORFEIT', 'ABANDONED'",
+      message: '경기 종료 사유는 정상 종료, 몰수, 중단 중에서 골라 주세요.',
     });
   }
   const note = typeof payload.outcomeNote === 'string' ? payload.outcomeNote.trim() : '';
@@ -800,9 +816,11 @@ function parseKickCount(raw: unknown, key: 'takenHome' | 'takenAway'): number | 
  * 있다(`canonicalGameCommandPayloadHash`/`extractEndPenalties`와 같은 이유).
  */
 export function gameCommandAuditAction(
-  command: 'start' | 'pause' | 'resume' | 'end' | 'end-period' | 'start-period' | 'revert-period' | 'next-period',
+  command: 'revert-start' | 'start' | 'pause' | 'resume' | 'end' | 'end-period' | 'start-period' | 'revert-period' | 'next-period',
 ): string {
   switch (command) {
+    case 'revert-start':
+      return 'game_revert_start';
     case 'end-period':
       return 'game_end_period';
     case 'start-period':
@@ -1094,7 +1112,7 @@ export class GamesService {
       if (input.sourceType !== V1GameSourceType.TEAM_MATCH) {
         throw new GameContractError(
           'INVALID_GAME_SOURCE',
-          `Game source ${input.sourceType} requires canonical TeamMatch ownership`,
+          '팀 매치에서만 경기를 만들 수 있어요.',
         );
       }
 
@@ -1130,7 +1148,7 @@ export class GamesService {
       if (config === null || config.status !== 'ACTIVE') {
         throw new GameContractError(
           'COMPETITION_CONFIG_REQUIRED',
-          'The source must pin an active competition config version',
+          '사용할 수 있는 경기 규칙이 없어요. 대회 설정을 확인해 주세요.',
         );
       }
 
@@ -1142,13 +1160,13 @@ export class GamesService {
         ) {
           throw new GameContractError(
             'INVALID_GAME_SOURCE',
-            'Existing game is not a canonical TeamMatch game',
+            '이미 만든 경기의 연결 정보가 맞지 않아요. 대진을 확인해 주세요.',
           );
         }
         if (existingGame.competitionConfigVersionId !== input.competitionConfigVersionId) {
           throw new GameContractError(
             'COMPETITION_CONFIG_REQUIRED',
-            'Existing game pin differs from the immutable source pin',
+            '이미 만든 경기의 규칙이 지금 설정과 달라요. 대회 설정을 확인해 주세요.',
           );
         }
         const replay: GameCreationResult = {
@@ -1233,6 +1251,8 @@ export class GamesService {
               tournamentId: true,
               leagueId: true,
               fieldId: true,
+              teamFoulThreshold: true,
+              sport: { select: { code: true } },
             },
           },
           sides: { orderBy: { sideKey: 'asc' } },
@@ -1252,6 +1272,17 @@ export class GamesService {
       });
       const lineup = config === null ? {} : jsonObject(config.lineup);
       const { teamMatchId, teamMatch, ...gameFields } = game;
+      // 팀 파울 경고 기준 — 이 경기가 속한 대회·리그의 값이다. 친선 경기(대회·리그 없음)와 값을 비워 둔
+      // 대회·리그는 기본값(5개)을 쓴다. 경기마다 config 를 pin 하는 것과 달리 대회·리그 값은 **지금 값**을
+      // 읽는다 — 진행 중에 바꾼 기준이 다음 화면 갱신부터 바로 콘솔에 반영돼야 한다.
+      const competitionId = teamMatch?.tournamentId ?? teamMatch?.leagueId ?? null;
+      const competition =
+        competitionId === null
+          ? null
+          : await findTournamentOnSurface(tx, ALL_COMPETITION_KINDS, {
+              where: { id: competitionId },
+              select: { teamFoulThreshold: true },
+            });
       return {
         ...gameFields,
         actorRole: actor.role,
@@ -1290,6 +1321,14 @@ export class GamesService {
         // config JSON 을 직접 읽지 않는다. `parseResultPolicy`가 키 부재를 기본값
         // (`earlyStop: true`)으로 메우므로 `config === null`이어도 같은 기본값이다.
         penaltyShootoutPolicy: parseResultPolicy(config?.result ?? null),
+        // 운영 콘솔의 팀 파울 경고(예고 "다음부터 세컨 페널티킥" → 초과 "세컨 페널티킥") 기준. `substitutionPolicy` 와 같은 원칙 —
+        // 서버가 해석해 내려주고 프런트는 기본값을 따로 추측하지 않는다(응답에 없을 때만 폴백).
+        // 친선 팀 매치(대회·리그 소속이 아닌 경기)는 매치 자신의 값을 쓴다.
+        teamFoulThreshold: resolveTeamFoulThreshold(
+          competitionId === null ? teamMatch?.teamFoulThreshold : competition?.teamFoulThreshold,
+        ),
+        // 카드를 기록할 때 팀 파울에 넣을지 물을지 — 풋살 규칙이라 풋살 경기에서만 묻는다.
+        cardTeamFoulChoice: teamMatch?.sport?.code.toLowerCase() === 'futsal',
       };
     });
   }
@@ -1359,8 +1398,9 @@ export class GamesService {
   }
 
   async getVisibility(gameId: string) {
-    const game = await this.prisma.v1Game.findUnique({
-      where: { id: gameId },
+    // 비공개·삭제·보류된 대회·리그의 경기는 공개 기록 화면에서도 없는 경기다.
+    const game = await this.prisma.v1Game.findFirst({
+      where: { id: gameId, ...PUBLIC_COMPETITION_GAME_WHERE },
       select: {
         id: true,
         state: true,
@@ -1372,16 +1412,9 @@ export class GamesService {
         },
         events: { orderBy: { sequence: 'asc' } },
         currentOfficialRevision: true,
-        teamMatch: { select: { league: { select: { isPublic: true } }, tournament: { select: { isPublic: true } } } },
       },
-      });
-    // 비공개 리그·대회의 경기는 공개 기록 화면에서도 없는 경기다.
-    if (
-      game === null ||
-      game.visibilityPolicy === null ||
-      game.teamMatch?.league?.isPublic === false ||
-      game.teamMatch?.tournament?.isPublic === false
-    ) {
+    });
+    if (game === null || game.visibilityPolicy === null) {
       throw this.notFound();
     }
     const publicLiveEnabled = await isPublicLiveEnabled(this.prisma);
@@ -1433,6 +1466,7 @@ export class GamesService {
       | 'end-period'
       | 'start-period'
       | 'revert-period'
+      | 'revert-start'
       | 'next-period',
     headerIdempotencyKey: string | undefined,
     dto: GameCommandDto,
@@ -1487,7 +1521,7 @@ export class GamesService {
           ) {
             throw new ConflictException({
               code: 'TEAM_MATCH_GENERIC_COMMAND_FORBIDDEN',
-              message: 'Team matches end only through validated result submission',
+              message: '팀 매치는 결과를 보내야 종료돼요. 결과 입력 화면에서 보내 주세요.',
             });
           }
           endingCancelledFixture = teamMatch.status === V1TeamMatchStatus.cancelled;
@@ -1502,6 +1536,10 @@ export class GamesService {
         // 아래 C-1 주석의 사슬(취소 → completed → 자동 확정)이 다시 열린다.
         if (endingCancelledFixture) {
           return this.closeGameAsCancelled(tx, game, context);
+        }
+
+        if (command === 'revert-start') {
+          return this.revertGameStart(tx, game, context, dto.payload.confirmation);
         }
 
         // 이슈 #375 — 구 `next-period`(fused 종료+시작, 배포 호환용으로만
@@ -1911,8 +1949,9 @@ export class GamesService {
         message: '되돌릴 피리어드 전환이 없어요',
       });
     }
+    const kickoff = await tx.v1GamePeriod.findFirst({ where: { gameId: game.id, number: 1 }, select: { startedAt: true } });
     const nextPeriodEventCount = await tx.v1GameEvent.count({
-      where: { gameId: game.id, period: next.number },
+      where: { gameId: game.id, period: next.number, ...(kickoff?.startedAt ? { receivedAt: { gte: kickoff.startedAt } } : {}) },
     });
     if (nextPeriodEventCount > 0) {
       throw new ConflictException({
@@ -1963,6 +2002,46 @@ export class GamesService {
       durableCommandId: context.durableCommandId,
       replayed: false,
     };
+  }
+
+  private async revertGameStart(tx: Transaction, game: LockedGame, context: GameCommandContext, confirmation: unknown): Promise<GameMutationResult & { cancelledEventCount: number }> {
+    const gameId = game.id;
+    if (confirmation !== '취소한다') {
+      throw new UnprocessableEntityException({ code: 'START_REVERT_CONFIRMATION_REQUIRED', message: '취소한다를 정확히 입력해 주세요.' });
+    }
+    if (game.state !== V1GameState.LIVE && game.state !== V1GameState.PAUSED) {
+      throw new ConflictException({ code: 'START_REVERT_NOT_AVAILABLE', message: '진행 중인 경기만 시작을 취소할 수 있어요.' });
+    }
+    if (game.sourceType !== V1GameSourceType.TOURNAMENT_FIXTURE &&
+        !(await this.resolveTeamMatchCompetitionContext(tx, game.teamMatchId))) throw this.forbidden();
+    const events = await tx.v1GameEvent.findMany({ where: { gameId }, orderBy: { sequence: 'asc' },
+      select: { id: true, type: true, payload: true, reversesEventId: true, period: true, clockMs: true, sideId: true, participantId: true } });
+    const reversed = new Set(events.map(event => event.reversesEventId));
+    const active = events.filter(event => event.type !== 'CORRECTION' && event.type !== 'TIME_CORRECTION' && !reversed.has(event.id));
+    if (active.length) await tx.v1GameEvent.createMany({ data: active.map((event, index) => ({
+      gameId, sequence: game.lastSequence + index + 1, clientEventId: randomUUID(), payloadHash: context.payloadHash,
+      type: V1GameEventType.CORRECTION, sideId: event.sideId, participantId: event.participantId, period: event.period,
+      clockMs: event.clockMs, occurredAt: new Date(), actorUserId: actorStorageId(context.actor), reversesEventId: event.id,
+      payload: { reason: '경기 시작 취소', commandId: context.durableCommandId },
+    })) });
+    let lastSequence = game.lastSequence + active.length;
+    const latest = events.at(-1);
+    if (!active.length && latest && !(latest.type === 'CORRECTION' && jsonObject(latest.payload).reason === '경기 시작 취소' &&
+        typeof jsonObject(latest.payload).commandId === 'string')) {
+      // Even when each event was undone individually, the next kickoff starts with an empty history.
+      await tx.v1GameEvent.create({ data: {
+        gameId, sequence: ++lastSequence, clientEventId: randomUUID(), payloadHash: context.payloadHash,
+        type: V1GameEventType.CORRECTION, period: latest.period, clockMs: latest.clockMs, occurredAt: new Date(),
+        actorUserId: actorStorageId(context.actor), payload: { reason: '경기 시작 취소', commandId: context.durableCommandId },
+      } });
+    }
+    await tx.v1GamePeriod.updateMany({ where: { gameId }, data: {
+      state: V1GamePeriodState.SCHEDULED, startedAt: null, endedAt: null, pausedAt: null, pausedTotalMs: 0,
+    } });
+    const updated = await tx.v1Game.update({ where: { id: gameId }, data: {
+      state: V1GameState.SCHEDULED, version: { increment: 1 }, lastSequence,
+    } });
+    return { gameId, cancelledEventCount: active.length, state: updated.state, version: updated.version, durableCommandId: context.durableCommandId, replayed: false };
   }
 
   async cancel(
@@ -2121,6 +2200,7 @@ export class GamesService {
           await this.assertFriendlyTeamMatchLineupsReady(tx, game.id, [dto.participantId, dto.assistParticipantId,
             dto.type === V1GameEventType.SUBSTITUTION && typeof dto.payload.outParticipantId === 'string' ? dto.payload.outParticipantId : undefined]);
         }
+        assertCardTeamFoulPayload(dto.type, dto.payload);
         const references = await this.assertEventReferences(tx, game, dto);
         const sequence = game.lastSequence + 1;
         const createdEvent = await tx.v1GameEvent.create({
@@ -2190,7 +2270,7 @@ export class GamesService {
     if (input.payloadHash.toLowerCase() !== immutablePayloadHash) {
       throw new ConflictException({
         code: 'OFFLINE_EVENT_REBASE_CONFLICT',
-        message: 'Offline event payload hash does not match the immutable event',
+        message: '저장해 둔 기록을 올리지 못했어요. 새로고침한 뒤 다시 시도해 주세요.',
       });
     }
 
@@ -2229,14 +2309,14 @@ export class GamesService {
             if (existing.payloadHash !== immutablePayloadHash) {
               throw new ConflictException({
                 code: 'IDEMPOTENCY_PAYLOAD_CONFLICT',
-                message: 'The client event ID was already used with a different immutable event',
+                message: '이미 다른 내용으로 저장된 기록이에요. 새로고침한 뒤 다시 시도해 주세요.',
               });
             }
             const response = parseStoredGameEventAppendResult(existing.responseBody);
             if (response === null) {
               throw new ConflictException({
                 code: 'OFFLINE_EVENT_REBASE_CONFLICT',
-                message: 'The stored offline event response is invalid',
+                message: '저장해 둔 기록을 올리지 못했어요. 새로고침한 뒤 다시 시도해 주세요.',
               });
             }
             return { ...response, replayed: true };
@@ -2244,7 +2324,7 @@ export class GamesService {
           if (input.rebasedExpectedVersion !== game.version) {
             throw new ConflictException({
               code: 'OFFLINE_EVENT_REBASE_CONFLICT',
-              message: 'The rebased game version is stale',
+              message: '그 사이 경기 기록이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
               details: {
                 expectedVersion: input.rebasedExpectedVersion,
                 currentVersion: game.version,
@@ -2291,6 +2371,7 @@ export class GamesService {
             await this.assertFriendlyTeamMatchLineupsReady(tx, game.id, [dto.participantId, dto.assistParticipantId,
               dto.type === V1GameEventType.SUBSTITUTION && typeof dto.payload.outParticipantId === 'string' ? dto.payload.outParticipantId : undefined]);
           }
+          assertCardTeamFoulPayload(dto.type, dto.payload);
           const references = await this.assertEventReferences(tx, game, dto);
           const sequence = game.lastSequence + 1;
           const createdEvent = await tx.v1GameEvent.create({
@@ -2408,7 +2489,7 @@ export class GamesService {
         if (alreadyReversed !== null) {
           throw new ConflictException({
             code: 'EVENT_ALREADY_REVERSED',
-            message: 'This event was already reversed once',
+            message: '이미 취소한 기록이에요.',
           });
         }
         // F66 fix: assignGoalAssist(바로 아래 메서드, Issue #376 follow-up)가 이미
@@ -2672,7 +2753,7 @@ export class GamesService {
         if (target.type !== V1GameEventType.GOAL) {
           throw new UnprocessableEntityException({
             code: 'ASSIST_INVALID',
-            message: 'An assist can only be attached to a GOAL event',
+            message: '도움은 골 기록에만 남길 수 있어요.',
           });
         }
         // Same "already reversed" gate reverseEvent itself enforces
@@ -2685,7 +2766,7 @@ export class GamesService {
         if (alreadyReversed !== null) {
           throw new ConflictException({
             code: 'EVENT_ALREADY_REVERSED',
-            message: 'This event was already reversed and can no longer be amended',
+            message: '이미 취소한 기록은 고칠 수 없어요.',
           });
         }
         if (dto.assistParticipantId !== null) {
@@ -2698,7 +2779,7 @@ export class GamesService {
           if (dto.assistParticipantId === target.participantId) {
             throw new UnprocessableEntityException({
               code: 'ASSIST_INVALID',
-              message: 'A scorer cannot be credited with their own assist',
+              message: '득점한 선수는 자기 골의 도움 선수가 될 수 없어요. 다른 선수를 골라 주세요.',
             });
           }
           const assistParticipant = await tx.v1GameParticipant.findFirst({
@@ -2707,7 +2788,7 @@ export class GamesService {
           if (assistParticipant === null || assistParticipant.sideId !== target.sideId) {
             throw new UnprocessableEntityException({
               code: 'ASSIST_INVALID',
-              message: 'Assist participant must belong to the scoring side',
+              message: '도움 선수는 득점한 팀에서 골라 주세요.',
             });
           }
         }
@@ -2763,6 +2844,100 @@ export class GamesService {
           sequence: target.sequence,
           event: toPersistedGameEvent(updatedEvent),
           ...(revisionAssistSync === null ? {} : { revisionAssistSync }),
+        };
+      },
+    );
+  }
+
+  /**
+   * 경기 중 기록의 선수 바꾸기(운영 콘솔). 규칙은 `event-player-change.ts` 에 있다.
+   *
+   * `reverseEvent`·`assignGoalAssist` 와 같은 경계(`withCommand`: 경기 행 잠금 · expectedVersion · Idempotency-Key =
+   * clientEventId · 대회 경기는 takeover 토큰 · 감사 기록)를 지난다. 진행 중인 경기만 받으므로 제출된 결과 리비전을
+   * 다시 맞출 일이 없다 — 종료할 때 바뀐 선수로 결과가 만들어진다.
+   */
+  async changeEventPlayer(
+    user: V1AuthUser,
+    gameId: string,
+    eventId: string,
+    headerIdempotencyKey: string | undefined,
+    dto: ChangeGameEventPlayerDto,
+  ): Promise<GameEventAppendResult> {
+    return this.withCommand(
+      {
+        gameId,
+        action: 'event_player_change',
+        actor: await this.resolveActor(this.prisma, gameId, user.id, 'event_reverse'),
+        expectedVersion: dto.expectedVersion,
+        headerIdempotencyKey,
+        bodyCommandId: dto.clientEventId,
+        takeoverToken: dto.takeoverToken,
+        payload: { eventId, ...dto },
+      },
+      async (tx, game, context) => {
+        this.requireTakeover(game.id, game.sourceType, context);
+        const changed = await changeEventPlayer(tx, {
+          gameId,
+          gameState: game.state,
+          eventId,
+          participantId: dto.participantId,
+          assertInCurrentRoster: async (participantId) => {
+            const friendly =
+              game.sourceType === V1GameSourceType.TEAM_MATCH &&
+              (await this.resolveTeamMatchCompetitionContext(tx, game.teamMatchId)) === null;
+            if (friendly) await this.assertFriendlyTeamMatchLineupsReady(tx, game.id, [participantId]);
+            else await assertCurrentEventParticipants(tx, game.id, [participantId]);
+          },
+        });
+        return {
+          gameId,
+          state: changed.state,
+          version: changed.version,
+          durableCommandId: context.durableCommandId,
+          replayed: false,
+          clientEventId: dto.clientEventId,
+          sequence: changed.event.sequence,
+          event: toPersistedGameEvent(changed.event),
+          eventPlayerChange: { eventId: changed.event.id, participantId: dto.participantId, ...changed.change },
+        };
+      },
+    );
+  }
+
+  /**
+   * 경기 중 카드의 팀 파울 여부 바꾸기(운영 콘솔). 규칙은 `event-team-foul-change.ts` 에 있고, 경계는 `changeEventPlayer` 와 같다.
+   */
+  async changeCardTeamFoul(
+    user: V1AuthUser,
+    gameId: string,
+    eventId: string,
+    headerIdempotencyKey: string | undefined,
+    dto: ChangeCardTeamFoulDto,
+  ): Promise<GameEventAppendResult> {
+    return this.withCommand(
+      {
+        gameId,
+        action: 'event_team_foul_change',
+        actor: await this.resolveActor(this.prisma, gameId, user.id, 'event_reverse'),
+        expectedVersion: dto.expectedVersion,
+        headerIdempotencyKey,
+        bodyCommandId: dto.clientEventId,
+        takeoverToken: dto.takeoverToken,
+        payload: { eventId, ...dto },
+      },
+      async (tx, game, context) => {
+        this.requireTakeover(game.id, game.sourceType, context);
+        const changed = await changeCardTeamFoul(tx, { gameId, gameState: game.state, eventId, teamFoul: dto.teamFoul });
+        return {
+          gameId,
+          state: changed.state,
+          version: changed.version,
+          durableCommandId: context.durableCommandId,
+          replayed: false,
+          clientEventId: dto.clientEventId,
+          sequence: changed.event.sequence,
+          event: toPersistedGameEvent(changed.event),
+          cardTeamFoulChange: { eventId: changed.event.id, teamFoul: dto.teamFoul, ...changed.change },
         };
       },
     );
@@ -3102,7 +3277,7 @@ export class GamesService {
     if ((await this.resolveTeamMatchCompetitionContext(this.prisma, game.teamMatchId)) === null) {
       throw new ConflictException({
         code: 'TEAM_MATCH_GENERIC_LINEUP_FORBIDDEN',
-        message: 'Friendly team matches manage lineups through their team-match route.',
+        message: '친선 경기 명단은 팀 매치 화면에서 관리해 주세요.',
       });
     }
     throw new ConflictException({
@@ -3904,7 +4079,7 @@ export class GamesService {
     if (source.sourceType !== V1GameSourceType.TEAM_MATCH || await this.isCanonicalTournamentTeamMatch(source)) {
       throw new ConflictException({
         code: 'TOURNAMENT_RESULT_DERIVED_ONLY',
-        message: 'Tournament result revisions are derived by the end command',
+        message: '대회 경기 결과는 경기를 종료하면 자동으로 만들어져요.',
       });
     }
     const isFriendlyTeamMatch =
@@ -3963,7 +4138,7 @@ export class GamesService {
         ) {
           throw new ConflictException({
             code: 'RESULT_REVISION_ALREADY_EXISTS',
-            message: 'A new draft requires a change-requested predecessor',
+            message: '이미 만든 결과가 있어요. 화면을 새로고침해 확인해 주세요.',
           });
         }
         const revision = await tx.v1GameResultRevision.create({
@@ -4034,7 +4209,7 @@ export class GamesService {
     if (await this.isCanonicalTournamentTeamMatch(source)) {
       throw new ConflictException({
         code: 'TOURNAMENT_RESULT_DERIVED_ONLY',
-        message: 'Tournament result submission is owned by the end command',
+        message: '대회 경기 결과는 경기를 종료하면 자동으로 보내져요.',
       });
     }
     const isFriendlyTeamMatch =
@@ -4053,7 +4228,7 @@ export class GamesService {
         if (game.sourceType !== V1GameSourceType.TEAM_MATCH) {
           throw new ConflictException({
             code: 'TOURNAMENT_RESULT_DERIVED_ONLY',
-            message: 'Tournament result submission is owned by the end command',
+            message: '대회 경기 결과는 경기를 종료하면 자동으로 보내져요.',
           });
         }
         await this.assertTeamMatchMatched(tx, game.teamMatchId);
@@ -4174,7 +4349,7 @@ export class GamesService {
         if (game.sourceType !== V1GameSourceType.TEAM_MATCH) {
           throw new ForbiddenException({
             code: 'PERMISSION_DENIED',
-            message: 'Tournament review uses the tournament review decision surface',
+            message: '대회 경기 결과는 대회 운영 화면의 결과 확인에서 처리해 주세요.',
           });
         }
         await tx.$queryRaw`SELECT id FROM v1_game_result_revisions WHERE id = ${revisionId} FOR UPDATE`;
@@ -4415,9 +4590,10 @@ export class GamesService {
     // 응답에도 영향을 주지 않는다.
     const plan = push.plan;
     if (plan !== null && this.webPush !== undefined) {
-      for (const recipientUserId of plan.recipients) {
+      for (const { userId: recipientUserId, notificationId } of plan.recipients) {
         void this.webPush
           .sendToUser(recipientUserId, {
+            notificationId,
             title: plan.title,
             body: plan.body,
             url: plan.url ?? undefined,
@@ -4627,6 +4803,7 @@ export class GamesService {
     if (decisionPlan !== null && this.webPush !== undefined) {
       void this.webPush
         .sendToUser(decisionPlan.recipientUserId, {
+          notificationId: decisionPlan.notificationId,
           title: decisionPlan.title,
           body: decisionPlan.body,
           url: decisionPlan.url ?? undefined,
@@ -5203,7 +5380,7 @@ export class GamesService {
               );
         // Serialize legacy writers with the shared score sheet on the Game lock.
         if ((input.action.startsWith('result_') || input.action.startsWith('event_') ||
-            ['game_start', 'game_end', 'game_pause', 'game_resume', 'game_next_period', 'game_end_period', 'game_start_period', 'game_revert_period'].includes(input.action)) &&
+            ['game_start', 'game_revert_start', 'game_end', 'game_pause', 'game_resume', 'game_next_period', 'game_end_period', 'game_start_period', 'game_revert_period'].includes(input.action)) &&
             game.sharedRecord) {
           throw new ConflictException({ code: 'SHARED_RECORD_REQUIRED', message: '공동 경기 기록 화면에서 수정해 주세요.' });
         }
@@ -6073,7 +6250,7 @@ export class GamesService {
     if (period === null) {
       throw new UnprocessableEntityException({
         code: 'EVENT_INVALID',
-        message: 'Event period is not configured for this game',
+        message: '이 경기에 없는 피리어드예요. 피리어드를 다시 골라 주세요.',
       });
     }
     // T1-0: only the currently-LIVE period may receive events. Before this,
@@ -6106,7 +6283,7 @@ export class GamesService {
       if (side === null) {
         throw new UnprocessableEntityException({
           code: 'EVENT_INVALID',
-          message: 'Event side does not belong to the game',
+          message: '이 경기에 속한 팀이 아니에요. 새로고침한 뒤 다시 시도해 주세요.',
         });
       }
     }
@@ -6124,8 +6301,8 @@ export class GamesService {
         throw new UnprocessableEntityException({
           code: 'PARTICIPANT_SIDE_MISMATCH',
           message: participantMustBeOpposingSide
-            ? 'Own-goal participant must belong to the opposing side'
-            : 'Event participant and side do not agree',
+            ? '자책골 선수는 점수를 얻는 팀의 상대 팀에서 골라 주세요.'
+            : '고른 선수가 그 팀 소속이 아니에요. 선수를 다시 골라 주세요.',
         });
       }
     }
@@ -6133,13 +6310,13 @@ export class GamesService {
       if (dto.type !== V1GameEventType.GOAL) {
         throw new UnprocessableEntityException({
           code: 'ASSIST_INVALID',
-          message: 'An assist can only be recorded on a GOAL event',
+          message: '도움은 골 기록에만 남길 수 있어요.',
         });
       }
       if (dto.assistParticipantId === dto.participantId) {
         throw new UnprocessableEntityException({
           code: 'ASSIST_INVALID',
-          message: 'A scorer cannot be credited with their own assist',
+          message: '득점한 선수는 자기 골의 도움 선수가 될 수 없어요. 다른 선수를 골라 주세요.',
         });
       }
       const assistParticipant = await tx.v1GameParticipant.findFirst({
@@ -6148,7 +6325,7 @@ export class GamesService {
       if (assistParticipant === null || assistParticipant.sideId !== dto.sideId) {
         throw new UnprocessableEntityException({
           code: 'ASSIST_INVALID',
-          message: 'Assist participant must belong to the scoring side',
+          message: '도움 선수는 득점한 팀에서 골라 주세요.',
         });
       }
     }
@@ -6178,7 +6355,7 @@ export class GamesService {
       if (resultConfig.tournamentScorerPolicy === 'required') {
         throw new UnprocessableEntityException({
           code: 'SCORER_REQUIRED',
-          message: 'A scorer participant is required for goal events under this tournament policy',
+          message: '이 대회는 득점 선수를 꼭 기록해야 해요. 선수를 골라 주세요.',
         });
       }
     }
@@ -6193,12 +6370,13 @@ export class GamesService {
     if (maxRecordedPeriod !== null && dto.period < maxRecordedPeriod) {
       throw new UnprocessableEntityException({
         code: 'EVENT_LATE',
-        message: 'Event period cannot regress behind an already-recorded period',
+        message: '이미 다음 피리어드 기록이 있어 이전 피리어드에는 추가할 수 없어요.',
       });
     }
     if (dto.type === V1GameEventType.SUBSTITUTION) {
       return { substitutionInheritedPlacement: await this.assertSubstitution(tx, game, dto) };
     }
+    if (dto.type === V1GameEventType.CARD) await assertCardBeforeSendOff(tx, game.id, dto);
     return {};
   }
 
@@ -6597,7 +6775,7 @@ export class GamesService {
           goals: goalCount.get(participant.id) ?? 0,
           assists: assistCount.get(participant.id) ?? 0,
           fouls: foulCount.get(participant.id) ?? 0,
-          cards: jsonInput(cardCount.get(participant.id) ?? { yellow: 0, red: 0 }),
+          cards: jsonInput(withSendOff(cardCount.get(participant.id) ?? { yellow: 0, red: 0 })),
           // 예전엔 false 로 못박혀 있었다 — 라인업이 이미 골키퍼를 알고 있는데도
           // 기록에는 남지 않아 개인 프로필에서 GK 출전을 구분할 수 없었다.
           // 포지션 코드는 경기의 competition config 에서 읽는다(종목마다 다르다).
@@ -7417,7 +7595,7 @@ export class GamesService {
     ) {
       throw new ForbiddenException({
         code: 'TAKEOVER_TOKEN_EXPIRED',
-        message: 'A valid exclusive takeover token is required',
+        message: '경기 운영 권한이 만료됐어요. 콘솔에서 운영 권한을 다시 가져와 주세요.',
       });
     }
   }
@@ -7460,7 +7638,7 @@ export class GamesService {
       if (input.force !== true && holder !== null && holder.authorizationSubject !== actor.authorizationSubject) {
         throw new ForbiddenException({
           code: 'TAKEOVER_HELD',
-          message: 'Another operator is operating this game',
+          message: '다른 사람이 이 경기를 운영하고 있어요.',
           details: { holderName: await this.takeoverHolderName(gameId, user.id) },
         });
       }
@@ -7474,7 +7652,7 @@ export class GamesService {
       if (grant === null) {
         throw new ForbiddenException({
           code: 'TAKEOVER_SUPERSEDED',
-          message: 'A newer takeover request already acquired this game',
+          message: '그 사이 다른 화면에서 이 경기의 운영 권한을 가져갔어요.',
         });
       }
       return {
@@ -7525,7 +7703,7 @@ export class GamesService {
     if (renewed === null) {
       throw new ForbiddenException({
         code: 'TAKEOVER_TOKEN_EXPIRED',
-        message: 'The takeover token could not be renewed',
+        message: '경기 운영 권한을 연장하지 못했어요. 콘솔에서 운영 권한을 다시 가져와 주세요.',
       });
     }
     const game = await this.prisma.v1Game.findUnique({
@@ -7569,7 +7747,7 @@ export class GamesService {
         if (teamMatchCompetition === null || teamMatchCompetition.isLeague) {
           throw new ConflictException({
             code: 'RESULT_RECOVERY_NOT_REQUIRED',
-            message: 'Result recovery only applies to tournament fixtures',
+            message: '결과 복구는 대회 경기에서만 할 수 있어요.',
           });
         }
         // Result recovery is deliberately narrower than the generic
@@ -7582,7 +7760,7 @@ export class GamesService {
         if (game.state !== V1GameState.ENDED) {
           throw new ConflictException({
             code: 'RESULT_RECOVERY_NOT_REQUIRED',
-            message: 'Result recovery only applies to an already-ended game',
+            message: '종료한 경기만 결과를 복구할 수 있어요.',
           });
         }
         const existingRevisionCount = await tx.v1GameResultRevision.count({
@@ -7591,7 +7769,7 @@ export class GamesService {
         if (existingRevisionCount > 0) {
           throw new ConflictException({
             code: 'RESULT_RECOVERY_NOT_REQUIRED',
-            message: 'A result revision already exists for this game',
+            message: '이미 결과가 있는 경기라 복구할 필요가 없어요. 화면을 새로고침해 주세요.',
           });
         }
         // The game is already ENDED (that is the whole precondition for
@@ -7699,10 +7877,10 @@ export class GamesService {
   }
 
   private notFound(code = 'GAME_NOT_FOUND') {
-    return new NotFoundException({ code, message: 'Game resource was not found' });
+    return new NotFoundException({ code, message: '경기 정보를 찾을 수 없어요.' });
   }
 
   private forbidden() {
-    return new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Actor scope is not permitted' });
+    return new ForbiddenException({ code: 'PERMISSION_DENIED', message: '이 작업을 할 권한이 없어요.' });
   }
 }

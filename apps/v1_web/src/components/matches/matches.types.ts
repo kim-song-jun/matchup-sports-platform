@@ -1,5 +1,7 @@
+import type { ListRegionSlot } from '@/lib/list-region-preference';
 import type { PlaceValue } from '@/lib/place';
 import type { V1MatchApiStatus, V1PlaceView, V1RecentVenue } from '@/types/api';
+import type { ListRegionHoldView } from '@/hooks/use-list-region-hold';
 
 export type MatchCardModel = {
   id: string;
@@ -60,7 +62,12 @@ export type MatchListViewModel = {
     levelOptions: Array<{ label: string; value: 'beginner' | 'novice' | 'intermediate' | 'advanced'; href: string; active?: boolean }>;
     regionOptions: Array<{ label: string; value: string; href: string; active?: boolean }>;
   };
-  sports: Array<{ label: string; count: number; active?: boolean; href?: string }>;
+  /** 활동 지역 우선(각 상태 묶음 안에서 내 지역 매치가 먼저)이라는 한 줄 안내. 링크는 활동 지역이 없는 사용자에게만 있다. */
+  regionPriorityNotice?: ListRegionSlot;
+  /** 지역 순서가 정해지기 전의 카드 가림(`useListRegionHold`). */
+  regionHold?: ListRegionHoldView;
+  /** `key` is the sport master code sent as the `sport_chip` option; it never comes from the label. */
+  sports: Array<{ key?: string; label: string; count: number; active?: boolean; href?: string }>;
   summary: {
     label: string;
     count: number;
@@ -95,7 +102,7 @@ export type MatchStateViewModel = MatchListViewModel & {
   retry?: () => void;
   title: string;
   description: string;
-  /** 뒤로가기 목적지(`?from=`). 없으면 '/matches'로 고정(MatchDetailViewModel.backHref와 동일 패턴). */
+  /** 뒤로가기 목적지(들어온 화면). 없으면 '/matches'로 고정(MatchDetailViewModel.backHref와 동일 패턴). */
   backHref?: string;
 };
 
@@ -104,6 +111,8 @@ export type MatchDetailViewModel = {
   /** 완료된 매치에서 호스트가 이 뷰어를 불참으로 확인했다. */
   noShow?: boolean;
   canComplete?: boolean;
+  /** 신고 진입(⋯)을 보일지 — 내가 연 매치이거나 뷰어 상태를 아직 모르면 false. */
+  reportable?: boolean;
   withdrawApplicationId?: string | null;
   /**
    * 뒤로가기 목적지. `/matches/:id`는 topBar:false라 셸 뒤로가기가 없고 페이지가 직접
@@ -131,6 +140,12 @@ export type MatchDetailViewModel = {
     }>;
   };
   mode: 'default' | 'pending' | 'approved' | 'closed' | 'mine';
+  /** 호스트가 내 신청·참가를 끝냈을 때 본문에 보이는 안내. 없으면 카드를 그리지 않는다. */
+  endedNotice?: { title: string; body: string } | null;
+  /** 호스트가 내 신청을 거절했을 때 신청 버튼 바로 위에 보이는 안내. `body` 가 없으면 제목만 그린다. */
+  rejectedNotice?: { title: string; body?: string } | null;
+  /** True when the apply button opens the apply dialog (not cancel/manage/closed). */
+  startsApply?: boolean;
   applyLabel?: string;
   applyPending?: boolean;
   onApply?: () => void;

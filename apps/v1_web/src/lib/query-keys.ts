@@ -1,13 +1,18 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { publicGameRecordsKeys } from '@/components/public-game-records/use-public-game-records';
+import { publicGameRecordsKeys } from '@/components/public-game-records/public-game-records-keys';
+import { chatOutboxFor } from './chat-outbox-store';
 import { PERSIST_STORAGE_KEY } from './query-persist';
 
 export const v1Keys = {
   all: ['v1'] as const,
+  /** 목록이 카드를 보여 줄 때 고정한 지역 순서(`useListRegionPreference`). 화면 메모리 전용. */
+  listRegionViews: () => [...v1Keys.all, 'list-region-view'] as const,
+  listRegionView: (listId: string) => [...v1Keys.listRegionViews(), listId] as const,
   authMe: () => [...v1Keys.all, 'auth', 'me'] as const,
   currentTerms: (context: 'signup' | 'tournament_application' | 'footer') =>
     [...v1Keys.all, 'terms', 'current', context] as const,
   currentSignupTerms: () => v1Keys.currentTerms('signup'),
+  privacyNotice: () => [...v1Keys.all, 'terms', 'privacy-notice'] as const,
   onboarding: () => [...v1Keys.all, 'onboarding'] as const,
   masterSports: () => [...v1Keys.all, 'master', 'sports'] as const,
   masterRegions: () => [...v1Keys.all, 'master', 'regions'] as const,
@@ -74,6 +79,7 @@ export const v1Keys = {
   teamMemberUnavailability: (teamId: string, userId: string) =>
     [...v1Keys.team(teamId), 'members', userId, 'unavailability'] as const,
   teamUnavailabilityAll: (teamId: string) => [...v1Keys.team(teamId), 'unavailability'] as const,
+  teamUpcomingUnavailability: (teamId: string) => [...v1Keys.teamUnavailabilityAll(teamId), 'upcoming'] as const,
   teamUnavailability: (teamId: string, activeAt: string) => [...v1Keys.teamUnavailabilityAll(teamId), activeAt] as const,
   /** 어드민 참가 신청 펼침 표 — 조정 쪽에선 신청 id 를 모르므로 이 접두사로 통째 무효화한다. */
   adminGameRostersAll: () => [...v1Keys.all, 'admin', 'game-rosters'] as const,
@@ -88,6 +94,8 @@ export const v1Keys = {
   chatRooms: () => [...v1Keys.all, 'chat', 'rooms'] as const,
   chatRoom: (roomId: string) => [...v1Keys.chatRooms(), roomId] as const,
   chatMessages: (roomId: string) => [...v1Keys.chatRoom(roomId), 'messages'] as const,
+  /** Loaded message pages of one room (an infinite query, newest page first). */
+  chatMessagePages: (roomId: string, limit: number) => [...v1Keys.chatMessages(roomId), { limit }] as const,
   notificationsRoot: () => [...v1Keys.all, 'notifications'] as const,
   notifications: (filters?: Record<string, unknown>) => [...v1Keys.notificationsRoot(), filters ?? {}] as const,
   /** "더 보기" 무한 목록 — notificationsRoot() 하위라 read/readAll 무효화가 그대로 덮는다. */
@@ -116,6 +124,7 @@ export const v1Keys = {
   adminTeams: (filters?: Record<string, unknown>) => [...v1Keys.all, 'admin', 'teams', filters ?? {}] as const,
   adminTeam: (id: string) => [...v1Keys.all, 'admin', 'teams', id] as const,
   /** 광고 캠페인 목록·상세 공통 접두사 — 쓰기 뒤 통째 무효화용. */
+  adminRentalAll: () => [...v1Keys.all, 'admin', 'rental'] as const,
   adminAdCampaignsAll: () => [...v1Keys.all, 'admin', 'ad-campaigns'] as const,
   adminAdCampaigns: (filters?: Record<string, unknown>) => [...v1Keys.adminAdCampaignsAll(), filters ?? {}] as const,
   adminAdCampaign: (campaignId: string) => [...v1Keys.adminAdCampaignsAll(), campaignId] as const,
@@ -135,12 +144,17 @@ export const v1Keys = {
   adminStatusChangeLogs: (filters?: Record<string, unknown>) => [...v1Keys.all, 'admin', 'status-change-logs', filters ?? {}] as const,
   adminAdmins: (filters?: Record<string, unknown>) => [...v1Keys.all, 'admin', 'admins', filters ?? {}] as const,
   adminPushFailures: (filters?: { limit?: number }) => [...v1Keys.all, 'admin', 'push-failures', filters ?? {}] as const,
-  adminPushHistoryAll: () => [...v1Keys.all, 'admin', 'push-history'] as const,
-  adminPushHistory: (target?: 'user' | 'broadcast') => [...v1Keys.adminPushHistoryAll(), 'list', target ?? null] as const,
-  adminPushHistoryDetail: (id: string | null) => [...v1Keys.adminPushHistoryAll(), 'detail', id] as const,
+  adminPushCampaignsAll: () => [...v1Keys.all, 'admin', 'push-campaigns'] as const,
+  adminPushCampaignList: (status: string, scope: string | null) => [...v1Keys.adminPushCampaignsAll(), 'list', status, scope] as const,
+  adminPushCampaignSummary: () => [...v1Keys.adminPushCampaignsAll(), 'summary'] as const,
+  adminPushCampaignDetail: (id: string | null) => [...v1Keys.adminPushCampaignsAll(), 'detail', id] as const,
+  adminPushCampaignLegacyDetail: (id: string | null) => [...v1Keys.adminPushCampaignsAll(), 'legacy', id] as const,
+  adminPushCampaignAudience: (id: string | null) => [...v1Keys.adminPushCampaignsAll(), 'audience', id] as const,
+  adminPushCampaignPreview: (audience: object) => [...v1Keys.adminPushCampaignsAll(), 'preview', audience] as const,
   adminSmsFailures: (filters?: { limit?: number }) => [...v1Keys.all, 'admin', 'sms-failures', filters ?? {}] as const,
   adminOpsSummary: () => [...v1Keys.all, 'admin', 'ops-summary'] as const,
   adminMonitoringSummary: () => [...v1Keys.all, 'admin', 'monitoring-summary'] as const,
+  adminMetrics: (days: number) => [...v1Keys.all, 'admin', 'metrics', days] as const,
   adminOperationFlag: (key: string) => [...v1Keys.all, 'admin', 'operation-flags', key] as const,
   adminOperationFlagsSimplifiedGateStatus: () =>
     [...v1Keys.all, 'admin', 'operation-flags', 'simplified-gate-status'] as const,
@@ -184,13 +198,14 @@ export const v1Keys = {
   // 'list' 세그먼트가 필수다 — 없으면 seriesId 변형 키가 adminLeagueMatch(leagueId)
   // 상세 키와 같은 shape([..., 'league-matches', <uuid>])가 돼 캐시가 섞일 수 있다.
   // 무인자 호출은 [..., 'list'] 프리픽스라 모든 필터 변형을 함께 invalidate 한다.
-  adminLeagueMatchList: (filters?: { seriesId?: string; visibility?: string; q?: string; status?: string }) =>
-    filters && (filters.seriesId || filters.visibility || filters.q || filters.status)
+  adminLeagueMatchList: (filters?: { seriesId?: string; visibility?: string; q?: string; status?: string; limit?: number }) =>
+    filters && (filters.seriesId || filters.visibility || filters.q || filters.status || filters.limit !== undefined)
       ? ([...v1Keys.all, 'admin', 'league-matches', 'list', {
           seriesId: filters.seriesId ?? null,
           visibility: filters.visibility ?? null,
           q: filters.q ?? null,
           status: filters.status ?? null,
+          ...(filters.limit !== undefined ? { limit: filters.limit } : {}),
         }] as const)
       : ([...v1Keys.all, 'admin', 'league-matches', 'list'] as const),
   adminLeagueSeriesList: () => [...v1Keys.all, 'admin', 'league-series'] as const,
@@ -217,6 +232,9 @@ export const v1Keys = {
   leagueMatchPlayerRecords: (leagueId: string) => [...v1Keys.leagueMatch(leagueId), 'player-records'] as const,
   teamInvitations: (teamId: string) => [...v1Keys.all, 'teams', teamId, 'invitations'] as const,
   teamInviteLink: (teamId: string) => [...v1Keys.all, 'teams', teamId, 'invite-link'] as const,
+  teamRecruitment: (teamId: string) => [...v1Keys.all, 'teams', teamId, 'recruitment'] as const,
+  /** 모집 중 팀 목록. 'teams' 다음 칸을 객체로 둬서 v1Keys.teams() 무효화가 이 목록까지 닿는다. */
+  teamsRecruiting: (query?: Record<string, unknown>) => [...v1Keys.all, 'teams', { scope: 'recruiting', ...(query ?? {}) }] as const,
   teamInviteLinkPreview: (token: string) => [...v1Keys.all, 'team-invite-links', token] as const,
   receivedInvitations: () => [...v1Keys.all, 'me', 'invitations'] as const,
   myJoinApplications: () => [...v1Keys.all, 'me', 'join-applications'] as const,
@@ -231,16 +249,7 @@ export const v1Keys = {
   gameEvents: (gameId: string) => [...v1Keys.game(gameId), 'events'] as const,
   fixtureLineup: (tournamentId: string, fixtureId: string) =>
     [...v1Keys.all, 'tournament-ops', tournamentId, 'fixtures', fixtureId, 'lineup'] as const,
-  tournamentOperationsBoard: (tournamentId: string, filters?: Record<string, unknown>) =>
-    [...v1Keys.all, 'tournament-ops', tournamentId, 'operations', filters ?? {}] as const,
-  /**
-   * 필터를 뺀 보드 접두사 — **무효화 전용**.
-   *
-   * 보드 쿼리 키는 마지막 원소가 항상 필터 객체이고(`limit` 이 늘 들어가 비는 일이 없다),
-   * `invalidateQueries` 는 접두사 일치라 `tournamentOperationsBoard(id)`(= 필터 `{}`)로는
-   * 실제로 떠 있는 어떤 쿼리와도 안 맞아 **조용히 아무것도 무효화하지 않는다.**
-   * 필터와 무관하게 보드를 다시 읽어야 하는 변경(경기장 배정 등)은 이 키를 쓴다.
-   */
+  /** 보드 읽기(전 페이지·끝난 경기 목록)의 공통 접두사 — 한 번에 무효화할 때 쓴다. */
   tournamentOperationsBoardAll: (tournamentId: string) =>
     [...v1Keys.all, 'tournament-ops', tournamentId, 'operations'] as const,
   tournamentOperationsStaff: (tournamentId: string) =>
@@ -280,6 +289,8 @@ export function leagueViewKeys(leagueId: string) {
 // 이전 사용자 데이터(채팅방/알림 등)가 새 사용자에게 그대로 노출되는 것을 막는다.
 export function clearV1IdentityCache(queryClient: QueryClient) {
   queryClient.removeQueries({ queryKey: v1Keys.all });
+  // 보내는 중·전송 실패 말풍선도 이전 사용자 것이다 — 다음 계정이 그 글을 보거나 다시 보내면 안 된다.
+  chatOutboxFor(queryClient).clear();
   // 방어적 이중 clear — shouldPersistQuery() 화이트리스트가 identity 스코프 데이터를
   // 애초에 persist 하지 않도록 설계돼 있지만(query-persist.ts 참고), 화이트리스트가
   // 실수로 잘못 넓어지는 미래 변경까지 대비해 저장된 스냅샷 자체를 통째로 지운다.

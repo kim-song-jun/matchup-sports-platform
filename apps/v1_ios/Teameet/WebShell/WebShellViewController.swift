@@ -34,6 +34,7 @@ final class WebShellViewController: UIViewController {
     /// Supplied by the app delegate, which owns the APNs callbacks. Absent only in a build
     /// with no push at all, where the bridge honestly reports "not subscribed".
     private let push: PushCoordinator?
+    private var widgetSession: WidgetSessionCoordinator?
 
     init(
         config: AppConfig,
@@ -69,6 +70,14 @@ final class WebShellViewController: UIViewController {
         reachability.start()
         observeBackgrounding()
         observeKeyboard()
+        widgetSession = WidgetSessionCoordinator(config: config, cookies: webView.configuration.websiteDataStore.httpCookieStore)
+        widgetSession?.onFailure = { [weak self] message in self?.model.showNotice(message) }
+        if #available(iOS 16.2, *) {
+            MatchActivityCoordinator.shared.onFailure = { [weak self] message in self?.model.showNotice(message) }
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(appDidBecomeActive),
+                                               name: UIApplication.didBecomeActiveNotification, object: nil)
+        if UIApplication.shared.applicationState == .active { appDidBecomeActive() }
         observeInPageNavigation()
 
         restoreOrLoadInitialRoute()
@@ -95,6 +104,7 @@ final class WebShellViewController: UIViewController {
                 guard AllowedNavigation.isInternal(self.webView.url, origin: self.config.webOrigin)
                 else { return }
                 Task {
+                    await self.widgetSession?.synchronize()
                     await self.push?.register()
                     await self.considerAskingAboutNotifications()
                 }
@@ -173,7 +183,15 @@ final class WebShellViewController: UIViewController {
             name: UIApplication.willEnterForegroundNotification, object: nil)
     }
 
+    @objc private func appDidBecomeActive() {
+        Task {
+            await widgetSession?.synchronize()
+            if #available(iOS 16.2, *) { MatchActivityCoordinator.shared.setForeground(UIApplication.shared.applicationState == .active) }
+        }
+    }
+
     @objc private func appWillResignActive() {
+        if #available(iOS 16.2, *) { MatchActivityCoordinator.shared.setForeground(false) }
         persistSession()
         cancelAppUpdateChecks()
     }
@@ -405,6 +423,7 @@ extension WebShellViewController: WKNavigationDelegate {
         // Mirrors Android's onPageFinished: a registration needs the session cookie, and
         // this is the first moment it is guaranteed to exist.
         Task {
+            await widgetSession?.synchronize()
             await push?.register()
             await considerAskingAboutNotifications()
         }

@@ -1,8 +1,7 @@
 'use client';
 
-import { useId } from 'react';
-import { Search } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { AdminSearchInput } from './admin-search-input';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 export interface StatusOption {
@@ -11,7 +10,7 @@ export interface StatusOption {
   count?: number;
 }
 
-interface AdminFilterBarProps {
+export interface AdminFilterBarProps {
   /** Visually-hidden label text for the search input (for a11y) */
   searchLabel?: string;
   searchPlaceholder?: string;
@@ -32,6 +31,8 @@ interface AdminFilterBarProps {
   onStatusesChange?: (values: string[]) => void;
   /** Optional content injected to the right of the chips row */
   rightSlot?: ReactNode;
+  /** 'card'(기본): 2단 ERP 필터 바 카드, 'plain': 바깥 카드에 이미 감싸졌을 때 중첩 테두리 생략 */
+  variant?: 'card' | 'plain';
 }
 
 // ── Component ─────────────────────────────────────────────────────────────
@@ -48,97 +49,89 @@ export function AdminFilterBar({
   selectedStatuses,
   onStatusesChange,
   rightSlot,
+  variant = 'card',
 }: AdminFilterBarProps) {
-  const inputId = useId();
   // 옵션 전체에 count 가 하나도 없으면(화면이 애초에 카운트를 제공하지 않으면) 카운트
   // span 자체를 렌더하지 않는다 — 일부만 없는 경우(로딩 중)는 '—' 플레이스홀더 유지.
   const hasAnyChipCount = statusOptions?.some((o) => typeof o.count === 'number') ?? false;
+  const hasChips = Boolean(statusOptions && statusOptions.length > 0 && (onStatusChange || onStatusesChange));
+
+  const wrapperClass =
+    variant === 'card'
+      ? 'flex flex-col gap-3'
+      : 'flex flex-col gap-2.5';
 
   return (
-    <div className="flex flex-col gap-3">
-      {/* Search row — hideSearch=true인 경우 렌더 생략. "백엔드 q 미지원"이라 적혀
-          있었으나 사실이 아니었다(대회 목록도 q 지원) — 숨김 여부는 화면이 결정한다. */}
-      {!hideSearch && (
-        <div className="relative">
-          {/* Visually-hidden label (linked via htmlFor) */}
-          <label htmlFor={inputId} className="sr-only">
-            {searchLabel}
-          </label>
-          <span
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none"
-            aria-hidden="true"
-          >
-            <Search size={16} />
-          </span>
-          <input
-            id={inputId}
-            type="search"
-            value={searchValue}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder={searchPlaceholder}
-            className={[
-              'w-full h-[44px] pl-9 pr-4 text-sm bg-[var(--card-surface)] border border-[var(--border)] rounded-xl',
-              'placeholder:text-[var(--text-muted)] text-[var(--text-strong)]',
-              'transition-colors focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
-            ].join(' ')}
-          />
+    <div className={wrapperClass}>
+      {/* Status underline tabs row */}
+      {hasChips && (
+        <div
+          className="flex min-w-0 flex-nowrap overflow-x-auto no-scrollbar -mx-1 px-1 md:mx-0 md:px-0 md:flex-wrap md:overflow-visible items-center gap-5 border-b border-[var(--list-row-border)]"
+          role="group"
+          aria-label={statusGroupLabel}
+        >
+          {statusOptions!.map((opt) => {
+            const active = selectedStatuses
+              ? opt.value === '' ? selectedStatuses.length === 0 : selectedStatuses.includes(opt.value)
+              : activeStatus === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => {
+                  if (onStatusesChange) {
+                    onStatusesChange(!opt.value ? [] : active
+                      ? (selectedStatuses ?? []).filter((value) => value !== opt.value)
+                      : [...(selectedStatuses ?? []), opt.value]);
+                  } else onStatusChange?.(opt.value);
+                }}
+                aria-pressed={active}
+                aria-label={typeof opt.count === 'number' ? `${opt.label} ${opt.count}` : opt.label}
+                className={[
+                  'inline-flex shrink-0 items-center gap-1.5 min-h-[40px] py-2 border-b-2 -mb-[1px] text-[length:var(--font-size-body-sm)] transition-colors whitespace-nowrap',
+                  'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]',
+                  active
+                    ? 'border-[var(--text-strong)] font-bold text-[var(--text-strong)]'
+                    : 'border-transparent font-medium text-[var(--text-muted)] hover:text-[var(--text-strong)]',
+                ].join(' ')}
+              >
+                <span>{opt.label}</span>
+                {hasAnyChipCount && (
+                  <span
+                    className={[
+                      'text-[length:var(--font-size-caption)] font-semibold tabular-nums',
+                      active ? 'text-[var(--blue600)]' : 'text-[var(--text-muted)]',
+                    ].join(' ')}
+                    aria-hidden="true"
+                  >
+                    {typeof opt.count === 'number' ? opt.count.toLocaleString('ko-KR') : '—'}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       )}
 
-      {/* Status chip row */}
-      {(statusOptions && statusOptions.length > 0) || rightSlot ? (
-        <div className="flex items-center gap-2 flex-wrap">
-          {statusOptions && statusOptions.length > 0 && (onStatusChange || onStatusesChange) && (
-            <div className="flex items-center gap-2 flex-wrap" role="group" aria-label={statusGroupLabel}>
-              {statusOptions.map((opt) => {
-                const active = selectedStatuses
-                  ? opt.value === '' ? selectedStatuses.length === 0 : selectedStatuses.includes(opt.value)
-                  : activeStatus === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => {
-                      if (onStatusesChange) {
-                        onStatusesChange(!opt.value ? [] : active
-                          ? (selectedStatuses ?? []).filter((value) => value !== opt.value)
-                          : [...(selectedStatuses ?? []), opt.value]);
-                      } else onStatusChange?.(opt.value);
-                    }}
-                    aria-pressed={active}
-                    aria-label={typeof opt.count === 'number' ? `${opt.label} ${opt.count}` : opt.label}
-                    className={[
-                      'inline-flex items-center px-3 min-h-[44px] rounded-full text-[length:var(--font-size-label)] font-medium transition-colors',
-                      'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                      active
-                        ? 'bg-blue-500 text-white'
-                        : 'bg-[var(--card-surface)] border border-[var(--border)] text-[var(--text-muted)] hover:border-blue-300 hover:text-[var(--blue700)]',
-                    ].join(' ')}
-                  >
-                    <span>{opt.label}</span>
-                    {hasAnyChipCount && (
-                      <span
-                        className={[
-                          'ml-2 min-w-[1.25rem] text-center font-semibold tabular-nums',
-                          // 활성 칩의 흰 글씨는 a11y-decisions.md 1번(solid-fill 버튼, 3.71:1)이
-                          // 현행 유지하기로 한 자리다. 여기에 /90 을 더 걸면 3.32:1 로 **그
-                          // 결정보다 나빠진다** — 결정은 3.71 기준으로 내려졌다. 옆 라벨과 같은
-                          // 흰색으로 두고, 위계는 이미 font-semibold(라벨은 medium)가 만든다.
-                          active ? 'text-white' : 'text-[var(--text-muted)]',
-                        ].join(' ')}
-                        aria-hidden="true"
-                      >
-                        {typeof opt.count === 'number' ? opt.count.toLocaleString('ko-KR') : '—'}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+      {(!hideSearch || rightSlot) && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          {!hideSearch && (
+            <AdminSearchInput
+              label={searchLabel}
+              placeholder={searchPlaceholder}
+              value={searchValue}
+              onChange={onSearchChange}
+              className="w-full sm:w-[300px] lg:w-[360px]"
+            />
+          )}
+
+          {rightSlot && (
+            <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
+              {rightSlot}
             </div>
           )}
-          {rightSlot && <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">{rightSlot}</div>}
         </div>
-      ) : null}
+      )}
     </div>
   );
 }

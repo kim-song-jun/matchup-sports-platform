@@ -5,7 +5,6 @@
 | Method | Path | Auth | 설명 |
 |---|---|---|---|
 | GET | `/matches` | No | 목록 조회 |
-| GET | `/home/recommendations` | No | 신청 가능한 추천 매치 |
 | GET | `/me/matches` | Yes | 내가 참가/생성한 매치 목록(`MyMatchesController`, `mode=joined\|created`) |
 | GET | `/matches/me/recent-venues` | Yes | 최근 사용 장소 목록(생성 폼 자동완성용) |
 | POST | `/matches` | Yes | 생성 (`CreatorProfileGuard` — 프로필 미완성 시 `422 PROFILE_COMPLETION_REQUIRED`) |
@@ -39,6 +38,7 @@
 | `genderRule` | string | No | `성별 무관`, `남`, `여` |
 | `status` | recruiting/closed/completed/cancelled/expired | No | 기본 recruiting |
 | `sort` | recommended/latest/starts_at/deadline | No | 신청 가능 묶음 안의 순서(아래). 생략 시 경기 가까운 순 |
+| `preferRegionId` | string(≤100) | No | 이 지역(시/도를 주면 하위 구/군 포함)의 경기를 **각 상태 묶음 안에서** 먼저 보여 준다. 걸러 내지 않고 묶음 순서와 `sort`는 그대로다 — 내 지역의 끝난 경기는 다른 지역의 진행 중 경기 뒤에 온다. 묶음마다 앞에 "내 지역" 하위 묶음이 서며 커서의 묶음 이름(`open~region:<id>@…`)에 그대로 실린다. 지역이 없는 경기는 그 밖 무리다. 서버는 로그인 사용자의 활동 지역을 읽지 않는다 — 호출한 쪽이 명시해야 같은 주소가 같은 결과를 내고 응답 캐시가 섞이지 않는다. 더 보기 커서는 같은 `preferRegionId`로 이어 읽어야 하고, 없이 읽으면 원래 묶음 목록으로 이어진다. 빈 값은 지정하지 않은 것과 같다 |
 | `cursor` | string | No | cursor pagination |
 | `limit` | 1~50 | No | 기본 20 |
 | `today` | boolean(`true`/`false`) | No | `true` 이면 오늘(KST) 시작하는 경기만 |
@@ -56,10 +56,11 @@
 
 - 목록은 **상태 묶음 순서**로 채운다(2026-10-21, `common/pagination/list-status-groups.ts`): 진행 중(`in_progress`) → 신청 가능(모집 중·정원 남음·신청 마감 전) → 경기 예정(진행 확정 `scheduled`·정원 마감 `full`) → 신청 마감(인원 부족 보류 `on_hold`·직접 마감, 시작 전) → 끝난 경기(`completion_pending`·`completed`·시작이 지나도록 열리지 못한 매치). 한 묶음을 끝까지 보낸 뒤 다음 묶음으로 넘어가며, 묶음은 행마다 카드와 같은 상태 규칙(`match-list-group.ts`)으로 정한다.
 - 묶음 안 순서: 신청 가능은 `sort` 를 따른다 — 생략·`recommended`·`starts_at` 은 `startAt ASC`, `deadline` 은 `deadlineAt ASC NULLS LAST, startAt ASC`, `latest` 는 등록 최신순. 진행 중·경기 예정·신청 마감은 `startAt ASC`, 끝난 경기는 `startAt DESC`. 모두 `createdAt DESC, id DESC` 로 끝난다. `sort` 는 공개 범위를 바꾸지 않는다(`recommended` 의 기존 범위 제한은 그대로).
+- 목록 항목은 `completedAt`(완료 처리 시각, 완료 전이면 `null`)과 `updatedAt`(행의 마지막 갱신 시각)을 내려준다. 웹 사이트맵은 `completedAt ?? updatedAt` 을 매치 주소의 `lastmod` 로 쓴다.
 - `pageInfo.nextCursor` 는 `"<묶음>:<id>@<기준 시각 epoch ms>"`(`live:`/`open:`/`scheduled:`/`closed:`/`ended:`) 형태다. 기준 시각은 첫 페이지를 읽은 시각이며, 이후 페이지도 이 시각으로 묶음을 정한다 — 넘기는 도중 1페이지 마지막 매치가 시작하거나 마감돼도 카드가 묶음 사이를 옮기거나 건너뛰지 않는다. 기준 시각은 묶음 판정에만 쓰고 공개 범위(모집 중 여부·최근 7일 등)는 항상 요청 시각으로 판정한다. 요청 시각보다 미래인 기준 시각은 요청 시각으로 내려 읽고, 시각이 깨진 커서와 예전 형식 커서(`upcoming:`/`past:`/`latest:`)는 첫 페이지부터 다시 읽는다. 커서 행이 그사이 목록 조건을 벗어나도 다음 매치는 건너뛰지 않고 이어서 돌려준다. 클라이언트는 받은 순서를 다시 정렬하지 않는다.
 - `status`를 생략한 일반 목록은 시작 전 raw `recruiting`/`closed`와 최근 7일 안에 시작·완료된 매치를 포함한다. raw 상태는 mutation guard를 위해 그대로 두고, 화면 상태는 `displayState`로 구분한다: 시작 전 `recruiting|closed|full`, 진행 조건 충족 시 `startAt <= now < endAt`은 `in_progress`, `endAt <= now`(종료 시각이 없으면 시작 시각부터)는 `completion_pending`, 완료 확정 뒤에는 `completed`다.
 - `completion_pending` 매치는 호스트가 확정 명단에서 참가자별 `completed|no_show`를 지정하고 완료할 수 있다. 완료·미완료 모두 공개 목록에는 최대 7일만 유지되며, `/me/matches` 이력은 이 공개 보존 기간의 영향을 받지 않는다.
-- `sort=recommended` 목록과 `GET /home/recommendations`는 경기 시작 전인 raw `recruiting` 중 신청 마감이 없거나 아직 지나지 않은 항목만 포함한다.
+- `sort=recommended` 목록과 `GET /home` 의 `recommendations`(최대 5개)는 경기 시작 전인 raw `recruiting` 중 신청 마감이 없거나 아직 지나지 않은 항목만 포함한다.
 - Each list item includes `host.userId`, `host.displayName`, `host.profileImageUrl`, and `host.trustState`.
   `host.displayName` resolves the creator profile nickname first, then the profile display name, then the semantic `호스트` fallback.
 - Level response fields: `levelLabel`, `minLevel`, `maxLevel`
@@ -126,6 +127,16 @@
   비호스트 403, 참가자 없음 404, 시점/상태 위반·재처리 409. 실패를 성공으로 처리하지 않는다.
 - 매치 행 잠금 안에서 참가자·신청(`cancelled_by_host`)·두 상태 변경 로그를 함께 저장한다.
   로그에 처리자와 사유를 남기며 정원·채팅·완료 활동·후기 자격에서 해당 참가자를 제외한다.
+- 처리가 커밋되면 당사자에게 호스트가 남긴 사유를 담은 알림을 보낸다(매치 알림 설정을 따르고 `/matches/:id`로 연결).
+  `cancel-approval`은 `match_participant_removed`, `mark-cancelled`는 `match_no_show`다. 같은 참가자의
+  불참은 이때 한 번만 알리고, 이후 `complete`는 이미 불참인 참가자에게 `match_no_show`를 다시 보내지 않는다.
+- 승인이 취소된 신청자의 `GET /matches/:id` `viewer`는 `state: 'cancelled_by_host'`이고 호스트가 남긴 사유를
+  `endedReason: string | null`로 싣는다(본인 응답에만, 다른 상태에는 필드가 없다). 같은 신청서를 다시 보내면
+  `requested`로 돌아가며 사유는 더 내려가지 않는다.
+- 호스트가 거절한 신청자의 `GET /matches/:id` `viewer`는 `state: 'rejected'`이고 거절 시각을
+  `rejectedAt: string | null`(ISO)로 싣는다(본인 응답에만, 다른 상태·호스트·비로그인에는 필드가 없다). 거절돼도
+  신청 가능 조건(`application-eligibility`)은 그대로 `eligible`이라 다시 신청할 수 있고, 다시 보내면
+  `requested`로 돌아가며 거절 시각은 더 내려가지 않는다.
 - 신청 목록은 `participantId`, `participantStatus`, `canCancelApproval`, `canMarkCancelled`를 반환한다.
   화면은 확정 명단의 참가자 관리 메뉴에서 사유와 확인 모달을 거쳐 실제 participantId로 요청한다.
   성공하면 v1 query를 무효화하고, 실패하면 오류와 입력 사유를 유지한다.
@@ -175,7 +186,10 @@
 - 신청자는 `requested` 신청을 철회할 수 있다. `approved` 신청도 매치 시작 전에는 철회할 수 있으며,
   같은 트랜잭션에서 연결 참가자를 `cancelled`로 바꿔 정원, 채팅 권한, 완료 집계에서 즉시 제외한다.
   시작 이후 또는 완료/취소 상태에서는 승인 참가 철회를 `409 STATE_CONFLICT`로 거절한다.
-- `GET /me/matches`는 `mode=joined|created`, `cursor`, `limit`을 지원한다. 각 항목의 `viewer`에는
+- `GET /me/matches`는 `mode=joined|created`, `cursor`, `limit`, `includeRemoved`를 지원한다.
+  `includeRemoved=true`(`mode=joined`)는 호스트가 최근 30일 안에 승인을 취소한 매치를 `viewer.state: 'cancelled_by_host'`
+  항목으로 함께 돌려준다. 매치 자체가 취소돼 접수 중 신청이 닫힌 경우는 포함하지 않고, 기본값(`false`)에서는
+  목록이 바뀌지 않는다. 각 항목의 `viewer`에는
   현재 사용자의 `participantId`와 `participantStatus(active|completed|no_show|null)`가 포함되어
   완료 경기의 실제 참여와 불참을 구분할 수 있다. 공개 목록·상세의 참가자 집계에는 `no_show`를
   포함하지 않는다. 화면은 `pageInfo`를 따라
@@ -183,7 +197,9 @@
 
 ## Idempotency / Duplicate Behavior
 
-- `applications`: 활성 신청 중복은 실패; 취소 후 재신청은 기존 신청/참가자를 재사용한다.
+- `applications`: 활성 신청 중복은 실패; 취소 후 재신청은 기존 신청/참가자를 재사용한다. 재신청의 호스트 알림
+  (`match_application_received`)은 같은 신청자·같은 매치당 한국 날짜 기준 하루 한 번만 만든다(`businessKey`로 중복 생성 차단).
+  첫 신청 알림은 묶지 않는다.
 - `cancel`: 이미 종료 상태면 실패. `complete`: 호스트의 동일 완료 요청은 저장된 참석 상태와 일치할 때 성공으로 수렴하며, 알림과 참여 집계를 중복 생성하지 않는다. 이미 확정된 참가자의 상태와 다른 재요청은 `409 ALREADY_PROCESSED`다.
 - `close`: 이미 마감이면 `409 ALREADY_PROCESSED` / `reopen`: 이미 모집 중이면 `409 ALREADY_PROCESSED`
 

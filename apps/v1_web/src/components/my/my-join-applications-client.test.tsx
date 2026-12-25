@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { MyJoinApplicationsPageClient } from './my-api-clients';
+import { MyJoinApplicationsPageClient } from './my-join-applications-page-client';
 
 const apiMocks = vi.hoisted(() => ({
   useV1MyJoinApplications: vi.fn(),

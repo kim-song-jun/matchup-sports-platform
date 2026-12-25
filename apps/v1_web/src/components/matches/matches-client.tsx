@@ -15,19 +15,21 @@ import {
   useV1WithdrawMatchApplication,
 } from '@/hooks/use-v1-api';
 import { useCursorPagination, useCursorPaginationSnapshot } from '@/hooks/use-cursor-pagination';
+import { useListRegionPreference } from '@/hooks/use-list-region-preference';
+import { useListRegionHold } from '@/hooks/use-list-region-hold';
+import { listViewKey } from '@/lib/list-view-key';
 import { trackEvent } from '@/lib/analytics';
 import { v1Keys } from '@/lib/query-keys';
 import { chatRoomHref } from '@/lib/chat-route';
 import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
-import { sanitizeRedirectPath, withFromPath } from '@/lib/session-storage';
 import { V1_LEVELS, levelRangeMatches, toLevelCodes, toggleLevelCode } from '@/lib/v1-levels';
 import type { V1Match, V1MatchApiStatus, V1Sport, V1ViewerState } from '@/types/api';
 import { MatchLifecyclePanel } from './match-lifecycle-panel';
 import type { CursorListSeed } from '@/lib/public-list-seed';
-import { toDetailMode } from './matches.mode';
+import { toDetailMode, toEndedNotice, toRejectedNotice } from './matches.mode';
 import { MatchDetailPageSkeleton, MatchDetailPageView, MatchListPageView, MatchStatePageView } from './matches-page';
 import type { MatchCardModel, MatchDetailViewModel, MatchListViewModel } from './matches.types';
-import { applyLabel, getMatchDetailViewModel, getMatchListViewModel, getMatchStateViewModel } from './matches.view-model';
+import { applyLabel, getMatchDetailErrorViewModel, getMatchDetailViewModel, getMatchListViewModel, getMatchStateViewModel } from './matches.view-model';
 import {
   actionLabel,
   buildMatchHref,
@@ -41,6 +43,7 @@ import {
   statusToCardStatus,
   toMatchCard,
 } from './matches.card-model';
+import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { useOverlayHistory } from '@/components/v1-ui/use-overlay-history';
 import { useTopmostEscape } from '@/components/v1-ui/use-topmost-escape';
 
@@ -61,6 +64,10 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
   const selectedGenderRule = toGenderRuleFilter(searchParams.get('genderRule'));
   const selectedLevels = toLevelCodes(searchParams.get('levelCodes') ?? searchParams.get('levels'));
   const selectedRegionId = searchParams.get('regionId') ?? undefined;
+  // 활동 지역 우선 — 각 상태 묶음 안에서 내 지역 매치가 먼저다(걸러 내지 않고 묶음 순서·정렬은 그대로). 지역을 직접 고른 목록에는 걸지 않는다.
+  const regionPreference = useListRegionPreference({ listId: 'matches', applicable: !selectedRegionId, noun: '매치', viewKey: listViewKey(searchParams) });
+  const preferRegionId = regionPreference.preferRegionId;
+  const prefer = useMemo(() => (preferRegionId ? { preferRegionId } : undefined), [preferRegionId]);
   // 요약 줄의 '모집 중 N'을 누르면 지금 신청할 수 있는 매치만 본다(서버 recruitingOnly).
   const recruitingOnly = searchParams.get('recruitingOnly') === '1';
   const filterOpen = searchParams.get('filter') === '1';
@@ -91,19 +98,25 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
   // 데스크톱 페이지 번호 분기까지는 아직 이 화면 규모에 근거가 없다.
   // 필터가 바뀌면 새 조건의 1페이지부터 다시 쌓고(렌더 중 되감기), 상세에 다녀와도 누적분을
   // 되살린다 — 팀매치·대회 목록과 같은 훅이다(useCursorPagination).
-  const matchFiltersKey = matchFilters ? JSON.stringify(matchFilters) : '';
+  // 내 지역 기준이 바뀌면(로그인·프로필이 도착하면) 새 기준의 1페이지부터 다시 쌓는다 — 커서는 그 순서의 토큰이다.
+  const matchFiltersKey = matchFilters || prefer ? JSON.stringify({ ...matchFilters, ...prefer }) : '';
   const { cursor, accumulated, setPagination, snapshotKey } = useCursorPagination<V1Match>(
     v1Keys.matchesAll(),
     matchFiltersKey,
-    (savedCursor) => v1Keys.matches(savedCursor ? { ...matchFilters, cursor: savedCursor } : matchFilters),
+    (savedCursor) => v1Keys.matches(matchPageFilters(matchFilters, prefer, savedCursor)),
   );
-  const allMatchesFilters = useMemo(() => (!matchFilters && cursor ? { cursor } : undefined), [matchFilters, cursor]);
-  const filteredMatchesFilters = useMemo(
-    () => (matchFilters ? (cursor ? { ...matchFilters, cursor } : matchFilters) : undefined),
-    [matchFilters, cursor],
-  );
+  // 지역 기준은 "보이는 목록"을 읽는 조회에만 싣는다. 건수(facets)와 인접 매치 레일의 무필터 조회는 순서와 무관하다.
+  const allMatchesFilters = useMemo(() => (matchFilters ? undefined : matchPageFilters(undefined, prefer, cursor)), [matchFilters, prefer, cursor]);
+  const filteredMatchesFilters = useMemo(() => (matchFilters ? matchPageFilters(matchFilters, prefer, cursor) : undefined), [matchFilters, prefer, cursor]);
   // seed 는 무필터 첫 페이지라 allMatches 의 cursor 없는 키에만 맞는다(필터가 걸려도 이 키는 무필터다).
-  const allMatches = useV1Matches(allMatchesFilters, { seed: allMatchesFilters ? undefined : seed?.page });
+  // 내 지역 순서를 읽는 동안에도 seed 를 placeholder 로 보여 주다가 새 순서가 도착하면 바꿔 끼운다(빈 화면 없음).
+  const allMatches = useV1Matches(allMatchesFilters, {
+    seed: !matchFilters && cursor ? undefined : seed?.page,
+    // Only the plain first page is the seed's own request (facets aside); a region order or a cursor is another one.
+    seedFetchedAt: allMatchesFilters === undefined ? seed?.fetchedAt : undefined,
+    regionShown: regionPreference.hold.revealed,
+    defaultOrder: regionPreference.hold.defaultOrder,
+  });
   // 상단 숫자(전체·오늘·모집 중)와 종목 칩은 서버가 센 전체 건수다 — 불러온 20개만 세면 "전체 20"처럼 작게 보였다.
   // 정렬·보기 방식은 건수와 무관해 빼고, 한 건만 받는다(목록은 위 조회가 맡는다).
   const facetFilters = useMemo(() => {
@@ -112,9 +125,10 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
     delete countable.view;
     return { ...countable, includeFacets: true, limit: 1 };
   }, [matchFilters]);
-  const filteredMatches = useV1Matches(filteredMatchesFilters, { enabled: Boolean(matchFilters) });
+  const filteredMatches = useV1Matches(filteredMatchesFilters, { enabled: Boolean(matchFilters), defaultOrder: regionPreference.hold.defaultOrder });
   // 무필터 첫 화면은 서버 seed(includeFacets)가 같은 숫자를 이미 갖고 있다.
-  const facetPage = useV1Matches(facetFilters, { seed: matchFilters ? undefined : seed?.page }).data;
+  // Only the counts are read here, and the seed carries the same unfiltered counts.
+  const facetPage = useV1Matches(facetFilters, { seed: matchFilters ? undefined : seed?.page, seedFetchedAt: matchFilters ? undefined : seed?.fetchedAt }).data;
   const facets = facetPage?.facets;
   const totalCount = facetPage?.pageInfo?.totalCount;
   const recentSearches = useV1RecentSearches();
@@ -123,6 +137,7 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
   const regions = useV1MasterRegions();
   const query = matchFilters ? filteredMatches : allMatches;
   useCursorPaginationSnapshot(snapshotKey, { cursor, accumulated }, query);
+  const regionHold = useListRegionHold(regionPreference.hold, query.isPending || query.isPlaceholderData, Boolean(query.data));
 
   // 다음 페이지 실패는 이미 쌓은 목록을 지우지 않는다 — 첫 페이지 실패만 전체 에러 화면이다.
   // 커서 페이지에 성공한 데이터가 없는 상태 — 실패했거나 재시도 중이다. 데이터가 남은 채 난 배경 재검증
@@ -163,7 +178,7 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
   // 다음 페이지 요청만 "불러오는 중"이다 — 배경 재검증(isFetching)은 버튼과 무관하다.
   const loadMorePending = Boolean(cursor) && (query.isPlaceholderData || (cursorPageUnavailable && query.isFetching));
   // seed(placeholder)가 떠 있는 동안에는 첫 페이지 검증 전이라 seed 의 낡은 커서를 따라가지 않게 잠근다.
-  const loadMoreLocked = query.isPlaceholderData;
+  const loadMoreLocked = query.isPlaceholderData || regionHold.state === 'on';
   const handleLoadMore = () => {
     if (loadMorePending || loadMoreLocked) return;
     if (loadMoreError) {
@@ -207,6 +222,8 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
           urgent: facets?.recruiting ?? visibleItems.filter((item) => statusToCardStatus(getStatus(item)) === 'open').length,
           recruitingFilter: { active: recruitingOnly, href: buildMatchHref(searchParams, { recruitingOnly: recruitingOnly ? null : '1', filter: null }) },
         },
+        regionPriorityNotice: regionPreference.notice,
+        regionHold,
         hasNext,
         onLoadMore: handleLoadMore,
         loadMorePending,
@@ -229,6 +246,7 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
           urgent: facets?.recruiting ?? 0,
           recruitingFilter: { active: recruitingOnly, href: buildMatchHref(searchParams, { recruitingOnly: recruitingOnly ? null : '1', filter: null }) },
         },
+        regionPriorityNotice: regionPreference.notice,
         // team-matches-client.tsx #5와 동일 — 로딩 중임을 명시해 EmptyState 대신 스켈레톤을
         // 그리게 한다(로딩 중을 "조건에 맞는 매치 0개"로 오인시키지 않는다). isLoading 이 아니라 isPending —
         // 서버·하이드레이션 첫 렌더는 persist 복원 중이라 fetchStatus 'idle' 이고 isLoading 이 false 다.
@@ -269,9 +287,9 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
  */
 export function MatchDetailPageClient({ matchId, seed }: { matchId: string; seed?: V1Match | null }) {
   const router = useRouter();
-  // topBar:false라 셸 뒤로가기가 없다 — 페이지가 직접 그리는 모바일·데스크톱 링크(matches-page.tsx)
-  // 둘 다 이 값을 쓴다. public-profile-client.tsx와 같은 `?from=` 패턴.
-  const fromPath = sanitizeRedirectPath(useSearchParams().get('from'));
+  // topBar:false라 셸 뒤로가기가 없다 — 페이지가 직접 그리는 모바일 링크(matches-page.tsx)가
+  // 이 탭에서 들어온 화면(origin)으로 돌아가는 데 쓴다.
+  const fromPath = useBackOrigin();
   const query = useV1Match(matchId, { seed });
   const eligibility = useV1MatchApplicationEligibility(matchId, { enabled: Boolean(query.data) && !query.isPlaceholderData && query.data?.viewer?.state !== 'guest' });
   const viewerState = query.data ? getViewerState(query.data, eligibility.data?.viewerState) : 'none';
@@ -303,7 +321,7 @@ export function MatchDetailPageClient({ matchId, seed }: { matchId: string; seed
   }, [hasUpcomingDeadline, deadlineMs]);
 
   if (query.isError) {
-    return <MatchStatePageView model={{ ...getMatchStateViewModel('error'), retry: () => void query.refetch(), backHref: fromPath ?? undefined }} />;
+    return <MatchStatePageView model={{ ...getMatchDetailErrorViewModel(query.error, () => void query.refetch()), backHref: fromPath ?? undefined }} />;
   }
 
   // 데이터가 오기 전에는 하드코딩 목업(`fallback`)을 화면 전체로 렌더하지 않는다 —
@@ -317,12 +335,14 @@ export function MatchDetailPageClient({ matchId, seed }: { matchId: string; seed
   // 상태·참가자는 아직 없다 — 이 동안 상태 라벨과 행동 버튼을 잠가, 이미 신청한 매치에
   // "참가 신청"이 뜨는 식의 잘못된 안내를 막는다.
   const seeding = query.isPlaceholderData;
-  // 하위 화면(수정/신청자 관리)에서 다시 뒤로가면 이 상세로, 그 뒤엔 원래 출처로 이어지도록
-  // 이 상세 페이지 자신의 URL(자기 ?from= 포함)을 다음 from으로 싣는다. fromPath가 없으면
-  // undefined — 기존 하위 링크(?from= 없음)를 그대로 유지한다.
-  const selfHref = fromPath ? withFromPath(`/matches/${matchId}`, fromPath) : undefined;
   const hostHasChatPeer = viewerState !== 'host'
     || (query.data.participantCount ?? 0) > (query.data.hostParticipates === false ? 0 : 1);
+
+  const applyInput = {
+    viewerState,
+    eligible: eligibility.data?.eligible,
+    applicationId: eligibility.data?.applicationId ?? query.data.viewer?.applicationId,
+  };
 
   const model: MatchDetailViewModel = {
     ...fallback,
@@ -343,21 +363,30 @@ export function MatchDetailPageClient({ matchId, seed }: { matchId: string; seed
       // API가 규칙을 안 주면 빈 배열 — 목업 규칙('풋살화 착용' 등)을 남의 매치에
       // 붙이지 않는다. 렌더 쪽(matches-page.tsx)이 `.length` 로 섹션을 숨긴다.
       rules: query.data.rulesText ? [query.data.rulesText] : [],
-      editHref: viewerState === 'host' && query.data.lifecycle?.canEdit !== false ? withFromPath(`/matches/${matchId}/edit`, selfHref) : undefined,
+      editHref: viewerState === 'host' && query.data.lifecycle?.canEdit !== false ? `/matches/${matchId}/edit` : undefined,
       applicationsHref: viewerState === 'host'
-        ? withFromPath(`/matches/${matchId}/applications${query.data.canComplete ? '?tab=approved' : ''}`, selfHref)
+        ? `/matches/${matchId}/applications${query.data.canComplete ? '?tab=approved' : ''}`
         : undefined,
       lifecycleStatus: getStatus(query.data),
       participants: toParticipants(
         query.data,
-        viewerState === 'host' ? withFromPath(`/matches/${matchId}/applications`, selfHref) : undefined,
+        viewerState === 'host' ? `/matches/${matchId}/applications` : undefined,
       ),
     },
     mode: toDetailMode(viewerState, getStatus(query.data)),
+    endedNotice: seeding ? null : toEndedNotice(viewerState, getStatus(query.data), {
+      reason: query.data.viewer?.endedReason,
+      canReapply: eligibility.data?.eligible === true,
+    }),
+    rejectedNotice: seeding ? null : toRejectedNotice(viewerState, getStatus(query.data), {
+      rejectedAt: query.data.viewer?.rejectedAt,
+      canReapply: eligibility.data?.eligible,
+    }),
     backHref: fromPath ?? '/matches',
     completed: getStatus(query.data) === 'completed',
     noShow: getStatus(query.data) === 'completed' && query.data.viewer?.participantStatus === 'no_show',
     canComplete: !seeding && query.data.canComplete === true,
+    reportable: !seeding && viewerState !== 'host',
     withdrawApplicationId: !seeding && query.data.canWithdraw ? query.data.viewer?.applicationId : null,
     reviewAction: buildMatchReviewAction(matchId, viewerState, getStatus(query.data), query.data.viewer?.participantStatus),
     applyLabel: seeding ? '불러오는 중' : applyLabel(viewerState, getStatus(query.data), eligibility.data?.eligible, eligibility.data?.message),
@@ -380,16 +409,18 @@ export function MatchDetailPageClient({ matchId, seed }: { matchId: string; seed
             { targetType: 'match', targetId: matchId },
             {
               onSuccess: (room) => router.push(chatRoomHref(room.roomId, room.route)),
-              onError: (error) => setChatError(extractErrorMessage(error, '채팅을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.')),
+              onError: (error) => {
+                if (isGloballyHandledError(error)) return;
+                setChatError(extractErrorMessage(error, '채팅을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.'));
+              },
             },
           );
         }
       : undefined,
     onShare: () => shareMatch(query.data),
+    startsApply: !seeding && resolveApplyKind(applyInput) === 'apply',
     onApply: seeding ? undefined : getApplyAction({
-      viewerState,
-      eligible: eligibility.data?.eligible,
-      applicationId: eligibility.data?.applicationId ?? query.data.viewer?.applicationId,
+      ...applyInput,
       apply: async () => {
         setApplyError(null);
         setApplyDialogOpen(true);
@@ -551,6 +582,12 @@ function buildMatchFilterSheet(
 }
 
 
+/** 보이는 목록을 읽는 조회의 필터 — 필터·내 지역 기준·커서를 한 객체로 모은다. 아무것도 없으면 undefined(무필터 첫 페이지). */
+function matchPageFilters<T extends object>(base: T | undefined, prefer: { preferRegionId: string } | undefined, cursor: string | undefined) {
+  if (!base && !prefer && !cursor) return undefined;
+  return { ...base, ...prefer, ...(cursor ? { cursor } : {}) };
+}
+
 function toMatchSort(value: string | null): '' | 'recommended' | 'deadline' | 'latest' {
   if (value === 'recommended' || value === 'deadline' || value === 'latest') return value;
   return '';
@@ -614,6 +651,7 @@ function statusLabel(
   if (viewerState === 'host') return '내가 만든 매치';
   if (viewerState === 'requested') return '승인 대기';
   if (viewerState === 'approved' || viewerState === 'participant') return '승인 완료';
+  if (viewerState === 'cancelled_by_host' && status !== 'cancelled') return '승인 취소';
   if (status === 'closed' || status === 'cancelled' || status === 'completed' || status === 'expired' || status === 'full') return '신청 마감';
   return '신청 가능';
 }
@@ -653,24 +691,30 @@ async function shareMatch(match: V1Match): Promise<string | null> {
   }
 
   // 최후 폴백: prompt로 URL 보여주기
-  window.prompt('링크를 복사해주세요', url);
+  window.prompt('링크를 복사해 주세요', url);
+  return null;
+}
+
+type ApplyInput = {
+  viewerState: V1ViewerState;
+  eligible?: boolean;
+  applicationId?: string | null;
+};
+
+function resolveApplyKind({ viewerState, eligible, applicationId }: ApplyInput): 'withdraw' | 'apply' | null {
+  if (viewerState === 'requested' && applicationId) return 'withdraw';
+  if (eligible) return 'apply';
   return null;
 }
 
 function getApplyAction({
-  viewerState,
-  eligible,
-  applicationId,
   apply,
   withdraw,
-}: {
-  viewerState: V1ViewerState;
-  eligible?: boolean;
-  applicationId?: string | null;
+  ...input
+}: ApplyInput & {
   apply: () => Promise<unknown>;
   withdraw: () => Promise<unknown>;
 }): (() => Promise<unknown>) | undefined {
-  if (viewerState === 'requested' && applicationId) return withdraw;
-  if (eligible) return apply;
-  return undefined;
+  const kind = resolveApplyKind(input);
+  return kind === 'withdraw' ? withdraw : kind === 'apply' ? apply : undefined;
 }

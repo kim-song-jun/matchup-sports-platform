@@ -12,12 +12,13 @@ import type { StagePlanDto } from '../../src/tournaments/stages/stage-plan.dto';
 import { recalculateStandingsInTx } from '../../src/tournaments/tournament-bracket-tx';
 import { competitionConfigFixture as ids, seedCompetitionConfigFixture } from '../fixtures/competition-config.fixture';
 import { seedBracketTournament, seedSupportAdmin } from '../helpers/bracket-canvas-fixture';
+import { noopNotifications } from '../helpers/noop-notifications';
 
 jest.setTimeout(120_000);
 const prisma = new PrismaService(), admins = new AdminContextService(prisma);
 const user = { id: ids.adminUserId, email: 'stage-tie-break@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 const games = new GamesService(prisma, new OperationAuditWriterService(), new GameTakeoverService(), new TournamentStaffAccessService(prisma));
-const templates = new BracketTemplateService(prisma, admins, games), stages = new StagePlanService(prisma, admins, templates, games);
+const templates = new BracketTemplateService(prisma, admins, games), stages = new StagePlanService(prisma, admins, templates, games, noopNotifications);
 const admin = new TournamentsAdminService(prisma, admins, {} as NotificationsService);
 
 const DEFAULT_ORDER = ['points', 'head_to_head', 'goal_difference', 'goals_for', 'fair_play', 'fewest_goals_against', 'seeded_draw'];

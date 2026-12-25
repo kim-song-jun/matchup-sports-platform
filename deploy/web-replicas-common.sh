@@ -11,10 +11,16 @@ WEB_DOCKER=(docker)
 WEB_REPLICAS=1
 WEB_SERVICES=(v1_web)
 WEB_COMPOSE_ARGS=()
-# 이번 compose 프로젝트(활성 릴리스 소스)에 실제로 정의된 웹 서비스. resolve_web_services 가 채운다.
+# 이번 compose 프로젝트(활성 릴리스 소스)에 실제로 정의된 웹 서비스와 전체 서비스 목록. resolve_web_services 가 채운다.
 WEB_ACTIVE=(v1_web)
-WEB_HEALTH_POLL_SECONDS="${WEB_HEALTH_POLL_SECONDS:-5}"
-WEB_HEALTH_ATTEMPTS="${WEB_HEALTH_ATTEMPTS:-36}"
+WEB_DEFINED_SERVICES=''
+# 대기 예산(2s × 90 = 180s)은 compose healthcheck 가 스스로 실패를 확정하는 창(start_period 30s +
+# interval 30s × retries 4 = 150s)보다 길어야 한다. 짧으면 늦게 뜨는 정상 컨테이너를 Docker 가 아직
+# starting 으로 보는 사이에 배포가 먼저 실패한다. 성공하면 첫 healthy 에서 바로 끝나므로 예산은 실패를
+# 알아차리는 시간에만 든다. 폴링 주기는 healthcheck 의 start_interval 보다 길지 않게 둔다 — 길면 Docker 가 healthy 로
+# 바꾼 뒤에도 그만큼 늦게 넘어간다. healthcheck 값을 바꾸면 이 숫자도 함께 맞춘다(scripts/qa/test-web-pair-config.sh 가 확인한다).
+WEB_HEALTH_POLL_SECONDS="${WEB_HEALTH_POLL_SECONDS:-2}"
+WEB_HEALTH_ATTEMPTS="${WEB_HEALTH_ATTEMPTS:-90}"
 
 # configure_web_replicas <값> <기본값> <개수 2 에 필요한 최소 MemTotal(KiB)>
 # 값은 런타임 .env 의 V1_WEB_REPLICAS 다. 비어 있으면 기본값(prod 1, alpha 2)을 쓴다.
@@ -60,6 +66,7 @@ resolve_web_services() {
     return 0
   fi
   defined="$("${compose[@]}" config --services)" || return 1
+  WEB_DEFINED_SERVICES="${defined}"
   WEB_ACTIVE=()
   for service in "${WEB_SERVICES[@]}"; do
     if grep -qx -- "${service}" <<<"${defined}"; then
@@ -87,12 +94,14 @@ wait_for_service_healthy() {
   local attempt
   local container
   local health=''
+  local started="${SECONDS}"
 
   for attempt in $(seq 1 "${WEB_HEALTH_ATTEMPTS}"); do
     container="$("${compose[@]}" ps -q "${service}")" || return 1
     if [[ -n "${container}" ]]; then
       health="$("${WEB_DOCKER[@]}" inspect --format '{{.State.Health.Status}}' "${container}" 2>/dev/null || true)"
       if [[ "${health}" == healthy ]]; then
+        echo "[${0##*/}] ${service} healthy: 대기 $(( SECONDS - started ))초"
         return 0
       fi
     fi
@@ -229,23 +238,33 @@ apply_nginx_config() {
 # 웹 컨테이너를 하나씩 올린다. 추가 인자(--force-recreate 등)는 compose up 에 그대로 넘긴다.
 roll_web_services() {
   local service
+  local started
 
   for service in "${WEB_ACTIVE[@]}"; do
+    started="${SECONDS}"
     "${compose[@]}" up -d "$@" --no-deps "${service}" || return 1
+    # 컨테이너를 바꿔야 하면 up -d 는 옛 컨테이너가 종료 신호를 받고 나갈 때까지 기다린 뒤 새 컨테이너를 만든다. 바꿀 것이 없으면 바로 끝난다.
+    echo "[${0##*/}] ${service} compose up -d: $(( SECONDS - started ))초"
     wait_for_service_healthy "${service}" || return 1
     reload_nginx_upstreams
   done
 }
 
 # 배포 첫 단계: 앱 컨테이너를 뺀 나머지 스택. 개수 1 이면 예전 그대로 `up -d` 한 번이다.
+# DB 컨테이너(v1_postgres)는 그것을 정의한 프로젝트(alpha 오버레이)에서만 올린다 — 운영 compose 에는 없다.
 up_base_services() {
+  local base=(v1_uploads_init)
+
   resolve_web_services || return 1
   if (( ${#WEB_ACTIVE[@]} == 1 )); then
     "${compose[@]}" up -d || return 1
     remove_web_pair_orphan || return 1
-  else
-    "${compose[@]}" up -d v1_postgres v1_uploads_init
+    return 0
   fi
+  if grep -qx -- v1_postgres <<<"${WEB_DEFINED_SERVICES}"; then
+    base=(v1_postgres "${base[@]}")
+  fi
+  "${compose[@]}" up -d "${base[@]}" || return 1
 }
 
 # api·web·worker 를 다시 만든다. 개수 1 이면 예전 그대로 한 명령이다.
@@ -256,7 +275,12 @@ up_app_containers() {
     remove_web_pair_orphan || return 1
     return 0
   fi
-  "${compose[@]}" up -d "$@" --no-deps v1_api v1_game_operations_worker || return 1
+  # API 와 워커를 한 명령으로 바꾸면 compose 는 둘 다 멈춘 뒤에야 새 컨테이너를 시작해서, 진행 중 일감을 끝내느라
+  # 20초까지 걸리는 워커 정지만큼 API 가 더 끊긴다. 그래서 API 를 먼저 따로 바꾼다.
+  "${compose[@]}" up -d "$@" --no-deps v1_api || return 1
+  # 새 API 가 다른 IP 를 받으면 nginx 는 다음 reload 까지 옛 IP 로 보낸다. 웹 교체 뒤의 reload 까지 기다리지 않는다.
+  reload_nginx_upstreams
+  "${compose[@]}" up -d "$@" --no-deps v1_game_operations_worker || return 1
   wait_for_service_healthy v1_api || return 1
   roll_web_services "$@"
 }

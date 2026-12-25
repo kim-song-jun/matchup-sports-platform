@@ -46,6 +46,8 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1CreateGameResultRevision: () => ({ mutateAsync: createMutateAsync, isPending: false }),
   useV1SubmitGameResultRevision: () => ({ mutateAsync: submitMutateAsync, isPending: false }),
   useV1DecideGameResultRevision: () => ({ mutateAsync: decideMutateAsync, isPending: false }),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   // Both clients below render `AppChrome`, whose `NotificationBell` calls this
   // hook. Because this factory replaces the whole module, omitting it makes
   // vitest throw "No export is defined on the mock" before any assertion runs.
@@ -687,6 +689,44 @@ describe('TeamMatchResultPageClient — 호스트 결과 입력', () => {
     expect(payload.actualParticipants).toEqual([
       { participantId: 'p-1', sideId: 'side-home', started: true, goals: 0, assists: 0, fouls: 0, cards: { yellow: 1, red: 0 }, goalkeeper: false },
     ]);
+  });
+
+  it('같은 선수에게 옐로 2장을 적으면 퇴장이 붙고, 검토 화면과 제출 내용에 함께 실린다', async () => {
+    createMutateAsync.mockResolvedValue({ revisionId: 'rev-new', version: 4 });
+    submitMutateAsync.mockResolvedValue({});
+    render(<TeamMatchResultPageClient teamMatchId="tm-1" />);
+    const addYellow = (nth: number) => {
+      fireEvent.click(screen.getByText('+ 카드 추가'));
+      fireEvent.change(screen.getAllByLabelText('카드 대상 선수')[nth], { target: { value: 'p-1' } });
+    };
+
+    addYellow(0);
+    addYellow(1);
+    expect(screen.getByText(/경고 누적 퇴장 · /)).toBeInTheDocument();
+    expect(screen.getAllByLabelText('카드 대상 선수')).toHaveLength(2);
+
+    addYellow(2);
+    fireEvent.click(screen.getByText('결과 작성 완료'));
+    expect(screen.getByText(/이미 옐로 2장으로 퇴장한 선수예요/)).toBeInTheDocument();
+    expect(screen.queryByText('작성한 결과를 확인해 주세요')).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByLabelText('이 카드 기록 제거')[2]);
+
+    fireEvent.click(screen.getByText('결과 작성 완료'));
+    expect(screen.getByText(/ · 경고 누적 퇴장$/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText('제출하기'));
+    await waitFor(() => expect(createMutateAsync).toHaveBeenCalled());
+    expect(createMutateAsync.mock.calls[0][0].actualParticipants[0].cards).toEqual({ yellow: 2, red: 1 });
+  });
+
+  it('옐로 하나를 지우면 자동으로 붙은 퇴장도 빠진다', () => {
+    render(<TeamMatchResultPageClient teamMatchId="tm-1" />);
+    for (const nth of [0, 1]) {
+      fireEvent.click(screen.getByText('+ 카드 추가'));
+      fireEvent.change(screen.getAllByLabelText('카드 대상 선수')[nth], { target: { value: 'p-1' } });
+    }
+    fireEvent.click(screen.getAllByLabelText('이 카드 기록 제거')[0]);
+    expect(screen.queryByText(/경고 누적 퇴장 · /)).not.toBeInTheDocument();
+    expect(screen.getAllByLabelText('카드 대상 선수')).toHaveLength(1);
   });
 
   // P1 재현: "카드 추가"를 누르면 예전엔 roster[0]이 자동으로 선택돼, 실수로 엉뚱한 선수에게

@@ -113,6 +113,7 @@ describe('MD-QA #53 — 실제 일정 폼·API 훅·HTTP 날짜 순서', () => {
 
     // When: 실제 폼의 저장을 실행한다.
     await userEvent.click(screen.getByRole('button', { name: mode === 'edit' ? '저장' : '일정 만들기' }));
+    if (mode === 'create') await userEvent.click(await screen.findByRole('button', { name: '미정으로 만들기' }));
 
     // Then: 기존 KST 변환과 수정 버전·idempotency 계약을 유지하고 실제 성공 경로로 이동한다.
     await waitFor(() => expect(navigation.push).toHaveBeenCalledWith(`/teams/${TEAM_ID}/schedules/${SCHEDULE_ID}`));
@@ -131,7 +132,7 @@ describe('MD-QA #53 — 실제 일정 폼·API 훅·HTTP 날짜 순서', () => {
     const initialReads = detailReads;
     server.use(http.patch('*/api/v1/teams/:teamId/schedules/:scheduleId', async ({ request }) => {
       writes.push({ method: request.method, body: await request.json(), idempotencyKey: request.headers.get('Idempotency-Key') });
-      return HttpResponse.json({ status: 'error', statusCode: 409, code: 'VERSION_CONFLICT', message: 'Schedule changed elsewhere' }, { status: 409 });
+      return HttpResponse.json({ status: 'error', statusCode: 409, code: 'VERSION_CONFLICT', message: '다른 곳에서 먼저 일정이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.' }, { status: 409 });
     }));
 
     // When: 실제 PATCH가 버전 충돌을 반환한다.

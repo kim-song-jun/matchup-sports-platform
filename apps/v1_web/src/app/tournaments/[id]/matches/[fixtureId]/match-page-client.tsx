@@ -7,8 +7,8 @@ import { MatchDetailContent } from '@/components/public-game-records/match-detai
 import { AttestRequestsSection } from '@/components/public-game-records/attest-requests';
 import { ClaimMyRecordSection } from '@/components/public-game-records/claim-my-record';
 import { TournamentInquirySection } from '@/components/tournaments/tournament-inquiry-section';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
 import { MatchTeamRosterCard } from '@/components/game-roster/match-team-roster-card';
+import { ScoreboardEntryButton } from '@/components/scoreboard/scoreboard-entry';
 import { useMyMatchRosterTeam } from '@/components/game-roster/use-my-match-roster-team';
 import type { PublicMatchDetail } from '@/components/public-game-records/types';
 
@@ -33,8 +33,6 @@ export function MatchPageClient({
   seed?: PublicMatchDetail | null;
 }) {
   const { data, isPending, isError, error, refetch } = usePublicMatch(tournamentId, fixtureId, { seed });
-  // 경기 기록의 팀·다음 경기 링크가 이 화면(받은 출처 포함)으로 돌아오게 한다.
-  const currentHref = useCurrentHref();
   // 참가팀 팀원에게만 "우리 팀 출전" 카드가 뜬다.
   const rosterTeam = useMyMatchRosterTeam({
     teamIds: [data?.home?.teamId ?? null, data?.away?.teamId ?? null],
@@ -63,7 +61,11 @@ export function MatchPageClient({
     <>
       <MatchDetailContent
         data={data}
-        from={currentHref ?? undefined}
+        headerAction={
+          data.status !== 'cancelled' ? (
+            <ScoreboardEntryButton tournamentId={tournamentId} defaultField={data.fieldName ?? null} variant="compact" />
+          ) : undefined
+        }
         afterHeader={<MatchTeamRosterCard team={rosterTeam} showRegistrationRosterEntry={false} />}
       />
       <div style={{ padding: '0 16px' }}>
@@ -74,7 +76,7 @@ export function MatchPageClient({
             가져오는 입구. [P1-d] 예전에는 라인업 관리 CTA 아래에 뒀는데 그 CTA 가
             사라졌다(경기별 라인업 화면 제거) -- 이제는 경기 기록 바로 아래이고,
             "명단을 보고 내가 없네를 깨달은 직후"라는 자리 자체는 그대로다. */}
-        <ClaimMyRecordSection tournamentId={tournamentId} fixtureId={fixtureId} />
+        {data.status === 'live' || data.status === 'ended' ? <ClaimMyRecordSection tournamentId={tournamentId} fixtureId={fixtureId} /> : null}
         <TournamentInquirySection
           tournamentId={tournamentId}
           tournamentTitle={data.tournamentTitle}

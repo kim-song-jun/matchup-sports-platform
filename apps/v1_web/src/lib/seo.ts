@@ -7,13 +7,14 @@ import {
   formatTournamentDateLong,
   formatTournamentDateRangeLong,
   formatTournamentDateTimeLong,
+  formatTournamentDateTimeMedium,
 } from '@/lib/date-utils';
 import { socialImageSrc } from '@/lib/og-image';
 import { maskContactNumbers } from '@/lib/public-text';
 import { serverFetchSignal } from '@/lib/server-fetch-timeout';
 import { competitionFixtureName } from '@/lib/tournament-round-label';
 import { resolveTournamentRegistrationBlock } from '@/lib/tournament-registration-availability';
-import type { ApiEnvelope, V1TournamentDetail, V1TournamentStatus } from '@/types/api';
+import type { ApiEnvelope, V1Match, V1TournamentDetail, V1TournamentStatus } from '@/types/api';
 
 const DEFAULT_SITE_ORIGIN = 'https://teameet.co.kr';
 /**
@@ -23,6 +24,22 @@ const DEFAULT_SITE_ORIGIN = 'https://teameet.co.kr';
 export const DEFAULT_SOCIAL_IMAGE = { path: '/opengraph-image', width: 1200, height: 630 } as const;
 
 export const NOTICES_FEED_PATH = '/notices/feed.xml';
+
+/** 탭·공유 제목의 꼬리. 같은 영문 이름의 해외 서비스와 겹치지 않도록 검색어와 같은 한글 상호를 쓴다. */
+export const SITE_TITLE_TAIL = '팀밋';
+export const SITE_TITLE_TEMPLATE = `%s | ${SITE_TITLE_TAIL}`;
+
+const SITE_BRAND_IN_TITLE = /팀밋|teameet/i;
+
+/** 제목에 상호가 이미 있으면 꼬리를 또 붙이지 않는다 — 「팀밋 — … | 팀밋」 처럼 상호가 두 번 나온다. */
+export function withSiteTitleTail(title: string): string {
+  return SITE_BRAND_IN_TITLE.test(title) ? title : `${title} | ${SITE_TITLE_TAIL}`;
+}
+
+/** Metadata `title` 값. 상호가 이미 있는 제목은 루트 template 을 건너뛰도록 `absolute` 로 낸다. */
+export function pageTitle(title: string): NonNullable<Metadata['title']> {
+  return SITE_BRAND_IN_TITLE.test(title) ? { absolute: title } : title;
+}
 
 /**
  * RSS 자동 발견 링크. Next 는 `alternates` 를 세그먼트마다 **통째로 교체**하므로, 레이아웃에만 두면
@@ -50,15 +67,31 @@ export function buildSiteVerification(): Metadata['verification'] | undefined {
   };
 }
 
-type PublicMetadataInput = {
+type PublicMetadataBase = {
   title: string;
   description: string;
-  path: string;
   image?: string | null;
   /** 정사각 이미지(팀 로고 등). X 의 큰 카드는 1.91:1 로 잘라 위아래가 잘리므로 작은 카드로 보낸다. */
   squareImage?: boolean;
   type?: 'website' | 'article';
 };
+
+type PublicMetadataInput = PublicMetadataBase &
+  (
+    | {
+        path: string;
+        /** false 면 링크 미리보기 태그는 그대로 내고 검색 색인만 막는다(비공개 일정처럼 주소를 알려도 되는 화면). */
+        indexable?: boolean;
+      }
+    | {
+        /**
+         * 주소 자체가 접근 수단인 화면(초대 링크). og:url·canonical 을 내지 않는다 — 미리보기 스크랩 캐시(카카오톡 등)와
+         * 검색엔진이 토큰을 회수 뒤에도 쥐고 있으면 안 된다. 플랫폼은 og:url 이 없으면 공유된 주소 그대로를 쓴다.
+         */
+        path: null;
+        indexable: false;
+      }
+  );
 
 export function getSiteOrigin(): string {
   const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim();
@@ -87,8 +120,9 @@ export function buildPublicMetadata({
   image,
   squareImage = false,
   type = 'website',
+  indexable = true,
 }: PublicMetadataInput): Metadata {
-  const socialTitle = `${title} | Teameet`;
+  const socialTitle = withSiteTitleTail(title);
   const imageUrl = socialImageSrc(image || DEFAULT_SOCIAL_IMAGE.path);
   // 크기를 아는 건 기본 이미지뿐이다 — 업로드 커버는 비율이 제각각이라 추측해 적지 않는다.
   const ogImage = image
@@ -96,17 +130,17 @@ export function buildPublicMetadata({
     : { url: imageUrl, width: DEFAULT_SOCIAL_IMAGE.width, height: DEFAULT_SOCIAL_IMAGE.height, alt: title };
 
   return {
-    title,
+    title: pageTitle(title),
     description,
-    alternates: { canonical: path, types: SITE_FEED_ALTERNATE_TYPES },
-    robots: { index: true, follow: true },
+    ...(indexable && path !== null ? { alternates: { canonical: path, types: SITE_FEED_ALTERNATE_TYPES } } : {}),
+    robots: indexable ? { index: true, follow: true } : { index: false, follow: false },
     openGraph: {
       type,
       locale: 'ko_KR',
       siteName: 'Teameet',
       title: socialTitle,
       description,
-      url: path,
+      ...(path === null ? {} : { url: path }),
       images: [ogImage],
     },
     twitter: {
@@ -155,9 +189,75 @@ export function matchDescriptionFallback(
   return `${kind} 정보를 확인해 보세요.`;
 }
 
+const MATCH_STATUS_PHRASE: Partial<Record<string, string>> = {
+  recruiting: '모집 중',
+  open: '모집 중',
+  full: '정원 마감',
+  closed: '모집 마감',
+  expired: '모집 마감',
+  cancelled: '취소됨',
+  completed: '종료',
+  in_progress: '진행 중',
+  completion_pending: '종료 확인 중',
+  on_hold: '보류',
+  scheduled: '진행 확정',
+};
+
+/**
+ * 개인 매치 상태 문구. 마감 시각이 지난 모집 중 매치와, 시작 전인데 마감이 지나 인원 부족으로 보류된 매치(API
+ * `on_hold` — 목록은 「신청 마감」으로 묶는다)는 「모집 마감」이다. 시작 뒤의 보류만 「보류」.
+ */
+function matchStatusPhrase(match: Pick<V1Match, 'status' | 'displayState' | 'deadlineAt' | 'startsAt'>, now: Date): string | null {
+  const state = match.displayState ?? match.status;
+  if (state === 'on_hold' && Date.parse(match.startsAt) > now.getTime()) return '모집 마감';
+  if (state === 'recruiting' || state === 'open') {
+    const deadline = match.deadlineAt ? Date.parse(match.deadlineAt) : Number.NaN;
+    if (deadline < now.getTime()) return '모집 마감';
+  }
+  return MATCH_STATUS_PHRASE[state] ?? null;
+}
+
+/**
+ * 개인 매치 상세의 검색·공유 미리보기 설명. 호스트 소개글은 비어 있거나 짧은 경우가 많아 카카오톡 카드가
+ * 언제·어디·몇 명인지 못 알려 준다 — 일시(KST) · 장소 · 종목 · 인원 · 상태를 앞에 두고 소개글은 뒤에 붙인다.
+ * 일시·장소를 모두 모르면 사실 줄이 설명이 못 되므로 기본 문구로 둔다.
+ */
+export function buildMatchDescription(
+  match: Pick<
+    V1Match,
+    | 'description'
+    | 'sportName'
+    | 'sport'
+    | 'placeName'
+    | 'place'
+    | 'startsAt'
+    | 'deadlineAt'
+    | 'capacity'
+    | 'participantCount'
+    | 'status'
+    | 'displayState'
+  >,
+  now: Date = new Date(),
+): string {
+  const sport = match.sport?.name ?? match.sportName;
+  const place = match.place?.name ?? match.placeName;
+  const when = formatTournamentDateTimeMedium(match.startsAt);
+  const capacity = typeof match.capacity === 'number' && match.capacity > 0
+    ? typeof match.participantCount === 'number'
+      ? `모집 ${match.participantCount}/${match.capacity}명`
+      : `정원 ${match.capacity}명`
+    : null;
+  const facts = when || place?.trim()
+    ? [when, place?.trim(), sport?.trim(), capacity, matchStatusPhrase(match, now)].filter(Boolean).join(' · ')
+    : '';
+  const intro = match.description?.replace(/\s+/g, ' ').trim();
+  const lead = intro && intro.length >= MIN_DESCRIPTION_LENGTH ? [facts, intro].filter(Boolean).join(' — ') : facts;
+  return metadataDescription(lead, matchDescriptionFallback('개인 매치', sport, place));
+}
+
 export function buildNoIndexMetadata(title: string, description?: string): Metadata {
   return {
-    title,
+    title: pageTitle(title),
     ...(description ? { description } : {}),
     robots: { index: false, follow: false, nocache: true },
   };
@@ -201,11 +301,12 @@ function tournamentFactParts(
 
 /**
  * 대회 검색 설명문. 주최자 소개는 이모지 한 줄("⚽️ 5대5 풋살 ⚽️")인 경우가 많아 검색 결과·AI 요약이
- * 일정도 장소도 모른다 — 사람이 대회를 고를 때 묻는 사실(언제·어디·방식·참가비·자리)을 앞에 둔다.
+ * 일정도 장소도 모른다 — 대회 이름(부문)과 사람이 대회를 고를 때 묻는 사실(언제·어디·방식·참가비·자리)을 앞에 둔다.
  */
 export function buildTournamentDescription(
   tournament: Pick<
     V1TournamentDetail,
+    | 'title'
     | 'sport'
     | 'format'
     | 'kind'
@@ -223,7 +324,9 @@ export function buildTournamentDescription(
     | 'promoListSubtitle'
   >,
 ): string {
+  // 부문만 다른 대회는 일정·장소·방식·참가비가 같아 이름이 없으면 설명이 글자 하나 안 다르다.
   const facts = [
+    tournament.title.trim() || null,
     ...tournamentFactParts(tournament),
     // 미설정 리그의 entryFee 0 은 '무료' 가 아니라 미확정이다.
     tournament.kind === 'regular_league' && !tournament.entryFeeConfigured
@@ -324,6 +427,16 @@ export function buildLeagueFixtureTitle(
   return `${title} · ${host || '미정'} vs ${opponent || '미정'}`;
 }
 
+/** 리그 경기 상세 검색 설명 — 리그 · 일정 · 장소를 앞에 두고, 아는 것만 적는다. */
+export function buildLeagueFixtureDescription(input: {
+  readonly leagueTitle: string;
+  readonly startsAt: string | null | undefined;
+  readonly placeName?: string | null;
+}): string {
+  const parts = [input.leagueTitle, formatTournamentDateTimeLong(input.startsAt), input.placeName].filter(Boolean);
+  return `${parts.join(' · ')}. 리그 경기의 일정과 결과를 확인해 보세요.`;
+}
+
 /**
  * 경기 상세 검색 설명. 같은 대회 경기는 대회명·라운드가 같아 제목만으로는 서로 갈리지 않으므로
  * 팀 · 일정 · 장소 · 확정 점수를 앞에 둔다. 일정이 미정이면 날짜는 적지 않고(가짜 날짜 금지),
@@ -378,22 +491,50 @@ export function buildTeamRecordsDescription(
 
 // A fetch carrying an AbortSignal opts out of Next's per-render request memoization, so the
 // de-duplication generateMetadata and the page body relied on is done here, keyed by primitives.
-const readPublicV1 = cache(async (path: string, noStore: boolean): Promise<unknown> => {
+const readPublicV1 = cache(async (path: string, noStore: boolean, routeLabel: string): Promise<{ data: unknown; fetchedAt?: number } | null> => {
   const response = await fetch(`${getInternalApiOrigin()}/api/v1${path}`, {
     headers: { accept: 'application/json' },
     signal: serverFetchSignal(),
     ...(noStore ? { cache: 'no-store' as const } : { next: { revalidate: 300 } }),
   });
 
-  if (response.status === 404 || !response.ok) await response.body?.cancel();
-  if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`SEO metadata request failed: ${path} (${response.status})`);
+  if (isAbsentStatus(response.status) || !response.ok) await response.body?.cancel();
+  if (isAbsentStatus(response.status)) return null;
+  if (!response.ok) throw new Error(`SEO metadata request failed: ${routeLabel} (${response.status})`);
 
-  return ((await response.json()) as ApiEnvelope<unknown>).data;
+  const envelope = (await response.json()) as ApiEnvelope<unknown>;
+  const fetchedAt = Date.parse(envelope.timestamp);
+  return { data: envelope.data, ...(Number.isFinite(fetchedAt) ? { fetchedAt } : {}) };
 });
 
-export async function fetchPublicV1<T>(path: string, options: { cache?: 'no-store' } = {}): Promise<T | null> {
-  return (await readPublicV1(path, options.cache === 'no-store')) as T | null;
+// 404 와 410(Gone: 만료·회수된 초대 링크 등)은 둘 다 로그아웃 방문자에게 「없음」이다.
+function isAbsentStatus(status: number): boolean {
+  return status === 404 || status === 410;
+}
+
+type PublicReadOptions = {
+  cache?: 'no-store';
+  /**
+   * Names the route in the error a failed read throws, in place of the request path. A path that carries a
+   * secret (an invite token) must pass one, since that error ends up in server logs.
+   */
+  routeLabel?: string;
+};
+
+export async function fetchPublicV1<T>(path: string, options: PublicReadOptions = {}): Promise<T | null> {
+  return ((await readPublicV1(path, options.cache === 'no-store', options.routeLabel ?? path))?.data ?? null) as T | null;
+}
+
+/**
+ * Same read, plus when the API produced the response (epoch ms). A data-cached response keeps its original
+ * time, so the client can tell how old a seed really is.
+ */
+export async function fetchPublicV1WithTime<T>(
+  path: string,
+  options: PublicReadOptions = {},
+): Promise<{ data: T; fetchedAt?: number } | null> {
+  const result = await readPublicV1(path, options.cache === 'no-store', options.routeLabel ?? path);
+  return result && result.data != null ? (result as { data: T; fetchedAt?: number }) : null;
 }
 
 function getInternalApiOrigin(): string {

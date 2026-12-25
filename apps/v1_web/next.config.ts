@@ -4,6 +4,7 @@ import bundleAnalyzer from '@next/bundle-analyzer';
 // 공개 export 가 없는 Next 내부 경로다. 업그레이드로 옮겨지면 config 로드가 실패해 빌드가 멈춘다(조용히 기본 봇을 잃지 않는다).
 import { HTML_LIMITED_BOT_UA_RE } from 'next/dist/shared/lib/router/utils/html-bots';
 import { buildHtmlLimitedBotsPattern } from './src/lib/crawler-agents';
+import { INDEXNOW_KEY_FILE_DESTINATION, INDEXNOW_KEY_FILE_SOURCE } from './src/lib/indexnow-key';
 
 const withBundleAnalyzer = bundleAnalyzer({ enabled: process.env.ANALYZE === 'true' });
 const isProd = process.env.NODE_ENV === 'production';
@@ -26,6 +27,8 @@ const noIndexRoutes = [
   '/auth/:path*',
   '/callback/:path*',
   '/chat/:path*',
+  // 주소 자체가 접근 수단인 초대 링크. 메타 robots 가 스트리밍 뒤쪽에 실려도 응답 헤더로 먼저 색인·보관을 막는다.
+  '/invite/:path*',
   '/login/:path*',
   '/matches/new/:path*',
   '/matches/:id/applications',
@@ -41,11 +44,13 @@ const noIndexRoutes = [
   '/team-matches/:id/operate',
   '/team-matches/:id/result/:path*',
   '/teams/new',
+  '/teams/:id/competition-entries',
   '/teams/:id/contact/:path*',
   '/teams/:id/dissolve',
   '/teams/:id/edit',
   '/teams/:id/game-rosters',
   '/teams/:id/games/:path*',
+  '/teams/:id/internal-matches/:path*',
   '/teams/:id/invite',
   '/teams/:id/members',
   '/teams/:id/schedules/new',
@@ -102,6 +107,8 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      // 팀원 모집 전체 화면은 팀 목록의 '모집 중' 보기로 합쳤다(2026-12-23). 쿼리는 Next 가 그대로 이어붙인다.
+      { source: '/teams/recruiting', destination: '/teams?recruiting=1', permanent: false },
       // Historical public detail links. Query strings are preserved by Next.
       { source: '/league-matches/:id', destination: '/tournaments/:id', permanent: true },
       { source: '/leagues/:id', destination: '/tournaments/:id', permanent: false },
@@ -130,6 +137,8 @@ const nextConfig: NextConfig = {
       // 브라우저·검색엔진이 선언 없이 먼저 찾는 아이콘 주소. 새 파일을 두지 않고 선언된 파일로 잇는다.
       { source: '/favicon.ico', destination: '/favicon.png' },
       { source: '/apple-touch-icon.png', destination: '/brand/apple-touch-icon.png' },
+      // IndexNow 키 파일(`/<키>.txt`). 키는 런타임 설정이라 키 모양의 요청만 넘기고 일치 여부는 라우트가 가린다.
+      { source: INDEXNOW_KEY_FILE_SOURCE, destination: INDEXNOW_KEY_FILE_DESTINATION },
       {
         source: '/api/:path*',
         destination: `${internalApiOrigin}/api/:path*`,
@@ -142,6 +151,8 @@ const nextConfig: NextConfig = {
         destination: `${internalApiOrigin}/uploads/:path*`,
       },
       {
+        // Deployed nginx sends /socket.io/ straight to the API (deploy/nginx*.conf) so the web
+        // container never holds realtime connections; these two rules only serve the dev server.
         // The bare handshake request (no extra path segments) still needs an
         // explicit rule: `/socket.io/:path*` alone collapses to a destination
         // without the trailing slash when :path* is empty, and the Engine.IO

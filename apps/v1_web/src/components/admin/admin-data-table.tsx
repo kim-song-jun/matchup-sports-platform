@@ -1,6 +1,7 @@
 'use client';
 
 import type { KeyboardEvent, ReactNode } from 'react';
+import { AdminButton } from './admin-button';
 import { AdminEmpty } from './admin-empty';
 import { PaginationBar, type PaginationBarProps } from '../v1-ui/pagination-bar';
 import { AdminListSkeleton } from './admin-skeleton';
@@ -59,8 +60,6 @@ interface AdminDataTableProps<T> {
    * 긴 텍스트)에는 `min-w-*` 를 함께 지정해야 뭉개지지 않는다.
    */
   fitContainer?: boolean;
-  /** 데스크톱 표 셀 좌우 여백을 `px-4` → `px-3` 로 줄인다. 열이 많아 폭이 모자랄 때 쓴다. */
-  dense?: boolean;
   /**
    * 폭이 넓어 가로 스크롤이 생기는 표에서 관리(actions) 열을 오른쪽에 고정한다.
    * 핵심 액션 버튼이 스크롤해야만 보이는 것을 막는다(2026-08-25 사용자 확정 — 리그 대진 표).
@@ -69,11 +68,10 @@ interface AdminDataTableProps<T> {
    */
   stickyActions?: boolean;
   /**
-   * #9: Per-row visual tone for dangerous/warning states (suspended, blocked, cancelled…).
-   * danger → var(--red50)/40 + left red accent bar.
-   * warning → var(--tint-orange) + left amber accent bar.
+   * 위험/경고/진행 중 상태 행의 배경 틴트 — danger(빨강), warning(주황), active(파랑).
+   * 상태 자체는 틴트가 아니라 열의 글자가 말해야 한다(색만으로 전달하지 않는다).
    */
-  rowTone?: (row: T) => 'danger' | 'warning' | undefined;
+  rowTone?: (row: T) => 'active' | 'danger' | 'warning' | undefined;
   /**
    * 행 전체를 눌렀을 때의 동작. 넘기지 않으면 행에 hover·커서 강조가 붙지 않는다 —
    * 눌러도 아무 일이 없는 행이 클릭 가능해 보이는 것을 막기 위함이다.
@@ -83,6 +81,8 @@ interface AdminDataTableProps<T> {
   rowClickLabel?: (row: T) => string;
   /** 목록 하단 페이지네이션. 넘기지 않으면 렌더하지 않는다. */
   pagination?: AdminTablePagination;
+  /** 모바일(<md) 3-line 컴팩트 카드 렌더러. 지정하지 않으면 기본 <dl> 스택으로 렌더한다. */
+  renderMobileCard?: (row: T) => ReactNode;
 }
 
 /** 표 하단 페이지네이션 props — 공용 `PaginationBar` 와 같은 계약을 쓴다. */
@@ -96,14 +96,10 @@ function alignClass(align: AdminTableColumn<unknown>['align']): string {
 }
 
 // ── Component ─────────────────────────────────────────────────────────────
-// #9: row tone → Tailwind class maps
-const ROW_TONE_TR: Record<'danger' | 'warning', string> = {
-  danger: 'bg-[var(--red50)]/40',
-  warning: 'bg-[var(--tint-orange)]',
-};
-const ROW_TONE_ACCENT: Record<'danger' | 'warning', string> = {
-  danger: 'border-l-2 border-l-red-400',
-  warning: 'border-l-2 border-l-[var(--orange500)]',
+const ROW_TONE_TR: Record<'active' | 'danger' | 'warning', string> = {
+  active: 'bg-[var(--blue50)]/45',
+  danger: 'bg-[var(--red50)]/30',
+  warning: 'bg-[var(--tint-orange)]/45',
 };
 
 export function AdminDataTable<T>({
@@ -120,26 +116,22 @@ export function AdminDataTable<T>({
   scrollOnMobile = false,
   tableMaxWidth,
   fitContainer = false,
-  dense = false,
   stickyActions = false,
   rowTone,
   onRowClick,
   rowClickLabel,
   pagination,
+  renderMobileCard,
 }: AdminDataTableProps<T>) {
   // Error state
   if (error) {
     return (
-      <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] py-10 px-4 flex flex-col items-center gap-3 text-center">
-        <p className="text-sm text-[var(--red700)] font-medium">{error}</p>
+      <div className="bg-[var(--card-surface)] border-y border-[var(--border)] py-10 px-4 flex flex-col items-center gap-3 text-center">
+        <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] font-medium">{error}</p>
         {onRetry && (
-          <button
-            type="button"
-            onClick={onRetry}
-            className="text-sm text-[var(--blue700)] hover:bg-[var(--blue50)] underline underline-offset-2 min-h-[44px] px-3 rounded transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-          >
+          <AdminButton size="sm" variant="secondary" onClick={onRetry}>
             다시 시도하기
-          </button>
+          </AdminButton>
         )}
       </div>
     );
@@ -148,7 +140,7 @@ export function AdminDataTable<T>({
   // Loading state
   if (loading) {
     return (
-      <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+      <div className="bg-[var(--card-surface)] border-y border-[var(--list-row-border)] overflow-hidden">
         <AdminListSkeleton rows={skeletonRows} />
       </div>
     );
@@ -157,7 +149,7 @@ export function AdminDataTable<T>({
   // Empty state
   if (rows.length === 0) {
     return (
-      <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+      <div className="bg-[var(--card-surface)] border-y border-[var(--list-row-border)] overflow-hidden">
         {empty ?? <AdminEmpty title="항목이 없어요" description="다른 조건으로 검색해 보세요." />}
       </div>
     );
@@ -166,29 +158,31 @@ export function AdminDataTable<T>({
   const hasActions = !!renderActions;
 
   // ── Shared table renderer (desktop + compact mobile scroll variant) ─────
-  // compact=true is used for the <lg scrollOnMobile table: tighter padding,
-  // smaller text, no forced tableMaxWidth (the table sizes to its content
-  // inside a horizontally scrollable wrapper instead).
+  // compact=true is used for the <lg scrollOnMobile table: no forced
+  // tableMaxWidth (the table sizes to its content inside a horizontally
+  // scrollable wrapper instead).
   function renderTable(compact: boolean) {
-    const cellPad = compact || dense ? 'px-3 py-3' : 'px-4 py-3';
+    // Admin scope sets the compact values; outside it (organizer pages reuse this table) the fallbacks keep the old padding.
+    const headerPad = compact ? 'px-3 py-2.5' : 'px-[var(--admin-cell-px,0.875rem)] py-[var(--admin-head-py,0.75rem)]';
+    const cellPad = compact ? 'px-3 py-2.5' : 'px-[var(--admin-cell-px,0.875rem)] py-[var(--admin-cell-py,0.875rem)]';
     // tableMaxWidth는 데스크톱 래퍼(아래 hidden lg:block div)에만 적용한다 —
     // 여기 <table> 자체에 같이 걸면 w-max로 콘텐츠 폭까지 자라야 할 테이블이
     // 그 cap에 눌려 overflow-x-auto 스크롤 대신 다시 컬럼 압축이 재발한다.
     const tableClassName = compact
       ? 'w-max min-w-full text-[length:var(--font-size-label)] text-[var(--text-body)]'
-      : [fitContainer ? 'w-full' : 'w-max min-w-full', 'text-sm text-[var(--text-body)]'].join(' ');
+      : [fitContainer ? 'w-full' : 'w-max min-w-full', 'text-[length:var(--font-size-label)] text-[var(--text-body)]'].join(' ');
 
     return (
       <table className={tableClassName}>
-        <thead className="sticky top-0 bg-[var(--card-surface)] border-b border-[var(--border)] z-10">
+        <thead className="sticky top-0 bg-[var(--card-surface)] border-b border-[var(--list-row-border)] z-10">
           <tr>
             {columns.map((col) => (
               <th
                 key={col.key}
                 scope="col"
                 className={[
-                  cellPad,
-                  'font-semibold text-[var(--text-muted)] text-[length:var(--font-size-caption)] tracking-wide whitespace-nowrap select-none',
+                  headerPad,
+                  'font-semibold text-[var(--text-muted)] text-[length:var(--font-size-caption)] tracking-normal whitespace-nowrap select-none',
                   alignClass(col.align),
                   col.width ?? '',
                   col.className ?? '',
@@ -201,9 +195,9 @@ export function AdminDataTable<T>({
               <th
                 scope="col"
                 className={[
-                  cellPad,
-                  'font-semibold text-[var(--text-muted)] text-[length:var(--font-size-caption)] tracking-wide text-right whitespace-nowrap',
-                  stickyActions ? 'sticky right-0 z-20 bg-[var(--card-surface)] border-l border-[var(--border)]' : '',
+                  headerPad,
+                  'font-semibold text-[var(--text-muted)] text-[length:var(--font-size-caption)] tracking-normal text-right whitespace-nowrap',
+                  stickyActions ? 'sticky right-0 z-20 bg-[var(--card-surface)] border-l border-[var(--list-row-border)]' : '',
                 ].filter(Boolean).join(' ')}
               >
                 {actionsHeader ?? '작업'}
@@ -211,7 +205,7 @@ export function AdminDataTable<T>({
             )}
           </tr>
         </thead>
-        <tbody className="divide-y divide-gray-50">
+        <tbody className="divide-y divide-[var(--list-row-border)]">
           {rows.map((row) => {
             const tone = rowTone?.(row);
             return (
@@ -235,22 +229,20 @@ export function AdminDataTable<T>({
                     }
                   : {})}
                 className={[
-                  'transition-colors',
-                  onRowClick
-                    ? 'cursor-pointer hover:bg-[var(--surface-soft)]/60 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:-outline-offset-2'
-                    : '',
-                  // 틴트 지면(#feebec/orange tint) 위 grey600 캡션은 4.0~4.3:1 — grey700으로 올린다.
+                  'group transition-colors',
+                  onRowClick ? 'cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:-outline-offset-2' : '',
                   tone ? 'tm-on-tint ' + ROW_TONE_TR[tone] : '',
+                  tone === 'active'
+                    ? 'hover:bg-[var(--blue50)]/60'
+                    : 'hover:bg-[var(--card-surface-muted)]',
                 ].filter(Boolean).join(' ')}
               >
-                {columns.map((col, colIdx) => (
+                {columns.map((col) => (
                   <td
                     key={col.key}
                     className={[
                       cellPad,
                       'tabular-nums align-middle',
-                      // rowTone 좌측 accent: 테이블에서 <tr> border-l은 border model상 미렌더될 수 있어 첫 셀(td)에 적용 (Copilot)
-                      colIdx === 0 && tone ? ROW_TONE_ACCENT[tone] : '',
                       alignClass(col.align),
                       col.width ?? '',
                       col.className ?? '',
@@ -264,13 +256,15 @@ export function AdminDataTable<T>({
                     className={[
                       cellPad,
                       'text-right align-middle',
-                      stickyActions ? 'sticky right-0 z-[5] bg-[var(--card-surface)] border-l border-[var(--border)]' : '',
+                      stickyActions
+                        ? 'sticky right-0 z-[5] bg-[var(--card-surface)] border-l border-[var(--list-row-border)] group-hover:bg-[var(--card-surface-muted)]'
+                        : '',
                     ].filter(Boolean).join(' ')}
                   >
                     {/* 액션 클릭이 행 클릭(onRowClick)으로 전파되면 버튼을 눌렀는데 상세로
                         이동한다 — 소비자마다 stopPropagation 을 복제하는 대신 여기서 끊는다. */}
                     <div
-                      className="flex items-center justify-end gap-2"
+                      className="flex items-center justify-end gap-1.5"
                       onClick={onRowClick ? (event) => event.stopPropagation() : undefined}
                     >
                       {renderActions!(row)}
@@ -287,21 +281,16 @@ export function AdminDataTable<T>({
 
   return (
     <>
-      {/* ── Desktop table (lg+) ─────────────────────────────────────────── */}
-      {/* max-w-[900px]: tableMaxWidth 미전달 시 과폭 방지 기본 캡 (1920+ 대응) */}
-      <div className={['hidden lg:block bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden', tableMaxWidth ?? 'max-w-[900px]'].join(' ')}>
-        <div className="overflow-x-auto">
+      {/* ── Tablet / Desktop table (md+) ────────────────────────────────── */}
+      <div className={['hidden md:block bg-[var(--card-surface)] border-y border-[var(--list-row-border)] overflow-hidden', tableMaxWidth ?? 'max-w-none'].join(' ')}>
+        <div className={rows.length > 8 ? 'overflow-x-auto max-h-[min(72dvh,720px)] overflow-y-auto' : 'overflow-x-auto'}>
           {renderTable(false)}
         </div>
       </div>
 
-      {/* ── Mobile (<lg) ─────────────────────────────────────────────────── */}
+      {/* ── Mobile (<md) ─────────────────────────────────────────────────── */}
       {scrollOnMobile ? (
-        // Compact real <table>, not a card stack — stat-heavy tables (e.g.
-        // leaderboards) keep their column structure instead of reflowing
-        // into tall vertical stacks. Wrapper breaks out of the page's -mx-4
-        // padding so the scroll area reaches the viewport edge.
-        <div className="lg:hidden overflow-x-auto -mx-4 px-4">
+        <div className="md:hidden overflow-x-auto -mx-[var(--admin-gutter,1rem)] px-[var(--admin-gutter,1rem)]">
           {/* w-max min-w-full: 카드가 테이블 콘텐츠 폭만큼 자라야 바깥 래퍼가 스크롤된다 —
               카드 폭이 뷰포트에 갇히면 overflow-hidden이 넘친 컬럼을 잘라낸다 */}
           <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden w-max min-w-full">
@@ -309,7 +298,7 @@ export function AdminDataTable<T>({
           </div>
         </div>
       ) : (
-        <ul className="lg:hidden flex flex-col gap-2" role="list">
+        <ul className="md:hidden flex flex-col gap-2" role="list">
           {rows.map((row) => {
             const tone = rowTone?.(row);
             return (
@@ -333,29 +322,32 @@ export function AdminDataTable<T>({
                   }
                 : {})}
               className={[
-                'bg-[var(--card-surface)] rounded-xl border border-[var(--border)] px-4 py-3',
+                'rounded-xl border border-[var(--border)] px-3.5 py-2.5',
                 onRowClick
                   ? 'cursor-pointer transition-colors hover:bg-[var(--surface-soft)]/60 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:-outline-offset-2'
                   : '',
-                tone ? 'tm-on-tint ' + ROW_TONE_TR[tone] : '',
-                tone ? ROW_TONE_ACCENT[tone] : '',
+                tone ? 'tm-on-tint ' + ROW_TONE_TR[tone] : 'bg-[var(--card-surface)]',
               ].filter(Boolean).join(' ')}
             >
-              <dl className="flex flex-col gap-2">
-                {columns.map((col) => (
-                  <div key={col.key} className="flex items-start gap-2 text-[length:var(--font-size-label)]">
-                    <dt className="shrink-0 text-[var(--text-muted)] w-[90px] font-medium">{col.header}</dt>
-                    {/* min-w-0: flex item 의 기본 min-width 는 auto 라, 셀 내용이 길면 dd 가
-                        줄어들지 못하고 뷰포트를 밀어낸다(390px 화면에서 dd 가 410px 로 버텨
-                        문서에 가로 스크롤 +151px 발생 — /admin/notices 실측). 안쪽 truncate 도
-                        이 min-width 가 풀려야 동작한다. */}
-                    <dd className="min-w-0 text-[var(--text-body)] flex-1 tabular-nums">{col.render(row)}</dd>
-                  </div>
-                ))}
-              </dl>
+              {renderMobileCard ? (
+                renderMobileCard(row)
+              ) : (
+                <dl className="flex flex-col gap-1.5">
+                  {columns.map((col) => (
+                    <div key={col.key} className="flex items-start gap-2 text-[length:var(--font-size-caption)]">
+                      <dt className="shrink-0 text-[var(--text-muted)] w-[78px] font-medium">{col.header}</dt>
+                      {/* min-w-0: flex item 의 기본 min-width 는 auto 라, 셀 내용이 길면 dd 가
+                          줄어들지 못하고 뷰포트를 밀어낸다(390px 화면에서 dd 가 410px 로 버텨
+                          문서에 가로 스크롤 +151px 발생 — /admin/notices 실측). 안쪽 truncate 도
+                          이 min-width 가 풀려야 동작한다. */}
+                      <dd className="min-w-0 text-[var(--text-body)] flex-1 tabular-nums">{col.render(row)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
               {hasActions && (
                 <div
-                  className="mt-3 flex items-center gap-2 justify-end border-t border-[var(--border)] pt-3"
+                  className="mt-2 flex items-center gap-1.5 justify-end border-t border-[var(--border)]/70 pt-2"
                   onClick={onRowClick ? (event) => event.stopPropagation() : undefined}
                 >
                   {renderActions!(row)}

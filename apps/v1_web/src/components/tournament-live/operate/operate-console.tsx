@@ -1,30 +1,39 @@
 'use client';
 
-import { useV1FixtureLineup, useV1Game, postV1GameCommand } from '@/hooks/use-v1-game-operations';
-import { useV1AuthMe, useV1GameResultRevisions } from '@/hooks/use-v1-api';
+import {
+  findCachedGameIdForFixture,
+  useV1FixtureLineup,
+  useV1Game,
+  postV1GameCommand,
+} from '@/hooks/use-v1-game-operations';
+import { useV1GameResultRevisions } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { useV1GameOperationsConsole, gameOperationsErrorMessage, isRetryableGameOperationsErrorCode } from '@/hooks/use-v1-game-operations-console';
 import { useQueryClient } from '@tanstack/react-query';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useTournamentOpsRole } from '@/components/tournament-ops/role-context';
 import { OperateConsoleCore } from '@/shared/game-operations';
 import { AbnormalEndDialog } from '@/shared/game-operations';
 import { KickoffChecklist } from './kickoff-checklist';
-import { ConsoleNextSteps } from './console-next-steps';
+import { ConsoleResultReview } from './console-result-review';
 import { PenaltyShootoutPanel } from './penalty-shootout-panel';
-import { GameResultReviewPanel } from '@/components/tournament-result-review/game-result-review-panel';
 
 export interface OperateConsoleProps {
   readonly tournamentId: string;
   readonly fixtureId: string;
+  readonly initialGameId?: string | null;
 }
 
-export function OperateConsole({ tournamentId, fixtureId }: OperateConsoleProps) {
+export function OperateConsole({ tournamentId, fixtureId, initialGameId = null }: OperateConsoleProps) {
   const tournamentOpsRole = useTournamentOpsRole();
+  const queryClient = useQueryClient();
   const fixtureLineup = useV1FixtureLineup(tournamentId, fixtureId);
-  const gameId = fixtureLineup.data?.gameId ?? null;
+  const cachedGameId = findCachedGameIdForFixture(queryClient, tournamentId, fixtureId);
+  const normalizedInitialGameId = initialGameId?.trim() || null;
+  const gameId = fixtureLineup.data?.gameId ?? normalizedInitialGameId ?? cachedGameId;
   const gameDetail = useV1Game(gameId);
   const authMe = useV1AuthMe();
-  const queryClient = useQueryClient();
   const { confirm, ConfirmModal } = useConfirm();
   const operations = useV1GameOperationsConsole({
     gameId,
@@ -50,6 +59,7 @@ export function OperateConsole({ tournamentId, fixtureId }: OperateConsoleProps)
         confirmModal: ConfirmModal,
         postGameCommand: postV1GameCommand,
         gameOperationsErrorMessage,
+        errorMessage: extractOperatorErrorMessage,
         isRetryableGameOperationsErrorCode,
         operations,
       }}
@@ -65,18 +75,11 @@ export function OperateConsole({ tournamentId, fixtureId }: OperateConsoleProps)
       takeoverEnabled={tournamentOpsRole !== 'SUPPORT_READONLY'}
       operatorScopeKey={tournamentOpsRole}
       operationContextKey={JSON.stringify([tournamentId, fixtureId])}
-      headerTopClass={tournamentOpsRole === 'FIELD_OPERATOR' ? 'top-[52px]' : 'top-[52px] lg:top-0'}
-      showEmptyRosterNotice={gameDetail.data?.sourceType === 'TEAM_MATCH'}
+      headerTopClass="top-[var(--tournament-ops-mobile-header-offset,52px)]"
       allowPenaltyShootout={gameDetail.data?.isKnockoutFixture === true}
       resultReviewEnabled={Boolean(tournamentId && fixtureId)}
       renderResultReview={(resultGameId) => (
-        <GameResultReviewPanel
-          key={resultGameId}
-          variant="console"
-          gameId={resultGameId}
-          tournamentId={tournamentId}
-          confirmedFooter={<ConsoleNextSteps tournamentId={tournamentId} fixtureId={fixtureId} />}
-        />
+        <ConsoleResultReview key={`${fixtureId}:${resultGameId}`} gameId={resultGameId} tournamentId={tournamentId} fixtureId={fixtureId} />
       )}
       renderAbnormalEndDialog={(props) => <AbnormalEndDialog {...props} />}
       renderKickoffChecklist={(props) => <KickoffChecklist {...props} />}

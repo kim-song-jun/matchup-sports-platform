@@ -6,7 +6,9 @@ import { useId, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { closeOverlayThenNavigate, overlayLinkClick } from '@/lib/overlay-history';
+import { useOverlayScopeClass, withOverlayScope } from './overlay-scope';
 import { useModalA11y } from './use-modal-a11y';
+import { useScrollEdges } from './use-scroll-edges';
 
 interface ActionSheetActionBase {
   readonly key: string;
@@ -65,7 +67,7 @@ export interface ActionSheetProps {
 }
 
 const ROW_CLASS =
-  'flex min-h-[56px] w-full flex-row items-center gap-3 rounded-xl border border-[var(--border)] px-4 py-2 text-left transition-colors hover:bg-[var(--surface-soft)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
+  'flex min-h-[56px] w-full flex-row items-center gap-3 rounded-xl border border-[var(--border)] px-4 py-2 text-left transition-colors tm-menu-row disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
 
 /**
  * ⋯ 더보기 시트 — 자주 누르지 않거나 잘못 누르면 되돌릴 수 없는 동작을 주 조작 줄에서 떼어
@@ -77,8 +79,11 @@ const ROW_CLASS =
  */
 export function ActionSheet({ open, title, subtitle, header, actions, onClose }: ActionSheetProps) {
   const titleId = useId();
+  const scopeClass = useOverlayScopeClass();
   const pathname = usePathname();
   const { dialogRef, onBackdropClick } = useModalA11y<HTMLElement, HTMLDivElement>({ open, onClose });
+  // 항목이 제목 밑으로 스크롤됐을 때만 목록 위에 선을 긋는다(쉬는 동안은 선 없이 한 면).
+  const { ref: listRef, scrolled } = useScrollEdges<HTMLUListElement>();
 
   if (!open || typeof document === 'undefined') return null;
 
@@ -86,7 +91,7 @@ export function ActionSheet({ open, title, subtitle, header, actions, onClose }:
   // 하단 고정 CTA·상단바와 겨루지 못해 시트가 그 아래에 깔린다(ConfirmModal 과 같은 이유).
   return createPortal(
     <div
-      className="fixed inset-0 flex items-end justify-center bg-gray-900/50 sm:items-center sm:p-4"
+      className={withOverlayScope('fixed inset-0 flex items-end justify-center bg-gray-900/50 sm:items-center sm:p-4', scopeClass)}
       style={{ zIndex: 'var(--z-modal)' }}
       onClick={onBackdropClick}
     >
@@ -118,7 +123,11 @@ export function ActionSheet({ open, title, subtitle, header, actions, onClose }:
           <p className="mb-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{subtitle}</p>
         ) : null}
         {header ? <div className="mb-3">{header}</div> : null}
-        <ul className="flex flex-col gap-2 overflow-y-auto">
+        <ul
+          ref={listRef}
+          className="flex flex-col gap-2 overflow-y-auto overscroll-contain border-t"
+          style={{ borderTopColor: scrolled ? 'var(--border)' : 'transparent' }}
+        >
           {actions.map((action, index) => (
             <li key={action.key}>
               {action.groupLabel && action.groupLabel !== actions[index - 1]?.groupLabel ? (
@@ -196,7 +205,7 @@ export function ActionLabel({ action, children }: { action: ActionSheetAction; c
         ) : null}
       </span>
       {action.checked !== undefined ? (
-        <span aria-hidden="true" className={`tm-toggle ml-auto${action.checked ? ' tm-toggle-on' : ''}`} />
+        <span aria-hidden="true" className={`tm-toggle ml-auto ${action.checked ? 'tm-toggle-on' : ''}`} />
       ) : null}
     </>
   );

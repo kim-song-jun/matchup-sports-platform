@@ -6,6 +6,7 @@ import { formatEntryFee } from '@/lib/date-utils';
 import type { V1AdminTournamentRegistration, V1PlayerEligibilityStatus } from '@/types/api';
 import { PLAYER_ELIGIBILITY_LABEL } from '@/lib/v1-status-labels';
 import { useOverlayHistory } from '@/components/v1-ui/use-overlay-history';
+import { useScrollEdges } from '@/components/v1-ui/use-scroll-edges';
 import { useTopmostEscape } from '@/components/v1-ui/use-topmost-escape';
 import { FOCUSABLE_SELECTOR } from '@/components/v1-ui/use-modal-a11y';
 import { lockBodyScroll } from '@/lib/body-scroll-lock';
@@ -32,9 +33,9 @@ export function substitutionPolicyLabel(
   mode: 'limited' | 'rolling' | null,
   maxSubstitutions: number | null,
 ): string {
-  if (mode === null) return '미지정';
-  if (mode === 'rolling') return '무제한(롤링)';
-  return typeof maxSubstitutions === 'number' ? `제한 ${maxSubstitutions}회` : '제한 (횟수 미설정)';
+  if (mode === null) return '정하지 않음';
+  if (mode === 'rolling') return '자유 교체';
+  return typeof maxSubstitutions === 'number' ? `횟수 제한 ${maxSubstitutions}회` : '횟수 제한 (횟수 미설정)';
 }
 
 export function formatPhoneNumber(phone: string | null): string {
@@ -74,26 +75,9 @@ export const ADMIN_CANCELLABLE = new Set<string>([
   'waitlisted',
 ]);
 
-// P1-2: 신청 관리 탭 상태 필터 칩 (기존 STATUS_META 라벨 매핑 재사용)
-export const REGISTRATION_STATUS_FILTERS: { value: string; label: string }[] = [
-  { value: 'all', label: '전체' },
-  { value: 'awaiting_payment', label: '입금 대기' },
-  { value: 'payment_checking', label: '입금 확인 중' },
-  // 'paid'는 실사용 상태(입금 확인 완료, 확정 전)인데 칩이 없어 '전체'로만 볼 수 있었다.
-  { value: 'paid', label: '결제 완료' },
-  { value: 'confirmed', label: '확정' },
-  { value: 'waitlisted', label: '대기' },
-  { value: 'cancel_requested', label: '취소 요청' },
-  { value: 'cancelled', label: '취소' },
-];
-
-// ── Status transition guards ────────────────────────────────────────────────
-
-/** Returns next allowed statuses from the current one */
 // ── Helpers ───────────────────────────────────────────────────────────────
 
-// 로직이 date-utils formatEntryFee 와 동일해 위임 — 소비 탭들의 import 는 그대로 유지됨.
-export const formatCurrency = formatEntryFee;
+const formatCurrency = formatEntryFee;
 
 export function formatRegistrationPaymentSubtitle(
   payment: V1AdminTournamentRegistration['payment'],
@@ -133,32 +117,17 @@ export function formatGenderQuotaError(details: unknown) {
 
 // ── Shared input styles ───────────────────────────────────────────────────
 
-/** Non-background portion of the unified h-[44px] submit button. */
-export const submitBtnBaseCls = [
-  'inline-flex items-center justify-center gap-2 h-[44px] px-4 rounded-xl',
-  'whitespace-nowrap',
-  'text-[length:var(--font-size-label)] text-white',
-  'transition-colors disabled:opacity-50',
-  'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-].join(' ');
-
-/** h-[44px] unified submit button (f12) */
-export const submitBtnCls = [
-  submitBtnBaseCls,
-  'bg-blue-500 hover:bg-blue-600',
-].join(' ');
-
 export const inputCls = [
-  'h-[44px] px-3 text-[length:var(--font-size-label)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)]',
+  'h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)]',
   'placeholder:text-[var(--text-muted)]',
-  'focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
+  'focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20',
   'transition-colors disabled:opacity-50 w-full',
 ].join(' ');
 
 export const textareaCls = [
-  'px-3 py-3 text-[length:var(--font-size-label)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] resize-none',
+  'px-3 py-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] resize-none',
   'placeholder:text-[var(--text-muted)]',
-  'focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
+  'focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20',
   'transition-colors disabled:opacity-50 w-full',
 ].join(' ');
 
@@ -169,13 +138,15 @@ interface SimpleModalProps {
   title: string;
   onClose: () => void;
   pending?: boolean;
+  size?: 'md' | 'lg';
   children: React.ReactNode;
 }
 
-export function SimpleModal({ open, title, onClose, pending = false, children }: SimpleModalProps) {
+export function SimpleModal({ open, title, onClose, pending = false, size = 'md', children }: SimpleModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<Element | null>(null);
+  const { ref: bodyRef, scrolled } = useScrollEdges<HTMLDivElement>();
 
   useEffect(() => {
     if (!open) {
@@ -229,7 +200,7 @@ export function SimpleModal({ open, title, onClose, pending = false, children }:
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--scrim-dark-32)] backdrop-blur-[2px]"
       onClick={(e) => { if (e.target === e.currentTarget && !pending) onClose(); }}
     >
       <div
@@ -238,10 +209,13 @@ export function SimpleModal({ open, title, onClose, pending = false, children }:
         tabIndex={-1}
         aria-modal="true"
         aria-labelledby={titleId}
-        className="bg-[var(--card-surface)] rounded-2xl overflow-hidden shadow-[var(--shadow-dropdown)] w-full max-w-[480px] flex flex-col max-h-[calc(var(--teameet-visual-viewport-height,100dvh)-2rem)]"
+        className={`bg-[var(--card-surface)] rounded-2xl overflow-hidden shadow-[var(--shadow-dropdown)] w-full ${size === 'lg' ? 'max-w-3xl' : 'max-w-[480px]'} flex flex-col max-h-[calc(var(--teameet-visual-viewport-height,100dvh)-2rem)]`}
       >
-        <div className="flex shrink-0 items-center justify-between px-5 py-4 border-b border-[var(--border)]">
-          <h2 id={titleId} className="text-sm font-bold text-[var(--text-strong)]">
+        <div
+          className="flex shrink-0 items-center justify-between px-5 py-4 border-b"
+          style={{ borderBottomColor: scrolled ? 'var(--border)' : 'transparent' }}
+        >
+          <h2 id={titleId} className="text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
             {title}
           </h2>
           <button
@@ -254,54 +228,8 @@ export function SimpleModal({ open, title, onClose, pending = false, children }:
             <X size={18} aria-hidden="true" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">{children}</div>
+        <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">{children}</div>
       </div>
     </div>
-  );
-}
-
-// ── Tab type ──────────────────────────────────────────────────────────────
-
-// ── Small action button ───────────────────────────────────────────────────
-
-export function ActionButton({
-  onClick,
-  disabled,
-  icon,
-  label,
-  tone,
-  expanded,
-}: {
-  onClick: () => void;
-  disabled?: boolean;
-  icon: React.ReactNode;
-  label: string;
-  tone: 'blue' | 'gray' | 'red';
-  /** 펼침 토글 버튼이면 현재 펼침 여부(aria-expanded). */
-  expanded?: boolean;
-}) {
-  const toneClass =
-    tone === 'blue'
-      ? 'text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)]'
-      : tone === 'red'
-      ? 'text-[var(--red700)] bg-[var(--red50)] hover:bg-[var(--red100)]'
-      : 'tm-on-tint text-[var(--text-muted)] bg-[var(--surface-soft)] hover:bg-[var(--grey300)]';
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-expanded={expanded}
-      className={[
-        'inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap',
-        'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-        'disabled:opacity-50',
-        toneClass,
-      ].join(' ')}
-    >
-      <span aria-hidden="true">{icon}</span>
-      {label}
-    </button>
   );
 }

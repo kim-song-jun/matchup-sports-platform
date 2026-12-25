@@ -48,10 +48,24 @@ describe('V1AuthGuard managed-terms gate', () => {
     expect(managedTerms.signupCompliance).not.toHaveBeenCalled();
   });
 
-  function context(url: string) {
+  it('lets a member owing a renewal ask for the privacy notice but not acknowledge it', async () => {
+    managedTerms.signupCompliance.mockResolvedValue({
+      compliant: false,
+      pendingRequiredDocumentIds: ['document-new'],
+      nextRoute: '/terms?mode=renewal',
+    });
+
+    await expect(guard.canActivate(context('/api/v1/terms/privacy-notice', 'GET'))).resolves.toBe(true);
+    await expect(guard.canActivate(context('/api/v1/terms/privacy-notice/acknowledge', 'POST'))).rejects.toMatchObject({
+      response: { code: 'TERMS_RECONSENT_REQUIRED' },
+    });
+  });
+
+  function context(url: string, method?: string) {
     return {
       switchToHttp: () => ({
         getRequest: () => ({
+          method,
           originalUrl: url,
           url,
           headers: { 'x-v1-user-id': 'user-1' },

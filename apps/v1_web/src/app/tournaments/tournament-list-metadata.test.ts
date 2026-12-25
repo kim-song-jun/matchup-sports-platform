@@ -15,6 +15,6 @@ describe('기존 대회 유형별 검색 대표 주소', () => {
     expect(meta.description).toContain('스포츠');
     expect(meta.description).toContain(kind === 'league' ? '풋살 리그' : '동네 풋살');
     expect(meta.robots).toMatchObject({ index: true, follow: true });
-    expect(meta.openGraph).toMatchObject({ url: canonical, title: `${meta.title} | Teameet` });
+    expect(meta.openGraph).toMatchObject({ url: canonical, title: `${meta.title} | 팀밋` });
   });
 });

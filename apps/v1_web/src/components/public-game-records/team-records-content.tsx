@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Card, EmptyState, KPIStat } from '@/components/v1-ui/primitives';
 import { RECORD_TYPE_TABS, recordEmptyCopy } from './record-category-tabs';
@@ -21,11 +21,10 @@ import {
   isClockAbnormal,
   presentGameEventParticipantName,
   presentParticipantName,
-  teamRecordResultLabel,
 } from './format';
+import { teamRecordResultLabel } from './result-label';
 import { InlineChevronLink } from './inline-chevron-link';
 import { resultChipStyle } from './result-emphasis';
-import { withFromPath } from '@/lib/session-storage';
 import type {
   PublicTeamRecordEvent,
   PublicTeamRecordItem,
@@ -56,16 +55,15 @@ function competitionLabel(item: PublicTeamRecordItem): string | null {
 /** 대회 축이면 대회 상세로, 팀매치 축이면 팀매치 상세로 이동한다. canonical tournament
  * 행은 두 식별자를 모두 가지므로 실제 경기 상세 route를 사용하고, legacy fixture는
  * tournament 상세를 유지한다. */
-function recordHref(item: PublicTeamRecordItem, fromHref: string): string | null {
-  // 뒤로가기가 이 팀 전적으로 돌아오도록 출처를 함께 넘긴다(각 상세 화면이 `?from=`을 읽는다).
+function recordHref(item: PublicTeamRecordItem): string | null {
   if (item.tournamentId && item.teamMatchId) {
-    return withFromPath(`/tournaments/${item.tournamentId}/matches/${item.teamMatchId}`, fromHref);
+    return `/tournaments/${item.tournamentId}/matches/${item.teamMatchId}`;
   }
-  if (item.tournamentId) return withFromPath(`/tournaments/${item.tournamentId}`, fromHref);
+  if (item.tournamentId) return `/tournaments/${item.tournamentId}`;
   // 대회 경기는 상세 화면이 곧 스코어·기록 전체화면이라 한 번에 들어간다. 친선 팀매치만
   // 매치 상세(관리용 요약)를 거쳐야 경기 기록에 닿는 구조였는데, 이 목록은 "경기 기록"을
   // 보러 오는 화면이라 여기서도 곧장 전체화면 경기 기록으로 보내야 한다.
-  if (item.teamMatchId) return withFromPath(`/team-matches/${item.teamMatchId}/record`, fromHref);
+  if (item.teamMatchId) return `/team-matches/${item.teamMatchId}/record`;
   return null;
 }
 
@@ -270,7 +268,7 @@ function TeamRecordRow({
           </span>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0, gap: 2 }}>
-          <span className="tab-num" style={{ fontSize: 18, fontWeight: item.isForfeit ? 400 : 800, color: 'var(--text-strong)' }}>
+          <span className="tab-num" style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-strong)' }}>
             {/* 공개 가시성이 `status_only` 인 경기는 점수를 감춘다 — 빈칸으로 두면 "0:0 인가?"
                 로 읽히므로 감춰졌다는 사실 자체를 글자로 말한다(색만으로 전달하지 않는다). */}
             {item.goalsFor === null || item.goalsAgainst === null
@@ -279,9 +277,21 @@ function TeamRecordRow({
           </span>
           {/* 정규시간 스코어 그대로 두고, 승부차기는 아래 보조 표기로만 덧붙인다 --
               대회 화면(PenaltyScoreline)과 동일한 "승부차기 N-M" 문구. */}
-          {/* 몰수 점수는 실제 경기 득점과 같은 무게로 읽히면 안 돼 굵게 강조하지 않고, 공개 리그 일정과 같은 말로 밝힌다. */}
+          {/* 몰수 점수는 실제 득점이 아니라는 걸 점수 아래 회색 알약으로 밝힌다(공개 리그 일정과 같은 말).
+              점수 굵기는 다른 경기와 같게 둔다 — 몰수만 얇게 쓰면 목록에서 깨진 표시처럼 보였다(2026-12-02). */}
           {item.isForfeit ? (
-            <span style={{ fontSize: 'var(--font-size-micro)', fontWeight: 600, color: 'var(--text-caption)' }}>
+            <span
+              className="tm-on-tint"
+              style={{
+                fontSize: 'var(--font-size-micro)',
+                fontWeight: 600,
+                color: 'var(--text-body)',
+                background: 'var(--surface-soft)',
+                borderRadius: 'var(--radius-pill)',
+                padding: '1px 6px',
+                whiteSpace: 'nowrap',
+              }}
+            >
               몰수 확정 점수
             </span>
           ) : null}
@@ -305,66 +315,29 @@ function TeamRecordRow({
   );
 }
 
-export function TeamRecordsContent({
-  data,
-  hasNextPage,
-  isFetchingNextPage,
-  onLoadMore,
+/**
+ * 전체·대회·리그·친선 구분과 시즌 고르기 — 팀 전적 화면이 쓴다. 콜백을 넘기지 않은 쪽은 그리지 않는다.
+ * 팀 상세 기록 탭은 이 둘을 넘기지 않고 자기 필터 버튼(`TeamRecordsFilterBar`)을 위에 따로 둔다.
+ */
+function TeamRecordFilters({
   activeType,
   onChangeType,
   activeSeason,
   onChangeSeason,
-  selfHref,
+  availableSeasons,
 }: {
-  data: PublicTeamRecordsResponse;
-  hasNextPage?: boolean;
-  isFetchingNextPage?: boolean;
-  onLoadMore?: () => void;
-  /** U2 -- 미전달 시 '전체' 고정(다른 화면이 아직 탭 없이 이 컴포넌트를 쓸 수 있어 optional). */
-  activeType?: TeamRecordTypeFilter;
+  activeType: TeamRecordTypeFilter;
   onChangeType?: (type: TeamRecordTypeFilter) => void;
-  /** 미전달(`undefined`) = '전체 시즌'. 드롭다운 자체는 미전달 시 렌더하지 않는다(optional). */
   activeSeason?: string;
   onChangeSeason?: (season: string | undefined) => void;
-  /** 상세로 넘길 출처. 이 화면이 받은 `?from=` 까지 담아야 여러 단계 뒤에도 처음 출처가 남는다. */
-  selfHref?: string;
+  availableSeasons: readonly string[];
 }) {
-  const fromHref = selfHref ?? `/teams/${data.teamId}/records`;
-  // 여러 행을 동시에 펼칠 수 있게 Set으로 관리한다 -- 아코디언끼리 서로 배타적이어야
-  // 할 이유가 없고(다른 경기 두 개를 나란히 비교해 보고 싶을 수 있다), gameId는
-  // 행마다 고유하다.
-  const [expandedGameIds, setExpandedGameIds] = useState<ReadonlySet<string>>(new Set());
-
-  function toggleExpanded(gameId: string) {
-    setExpandedGameIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(gameId)) next.delete(gameId);
-      else next.add(gameId);
-      return next;
-    });
-  }
-
-  const resolvedActiveType: TeamRecordTypeFilter = activeType ?? 'all';
-  // U2 -- '전체'가 아닌 탭이면 KPI를 서버가 이미 계산해 보낸 `summary.byType[종류]`로
-  // 교체한다. 새 계산 없이 그대로 꺼내 쓴다(과제 지시: "새 계산 없이 이미 온 값 그대로").
-  const activeSummary: TeamRecordSummaryTotals =
-    resolvedActiveType === 'all'
-      ? data.summary
-      : // 개인 기록과 같은 이유의 폴백 — 배포 롤링 창에서 옛 응답(byType 없음)을 받으면
-        // 첨자 접근이 undefined 를 주고 KPI 렌더가 크래시한다.
-        (data.summary.byType?.[resolvedActiveType] ?? data.summary);
-  const emptyStateCopy =
-    recordEmptyCopy(resolvedActiveType, {
-      title: '아직 공식 경기 기록이 없어요',
-      sub: '대회·팀매치 결과가 확정되면 이곳에 표시돼요.',
-    });
-
   return (
-    <div style={{ padding: '16px 20px 40px', display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <>
       {onChangeType ? (
         <SegmentedTabs
           items={RECORD_TYPE_TABS.map((tab) => ({ id: tab.key, label: tab.label }))}
-          activeId={resolvedActiveType}
+          activeId={activeType}
           onSelect={(id) => onChangeType(id as TeamRecordTypeFilter)}
           ariaLabel="경기 종류"
           role="tablist"
@@ -390,7 +363,7 @@ export function TeamRecordsContent({
             onChange={(event) => onChangeSeason(event.target.value === 'all' ? undefined : event.target.value)}
           >
             <option value="all">전체 시즌</option>
-            {data.availableSeasons.map((season) => (
+            {availableSeasons.map((season) => (
               <option key={season} value={season}>
                 {season}시즌
               </option>
@@ -398,6 +371,84 @@ export function TeamRecordsContent({
           </select>
         </div>
       ) : null}
+
+    </>
+  );
+}
+
+export function TeamRecordsContent({
+  data,
+  hasNextPage,
+  isFetchingNextPage,
+  onLoadMore,
+  activeType,
+  onChangeType,
+  activeSeason,
+  onChangeSeason,
+  previewLimit,
+  viewAllHref,
+  afterSummary,
+}: {
+  data: PublicTeamRecordsResponse;
+  hasNextPage?: boolean;
+  isFetchingNextPage?: boolean;
+  onLoadMore?: () => void;
+  /** U2 -- 미전달 시 '전체' 고정(다른 화면이 아직 탭 없이 이 컴포넌트를 쓸 수 있어 optional). */
+  activeType?: TeamRecordTypeFilter;
+  onChangeType?: (type: TeamRecordTypeFilter) => void;
+  /** 미전달(`undefined`) = '전체 시즌'. 드롭다운 자체는 미전달 시 렌더하지 않는다(optional). */
+  activeSeason?: string;
+  onChangeSeason?: (season: string | undefined) => void;
+  /**
+   * 팀 상세 기록 탭처럼 미리보기로 쓸 때 — 경기 기록을 이 개수까지만 그리고 '더 보기' 대신
+   * `viewAllHref`(팀 전적 화면)로 가는 '전체 보기' 버튼을 둔다. 미전달이면 전부 그린다.
+   */
+  previewLimit?: number;
+  viewAllHref?: string;
+  /** 요약 카드와 경기 기록 사이에 넣을 내용 — 팀 상세 기록 탭의 명예의 전당. */
+  afterSummary?: ReactNode;
+}) {
+  // 여러 행을 동시에 펼칠 수 있게 Set으로 관리한다 -- 아코디언끼리 서로 배타적이어야
+  // 할 이유가 없고(다른 경기 두 개를 나란히 비교해 보고 싶을 수 있다), gameId는
+  // 행마다 고유하다.
+  const [expandedGameIds, setExpandedGameIds] = useState<ReadonlySet<string>>(new Set());
+
+  function toggleExpanded(gameId: string) {
+    setExpandedGameIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(gameId)) next.delete(gameId);
+      else next.add(gameId);
+      return next;
+    });
+  }
+
+  const resolvedActiveType: TeamRecordTypeFilter = activeType ?? 'all';
+  // U2 -- '전체'가 아닌 탭이면 KPI를 서버가 이미 계산해 보낸 `summary.byType[종류]`로
+  // 교체한다. 새 계산 없이 그대로 꺼내 쓴다(과제 지시: "새 계산 없이 이미 온 값 그대로").
+  const activeSummary: TeamRecordSummaryTotals =
+    resolvedActiveType === 'all'
+      ? data.summary
+      : // 개인 기록과 같은 이유의 폴백 — 배포 롤링 창에서 옛 응답(byType 없음)을 받으면
+        // 첨자 접근이 undefined 를 주고 KPI 렌더가 크래시한다.
+        (data.summary.byType?.[resolvedActiveType] ?? data.summary);
+  const isPreview = previewLimit !== undefined;
+  const visibleItems = isPreview ? data.items.slice(0, previewLimit) : data.items;
+  const hasMoreThanPreview = isPreview && (data.items.length > previewLimit || Boolean(hasNextPage));
+  const emptyStateCopy =
+    recordEmptyCopy(resolvedActiveType, {
+      title: '아직 공식 경기 기록이 없어요',
+      sub: '대회·팀매치 결과가 확정되면 이곳에 표시돼요.',
+    });
+
+  return (
+    <div style={{ padding: '16px 20px 40px', display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <TeamRecordFilters
+        activeType={resolvedActiveType}
+        onChangeType={onChangeType}
+        activeSeason={activeSeason}
+        onChangeSeason={onChangeSeason}
+        availableSeasons={data.availableSeasons}
+      />
 
       <Card>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
@@ -407,14 +458,16 @@ export function TeamRecordsContent({
         </div>
       </Card>
 
+      {afterSummary}
+
       <section>
         <h3 className="tm-hub-section-title" style={{ marginBottom: 12 }}>경기 기록</h3>
         {data.items.length === 0 ? (
           <EmptyState title={emptyStateCopy.title} sub={emptyStateCopy.sub} />
         ) : (
           <Card pad={0}>
-            {data.items.map((item) => {
-              const href = recordHref(item, fromHref);
+            {visibleItems.map((item) => {
+              const href = recordHref(item);
               const hasEvents = item.events.length > 0;
               const isExpanded = hasEvents && expandedGameIds.has(item.gameId);
               const panelId = `team-record-events-${item.gameId}`;
@@ -482,7 +535,17 @@ export function TeamRecordsContent({
             })}
           </Card>
         )}
-        {hasNextPage ? (
+        {hasMoreThanPreview && viewAllHref ? (
+          <Link
+            className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block"
+            style={{ marginTop: 12 }}
+            href={viewAllHref}
+            aria-label="팀 경기 기록 전체 보기"
+          >
+            전체 보기
+          </Link>
+        ) : null}
+        {!isPreview && hasNextPage ? (
           <button
             type="button"
             className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block"

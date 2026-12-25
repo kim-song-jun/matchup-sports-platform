@@ -146,6 +146,29 @@ describe('MatchDetailContent — 단판 경기 구간 표기', () => {
     expect(screen.queryByText('기타')).toBeNull();
   });
 
+  it('단판에 연장 기록이 있으면 연장 구간은 따로 이름을 달고 정규 구간만 머리말을 감춘다', () => {
+    const extra = [
+      ...events,
+      goal('away', '최선수', 2, 100_000),
+      goal('home', '정선수', 3, 200_000),
+    ];
+    render(<MatchDetailContent data={makeDetail({ periodCount: 1, events: extra })} />);
+
+    const single = screen.getByRole('group', { name: '경기 결과' });
+    expect(single).toHaveTextContent('김선수');
+    expect(single).toHaveTextContent('박선수');
+    expect(single).not.toHaveTextContent('최선수');
+    expect(within(screen.getByRole('group', { name: '연장 전반' })).getByText('최선수')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: '연장 후반' })).getByText('정선수')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: '연장 전반' })).getByText('연장 전반')).not.toHaveClass('sr-only');
+  });
+
+  it('단판의 기록이 연장에만 있어도 기록을 잃지 않는다', () => {
+    render(<MatchDetailContent data={makeDetail({ periodCount: 1, events: [goal('home', '정선수', 2, 100_000)] })} />);
+
+    expect(within(screen.getByRole('group', { name: '연장 전반' })).getByText('정선수')).toBeInTheDocument();
+  });
+
   it.each([[2], [null], [undefined]])('periodCount=%s 이면 전반·기타 구간을 지금처럼 나눈다', (periodCount) => {
     render(<MatchDetailContent data={makeDetail({ periodCount, events })} />);
 
@@ -359,20 +382,11 @@ describe('MatchDetailContent — 팀 이름 진입점', () => {
     }
   });
 
-  // 공유 기록 페이지 등 from을 받은 자리에서는 팀 상세에서 뒤로가면 이 기록 화면으로 돌아온다.
-  it('from을 받으면 팀 링크에 출처를 이어 싣는다', () => {
-    render(<MatchDetailContent data={makeDetail()} from="/league-matches/lg-1/fixtures/fx-1" />);
-
-    const from = encodeURIComponent('/league-matches/lg-1/fixtures/fx-1');
-    expect(screen.getByRole('link', { name: '홈팀' })).toHaveAttribute('href', `/teams/team-home?from=${from}`);
-    expect(screen.getByRole('link', { name: '원정팀' })).toHaveAttribute('href', `/teams/team-away?from=${from}`);
-  });
-
   /**
    * `registrationId` 가 있으면 참가팀은 존재하지만 이름만 가려진 상태다. 이 경우 실제
    * TBD인 `side: null`과 같은 '미정'으로 표시하면 공개 상태를 오해하게 만든다.
    */
-  it('"다음 경기" 카드는 from을 받으면 출처를 이어 싣고, 없으면 그대로 둔다', () => {
+  it('"다음 경기" 카드는 꼬리 없는 다음 경기 주소로 간다', () => {
     const nextMatch = {
       fixtureId: 'fixture-2',
       round: '2라운드',
@@ -380,14 +394,8 @@ describe('MatchDetailContent — 팀 이름 진입점', () => {
       home: { teamId: 'team-home', teamName: '홈팀' },
       away: { teamId: 'team-away', teamName: '원정팀' },
     };
-    const { rerender } = render(<MatchDetailContent data={makeDetail({ nextMatch })} />);
+    render(<MatchDetailContent data={makeDetail({ nextMatch })} />);
     expect(screen.getByRole('link', { name: /다음 경기/ })).toHaveAttribute('href', '/tournaments/tour-1/matches/fixture-2');
-
-    rerender(<MatchDetailContent data={makeDetail({ nextMatch })} from="/league-matches/lg-1/fixtures/fx-1" />);
-    expect(screen.getByRole('link', { name: /다음 경기/ })).toHaveAttribute(
-      'href',
-      `/tournaments/tour-1/matches/fixture-2?from=${encodeURIComponent('/league-matches/lg-1/fixtures/fx-1')}`,
-    );
   });
 
   it.each([null, 'team-id'])('이름이 가려졌으면 팀 ID %s와 무관하게 참가팀 비공개로 표시한다', (teamId) => {

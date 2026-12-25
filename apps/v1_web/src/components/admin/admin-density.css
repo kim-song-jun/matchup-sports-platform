@@ -1,0 +1,52 @@
+/*
+ * Admin density: the admin type scale and control sizes sit one step below the global scale.
+ * Everything is scoped to the admin shell root and to `.tm-admin-scope`, which admin overlays
+ * carry because portals render outside the shell, as do admin action rows rendered on routes
+ * outside the shell (the ops board 「설정」 row). Never target :root, html or body here —
+ * user-facing pages must keep the global tokens.
+ *
+ * `--font-size-caption`, `--font-size-label` and `--font-size-micro` stay global: they are the
+ * readability floor. `--font-size-input` stays 16px so iOS does not zoom on focus.
+ * Because of that floor, `--font-size-body-sm` (13px) equals `--font-size-label` (13px) here — the
+ * one intentional tie in the admin scale (DESIGN.md "Admin density"); weight tells them apart.
+ */
+.tm-admin-shell,
+.tm-admin-scope {
+  --font-size-body-sm: 13px;
+  --font-size-body: 14px;
+  --font-size-body-lg: 16px;
+  --font-size-subhead: 18px;
+  --font-size-heading: 22px;
+  --font-size-title-lg: 24px;
+  --font-size-kpi: 28px;
+
+  /* Visible height of buttons. The pointer target stays 44px through .tm-admin-hit. */
+  --admin-control-h: 36px;
+  /* Text fields and selects have no pseudo-element target, so touch keeps the full 44px. */
+  --admin-field-h: 36px;
+  /* Gap under AdminPageHeader (and its skeleton). Components fall back to the global 1.25rem / 1.5rem. */
+  --admin-header-mb: 1rem;
+  --admin-header-mb-md: 1.25rem;
+  /* AdminDataTable desktop padding. Components fall back to the old 14px / 12px. */
+  --admin-cell-px: 0.75rem;
+  --admin-cell-py: 0.625rem;
+  --admin-head-py: 0.625rem;
+}
+
+@media (pointer: coarse) {
+  .tm-admin-shell,
+  .tm-admin-scope {
+    --admin-field-h: 44px;
+  }
+}
+
+.tm-admin-shell {
+  --admin-topbar-h: 48px;
+}
+
+/* Grows the pointer target of a short control to 44px without changing its layout box. */
+:is(.tm-admin-shell, .tm-admin-scope) .tm-admin-hit::before {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc((100% - 44px) / 2));
+}

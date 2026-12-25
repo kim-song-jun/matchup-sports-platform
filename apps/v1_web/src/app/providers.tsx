@@ -1,17 +1,19 @@
 'use client';
 
-import { MemberAccessBanner } from '@/components/admin/member-access';
+import { MemberAccessBannerSlot } from '@/components/admin/member-access-banner-slot';
 
-import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { type ReactNode, useState } from 'react';
 import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
 import { PendingSocialSignupGate } from '@/components/auth/pending-social-signup-gate';
 import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
+import { AnalyticsUserIdBridge } from '@/components/providers/analytics-user-id-bridge';
 import { ClientErrorListener } from '@/components/providers/client-error-listener';
 import { GoogleAnalytics } from '@/components/providers/google-analytics';
 import { getGaMeasurementId } from '@/lib/analytics';
 import { GlobalPopup } from '@/components/popups/global-popup';
 import { NotificationSocketBridge } from '@/components/providers/notification-socket-bridge';
+import { PersistedQueryProvider } from '@/components/providers/persisted-query-provider';
+import { PushOpenTracker } from '@/components/providers/push-open-tracker';
 import { ThemeProvider } from '@/components/providers/theme-provider';
 import { KeyboardViewportBridge } from '@/components/providers/keyboard-viewport-bridge';
 import { AppShellFrame } from '@/components/v1-ui/app-shell-frame';
@@ -32,7 +34,7 @@ export function Providers({ children }: { children: ReactNode }) {
   const [persister] = useState(() => createV1Persister());
 
   return (
-    <PersistQueryClientProvider
+    <PersistedQueryProvider
       client={queryClient}
       persistOptions={{
         persister,
@@ -52,15 +54,20 @@ export function Providers({ children }: { children: ReactNode }) {
         <NativeAppUpdateGate />
         <ClientErrorListener />
         <NotificationSocketBridge />
-        {getGaMeasurementId() && <GoogleAnalytics />}
-        <MemberAccessBanner />
-        <PendingSocialSignupGate>
+        <PushOpenTracker />
+        {getGaMeasurementId() && (
+          <>
+            <GoogleAnalytics />
+            <AnalyticsUserIdBridge />
+          </>
+        )}
+        <MemberAccessBannerSlot />
+        <PendingSocialSignupGate selfOpening={<GlobalPopup />}>
           <AppShellFrame>{children}</AppShellFrame>
-          <GlobalPopup />
           <PhoneVerificationRequiredModal />
           <ActivityProfileRequiredModal />
         </PendingSocialSignupGate>
       </ThemeProvider>
-    </PersistQueryClientProvider>
+    </PersistedQueryProvider>
   );
 }

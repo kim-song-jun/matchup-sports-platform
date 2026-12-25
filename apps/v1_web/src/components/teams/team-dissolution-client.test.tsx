@@ -9,16 +9,20 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { V1TeamDissolutionBlocker } from '@/types/api';
+import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
+import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
 import {
   createV1TeamDissolutionMswHandlers,
   TEAM_DISSOLUTION_MSW,
   teamDissolutionPreview,
 } from '@/test/msw/team-dissolution-handlers';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import { TeamDissolutionPageClient } from './team-dissolution-client';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }));
 vi.mock('next/navigation', () => ({
-  useSearchParams: () => new URLSearchParams({ from: '/teams/team-dissolve-1/members' }),
   useRouter: () => router,
   usePathname: () => '/teams/team-dissolve-1/dissolve',
 }));
@@ -53,11 +57,14 @@ function start(init: Parameters<typeof createV1TeamDissolutionMswHandlers>[0] = 
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
   vi.clearAllMocks();
+  openColdTab(`/teams/${teamId}/dissolve`);
 });
 
 afterEach(() => {
   server.close();
   vi.unstubAllEnvs();
+  __resetNavigationHistoryForTests();
+  __resetOverlayHistoryForTests();
 });
 
 function renderPage() {
@@ -65,6 +72,8 @@ function renderPage() {
   return render(
     <QueryClientProvider client={queryClient}>
       <TeamDissolutionPageClient teamId={teamId} />
+      <ActivityProfileRequiredModal />
+      <PhoneVerificationRequiredModal />
     </QueryClientProvider>,
   );
 }
@@ -95,14 +104,21 @@ describe('팀 해체 — 점검을 통과한 팀(A-2)', () => {
     expect(submit).toBeEnabled();
 
     fireEvent.click(submit);
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/teams/${teamId}?from=%2Fmy%2Fteams`));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/teams/${teamId}`));
     expect(dissolveBodies()).toEqual([{ confirmTeamName: teamName }]);
   });
 
   it('취소는 들어온 화면(멤버 관리)으로 돌아간다', async () => {
+    enterFrom(`/teams/${teamId}/members`, `/teams/${teamId}/dissolve`);
     start();
     renderPage();
-    expect(await screen.findByRole('link', { name: '취소' })).toHaveAttribute('href', '/teams/team-dissolve-1/members');
+    expect(await screen.findByRole('link', { name: '취소' })).toHaveAttribute('href', `/teams/${teamId}/members`);
+  });
+
+  it('들어온 화면이 없으면(새 탭·공유 링크) 취소는 팀 상세로 돌아간다', async () => {
+    start();
+    renderPage();
+    expect(await screen.findByRole('link', { name: '취소' })).toHaveAttribute('href', `/teams/${teamId}`);
   });
 
   it('점검 뒤 막는 조건이 생기면 해체되지 않고 막힘 화면과 이유로 바뀐다', async () => {
@@ -160,5 +176,45 @@ describe('팀 해체 — 권한', () => {
     expect(await screen.findByText('팀장만 팀을 해체할 수 있어요')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '팀으로 돌아가기' })).toHaveAttribute('href', `/teams/${teamId}`);
     expect(screen.queryByRole('button', { name: '팀 해체하기' })).not.toBeInTheDocument();
+  });
+});
+
+describe('팀 해체 — 해체 요청이 막힐 때', () => {
+  it.each([
+    { code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, modalTitle: '1가지가 더 필요해요', dismiss: '다음에 할게요' },
+    { code: 'PHONE_VERIFICATION_REQUIRED', message: '휴대폰 본인인증을 완료해야 이용할 수 있어요.', details: null, modalTitle: '휴대폰 본인인증이 필요해요', dismiss: '나중에' },
+  ])('$code 에 막히면 창만 뜨고, 창을 닫은 화면은 오류 안내 없이 해체 버튼을 다시 보여 준다', async ({ code, message, details, modalTitle, dismiss }) => {
+    start(
+      {},
+      http.post(`*${DISSOLVE}`, () =>
+        HttpResponse.json({ status: 'error', statusCode: 403, code, message, details, timestamp: '2026-10-01T00:00:00.000Z' }, { status: 403 }),
+      ),
+    );
+    renderPage();
+
+    fireEvent.change(await screen.findByLabelText('팀 이름을 입력하면 해체할 수 있어요'), { target: { value: teamName } });
+    fireEvent.click(screen.getByRole('button', { name: '팀 해체하기' }));
+    expect(await screen.findByText(modalTitle)).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: dismiss }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '팀 해체하기' })).toBeEnabled();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { label: '서버 오류', respond: () => HttpResponse.json({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: '서버에서 문제가 생겼어요.', details: null, timestamp: '2026-10-01T00:00:00.000Z' }, { status: 500 }), shown: '서버에서 문제가 생겼어요.' },
+    { label: '네트워크 끊김', respond: () => HttpResponse.error(), shown: '팀을 해체하지 못했어요. 잠시 후 다시 시도해 주세요.' },
+  ])('$label 로 실패하면 창은 뜨지 않고 화면 안에 오류 안내를 보여 준다', async ({ respond, shown }) => {
+    start({}, http.post(`*${DISSOLVE}`, respond));
+    renderPage();
+
+    fireEvent.change(await screen.findByLabelText('팀 이름을 입력하면 해체할 수 있어요'), { target: { value: teamName } });
+    fireEvent.click(screen.getByRole('button', { name: '팀 해체하기' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(shown);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

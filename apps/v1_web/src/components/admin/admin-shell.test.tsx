@@ -1,27 +1,41 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminShell } from './admin-shell';
+import { AdminDialog } from './admin-dialog';
+import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
+import { AdminTabNav } from '@/components/admin/admin-tab-nav';
 import { TAB_CONTAINER_SELECTOR, TAB_LINK_SELECTOR } from '@/components/v1-ui/navigation-tab-selectors';
 
+const pathnameState = vi.hoisted(() => ({ current: '/admin' }));
+
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/admin',
+  usePathname: () => pathnameState.current,
   // CommandPalette(전역 검색)가 셸에 포함되면서 useRouter도 필요해졌다
   useRouter: () => ({ push: vi.fn() }),
 }));
 
-const badgeCounts = vi.hoisted(() => ({ inquiries: 0, teamMatches: 0 }));
+const badgeCounts = vi.hoisted(() => ({ inquiries: 0, teamMatches: 0, pushApprovals: 0 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
-  useV1AdminInquiriesPendingCount: () => ({ data: { count: badgeCounts.inquiries } }),
-  useV1AdminTeamMatchPendingApplicationCount: () => ({ data: { count: badgeCounts.teamMatches } }),
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   // CommandPalette(전역 검색)가 셸에 포함되면서 필요해졌다
   useV1AdminGlobalSearch: () => ({ data: undefined, isFetching: false }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
+  useV1AdminInquiriesPendingCount: () => ({ data: { count: badgeCounts.inquiries } }),
+  useV1AdminTeamMatchPendingApplicationCount: () => ({ data: { count: badgeCounts.teamMatches } }),
+}));
+
+vi.mock('@/hooks/use-admin-push-campaigns', () => ({
+  useAdminPushCampaignSummary: () => ({ data: { awaitingMyApproval: badgeCounts.pushApprovals } }),
 }));
 
 describe('AdminShell pending badges', () => {
   afterEach(() => {
     badgeCounts.inquiries = 0;
     badgeCounts.teamMatches = 0;
+    badgeCounts.pushApprovals = 0;
+    pathnameState.current = '/admin';
   });
 
   it('attaches each count to its own menu item', () => {
@@ -35,6 +49,19 @@ describe('AdminShell pending badges', () => {
     for (const link of inquiryLinks) expect(link).toHaveAttribute('href', '/admin/inquiries');
   });
 
+  it('shows how many sends wait for this admin on the push menu item, and nothing at zero', () => {
+    badgeCounts.pushApprovals = 2;
+    const { unmount } = render(<AdminShell><div>content</div></AdminShell>);
+    const links = screen.getAllByRole('link', { name: '푸시 발송 (내 승인 대기 2건)' });
+    for (const link of links) expect(link).toHaveAttribute('href', '/admin/ops/push-send');
+    unmount();
+
+    badgeCounts.pushApprovals = 0;
+    render(<AdminShell><div>content</div></AdminShell>);
+    expect(screen.queryByRole('link', { name: /내 승인 대기/ })).toBeNull();
+    expect(screen.getAllByRole('link', { name: '푸시 발송' }).length).toBeGreaterThan(0);
+  });
+
   it('hides a badge whose count is 0 without hiding the other', () => {
     badgeCounts.teamMatches = 3;
     render(<AdminShell><div>content</div></AdminShell>);
@@ -45,6 +72,10 @@ describe('AdminShell pending badges', () => {
 });
 
 describe('AdminShell nav', () => {
+  afterEach(() => {
+    pathnameState.current = '/admin';
+  });
+
   it('renders a reachable sidebar link to the monitoring hub (감시 4화면 통합, 2026-08-25)', () => {
     render(
       <AdminShell>
@@ -145,6 +176,42 @@ describe('AdminShell nav', () => {
     }
   });
 
+  it('keeps the 지표 item out of the nav unless canViewMetrics is set (support 는 지표를 볼 수 없다)', () => {
+    render(
+      <AdminShell canViewMetrics={false}>
+        <div>content</div>
+      </AdminShell>,
+    );
+    expect(screen.queryByRole('link', { name: '지표' })).toBeNull();
+  });
+
+  it('places the 지표 item in the 운영 group, ahead of 모니터링, when canViewMetrics is true', () => {
+    render(
+      <AdminShell canViewMetrics>
+        <div>content</div>
+      </AdminShell>,
+    );
+    const opsGroups = screen.getAllByRole('group', { name: '운영' });
+    expect(opsGroups.length).toBeGreaterThan(0);
+    for (const group of opsGroups) {
+      const links = Array.from(group.querySelectorAll('a'));
+      const names = links.map((link) => link.textContent?.trim());
+      expect(links[names.indexOf('지표')]).toHaveAttribute('href', '/admin/metrics');
+      expect(names.indexOf('지표')).toBeLessThan(names.indexOf('모니터링'));
+    }
+  });
+
+  it('keeps the 지표 title in the mobile appbar when someone opens /admin/metrics without the menu item', () => {
+    pathnameState.current = '/admin/metrics';
+    render(
+      <AdminShell canViewMetrics={false}>
+        <div>content</div>
+      </AdminShell>,
+    );
+    expect(screen.getAllByText('지표').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('link', { name: '지표' })).toBeNull();
+  });
+
   // 살펴보는 화면과 누르면 사용자에게 즉시 영향이 가는 화면이 같은 무게로 붙어 있었다.
   // 구획을 하나 더 만들면 사이드바 세로가 더 넘치므로, '운영' 안에서 소구획으로 가른다.
   it("'운영' 안에서 모니터링과 제어·발송을 갈라 놓는다", () => {
@@ -209,5 +276,104 @@ describe('AdminShell nav', () => {
       expect(link.matches(TAB_LINK_SELECTOR)).toBe(true);
       expect(link.closest(TAB_CONTAINER_SELECTOR)).not.toBeNull();
     }
+  });
+});
+
+describe('AdminShell 사이드바 선택 표시', () => {
+  // 선택 표시는 테두리가 아니라 배경이다 — 링크에 border 계열 클래스가 하나도 없어야 한다.
+  const borderClasses = (className: string) => className.split(/\s+/).filter((token) => token.startsWith('border'));
+
+  it('선택된 항목과 나머지 모두 왼쪽 색 띠 클래스가 없고, 선택은 aria-current 와 옅은 배경으로 표시한다', () => {
+    render(
+      <AdminShell>
+        <div>content</div>
+      </AdminShell>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '메뉴 열기' }));
+
+    const selected = screen.getAllByRole('link', { name: '대시보드' });
+    expect(selected.length).toBeGreaterThanOrEqual(2);
+    for (const link of selected) {
+      expect(link).toHaveAttribute('aria-current', 'page');
+      expect(borderClasses(link.className)).toEqual([]);
+      expect(link.className).toContain('bg-[var(--blue50)]');
+    }
+
+    const others = screen.getAllByRole('link', { name: '모니터링' });
+    expect(others.length).toBeGreaterThanOrEqual(2);
+    for (const link of others) {
+      expect(link).not.toHaveAttribute('aria-current');
+      expect(borderClasses(link.className)).toEqual([]);
+      expect(link.className).not.toContain('bg-[var(--blue50)]');
+    }
+  });
+});
+
+describe('AdminShell 가 하위 탭 줄에 내려 주는 고정 기준', () => {
+  const ancestorClasses = (element: HTMLElement) => {
+    const classes: string[] = [];
+    for (let node = element.parentElement; node; node = node.parentElement) classes.push(node.className);
+    return classes.join(' ');
+  };
+
+  it('모바일 앱바 높이를 고정 오프셋으로, 본문 좌우 패딩을 여백으로 내려 준다', () => {
+    render(
+      <AdminShell>
+        <AdminTabNav ariaLabel="섹션" tabs={[{ slug: 'overview', label: '개요' }]} basePath="/admin/things/1" pathname="/admin/things/1/overview" />
+      </AdminShell>,
+    );
+
+    const hosts = ancestorClasses(screen.getByRole('navigation', { name: '섹션' }));
+    // 하위 탭 줄이 붙는 고정 오프셋은 Topbar 높이 토큰과 같은 값이어야 한다.
+    expect(hosts).toContain('[--admin-sticky-top:var(--admin-topbar-h)]');
+    expect(hosts).not.toContain('lg:[--admin-sticky-top:0px]');
+    expect(hosts).toContain('[--admin-sidebar-width:208px]');
+    expect(hosts).toContain('[--admin-gutter:1.25rem]');
+    expect(hosts).toContain('xl:[--admin-gutter:1.5rem]');
+    expect(screen.getByRole('banner').className).toContain('h-[var(--admin-topbar-h)]');
+    expect(screen.getByRole('button', { name: '전역 검색 열기 (Cmd+K)' })).toBeInTheDocument();
+  });
+
+  it('사이드바 접기 버튼을 누르면 데스크톱 사이드바 폭 토큰이 64px 아이콘 레일로 줄어든다', () => {
+    window.localStorage.removeItem('teameet.admin.sidebarCollapsed');
+    render(<AdminShell><div>content</div></AdminShell>);
+
+    const collapseBtn = screen.getByRole('button', { name: '사이드바 접기' });
+    fireEvent.click(collapseBtn);
+
+    const expandBtn = screen.getByRole('button', { name: '사이드바 펼치기' });
+    expect(expandBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(ancestorClasses(expandBtn)).toContain('[--admin-sidebar-width:64px]');
+    expect(window.localStorage.getItem('teameet.admin.sidebarCollapsed')).toBe('1');
+  });
+
+  it('셸 안에서 연 모달은 포털로 셸 밖에 그려져도 어드민 크기 범위를 이어받는다', () => {
+    render(
+      <AdminShell>
+        <AdminDialog open title="포털 확인" onClose={() => {}}>내용</AdminDialog>
+      </AdminShell>,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: '포털 확인' });
+    expect(dialog.closest('.tm-admin-shell')).toBeNull();
+    expect(dialog.parentElement).toHaveClass('tm-admin-scope');
+  });
+
+  it('셸 안의 공용 확인 모달도 어드민 크기 범위를 받고, 셸 밖의 같은 모달은 받지 않는다', () => {
+    const confirm = <ConfirmModal open title="삭제할까요?" message="되돌릴 수 없어요." onConfirm={() => {}} onCancel={() => {}} />;
+    const { unmount } = render(<AdminShell>{confirm}</AdminShell>);
+    expect(screen.getByRole('dialog', { name: '삭제할까요?' }).parentElement).toHaveClass('tm-admin-scope');
+    unmount();
+
+    render(confirm);
+    expect(screen.getByRole('dialog', { name: '삭제할까요?' }).parentElement).not.toHaveClass('tm-admin-scope');
+  });
+
+  it('/admin/reports/teams 경로에서는 섹션 라벨이 "신고 누적 팀"으로 표시된다', () => {
+    pathnameState.current = '/admin/reports/teams';
+    render(<AdminShell><div>content</div></AdminShell>);
+
+    expect(screen.getAllByText('신고 누적 팀').length).toBeGreaterThan(0);
+    expect(screen.queryByText('관리')).toBeNull();
   });
 });

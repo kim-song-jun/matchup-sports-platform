@@ -1,5 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import { queryBoolean } from '../../common/query-boolean';
+import { IsTimestampWithOffset } from '../../common/timestamp-with-offset';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 
 export class TeamMatchesQueryDto {
@@ -49,6 +50,16 @@ export class TeamMatchesQueryDto {
   @IsIn(['recommended', 'latest', 'starts_at', 'deadline'])
   sort?: 'recommended' | 'latest' | 'starts_at' | 'deadline';
 
+  /**
+   * 이 지역(시/도면 하위 구/군 포함)의 경기를 **각 상태 묶음 안에서** 먼저 보여 준다. 걸러 내지 않고, 묶음 순서와 `sort` 는 그대로다.
+   * 사용자의 활동 지역은 서버가 읽지 않고 호출한 쪽이 명시한다(같은 주소가 같은 결과를 내고 캐시가 섞이지 않는다).
+   * 더 보기 커서는 같은 값으로 이어 읽어야 순서가 맞는다.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  preferRegionId?: string;
+
   @IsOptional()
   @IsIn(['card', 'compact'])
   view?: 'card' | 'compact';
@@ -95,6 +106,16 @@ export class MyTeamMatchesQueryDto {
   @IsOptional()
   @IsIn(['recruiting', 'closed', 'matched', 'cancelled', 'completed', 'expired', 'requested', 'approved', 'rejected', 'withdrawn'])
   status?: 'recruiting' | 'closed' | 'matched' | 'cancelled' | 'completed' | 'expired' | 'requested' | 'approved' | 'rejected' | 'withdrawn';
+
+  /** `friendly` keeps friendly matches only (no league or tournament) — the ones the chat share resolver accepts. */
+  @IsOptional()
+  @IsIn(['friendly'])
+  kind?: 'friendly';
+
+  /** Keeps only matches starting at or after this instant. The list is oldest first, so without it past rows fill the first pages. */
+  @IsOptional()
+  @IsTimestampWithOffset()
+  from?: string;
 
   @IsOptional()
   @IsString()

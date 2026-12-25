@@ -11,7 +11,7 @@
  * 가 schema.prisma 와 드리프트돼 있는 동안에도(v1League 모델이 생성된 클라이언트에 없음,
  * 2026-08-23 실측) 이 테스트는 영향받지 않고 로컬에서 그대로 통과해야 한다.
  */
-import { LEAGUE_STATE_PRIORITY_ORDER, paginateByStatePriority, StatePriorityPageRow } from './league-lifecycle-rules';
+import { LEAGUE_STATE_PRIORITY_ORDER, paginateByStatePriority, paginateIdsByStatePriority, StatePriorityPageRow } from './league-lifecycle-rules';
 
 interface FixtureLeague extends StatePriorityPageRow {
   createdAt: number;
@@ -162,5 +162,64 @@ describe('paginateByStatePriority — 공개 리그 목록 상태 우선순위 �
       fetchGroup: makeFetchGroup(fixtures),
     });
     expect(result.items.map((row) => row.id)).toEqual(['active-1', 'active-2']);
+  });
+});
+
+// 매치·팀매치 목록: 묶음별 조회는 id 만 읽어 쪽을 정하고, 무거운 행은 그 쪽 id 로 한 번만 읽는다.
+// 같은 데이터·커서에서 행 전체를 묶음마다 읽던 paginateByStatePriority 와 결과(항목·순서·state·hasNext·커서)가 같아야 한다.
+describe('paginateIdsByStatePriority — id 로 쪽을 정한 뒤 한 번에 읽기', () => {
+  const groups = ['live', 'open', 'scheduled', 'closed', 'ended'] as const;
+  // 'scheduled' is empty on purpose: a page has to skip a whole group.
+  const sizes: Record<(typeof groups)[number], number> = { live: 2, open: 5, scheduled: 0, closed: 1, ended: 4 };
+  const fixtures: FixtureLeague[] = groups.flatMap((state) =>
+    Array.from({ length: sizes[state] }, (_, i) => ({ id: `${state}-${i}`, state, createdAt: 1000 - i })),
+  );
+  const heavy = new Map(fixtures.map((row) => [row.id, { id: row.id, payload: `heavy-${row.id}` }]));
+  const fetchGroup = makeFetchGroup(fixtures);
+  const fullFetchGroup = async (state: string, page: { cursorId?: string; take: number }) =>
+    (await fetchGroup(state, page)).map((row) => ({ ...heavy.get(row.id)!, state }));
+
+  const run = (limit: number, cursor: string | undefined, loadByIds = jest.fn(async (ids: string[]) => [...ids].reverse().map((id) => heavy.get(id)!))) =>
+    paginateIdsByStatePriority({
+      stateGroups: groups,
+      limit,
+      cursor,
+      fetchGroupIds: async (state, page) => (await fetchGroup(state, page)).map((row) => row.id),
+      loadByIds,
+    });
+
+  it('모든 쪽 크기·모든 커서에서 묶음마다 행 전체를 읽던 결과와 같다', async () => {
+    const cursors: Array<string | undefined> = [undefined, 'scheduled:gone', 'open:not-in-group', 'bogus', ...fixtures.map((row) => `${row.state}:${row.id}`)];
+    for (let limit = 1; limit <= fixtures.length + 1; limit += 1) {
+      for (const cursor of cursors) {
+        const legacy = await paginateByStatePriority({ stateGroups: groups, limit, cursor, fetchGroup: fullFetchGroup });
+        expect([limit, cursor, await run(limit, cursor)]).toEqual([limit, cursor, legacy]);
+      }
+    }
+  });
+
+  it('끝까지 넘겨 읽어도 겹치거나 빠지지 않는다', async () => {
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    for (let pages = 0; pages < 20; pages += 1) {
+      const page = await run(3, cursor);
+      seen.push(...page.items.map((row) => row.id));
+      if (!page.hasNext) break;
+      cursor = page.nextCursor ?? undefined;
+    }
+    expect(seen).toEqual(fixtures.map((row) => row.id));
+  });
+
+  it('무거운 행은 쪽마다 한 번, 그 쪽의 id 만 읽고 빈 쪽이면 읽지 않는다', async () => {
+    const loadByIds = jest.fn(async (ids: string[]) => ids.map((id) => heavy.get(id)!));
+    const page = await run(4, 'live:live-0', loadByIds);
+
+    expect(loadByIds).toHaveBeenCalledTimes(1);
+    expect(loadByIds).toHaveBeenCalledWith(['live-1', 'open-0', 'open-1', 'open-2']);
+    expect(page.items.map((row) => row.id)).toEqual(['live-1', 'open-0', 'open-1', 'open-2']);
+
+    const empty = jest.fn(async (_ids: string[]) => [] as Array<{ id: string; payload: string }>);
+    expect(await run(4, 'ended:ended-3', empty)).toEqual({ items: [], hasNext: false, nextCursor: null });
+    expect(empty).not.toHaveBeenCalled();
   });
 });

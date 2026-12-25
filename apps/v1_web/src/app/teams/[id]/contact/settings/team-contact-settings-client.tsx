@@ -10,7 +10,7 @@ import {
   useV1UpdateContactPolicy,
   type V1ContactPolicy,
 } from '@/hooks/use-v1-api';
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { formatMonthDay } from '@/lib/date-utils';
 
 // 각 옵션에 한 줄 설명을 붙인다. 특히 recruiting_only 는 이름만으로는 "왜 컨택이 안 오지?" 를
@@ -66,8 +66,9 @@ export function TeamContactSettingsPageClient({ teamId }: { teamId: string }) {
       { contactPolicy: value },
       {
         onSuccess: () => setSavedPolicy(value),
+        // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 줘서 null 이 된다.
         onError: (err) =>
-          setPolicyError(extractErrorMessage(err, '수신 설정을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.')),
+          setPolicyError(extractErrorMessageUnlessGated(err, '수신 설정을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.')),
       },
     );
   }
@@ -76,7 +77,7 @@ export function TeamContactSettingsPageClient({ teamId }: { teamId: string }) {
     setError(null);
     removeBlock.mutate(blockedTeamId, {
       onError: (err) =>
-        setError(extractErrorMessage(err, '차단을 해제하지 못했어요. 잠시 후 다시 시도해 주세요.')),
+        setError(extractErrorMessageUnlessGated(err, '차단을 해제하지 못했어요. 잠시 후 다시 시도해 주세요.')),
     });
   }
 

@@ -3,6 +3,7 @@ import { Throttle } from '@nestjs/throttler';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { ClientErrorLogDto } from './dto/client-error-log.dto';
 import { ErrorLogService } from '../error-logs/error-log.service';
+import { maskSensitive, maskSensitiveText } from '../common/logging/mask-sensitive';
 
 const MAX_CONTEXT_JSON_LENGTH = 4000;
 
@@ -20,18 +21,20 @@ export class LogsController {
     const context =
       dto.context && JSON.stringify(dto.context).length <= MAX_CONTEXT_JSON_LENGTH ? dto.context : undefined;
 
+    // 페이지 주소(`/invite/<토큰>`)와 브라우저가 만든 message·stack 에 비밀이 실려 올 수 있다 — V1ErrorLog 적재와 같은 마스킹을 건다.
     const logPayload = {
       source: 'client' as const,
-      url: dto.url,
+      url: maskSensitiveText(dto.url),
       userAgent: dto.userAgent,
-      stack: dto.stack,
-      context,
+      stack: dto.stack === undefined ? undefined : maskSensitiveText(dto.stack),
+      context: context === undefined ? undefined : maskSensitive(context),
     };
+    const logMessage = maskSensitiveText(dto.message);
 
     if (dto.level === 'warn') {
-      this.logger.warn(logPayload, dto.message);
+      this.logger.warn(logPayload, logMessage);
     } else {
-      this.logger.error(logPayload, dto.message);
+      this.logger.error(logPayload, logMessage);
     }
 
     // 어드민 에러 로그 뷰어 적재 — fire-and-forget. ErrorLogService.record() 는 계약상

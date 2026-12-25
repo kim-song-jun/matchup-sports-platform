@@ -5,13 +5,13 @@ import { MapPin, UserPlus } from 'lucide-react';
 import {
   useV1CreateTournamentField,
   useV1ImportTournamentFieldPlaces,
+  useV1UpdateTournamentField,
   useV1GrantTournamentStaff,
   useV1RevokeTournamentStaff,
   useV1TournamentFields,
   useV1TournamentStaffAssignments,
-  useV1Tournament,
 } from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage, extractOperatorErrorMessageUnlessGated } from '@/lib/error-message';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { TOURNAMENT_STAFF_ENTRY_LABEL, tournamentStaffEntryDestination } from '@/lib/tournament-staff-entry-label';
 import { useTournamentOpsRole } from '@/components/tournament-ops/role-context';
@@ -19,6 +19,7 @@ import { OpsPageHeader } from '@/components/tournament-ops/ops-page-header';
 import { staffRoleLabel } from '@/components/tournament-ops/badges';
 import { GrantStaffModal, type GrantableRoleOption } from '@/components/tournament-ops/grant-staff-modal';
 import { RevokeStaffModal } from '@/components/tournament-ops/revoke-staff-modal';
+import { AdminButton } from '@/components/admin/admin-button';
 import { AdminEmpty } from '@/components/admin/admin-empty';
 import { AdminListSkeleton, AdminTableSkeleton } from '@/components/admin/admin-skeleton';
 import { useAdminToast, AdminToasts } from '@/components/admin/admin-toast';
@@ -29,6 +30,7 @@ import type {
   V1TournamentStaffRole,
 } from '@/types/api';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
+import { useOperationsTournamentDetail } from './result-public-view';
 import { ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
 
 interface Props {
@@ -50,8 +52,7 @@ function assignmentStatusLabel(assignment: V1TournamentStaffAssignment): { label
 }
 
 const STATUS_TONE_CLASSES = {
-  // --green700 토큰 없음 — text-green-700는 원래 값 유지, 배경만 토큰화
-  green: 'bg-[var(--green50)] text-green-700 dark:text-green-300',
+  green: 'bg-[var(--green50)] text-[var(--green700)]',
   red: 'bg-[var(--red50)] text-[var(--red700)]',
   gray: 'bg-[var(--surface-soft)] text-[var(--text-muted)]',
 } as const;
@@ -65,15 +66,15 @@ function canRevoke(role: V1TournamentStaffRole, target: V1TournamentStaffAssignm
 }
 
 /**
- * 경기장(필드) 안내 · 등록 · 목록 — #373.
+ * 구장 안내 · 등록 · 목록 — #373.
  *
- * "필드"는 경기가 실제로 열리는 코트·구장이다. 필드 담당자(FIELD_OPERATOR)는 담당 필드가
- * 있어야만 배정되는데(grant-staff-modal.tsx 의 requiresField), 필드를 등록할 화면이 어디에도
+ * 구장은 경기가 실제로 열리는 코트다. 구장 담당자(FIELD_OPERATOR)는 담당 구장이
+ * 있어야만 배정되는데(grant-staff-modal.tsx 의 requiresField), 구장을 등록할 화면이 어디에도
  * 없어 선택지가 늘 비어 있었고 배정을 끝낼 수 없었다. 백엔드 POST .../fields 는 이미 있다.
  *
  * 등록은 플랫폼 운영자만 통과한다(tournament-operations-fields.service.ts 의
  * authorizeFieldManagement → FIELD_MANAGEMENT_DENIED). 그래서 폼도 그 역할에만 열고,
- * 대회 디렉터에게는 목록과 "누구에게 요청해야 하는지"를 대신 보여준다 — 눌러 보고 403 을
+ * 대회 운영자에게는 목록과 "누구에게 요청해야 하는지"를 대신 보여준다 — 눌러 보고 403 을
  * 받는 버튼은 만들지 않는다.
  */
 function TournamentFieldsSection({
@@ -91,12 +92,70 @@ function TournamentFieldsSection({
   queryError?: string;
   onRetry: () => void;
 }) {
+  // 등록·수정은 canCreate(활성 플랫폼 운영자)만 누르고 이 사람은 게이트 면제라 오류를 그대로 그린다.
   const create = useV1CreateTournamentField(tournamentId);
+  const updateField = useV1UpdateTournamentField(tournamentId);
   const importPlaces = useV1ImportTournamentFieldPlaces(tournamentId);
   const [name, setName] = useState('');
+  const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const { confirm, ConfirmModal } = useConfirm();
+
+  const trimmedEditName = editingName.trim();
+  const isDuplicateEditName =
+    editingFieldId !== null &&
+    trimmedEditName.length > 0 &&
+    fields.some((f) => f.id !== editingFieldId && f.name.trim().toLowerCase() === trimmedEditName.toLowerCase());
+
+  function startEditField(field: V1TournamentField) {
+    setError(null);
+    setNotice(null);
+    setEditingFieldId(field.id);
+    setEditingName(field.name);
+  }
+
+  function handleRenameSubmit(e: React.FormEvent, field: V1TournamentField) {
+    e.preventDefault();
+    if (!trimmedEditName || isDuplicateEditName || updateField.isPending) return;
+    if (trimmedEditName === field.name.trim()) {
+      setEditingFieldId(null);
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    updateField.mutate(
+      { fieldId: field.id, expectedVersion: field.version ?? 0, name: trimmedEditName, syncAssignedFixtures: true },
+      {
+        onSuccess: (updated) => {
+          setEditingFieldId(null);
+          setNotice(`${updated.name} 구장 이름을 바꿨어요.`);
+        },
+        onError: (mutationError) => {
+          setError(extractOperatorErrorMessage(mutationError, '구장 이름을 바꾸지 못했어요.'));
+        },
+      },
+    );
+  }
+
+  function handleToggleFieldActive(field: V1TournamentField) {
+    if (updateField.isPending) return;
+    const nextActive = field.active === false;
+    setError(null);
+    setNotice(null);
+    updateField.mutate(
+      { fieldId: field.id, expectedVersion: field.version ?? 0, active: nextActive },
+      {
+        onSuccess: (updated) => {
+          setNotice(nextActive ? `${updated.name} 구장을 다시 사용해요.` : `${updated.name} 구장을 사용 안 함으로 바꿨어요.`);
+        },
+        onError: (mutationError) => {
+          setError(extractOperatorErrorMessage(mutationError, '구장 상태를 바꾸지 못했어요.'));
+        },
+      },
+    );
+  }
 
   const trimmedName = name.trim();
   // Match the server's trimmed/case-insensitive name check before submitting.
@@ -110,8 +169,8 @@ function TournamentFieldsSection({
     e.preventDefault();
     if (!canSubmit) return;
     const ok = await confirm({
-      title: `'${trimmedName}' 경기장을 등록할까요?`,
-      message: '등록한 경기장을 경기 설정과 스태프 배정에서 선택할 수 있어요.',
+      title: `'${trimmedName}' 구장을 등록할까요?`,
+      message: '등록한 구장을 경기 설정과 스태프 배정에서 선택할 수 있어요.',
       confirmLabel: '등록하기',
     });
     if (!ok) return;
@@ -130,10 +189,10 @@ function TournamentFieldsSection({
       {
         onSuccess: (field) => {
           setName('');
-          setNotice(`${field.name} 경기장을 등록했어요.`);
+          setNotice(`${field.name} 구장을 등록했어요.`);
         },
         onError: (mutationError) => {
-          setError(extractErrorMessage(mutationError, '경기장을 등록하지 못했어요.'));
+          setError(extractOperatorErrorMessage(mutationError, '구장을 등록하지 못했어요.'));
         },
       },
     );
@@ -142,57 +201,122 @@ function TournamentFieldsSection({
   return (
     <section
       aria-labelledby="tournament-fields-heading"
-      className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] px-4 py-4 flex flex-col gap-3"
+      className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] px-4 py-4 flex flex-col gap-3"
     >
       <div className="flex items-start gap-2">
-        <span className="text-blue-500 mt-0.5 shrink-0" aria-hidden="true">
+        <span className="text-[var(--blue500)] mt-0.5 shrink-0" aria-hidden="true">
           <MapPin size={18} />
         </span>
         <div className="min-w-0 flex-1">
-          <div role="heading" aria-level={2}><SectionTitle id="tournament-fields-heading" title="경기장(필드)" compact /></div>
+          <div role="heading" aria-level={2}><SectionTitle id="tournament-fields-heading" title="구장" compact /></div>
           <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)] mt-0.5">
-            경기 설정과 스태프 배정에서 같은 경기장을 선택해요. 기존 경기 장소도 이름별로 모을 수 있어요.
+            경기 설정과 스태프 배정에서 이 구장을 골라요.
           </p>
         </div>
       </div>
 
       {queryError ? <ErrorState compact message={queryError} onRetry={onRetry} /> : isPending ? (
-        <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)]">경기장을 불러오는 중이에요…</p>
+        <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)]">구장을 불러오는 중이에요…</p>
       ) : fields.length === 0 ? (
         <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)]">
-          아직 등록된 경기장이 없어요.{' '}
+          아직 등록된 구장이 없어요.{' '}
           {canCreate ? '아래에서 먼저 등록해 주세요.' : '플랫폼 운영자에게 등록을 요청해 주세요.'}
         </p>
       ) : (
-        <ul className="flex flex-wrap gap-2" role="list">
-          {fields.map((field) => (
-            <li
-              key={field.id}
-              className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-soft)] px-3 py-1 text-[length:var(--font-size-label)] text-[var(--text-body)]"
-            >
-              {field.name}
-              {field.active === false ? (
-                <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">사용 안 함</span>
-              ) : null}
-            </li>
-          ))}
+        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="list">
+          {fields.map((field) => {
+            const isEditing = canCreate && editingFieldId === field.id;
+              if (isEditing) {
+                return (
+                  <li key={field.id} className="w-full">
+                    <form onSubmit={(e) => handleRenameSubmit(e, field)} noValidate className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-2">
+                      <input
+                        type="text"
+                        aria-label={`${field.name} 새 이름`}
+                        value={editingName}
+                        onChange={(e) => setEditingName(e.target.value)}
+                        maxLength={120}
+                        disabled={updateField.isPending}
+                        className="min-h-[44px] min-w-[160px] flex-1 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 tm-field-text text-[var(--text-strong)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-[var(--blue500)]/20"
+                      />
+                      <AdminButton
+                        type="submit"
+                        variant="primary"
+                        size="sm"
+                        disabled={!trimmedEditName || isDuplicateEditName || updateField.isPending}
+                      >
+                        {updateField.isPending ? '저장 중…' : '저장'}
+                      </AdminButton>
+                      <AdminButton
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setEditingFieldId(null)}
+                        disabled={updateField.isPending}
+                      >
+                        취소
+                      </AdminButton>
+                    </form>
+                  </li>
+                );
+              }
+              return (
+                <li
+                  key={field.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-label)] text-[var(--text-body)]"
+                >
+                  <span className={field.active === false ? 'line-through text-[var(--text-muted)]' : 'font-medium text-[var(--text-strong)]'}>{field.name}</span>
+                  {field.active === false ? (
+                    <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">사용 안 함</span>
+                  ) : null}
+                  {canCreate ? (
+                    <span className="inline-flex items-center gap-1">
+                      <AdminButton
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`${field.name} 이름 변경`}
+                        onClick={() => startEditField(field)}
+                        disabled={updateField.isPending}
+                        className="text-[var(--blue700)]"
+                      >
+                        이름 변경
+                      </AdminButton>
+                      <AdminButton
+                        variant="ghost"
+                        size="sm"
+                        aria-label={field.active === false ? `${field.name} 다시 사용` : `${field.name} 사용 안 함`}
+                        onClick={() => handleToggleFieldActive(field)}
+                        disabled={updateField.isPending}
+                      >
+                        {field.active === false ? '다시 사용' : '사용 안 함'}
+                      </AdminButton>
+                    </span>
+                  ) : null}
+                </li>
+              );
+          })}
         </ul>
       )}
 
       {canCreate && !queryError && (
-        <button type="button" className="tm-btn tm-btn-md tm-btn-outline" disabled={isPending || importPlaces.isPending || create.isPending}
+        <AdminButton
+          variant="secondary"
+          size="md"
+          disabled={isPending || importPlaces.isPending || create.isPending}
           onClick={() => {
             setError(null); setNotice(null);
             importPlaces.mutate(undefined, {
               onSuccess: (result) => setNotice(`경기 장소 ${result.addedCount}개를 추가했어요. 이미 등록된 장소는 ${result.existingCount}개예요.${result.updatedCount > 0 ? ` 장소 정보 ${result.updatedCount}개를 갱신했어요.` : ''}`),
-              onError: (err) => setError(extractErrorMessage(err, '기존 경기 장소를 가져오지 못했어요.')),
+              onError: (err) => setError(extractOperatorErrorMessage(err, '기존 경기 장소를 가져오지 못했어요.')),
             });
-          }}>{importPlaces.isPending ? '경기 장소 가져오는 중…' : '기존 경기 장소 추가'}</button>
+          }}
+        >
+          {importPlaces.isPending ? '경기 장소 가져오는 중…' : '기존 경기 장소 추가'}
+        </AdminButton>
       )}
       {canCreate && !queryError && (
         <form onSubmit={handleSubmit} noValidate className="flex flex-col sm:flex-row gap-2">
           <label htmlFor="tournament-field-name" className="sr-only">
-            경기장 이름
+            구장 이름
           </label>
           <input
             id="tournament-field-name"
@@ -201,24 +325,19 @@ function TournamentFieldsSection({
             onChange={(e) => setName(e.target.value)}
             maxLength={120}
             disabled={create.isPending}
-            placeholder="예: A구장, 1번 코트"
+            placeholder="예: 구장 1, A구장"
             aria-invalid={isDuplicateName}
             aria-describedby={isDuplicateName ? 'tournament-field-name-duplicate' : undefined}
-            className="h-[44px] min-h-[44px] flex-none sm:flex-1 sm:min-w-0 px-3 text-base sm:text-sm bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
+            className="min-h-[44px] flex-none sm:flex-1 sm:min-w-0 px-3 text-[length:var(--font-size-input)] sm:text-[length:var(--font-size-body-sm)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20 transition-colors disabled:opacity-50"
           />
-          <button
+          <AdminButton
             type="submit"
+            variant="primary"
+            size="md"
             disabled={!canSubmit}
-            className={[
-              'h-[44px] px-4 rounded-xl text-sm font-semibold transition-colors shrink-0',
-              'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-              canSubmit
-                ? 'bg-[var(--button-fill-primary)] text-[var(--button-text-primary)] hover:bg-[var(--button-fill-primary-hover)]'
-                : 'bg-[var(--grey100)] text-[var(--text-caption)] cursor-not-allowed',
-            ].join(' ')}
           >
-            {create.isPending ? '등록 중…' : '경기장 추가'}
-          </button>
+            {create.isPending ? '등록 중…' : '구장 추가'}
+          </AdminButton>
         </form>
       )}
 
@@ -228,7 +347,7 @@ function TournamentFieldsSection({
           className="text-[length:var(--font-size-label)] text-[var(--red700)]"
           role="alert"
         >
-          이미 같은 이름의 경기장이 있어요. 등록된 경기장을 선택하거나 다른 이름을 써주세요.
+          이미 같은 이름의 구장이 있어요. 등록된 구장을 선택하거나 다른 이름을 써주세요.
         </p>
       )}
 
@@ -251,10 +370,11 @@ export function StaffClient({ tournamentId }: Props) {
   const role = useTournamentOpsRole();
   const staff = useV1TournamentStaffAssignments(tournamentId);
   const fields = useV1TournamentFields(tournamentId);
-  const tournament = useV1Tournament(tournamentId);
+  const tournament = useOperationsTournamentDetail(tournamentId);
   const grant = useV1GrantTournamentStaff(tournamentId);
   const revoke = useV1RevokeTournamentStaff(tournamentId);
-  const { toasts, showToast } = useAdminToast();
+  const { toasts, showToast, dismiss } = useAdminToast();
+  const [onlyActiveStaff, setOnlyActiveStaff] = useState(false);
 
   const [grantOpen, setGrantOpen] = useState(false);
   const [grantError, setGrantError] = useState<string | null>(null);
@@ -287,6 +407,8 @@ export function StaffClient({ tournamentId }: Props) {
   }, [fields.data?.items]);
 
   const items = staff.data?.items ?? [];
+  const hasInactiveStaff = items.some((assignment) => !isActive(assignment));
+  const visibleItems = onlyActiveStaff ? items.filter(isActive) : items;
 
   function handleGrantSubmit(payload: V1GrantTournamentStaffPayload) {
     setGrantError(null);
@@ -299,7 +421,8 @@ export function StaffClient({ tournamentId }: Props) {
         );
       },
       onError: (error) => {
-        setGrantError(extractErrorMessage(error, '스태프 배정에 실패했어요.'));
+        // 게이트 오류는 전역 안내 창이 설명한다 — 창 안에 같은 뜻을 한 번 더 그리지 않는다.
+        setGrantError(extractOperatorErrorMessageUnlessGated(error, '스태프 배정에 실패했어요.'));
       },
     });
   }
@@ -315,7 +438,7 @@ export function StaffClient({ tournamentId }: Props) {
           showToast('배정을 해제했어요.');
         },
         onError: (error) => {
-          setRevokeError(extractErrorMessage(error, '배정 해제에 실패했어요.'));
+          setRevokeError(extractOperatorErrorMessageUnlessGated(error, '배정 해제에 실패했어요.'));
         },
       },
     );
@@ -325,21 +448,20 @@ export function StaffClient({ tournamentId }: Props) {
     <div className="tm-content-enter flex flex-col gap-5">
       <OpsPageHeader
         tournamentTitle={tournament.data?.title}
-        title="스태프"
-        description="대회 운영을 도와주는 스태프의 배정 현황이에요."
+        title="스태프·구장"
         action={
           canManage ? (
-            <button
-              type="button"
+            <AdminButton
+              variant="primary"
+              size="md"
               onClick={() => {
                 setGrantError(null);
                 setGrantOpen(true);
               }}
-              className="flex items-center gap-2 h-[44px] px-4 rounded-xl bg-[var(--button-fill-primary)] hover:bg-[var(--button-fill-primary-hover)] text-[var(--button-text-primary)] text-[length:var(--font-size-body-sm)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 shrink-0"
+              icon={<UserPlus size={16} aria-hidden="true" />}
             >
-              <UserPlus size={16} aria-hidden="true" />
               스태프 배정
-            </button>
+            </AdminButton>
           ) : null
         }
       />
@@ -363,32 +485,36 @@ export function StaffClient({ tournamentId }: Props) {
           </div>
         </>
       ) : staff.isError ? (
-        <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] py-10 px-4 flex flex-col items-center gap-3 text-center">
-          <p className="text-sm text-[var(--red700)] font-medium">
-            {extractErrorMessage(staff.error, '스태프 목록을 불러오지 못했어요.')}
-          </p>
-          <button
-            type="button"
-            onClick={() => void staff.refetch()}
-            className="text-sm text-[var(--blue700)] hover:bg-[var(--blue50)] underline underline-offset-2 min-h-[44px] px-3 rounded transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-          >
-            다시 시도하기
-          </button>
-        </div>
+        <ErrorState message={extractOperatorErrorMessage(staff.error, '스태프 목록을 불러오지 못했어요.')} onRetry={() => void staff.refetch()} />
       ) : items.length === 0 ? (
         <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
-          <AdminEmpty title="배정된 스태프가 없어요" description="스태프를 배정해 대회 운영을 나눠 맡겨보세요." />
+          <AdminEmpty title="배정된 스태프가 없어요" />
         </div>
       ) : (
         <>
+          {hasInactiveStaff ? (
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                표시 {visibleItems.length}명 / 전체 {items.length}명
+              </p>
+              <AdminButton
+                variant={onlyActiveStaff ? 'accent' : 'secondary'}
+                size="sm"
+                aria-pressed={onlyActiveStaff}
+                onClick={() => setOnlyActiveStaff((prev) => !prev)}
+              >
+                활성만 보기
+              </AdminButton>
+            </div>
+          ) : null}
           {/* ── 데스크톱 표 (lg+) ────────────────────────────────────── */}
-          <div className="hidden lg:block bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+          <div className="hidden lg:block bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-max min-w-full text-sm text-[var(--text-body)]">
-                <thead className="sticky top-0 bg-[var(--surface-soft)] border-b border-[var(--border)]">
+              <table className="w-max min-w-full text-[length:var(--font-size-body-sm)] text-[var(--text-body)]">
+                <thead className="sticky top-0 bg-[var(--card-surface)] border-b border-[var(--list-row-border)]">
                   <tr>
                     <th scope="col" className="px-4 py-3 text-left font-semibold text-[var(--text-muted)] text-[length:var(--font-size-caption)]">
-                      역할
+                      스태프 · 역할
                     </th>
                     <th scope="col" className="px-4 py-3 text-left font-semibold text-[var(--text-muted)] text-[length:var(--font-size-caption)]">
                       담당 범위
@@ -404,8 +530,8 @@ export function StaffClient({ tournamentId }: Props) {
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[var(--border)]">
-                  {items.map((assignment) => {
+                <tbody className="divide-y divide-[var(--list-row-border)]">
+                  {visibleItems.map((assignment) => {
                     const status = assignmentStatusLabel(assignment);
                     return (
                       <tr key={assignment.id}>
@@ -421,7 +547,7 @@ export function StaffClient({ tournamentId }: Props) {
                         </td>
                         <td className="px-4 py-3 align-middle">
                           {assignment.fieldId
-                            ? fieldNameById.get(assignment.fieldId) ?? '필드'
+                            ? fieldNameById.get(assignment.fieldId) ?? '구장'
                             : assignment.fixtureIds.length > 0
                               ? `경기 ${assignment.fixtureIds.length}건`
                               : '대회 전체'}
@@ -441,16 +567,17 @@ export function StaffClient({ tournamentId }: Props) {
                         </td>
                         <td className="px-4 py-3 text-right align-middle">
                           {canRevoke(role, assignment) && (
-                            <button
-                              type="button"
+                            <AdminButton
+                              variant="ghost"
+                              size="sm"
                               onClick={() => {
                                 setRevokeError(null);
                                 setRevokeTarget(assignment);
                               }}
-                              className="inline-flex items-center justify-center min-h-[44px] px-3 text-sm text-[var(--red700)] font-semibold focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
+                              className="text-[var(--red700)] hover:bg-[var(--red50)]"
                             >
                               해제
-                            </button>
+                            </AdminButton>
                           )}
                         </td>
                       </tr>
@@ -463,12 +590,12 @@ export function StaffClient({ tournamentId }: Props) {
 
           {/* ── 모바일/태블릿 카드 목록 (<lg) ───────────────────────────── */}
           <ul className="lg:hidden flex flex-col gap-2" role="list">
-            {items.map((assignment) => {
+            {visibleItems.map((assignment) => {
               const status = assignmentStatusLabel(assignment);
               return (
                 <li
                   key={assignment.id}
-                  className="bg-[var(--card-surface)] rounded-xl border border-[var(--border)] px-4 py-3"
+                  className="bg-[var(--card-surface)] rounded-xl border border-[var(--list-row-border)] px-4 py-3"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -491,23 +618,24 @@ export function StaffClient({ tournamentId }: Props) {
                   </div>
                   <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mt-1">
                     {assignment.fieldId
-                      ? fieldNameById.get(assignment.fieldId) ?? '필드'
+                      ? fieldNameById.get(assignment.fieldId) ?? '구장'
                       : assignment.fixtureIds.length > 0
                         ? `경기 ${assignment.fixtureIds.length}건`
                         : '대회 전체'}
                     {assignment.expiresAt ? ` · ${formatAdminDateTime(assignment.expiresAt)}까지` : ''}
                   </p>
                   {canRevoke(role, assignment) && (
-                    <button
-                      type="button"
+                    <AdminButton
+                      variant="ghost"
+                      size="sm"
                       onClick={() => {
                         setRevokeError(null);
                         setRevokeTarget(assignment);
                       }}
-                      className="mt-2 min-h-[44px] px-3 text-sm text-[var(--red700)] font-semibold border-t border-[var(--border)] pt-2 w-full text-left focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
+                      className="mt-2 w-full justify-start border-t border-[var(--border)] pt-2 text-[var(--red700)] hover:bg-[var(--red50)]"
                     >
                       배정 해제
-                    </button>
+                    </AdminButton>
                   )}
                 </li>
               );
@@ -521,7 +649,7 @@ export function StaffClient({ tournamentId }: Props) {
         fields={fields.isError ? [] : fields.data?.items ?? []}
         isPending={fields.isPending}
         canCreate={role === 'PLATFORM_OPS'}
-        queryError={fields.isError ? extractErrorMessage(fields.error, '경기장 목록을 불러오지 못했어요.') : undefined}
+        queryError={fields.isError ? extractOperatorErrorMessage(fields.error, '구장 목록을 불러오지 못했어요.') : undefined}
         onRetry={() => void fields.refetch()}
       />
 
@@ -534,6 +662,7 @@ export function StaffClient({ tournamentId }: Props) {
           roleOptions={grantableRoles}
           tournamentKind={tournament.data?.kind}
           fields={fields.data?.items ?? []}
+          canCreateField={role === 'PLATFORM_OPS'}
           pending={grant.isPending}
           errorMessage={grantError}
         />
@@ -552,7 +681,7 @@ export function StaffClient({ tournamentId }: Props) {
         errorMessage={revokeError}
       />
 
-      <AdminToasts toasts={toasts} />
+      <AdminToasts toasts={toasts} onDismiss={dismiss} />
     </div>
   );
 }

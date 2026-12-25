@@ -10,6 +10,8 @@ import { ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getLoggerToken } from 'nestjs-pino';
 import { ChatService } from '../chat/chat.service';
+import { ShareCardOverlay } from '../chat/share-cards/share-card.overlay';
+import { ShareCardResolver } from '../chat/share-cards/share-card.resolve';
 import { NotificationsService } from '../notifications/notifications.service';
 import { WebPushService } from '../notifications/web-push.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -52,7 +54,9 @@ function teamRow(overrides: Record<string, unknown> = {}) {
     memberCount: 5,
     managerCount: 1,
     membersVisible: true,
+    recordsVisible: true,
     ownerUserId: owner.id,
+    createdAt: new Date('2026-05-01T00:00:00.000Z'),
     updatedAt: new Date('2026-06-01T00:00:00.000Z'),
     deletedAt: null,
     ...overrides,
@@ -123,10 +127,11 @@ describe('TeamsService', () => {
   let prisma: {
     v1Team: { findFirst: jest.Mock; findMany: jest.Mock; count: jest.Mock; groupBy: jest.Mock; update: jest.Mock; create: jest.Mock; updateMany: jest.Mock; findUniqueOrThrow: jest.Mock };
     v1TeamProfile: { upsert: jest.Mock };
+    v1TeamRecruitment: { updateMany: jest.Mock };
     v1TeamContactBlock: { findMany: jest.Mock };
     v1TeamMatch: { findFirst: jest.Mock };
     v1TeamMembership: { findFirst: jest.Mock; findMany: jest.Mock; update: jest.Mock; create: jest.Mock; upsert: jest.Mock; findUnique: jest.Mock; findUniqueOrThrow: jest.Mock; updateMany: jest.Mock; count: jest.Mock };
-    v1TeamJoinApplication: { findFirst: jest.Mock; findMany: jest.Mock; update: jest.Mock; create: jest.Mock };
+    v1TeamJoinApplication: { findFirst: jest.Mock; findMany: jest.Mock; update: jest.Mock; create: jest.Mock; count: jest.Mock };
     v1TeamInvitation: { findUnique: jest.Mock; findFirst: jest.Mock; findMany: jest.Mock; create: jest.Mock; update: jest.Mock; updateMany: jest.Mock; findUniqueOrThrow: jest.Mock };
     v1User: { findUnique: jest.Mock };
     v1StatusChangeLog: { create: jest.Mock; createMany: jest.Mock; findMany: jest.Mock };
@@ -136,9 +141,10 @@ describe('TeamsService', () => {
     $executeRaw: jest.Mock;
     v1Sport: { findFirst: jest.Mock };
     v1Region: { findFirst: jest.Mock };
-    v1ChatRoom: { findUnique: jest.Mock; update: jest.Mock; create: jest.Mock; upsert: jest.Mock };
+    v1ChatRoom: { findUnique: jest.Mock; update: jest.Mock; updateMany: jest.Mock; create: jest.Mock; upsert: jest.Mock };
     v1ChatRoomParticipant: { findUnique: jest.Mock; findMany: jest.Mock; update: jest.Mock; updateMany: jest.Mock; create: jest.Mock; upsert: jest.Mock };
     v1ChatMessage: { create: jest.Mock };
+    v1Notification: { updateMany: jest.Mock };
     v1PostEventReview: { findMany: jest.Mock };
     $transaction: jest.Mock;
     $queryRaw: jest.Mock;
@@ -158,6 +164,7 @@ describe('TeamsService', () => {
     prisma = {
       v1Team: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(1), groupBy: jest.fn().mockResolvedValue([{ sportId: 'sport-1', _count: { _all: 1 } }]), update: jest.fn(), create: jest.fn(), updateMany: jest.fn(), findUniqueOrThrow: jest.fn() },
       v1TeamProfile: { upsert: jest.fn() },
+      v1TeamRecruitment: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       v1TeamContactBlock: { findMany: jest.fn().mockResolvedValue([]) },
       v1TeamMatch: { findFirst: jest.fn().mockResolvedValue(null) },
       v1TeamMembership: {
@@ -176,6 +183,7 @@ describe('TeamsService', () => {
         findMany: jest.fn(),
         update: jest.fn(),
         create: jest.fn(),
+        count: jest.fn().mockResolvedValue(0),
       },
       v1TeamInvitation: {
         findUnique: jest.fn(),
@@ -192,9 +200,10 @@ describe('TeamsService', () => {
       $executeRaw: jest.fn().mockResolvedValue(1),
       v1Sport: { findFirst: jest.fn() },
       v1Region: { findFirst: jest.fn() },
-      v1ChatRoom: { findUnique: jest.fn(), update: jest.fn(), create: jest.fn(), upsert: jest.fn() },
+      v1ChatRoom: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 1 }), create: jest.fn(), upsert: jest.fn() },
       v1ChatRoomParticipant: { findUnique: jest.fn(), findMany: jest.fn().mockResolvedValue([]), update: jest.fn(), updateMany: jest.fn(), create: jest.fn(), upsert: jest.fn() },
       v1ChatMessage: { create: jest.fn() },
+      v1Notification: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       v1PostEventReview: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn(),
       $queryRaw: jest.fn(),
@@ -236,6 +245,8 @@ describe('TeamsService', () => {
         { provide: NotificationsService, useValue: notifications },
         // 입장·퇴장 줄은 실제 ChatService 가 저장·전달한다 — 실시간 게이트웨이만 바꿔 끼운다.
         ChatService,
+        ShareCardResolver,
+        ShareCardOverlay,
         { provide: RealtimeGateway, useValue: realtime },
         { provide: WebPushService, useValue: { sendToUser: jest.fn() } },
         { provide: getLoggerToken(ChatService.name), useValue: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() } },
@@ -404,6 +415,89 @@ describe('TeamsService', () => {
     });
   });
 
+  describe('기록 공개(recordsVisibilityEnabled)', () => {
+    const updatePayload = (extra: Record<string, unknown>) => ({
+      version: new Date('2026-06-01T00:00:00.000Z').toISOString(),
+      sportId: 'sport-1',
+      regionId: 'region-seoul',
+      name: '테스트팀',
+      logoUrl: null,
+      coverImageUrl: null,
+      introduction: null,
+      activityAreaText: null,
+      activityDays: [],
+      activityFrequency: null,
+      activityTimeSlots: [],
+      activityTypes: [],
+      activityMemo: null,
+      skillLevelText: null,
+      minLevelCode: null,
+      maxLevelCode: null,
+      genderRule: null,
+      joinPolicy: 'approval_required' as const,
+      memberGoalCount: null,
+      ...extra,
+    });
+    const arrangeUpdate = (recordsVisible: boolean) => {
+      prisma.v1Team.findFirst.mockResolvedValueOnce({
+        ...teamRow({ updatedAt: new Date('2026-06-01T00:00:00.000Z'), recordsVisible }),
+        memberships: [membershipRow({ role: 'owner', userId: owner.id })],
+      });
+      prisma.v1Sport.findFirst.mockResolvedValueOnce({ id: 'sport-1' });
+      prisma.v1Region.findFirst.mockResolvedValueOnce({ id: 'region-seoul' });
+      prisma.v1Team.update.mockResolvedValueOnce({ ...teamRow({ updatedAt: new Date('2026-06-02T00:00:00.000Z'), recordsVisible: !recordsVisible }) });
+      prisma.v1TeamProfile.upsert.mockResolvedValueOnce({ teamId: 'team-1' });
+    };
+
+    it('홈구장: 장소 칸을 안 보낸 저장은 건드리지 않고, 이름이 null 이면 비운다', async () => {
+      const savedProfile = async (extra: Record<string, unknown>) => {
+        arrangeUpdate(true);
+        await service.update(owner, 'team-1', updatePayload(extra));
+        return prisma.v1TeamProfile.upsert.mock.calls.at(-1)![0].update;
+      };
+
+      expect(await savedProfile({})).not.toHaveProperty('placeName');
+      expect(await savedProfile({ placeName: null })).toMatchObject({ placeName: null, placeLatitude: null });
+      expect(await savedProfile({ placeName: ' 동네 운동장 ' })).toMatchObject({ placeName: '동네 운동장', placeProvider: null });
+    });
+
+    it('끄면 recordsVisible=false로 저장하고 변경 이력을 남긴다', async () => {
+      arrangeUpdate(true);
+      prisma.v1Team.update.mockReset();
+      prisma.v1Team.update.mockResolvedValueOnce({ ...teamRow({ updatedAt: new Date('2026-06-02T00:00:00.000Z'), recordsVisible: false }) });
+
+      const result = await service.update(owner, 'team-1', updatePayload({ recordsVisibilityEnabled: false }));
+
+      expect(result.recordsVisibilityEnabled).toBe(false);
+      expect(prisma.v1Team.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ recordsVisible: false }) }),
+      );
+      expect(prisma.v1StatusChangeLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          targetType: 'team',
+          targetId: 'team-1',
+          fromStatus: 'records_visible',
+          toStatus: 'records_hidden',
+          reason: 'records_visibility_changed_by_owner',
+        }),
+      });
+    });
+
+    it('필드를 보내지 않으면 지금 값을 그대로 두고 이력도 남기지 않는다', async () => {
+      arrangeUpdate(false);
+      prisma.v1Team.update.mockReset();
+      prisma.v1Team.update.mockResolvedValueOnce({ ...teamRow({ updatedAt: new Date('2026-06-02T00:00:00.000Z'), recordsVisible: false }) });
+      prisma.v1StatusChangeLog.create.mockClear();
+
+      await service.update(owner, 'team-1', updatePayload({}));
+
+      expect(prisma.v1Team.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ recordsVisible: false }) }),
+      );
+      expect(prisma.v1StatusChangeLog.create).not.toHaveBeenCalled();
+    });
+  });
+
   describe('팀 이름 중복 (H2)', () => {
     const DAY = 24 * 60 * 60 * 1000;
     const daysAgo = (days: number) => new Date(Date.now() - days * DAY);
@@ -533,6 +627,115 @@ describe('TeamsService', () => {
       await expect(service.nameAvailability(owner, { name: 'FC 서울', sportId: 'sport-1', regionId: 'region-mapo' })).resolves.toEqual({ available: false });
       await expect(service.nameAvailability(owner, { name: 'FC 서울', sportId: 'sport-1', regionId: 'region-gangnam' })).resolves.toEqual({ available: true });
       await expect(service.nameAvailability(owner, { name: 'FC 강남', sportId: 'sport-1', regionId: 'region-gangnam', excludeTeamId: 'team-b' })).resolves.toEqual({ available: true });
+    });
+  });
+
+  describe('list — 사이트맵 갱신 시각', () => {
+    const listRow = (id: string, updatedAt: Date) => ({
+      ...teamRow({ id, updatedAt }),
+      sport: { id: 'sport-1', name: 'Futsal' },
+      region: null,
+      profile: null,
+      memberships: [],
+      joinApplications: [],
+      trustScore: null,
+      ownerUser: { id: owner.id, profile: { nickname: 'owner-nick', displayName: '오너', profileImageUrl: null } },
+    });
+
+    it('팀마다 자기 행의 updatedAt 을 ISO 문자열로 낸다', async () => {
+      prisma.v1Team.findMany.mockResolvedValueOnce([
+        listRow('team-a', new Date('2026-07-02T03:04:05.000Z')),
+        listRow('team-b', new Date('2026-09-10T11:12:13.000Z')),
+      ]);
+
+      const result = await service.list(null, {});
+
+      expect(result.items.map(({ id, updatedAt }) => [id, updatedAt])).toEqual([
+        ['team-a', '2026-07-02T03:04:05.000Z'],
+        ['team-b', '2026-09-10T11:12:13.000Z'],
+      ]);
+    });
+  });
+
+  describe('팀원 모집 — 목록 항목·종목 변경', () => {
+    const recruitingRow = (overrides: Record<string, unknown>, recruitment: Record<string, unknown> | null) => ({
+      ...teamRow(overrides),
+      sport: { id: 'sport-1', name: 'Futsal' },
+      region: null,
+      profile: { memberGoalCount: 10 },
+      memberships: [],
+      joinApplications: [],
+      trustScore: null,
+      ownerUser: { id: owner.id, profile: { nickname: 'owner-nick', displayName: '오너', profileImageUrl: null } },
+      recruitment,
+    });
+    const openRecruitment = {
+      positions: ['ALA', 'PIVO'],
+      ageGroups: ['20s'],
+      message: '주말 아침 풋살',
+      startedAt: new Date('2026-01-01T00:00:00.000Z'),
+      endsAt: new Date('2099-01-31T00:00:00.000Z'),
+      closedAt: null,
+    };
+
+    it('모집 중이면 포지션·나이대·문구·기간을 싣고, 정원이 찼거나 끈 모집·시작 전 모집은 null 이다', async () => {
+      prisma.v1Team.findMany.mockResolvedValueOnce([
+        recruitingRow({ id: 'open' }, openRecruitment),
+        recruitingRow({ id: 'full', memberCount: 10 }, openRecruitment),
+        recruitingRow({ id: 'off' }, { ...openRecruitment, closedAt: new Date('2026-06-01T00:00:00.000Z') }),
+        recruitingRow({ id: 'later' }, { ...openRecruitment, startedAt: new Date('2099-01-01T00:00:00.000Z') }),
+        recruitingRow({ id: 'none' }, null),
+      ]);
+
+      const result = await service.list(null, {});
+
+      expect(result.items.map(({ id, recruitment }) => [id, recruitment])).toEqual([
+        [
+          'open',
+          { positions: ['ALA', 'PIVO'], ageGroups: ['20s'], message: '주말 아침 풋살', startedAt: '2026-01-01T00:00:00.000Z', endsAt: '2099-01-31T00:00:00.000Z' },
+        ],
+        ['full', null],
+        ['off', null],
+        ['later', null],
+        ['none', null],
+      ]);
+    });
+
+    function updateDto(sportId: string) {
+      return {
+        version: '2026-06-01T00:00:00.000Z',
+        sportId,
+        regionId: 'region-seoul',
+        name: '테스트팀',
+        joinPolicy: 'approval_required' as const,
+        memberGoalCount: null,
+        membersVisibilityEnabled: true,
+      };
+    }
+
+    it.each([
+      ['종목을 바꾸면 켜 둔 모집을 끝낸다(구하던 포지션 코드가 새 종목에 없다)', 'sport-2', true],
+      ['종목이 그대로면 모집을 건드리지 않는다', 'sport-1', false],
+    ])('%s', async (_, nextSportId, closes) => {
+      prisma.v1Team.findFirst.mockResolvedValueOnce({
+        ...teamRow({ sportId: 'sport-1', regionId: 'region-seoul' }),
+        memberships: [membershipRow({ role: 'owner', userId: owner.id })],
+      });
+      prisma.v1Sport.findFirst.mockResolvedValueOnce({ id: nextSportId });
+      prisma.v1Region.findFirst.mockResolvedValueOnce({ id: 'region-seoul' });
+      prisma.v1Team.update.mockResolvedValueOnce(teamRow({ updatedAt: new Date('2026-06-02T00:00:00.000Z') }));
+      prisma.v1TeamProfile.upsert.mockResolvedValueOnce({ teamId: 'team-1' });
+
+      await service.update(owner, 'team-1', updateDto(nextSportId));
+
+      if (closes) {
+        expect(prisma.v1TeamRecruitment.updateMany).toHaveBeenCalledWith({
+          where: { teamId: 'team-1', closedAt: null },
+          data: { closedAt: expect.any(Date), closedReason: 'sport_changed' },
+        });
+      } else {
+        expect(prisma.v1TeamRecruitment.updateMany).not.toHaveBeenCalled();
+      }
     });
   });
 
@@ -687,6 +890,197 @@ describe('TeamsService', () => {
       expect(prisma.v1Team.findMany.mock.calls.at(-1)[0].orderBy).toEqual(expected);
     });
 
+    // 활동 많은순에 지역 우선을 얹는다 — 내 지역 팀이 앞 무리, 나머지는 그 뒤. 걸러 내지는 않는다.
+    describe('활동 많은순 — preferRegionId', () => {
+      const SEOUL = 'region-seoul';
+      // 순서를 정하는 첫 조회(select)와 페이지 본문을 읽는 둘째 조회(where.id.in)를 구분해 답한다.
+      const ordering = [
+        { id: 'seoul-gangnam', createdAt: new Date('2026-03-01T00:00:00Z'), regionId: 'region-gangnam', region: { parentId: SEOUL } },
+        { id: 'seoul-province', createdAt: new Date('2026-02-01T00:00:00Z'), regionId: SEOUL, region: { parentId: null } },
+        { id: 'busan-hot', createdAt: new Date('2026-01-01T00:00:00Z'), regionId: 'region-busan-haeundae', region: { parentId: 'region-busan' } },
+        { id: 'gyeonggi', createdAt: new Date('2026-04-01T00:00:00Z'), regionId: 'region-suwon', region: { parentId: 'region-gyeonggi' } },
+      ];
+      const hosted = [
+        { hostTeamId: 'busan-hot', _count: { _all: 9 } },
+        { hostTeamId: 'gyeonggi', _count: { _all: 5 } },
+        { hostTeamId: 'seoul-gangnam', _count: { _all: 2 } },
+      ];
+
+      beforeEach(() => {
+        (prisma.v1TeamMatch as unknown as { groupBy: jest.Mock }).groupBy = jest.fn().mockResolvedValue(hosted);
+        prisma.v1Team.findMany.mockImplementation(async (args: { select?: unknown; where: { id?: { in: string[] } } }) =>
+          args.select
+            ? [...ordering]
+            : (args.where.id?.in ?? []).map((id) => ({
+                ...teamRow({ id }),
+                name: id,
+                sport: { id: 'sport-1', name: 'Futsal' },
+                region: null,
+                profile: null,
+                memberships: [],
+                joinApplications: [],
+                trustScore: null,
+                ownerUser: { id: owner.id, profile: { nickname: 'owner-nick', displayName: '오너', profileImageUrl: null } },
+              })));
+      });
+
+      const ids = async (query: Parameters<TeamsService['list']>[1]) => (await service.list(null, { sort: 'activity', ...query })).items.map((item) => item.id);
+
+      it('지역을 주지 않으면 지역과 무관하게 활동순이다', async () => {
+        expect(await ids({})).toEqual(['busan-hot', 'gyeonggi', 'seoul-gangnam', 'seoul-province']);
+      });
+
+      it('시/도를 주면 그 지역(하위 구/군 포함) 팀이 앞 무리가 되고, 각 무리 안에서는 활동순이다', async () => {
+        // 앞 무리: 강남(2건) → 서울 전체(0건). 뒤 무리: 부산(9건) → 경기(5건) — 활동이 더 많아도 내 지역 팀 뒤다.
+        expect(await ids({ preferRegionId: SEOUL })).toEqual(['seoul-gangnam', 'seoul-province', 'busan-hot', 'gyeonggi']);
+      });
+
+      it('어느 팀과도 맞지 않는 지역이면 순서를 바꾸지 않고, 팀을 걸러 내지도 않는다', async () => {
+        expect(await ids({ preferRegionId: 'region-none' })).toEqual(['busan-hot', 'gyeonggi', 'seoul-gangnam', 'seoul-province']);
+      });
+
+      it('빈 문자열은 지역을 주지 않은 것과 같다', async () => {
+        expect(await ids({ preferRegionId: '' })).toEqual(['busan-hot', 'gyeonggi', 'seoul-gangnam', 'seoul-province']);
+      });
+
+      it('더 보기로 이어 읽어도 같은 순서에서 겹치거나 빠지지 않는다', async () => {
+        const first = await service.list(null, { sort: 'activity', preferRegionId: SEOUL, limit: 3 });
+        expect(first.items.map((item) => item.id)).toEqual(['seoul-gangnam', 'seoul-province', 'busan-hot']);
+        expect(first.pageInfo).toMatchObject({ hasNext: true, nextCursor: 'busan-hot' });
+
+        const next = await service.list(null, { sort: 'activity', preferRegionId: SEOUL, limit: 3, cursor: first.pageInfo.nextCursor ?? undefined });
+        expect(next.items.map((item) => item.id)).toEqual(['gyeonggi']);
+        expect(next.pageInfo.hasNext).toBe(false);
+      });
+
+      it('활동순이 아닌 정렬에서는 무시한다', async () => {
+        prisma.v1Team.findMany.mockResolvedValue([]);
+        await service.list(null, { sort: 'latest', preferRegionId: SEOUL });
+
+        const args = prisma.v1Team.findMany.mock.calls.at(-1)[0];
+        expect(args.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
+        expect(JSON.stringify(args.where)).not.toContain(SEOUL);
+      });
+    });
+
+    // 목록 카드는 팀원 중 "나" 의 멤버십만 쓴다. 상세용 include(활성 팀원 전원 + 프로필)로 읽던 때와 응답이 같아야 한다.
+    describe('목록 전용 include — 내 멤버십만 읽어도 응답이 같다', () => {
+      const profileOf = (nickname: string) => ({ profile: { nickname, displayName: null, profileImageUrl: null } });
+      const stored = [
+        {
+          ...teamRow({ id: 'team-a', memberCount: 3 }),
+          sport: { id: 'sport-1', name: 'Futsal', code: 'futsal' },
+          region: null,
+          profile: { memberGoalCount: 3, description: '소개', activityDays: [], activityTimeSlots: [], activityTypes: [] },
+          trustScore: null,
+          ownerUser: { id: owner.id, ...profileOf('owner-nick') },
+          recruitment: null,
+          allMemberships: [
+            membershipRow({ id: 'a-owner', teamId: 'team-a', userId: owner.id, role: 'owner' }),
+            membershipRow({ id: 'a-manager', teamId: 'team-a', userId: manager.id, role: 'manager' }),
+            membershipRow({ id: 'a-left', teamId: 'team-a', userId: member.id, role: 'member', status: 'left' }),
+          ],
+          allJoinApplications: [{ id: 'a-app', teamId: 'team-a', applicantUserId: member.id, status: 'requested', createdAt: new Date('2026-06-02T00:00:00.000Z') }],
+        },
+        {
+          ...teamRow({ id: 'team-b', memberCount: 2, joinPolicy: 'approval_required' }),
+          sport: { id: 'sport-1', name: 'Futsal', code: 'futsal' },
+          region: null,
+          profile: null,
+          trustScore: null,
+          ownerUser: { id: manager.id, ...profileOf('manager-nick') },
+          recruitment: null,
+          allMemberships: [
+            membershipRow({ id: 'b-owner', teamId: 'team-b', userId: manager.id, role: 'owner' }),
+            membershipRow({ id: 'b-removed', teamId: 'team-b', userId: owner.id, role: 'member', status: 'removed' }),
+          ],
+          allJoinApplications: [
+            { id: 'b-old', teamId: 'team-b', applicantUserId: owner.id, status: 'approved', createdAt: new Date('2026-05-01T00:00:00.000Z') },
+            { id: 'b-new', teamId: 'team-b', applicantUserId: owner.id, status: 'rejected', createdAt: new Date('2026-06-01T00:00:00.000Z') },
+          ],
+        },
+        {
+          ...teamRow({ id: 'team-c', memberCount: 1, joinPolicy: 'closed' }),
+          sport: { id: 'sport-1', name: 'Futsal', code: 'futsal' },
+          region: null,
+          profile: null,
+          trustScore: null,
+          ownerUser: { id: member.id, ...profileOf('member-nick') },
+          recruitment: null,
+          allMemberships: [membershipRow({ id: 'c-owner', teamId: 'team-c', userId: member.id, role: 'owner' })],
+          allJoinApplications: [],
+        },
+      ];
+
+      // Applies the include's memberships/joinApplications filters the way Prisma would.
+      const matches = (row: Record<string, any>, where: Record<string, any>): boolean =>
+        where.OR ? where.OR.some((clause: Record<string, any>) => matches(row, clause)) : Object.entries(where).every(([key, value]) => row[key] === value);
+      function serveTeams() {
+        prisma.v1Team.findMany.mockImplementation(async (args: any) => {
+          const ids: string[] | undefined = args.where?.id?.in;
+          return stored
+            .filter((team) => !ids || ids.includes(team.id))
+            .map(({ allMemberships, allJoinApplications, ...team }) => {
+              const row: Record<string, unknown> = { ...team };
+              const memberships = args.include.memberships;
+              if (memberships) {
+                row.memberships = allMemberships
+                  .filter((membership) => matches(membership, memberships.where))
+                  .map((membership) => {
+                    if (memberships.select) return Object.fromEntries(Object.keys(memberships.select).map((key) => [key, (membership as any)[key]]));
+                    const user = stored.find((t) => t.ownerUser.id === membership.userId)?.ownerUser;
+                    return { ...membership, user: { profile: user?.profile ?? null } };
+                  });
+              }
+              const applications = args.include.joinApplications;
+              if (applications) {
+                row.joinApplications = allJoinApplications
+                  .filter((application) => matches(application, applications.where))
+                  .sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime())
+                  .slice(0, applications.take);
+              }
+              return row;
+            });
+        });
+      }
+
+      const viewers = [['비로그인', null], ['팀장', owner], ['매니저', manager], ['나간 팀원·신청자', member]] as const;
+
+      it.each(viewers)('%s: 목록·순서 지정 목록 응답이 상세 include 로 읽던 때와 같다', async (_, viewer) => {
+        serveTeams();
+        const listInclude = jest.spyOn(service as any, 'teamListInclude');
+        const fresh = { list: await service.list(viewer, {}), ordered: await service.listItemsInOrder(viewer, ['team-c', 'team-a', 'team-b']) };
+
+        listInclude.mockImplementation((user: any) => (service as any).teamInclude(user));
+        const legacy = { list: await service.list(viewer, {}), ordered: await service.listItemsInOrder(viewer, ['team-c', 'team-a', 'team-b']) };
+        listInclude.mockRestore();
+
+        expect(fresh).toEqual(legacy);
+        expect(fresh.list.items.map((item) => [item.id, item.viewerRole, item.viewerJoinState])).toEqual(
+          viewer === null
+            ? [['team-a', 'none', 'none'], ['team-b', 'none', 'none'], ['team-c', 'none', 'none']]
+            : viewer === owner
+              ? [['team-a', 'owner', 'member'], ['team-b', 'none', 'rejected'], ['team-c', 'none', 'none']]
+              : viewer === manager
+                ? [['team-a', 'manager', 'member'], ['team-b', 'owner', 'member'], ['team-c', 'none', 'none']]
+                : [['team-a', 'none', 'requested'], ['team-b', 'none', 'none'], ['team-c', 'owner', 'member']],
+        );
+      });
+
+      it('로그인하면 내 멤버십 행만, 비로그인이면 멤버십을 아예 읽지 않는다 — 팀원 프로필은 싣지 않는다', async () => {
+        serveTeams();
+
+        await service.list(member, {});
+        expect(prisma.v1Team.findMany.mock.calls.at(-1)[0].include.memberships).toEqual({
+          where: { userId: member.id },
+          select: { id: true, userId: true, role: true, status: true },
+        });
+
+        await service.list(null, {});
+        expect(prisma.v1Team.findMany.mock.calls.at(-1)[0].include.memberships).toBe(false);
+      });
+    });
+
     it('includes the owner in each list item', async () => {
       prisma.v1Team.findMany.mockResolvedValueOnce([
         {
@@ -834,6 +1228,36 @@ describe('TeamsService', () => {
       expect(result.items).toHaveLength(1);
       expect(result.items[0].trust).toEqual({ trustState: 'none', score: null });
     });
+
+    it('returns each team\'s stored genderRule as-is, null when it was never set', async () => {
+      const row = (id: string, profile: { genderRule: string | null } | null) => ({
+        ...membershipRow({ id: `mem-${id}`, teamId: id, userId: owner.id, role: 'owner' }),
+        team: {
+          ...teamRow({ id }),
+          sport: { id: 'sport-1', name: 'Soccer' },
+          region: null,
+          profile: profile && {
+            logoUrl: null, coverImageUrl: null, description: null, activityNote: null, activityDays: [], activityFrequency: null,
+            activityTimeSlots: [], activityTypes: [], skillNote: null, memberGoalCount: null, ...profile,
+          },
+          trustScore: null,
+        },
+      });
+      prisma.v1TeamMembership.findMany.mockResolvedValueOnce([
+        row('team-unset', { genderRule: null }),
+        row('team-no-profile', null),
+        row('team-female', { genderRule: '여' }),
+      ]);
+      prisma.v1PostEventReview.findMany.mockResolvedValue([]);
+
+      const result = await service.myTeams(owner, {});
+
+      expect(result.items.map((item) => [item.teamId, item.genderRule])).toEqual([
+        ['team-unset', null],
+        ['team-no-profile', null],
+        ['team-female', '여'],
+      ]);
+    });
   });
 
   describe('detail (getPublicTeam)', () => {
@@ -916,6 +1340,66 @@ describe('TeamsService', () => {
       const result = await service.detail(member, 'team-1');
 
       expect(result.contactPolicy).toBeUndefined();
+    });
+
+    // 팀 상세 상단의 '최근 3개월 N경기' — 목록 카드와 같은 집계(countRecentPlayedByTeam)를 이 팀 하나로 돌린다.
+    it('detail reports the recent three-month public official match count for this team', async () => {
+      prisma.v1Team.findFirst.mockResolvedValueOnce(contactPolicyRow('open'));
+      prisma.$queryRaw.mockResolvedValueOnce([{ teamId: 'team-1', played: 14 }]);
+
+      const result = await service.detail(null, 'team-1');
+
+      expect(result.recentMatchCount).toBe(14);
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    });
+
+    // 팀 상세 홈의 모집 띠("N명 지원") — 이번 모집을 시작한 뒤 들어온 대기·승인 신청 수만 센다. 모집 중이 아니면 세지도 않는다.
+    it('detail adds the applicant count to an open recruitment and skips the count when none is open', async () => {
+      const startedAt = new Date('2026-12-01T03:00:00.000Z');
+      prisma.v1Team.findFirst.mockResolvedValueOnce({
+        ...contactPolicyRow('open'),
+        recruitment: { positions: ['ala'], ageGroups: [], message: null, startedAt, endsAt: new Date('2099-01-01T00:00:00.000Z'), closedAt: null },
+      });
+      prisma.v1TeamJoinApplication.count.mockResolvedValueOnce(3);
+
+      const open = await service.detail(null, 'team-1');
+
+      expect(open.recruitment).toMatchObject({ positions: ['ala'], applicantCount: 3 });
+      expect(prisma.v1TeamJoinApplication.count).toHaveBeenCalledWith({
+        where: { teamId: 'team-1', status: { in: ['requested', 'approved'] }, createdAt: { gte: startedAt } },
+      });
+
+      prisma.v1TeamJoinApplication.count.mockClear();
+      prisma.v1Team.findFirst.mockResolvedValueOnce({ ...contactPolicyRow('open'), recruitment: null });
+      const none = await service.detail(null, 'team-1');
+      expect(none.recruitment).toBeNull();
+      expect(prisma.v1TeamJoinApplication.count).not.toHaveBeenCalled();
+    });
+
+    // 팀 상세 '신생팀' 배지의 원재료 — 화면이 만든 날짜로 3개월 미만인지 판단한다.
+    // 팀 상세 상단 배너의 종목 색 — 웹이 종목 코드로 색을 고른다.
+    it('detail reports the sport code with the sport', async () => {
+      prisma.v1Team.findFirst.mockResolvedValueOnce({ ...contactPolicyRow('open'), sport: { id: 'sport-1', name: '풋살', code: 'futsal' } });
+
+      const result = await service.detail(null, 'team-1');
+
+      expect(result.sport).toEqual({ sportId: 'sport-1', name: '풋살', code: 'futsal' });
+    });
+
+    it('detail reports when the team was created', async () => {
+      prisma.v1Team.findFirst.mockResolvedValueOnce({ ...contactPolicyRow('open'), createdAt: new Date('2026-10-01T03:00:00.000Z') });
+
+      const result = await service.detail(null, 'team-1');
+
+      expect(result.createdAt).toBe('2026-10-01T03:00:00.000Z');
+    });
+
+    it('detail reports 0 recent matches when the team has no counted games', async () => {
+      prisma.v1Team.findFirst.mockResolvedValueOnce(contactPolicyRow('open'));
+
+      const result = await service.detail(null, 'team-1');
+
+      expect(result.recentMatchCount).toBe(0);
     });
   });
 
@@ -1555,7 +2039,6 @@ describe('TeamsService', () => {
     });
     realtime.emitToUser.mockImplementation((userId: string, event: string) => order.push(`${event}:${userId}`));
     prisma.v1ChatRoomParticipant.findUnique.mockResolvedValueOnce({ id: 'participant-1', status: 'active' });
-    prisma.v1ChatRoomParticipant.update.mockResolvedValueOnce({ id: 'participant-1' });
     prisma.v1TeamMembership.updateMany.mockResolvedValueOnce({ count: 1 });
     prisma.v1TeamMembership.findUniqueOrThrow.mockResolvedValueOnce({
       id: 'mem-member',
@@ -1574,7 +2057,7 @@ describe('TeamsService', () => {
         data: expect.objectContaining({ chatRoomId: 'room-1', body: '새멤버님이 나갔어요', messageType: 'system', systemEventType: 'left' }),
       }),
     );
-    expect(prisma.v1ChatRoom.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'room-1' } }));
+    expect(prisma.v1ChatRoom.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 'room-1' }) }));
     // 커밋 뒤에 그 방에 남은 참여자에게만 실시간으로 뜬다 — 다른 팀 방·나간 본인은 받지 않는다.
     expect(order).toEqual(['commit', `chat:message:${owner.id}`, `chat:message:${manager.id}`]);
     expect(chatMessageEmits()[0][2]).toEqual({
@@ -1597,15 +2080,16 @@ describe('TeamsService', () => {
 
     // owner-only 확인 경로(count/row lock)는 member에게는 호출되지 않는다
     expect(prisma.v1TeamMembership.count).not.toHaveBeenCalled();
-    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    // The only raw statements are the chat room lock: the shared leave routine takes it, then the '나갔어요' line takes it again.
+    expect((prisma.$queryRaw.mock.calls as Array<[string[]]>).map(([sql]) => sql.join('?').trim()))
+      .toEqual(Array(2).fill(expect.stringContaining('FROM v1_chat_rooms WHERE id = ? FOR UPDATE')));
     expect(prisma.v1Team.update).toHaveBeenCalledWith({
       where: { id: 'team-1' },
       data: { memberCount: { decrement: 1 } },
     });
-    expect(prisma.v1ChatRoomParticipant.update).toHaveBeenCalledWith({
-      where: { id: 'participant-1' },
-      data: { status: 'left', leftAt: expect.any(Date) },
-      select: { id: true },
+    expect(prisma.v1ChatRoomParticipant.updateMany).toHaveBeenCalledWith({
+      where: { id: 'participant-1', status: 'active' },
+      data: { status: 'left', leftAt: expect.any(Date), pinnedAt: null, mutedUntil: null },
     });
     expect(result).toMatchObject({ membershipId: 'mem-member', status: 'left', memberCount: 4 });
     // 참가 명단 없이 팀원 기준으로 뛰는 리그 경기도 다시 계산한다(대회 명단 정리 0건이어도) — 이 트랜잭션은
@@ -1989,6 +2473,45 @@ describe('TeamsService', () => {
     ]);
   });
 
+  describe('approveJoinApplication: 팀 채팅에 다시 들어올 때', () => {
+    const arrangeApproval = (existing: { id: string; status: 'active' | 'left' }) => {
+      const application = applicationRow({
+        status: 'requested',
+        team: teamRow({ joinPolicy: 'approval_required', status: 'active', memberCount: 5 }),
+      });
+      prisma.v1TeamJoinApplication.findFirst.mockResolvedValueOnce(application);
+      prisma.v1TeamMembership.findFirst.mockResolvedValueOnce({ id: 'manager-mem', role: 'manager' });
+      prisma.v1TeamJoinApplication.update.mockResolvedValue({ ...application, status: 'approved' });
+      prisma.v1TeamMembership.findUnique.mockResolvedValue(null);
+      prisma.v1TeamMembership.upsert.mockResolvedValue(membershipRow({ teamId: application.teamId, userId: application.applicantUserId, role: 'member', status: 'active' }));
+      prisma.v1Team.update.mockResolvedValue(teamRow({ memberCount: 6 }));
+      prisma.v1ChatRoom.upsert.mockResolvedValue({ id: 'team-room-1' });
+      prisma.v1ChatRoomParticipant.findUnique.mockResolvedValue(existing);
+      prisma.v1ChatRoomParticipant.upsert.mockResolvedValue({ id: existing.id });
+      prisma.v1StatusChangeLog.create.mockResolvedValue({ id: 'chat-log-1' });
+      return application;
+    };
+    const participantUpdate = () => (prisma.v1ChatRoomParticipant.upsert.mock.calls[0][0] as { update: Record<string, unknown> }).update;
+
+    it('나가 있던 행은 이전 고정·알림 끄기·읽은 위치 없이 다시 시작한다', async () => {
+      const application = arrangeApproval({ id: 'team-room-participant-1', status: 'left' });
+
+      await service.approveJoinApplication(manager, application.id, {});
+
+      expect(participantUpdate()).toEqual({
+        status: 'active', leftAt: null, lastReadMessageId: null, visibleFromAt: null, pinnedAt: null, mutedUntil: null,
+      });
+    });
+
+    it('이미 참여 중인 행의 고정·알림 끄기는 건드리지 않는다', async () => {
+      const application = arrangeApproval({ id: 'team-room-participant-1', status: 'active' });
+
+      await service.approveJoinApplication(manager, application.id, {});
+
+      expect(participantUpdate()).toEqual({ status: 'active', leftAt: null });
+    });
+  });
+
   // ─── withdrawJoinApplication: 본인이 아닌 사용자가 철회 불가 → 403 ───────────
 
   it('withdrawJoinApplication: 신청자 본인이 아닌 사용자가 철회 시도하면 403 PERMISSION_DENIED', async () => {
@@ -2301,7 +2824,6 @@ describe('TeamsService', () => {
       { chatRoomId: 'room-2', userId: 'other-team-user', status: 'active' },
     ]);
     prisma.v1ChatRoomParticipant.findUnique.mockResolvedValue({ id: 'participant-t', status: 'active' });
-    prisma.v1ChatRoomParticipant.update.mockResolvedValue({ id: 'participant-t' });
     prisma.v1User.findUnique.mockResolvedValue({ profile: { nickname: '선수14', displayName: null } });
 
     await service.removeMembership(owner, 'mem-1', {});
@@ -2318,6 +2840,81 @@ describe('TeamsService', () => {
     const emits = chatMessageEmits();
     expect(emits.map((call: unknown[]) => call[0])).toEqual([owner.id, member.id]);
     expect(emits[0][2]).toMatchObject({ roomId: 'room-1', content: '선수14님이 나갔어요', systemEventType: 'left' });
+  });
+
+  describe('팀 채팅에서 나가는 참여자 행', () => {
+    const seedRooms = (target: string, targetStatus: 'active' | 'left') => {
+      seedTeamChatRooms([
+        { chatRoomId: 'room-1', userId: owner.id, status: 'active' },
+        { chatRoomId: 'room-1', userId: target, status: targetStatus },
+        { chatRoomId: 'room-2', userId: 'other-team-user', status: 'active' },
+      ]);
+      prisma.v1ChatRoomParticipant.findUnique.mockResolvedValue({ id: 'participant-t', status: targetStatus });
+    };
+    const readRows = () => realtime.emitToUser.mock.calls.filter((call: unknown[]) => call[1] === 'notification:read');
+    const leaveTeamAs = (user: typeof member) => {
+      prisma.v1Team.findFirst.mockResolvedValueOnce({ ...teamRow(), memberships: [membershipRow({ id: 'mem-member', role: 'member', userId: user.id, status: 'active' })] });
+      prisma.v1TeamMembership.updateMany.mockResolvedValueOnce({ count: 1 });
+      prisma.v1TeamMembership.findUniqueOrThrow.mockResolvedValueOnce({ id: 'mem-member', teamId: 'team-1', status: 'left' });
+      prisma.v1Team.update.mockResolvedValueOnce({ memberCount: 4, managerCount: 1 });
+      prisma.v1TeamMembership.findMany.mockResolvedValueOnce([{ userId: owner.id }]);
+      return service.leaveTeam(user, 'team-1', {});
+    };
+    const removeMemberOf = (userId: string) => {
+      prisma.v1TeamMembership.findFirst
+        .mockResolvedValueOnce(membershipRow({ role: 'member', userId }))
+        .mockResolvedValueOnce({ role: 'owner' });
+      prisma.v1TeamMembership.update.mockResolvedValue({ id: 'mem-1', teamId: 'team-1', status: 'removed' });
+      prisma.v1Team.update.mockResolvedValue({ memberCount: 4 });
+      return service.removeMembership(owner, 'mem-1', {});
+    };
+
+    it('자진 탈퇴: 고정·알림 끄기를 지우고 그 팀 방의 안 읽은 채팅 알림만 읽는다', async () => {
+      seedRooms(member.id, 'active');
+      prisma.v1Notification.updateMany.mockResolvedValue({ count: 2 });
+
+      await leaveTeamAs(member);
+
+      expect(prisma.v1ChatRoomParticipant.updateMany).toHaveBeenCalledWith({
+        where: { id: 'participant-t', status: 'active' },
+        data: { status: 'left', leftAt: expect.any(Date), pinnedAt: null, mutedUntil: null },
+      });
+      expect(prisma.v1Notification.updateMany).toHaveBeenCalledTimes(1);
+      expect(prisma.v1Notification.updateMany).toHaveBeenCalledWith({
+        where: { recipientUserId: member.id, targetType: 'chat', targetId: 'room-1', readAt: null },
+        data: { readAt: expect.any(Date) },
+      });
+      expect(readRows()).toEqual([[member.id, 'notification:read', { targetType: 'chat', targetId: 'room-1', count: 2 }]]);
+    });
+
+    it('추방: 같은 절차로 내보낸다 — 알림은 내보내진 사람의 것만 읽는다', async () => {
+      seedRooms('target-user', 'active');
+      prisma.v1Notification.updateMany.mockResolvedValue({ count: 1 });
+      prisma.v1User.findUnique.mockResolvedValue({ profile: { nickname: '선수14', displayName: null } });
+
+      await removeMemberOf('target-user');
+
+      expect(prisma.v1ChatRoomParticipant.updateMany).toHaveBeenCalledWith({
+        where: { id: 'participant-t', status: 'active' },
+        data: { status: 'left', leftAt: expect.any(Date), pinnedAt: null, mutedUntil: null },
+      });
+      expect(prisma.v1Notification.updateMany).toHaveBeenCalledWith({
+        where: { recipientUserId: 'target-user', targetType: 'chat', targetId: 'room-1', readAt: null },
+        data: { readAt: expect.any(Date) },
+      });
+      expect(readRows()).toEqual([['target-user', 'notification:read', { targetType: 'chat', targetId: 'room-1', count: 1 }]]);
+    });
+
+    it('이미 나가 있던 행이면 아무것도 쓰지 않고 읽지도 알리지도 않는다', async () => {
+      seedRooms(member.id, 'left');
+
+      await leaveTeamAs(member);
+
+      expect(prisma.v1ChatRoomParticipant.updateMany).not.toHaveBeenCalled();
+      expect(prisma.v1Notification.updateMany).not.toHaveBeenCalled();
+      expect(prisma.v1ChatMessage.create).not.toHaveBeenCalled();
+      expect(readRows()).toEqual([]);
+    });
   });
 
   it('removeMembership: manager는 다른 manager를 추방할 수 없다 → 403 PERMISSION_DENIED', async () => {

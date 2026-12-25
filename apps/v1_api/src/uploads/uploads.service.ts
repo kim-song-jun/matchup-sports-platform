@@ -9,6 +9,7 @@ import * as path from 'path';
 import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { parseImageDimensions, type ImageDimensions } from './image-dimensions';
 
 /** 업로드 종류별 허용 MIME → 확장자, 크기 한도 */
 export type UploadKind = 'image' | 'video';
@@ -442,6 +443,60 @@ export class UploadsService {
       ) return;
       throw err;
     }
+  }
+}
+
+const IMAGE_HEAD_BYTES = 256 * 1024;
+const IMAGE_DIMENSION_CACHE_LIMIT = 2000;
+const imageDimensionCache = new Map<string, Promise<ImageDimensions | null>>();
+const imageDimensionLogger = new Logger('UploadImageDimensions');
+
+/**
+ * 저장된 업로드(`/uploads/...`) 이미지의 화면 크기. 파일 이름이 UUID 라 한 번 쓴 파일은 바뀌지 않으므로 프로세스가
+ * 도는 동안 결과를 기억한다. 없는 파일·읽을 수 없는 형식은 null(경고 한 줄), 그 밖의 읽기 오류는 기억하지 않는다.
+ */
+export function readUploadImageDimensions(url: string): Promise<ImageDimensions | null> {
+  const cached = imageDimensionCache.get(url);
+  if (cached) return cached;
+  const pending = readImageDimensionsFromDisk(url);
+  imageDimensionCache.set(url, pending);
+  if (imageDimensionCache.size > IMAGE_DIMENSION_CACHE_LIMIT) {
+    imageDimensionCache.delete(imageDimensionCache.keys().next().value as string);
+  }
+  return pending;
+}
+
+async function readImageDimensionsFromDisk(url: string): Promise<ImageDimensions | null> {
+  const prefix = `${UploadsService.SERVE_PREFIX}/`;
+  const basePath = path.resolve(UploadsService.UPLOAD_BASE);
+  const filePath = url.startsWith(prefix) && !url.includes('\\') ? path.resolve(basePath, url.slice(prefix.length)) : '';
+  if (!filePath.startsWith(`${basePath}${path.sep}`)) {
+    imageDimensionLogger.warn(`업로드 경로가 아니라 이미지 크기를 읽지 않았어요: ${url}`);
+    return null;
+  }
+  try {
+    const handle = await fs.open(filePath, 'r');
+    let dimensions: ImageDimensions | null;
+    let size: number;
+    try {
+      size = (await handle.stat()).size;
+      const head = Buffer.alloc(Math.min(size, IMAGE_HEAD_BYTES));
+      await handle.read(head, 0, head.length, 0);
+      dimensions = parseImageDimensions(head);
+    } finally {
+      await handle.close();
+    }
+    // JPEG 는 큰 EXIF·ICC 구간 뒤에 프레임 머리가 올 수 있다.
+    if (!dimensions && size > IMAGE_HEAD_BYTES) dimensions = parseImageDimensions(await fs.readFile(filePath));
+    if (!dimensions) imageDimensionLogger.warn(`이미지 크기를 읽지 못했어요: ${url}`);
+    return dimensions;
+  } catch (err) {
+    const missing = err !== null && typeof err === 'object' && (err as { code?: string }).code === 'ENOENT';
+    if (!missing) imageDimensionCache.delete(url);
+    imageDimensionLogger.warn(
+      `이미지 크기를 읽지 못했어요 (${url}): ${missing ? '파일 없음' : err instanceof Error ? err.message : String(err)}`,
+    );
+    return null;
   }
 }
 

@@ -3,9 +3,12 @@ import { Prisma } from '@prisma/client';
 import { getLoggerToken } from 'nestjs-pino';
 import { PrismaService } from '../prisma/prisma.service';
 import { WebPushService } from './web-push.service';
+import { PUSH_REQUEST_MIN_TIMEOUT_MS, PUSH_REQUEST_TIMEOUT_MS } from './native-push.types';
 import { FcmPushService } from './fcm-push.service';
 import { ApnsPushService } from './apns-push.service';
 import { PushDeviceService } from './push-device.service';
+import { AlimtalkService } from './alimtalk/alimtalk.service';
+import type { AlimtalkRequest } from './alimtalk/alimtalk-request';
 
 function uniqueConstraintError(target: string) {
   return new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
@@ -98,14 +101,14 @@ describe('WebPushService', () => {
       url: '/my/inquiries/inquiry-1',
     });
 
-    // The web `url` becomes the native `route`; the rest of the payload is shared verbatim.
+    // The web `url` becomes the native `route` (with the inbox row id as `nid`); the rest is shared verbatim.
     expect(fcmPushService.send).toHaveBeenCalledWith(
       [{ id: 'a1', token: 'android-token-1', platform: 'android' }],
       {
         notificationId: 'notification-1',
         title: '문의 답변',
         body: '답변을 확인해 주세요.',
-        route: '/my/inquiries/inquiry-1',
+        route: '/my/inquiries/inquiry-1?nid=notification-1',
       },
     );
   });
@@ -166,6 +169,25 @@ describe('WebPushService', () => {
       subscriptions: 2, delivered: 1, failed: 1, disabled: false,
       native: { devices: 0, delivered: 0, failed: 0, disabled: false },
     });
+  });
+
+  it('a subscription lookup that finishes after the caller aborted sends no browser push', async () => {
+    const service = await build({
+      VAPID_PUBLIC_KEY: 'pub-key',
+      VAPID_PRIVATE_KEY: 'priv-key',
+      VAPID_SUBJECT: 'mailto:ops@teameet.co.kr',
+    });
+    const abort = new AbortController();
+    prisma.v1PushSubscription.findMany.mockImplementationOnce(async () => {
+      abort.abort();
+      return [{ id: 'sub-1', endpoint: 'https://fcm.googleapis.com/a', p256dh: 'p1', auth: 'a1' }];
+    });
+
+    const summary = await service.sendToUser('user-1', { title: 'hi' }, { signal: abort.signal });
+
+    expect(webpush.sendNotification).not.toHaveBeenCalled();
+    expect(summary).toMatchObject({ subscriptions: 1, delivered: 0, failed: 1 });
+    expect(prisma.v1WebPushFailureLog.create).not.toHaveBeenCalled();
   });
 
   it('enables and returns the configured public key when all three VAPID vars are set', async () => {
@@ -369,9 +391,82 @@ describe('WebPushService', () => {
     expect(webpush.sendNotification).toHaveBeenCalledWith(
       { endpoint: 'https://fcm.googleapis.com/fcm/send/ok', keys: { p256dh: 'p2', auth: 'a2' } },
       JSON.stringify({ title: 'hi' }),
+      { timeout: PUSH_REQUEST_TIMEOUT_MS },
     );
     expect(prisma.v1PushSubscription.delete).toHaveBeenCalledWith({ where: { id: 'sub-legacy' } });
     expect(summary).toMatchObject({ subscriptions: 2, delivered: 1, failed: 1 });
+  });
+
+  // A web push request cannot be cancelled once started, so a caller with a deadline gives it only the time left.
+  it('caps the web push request at the time left to the caller\'s deadline, and starts none with under a second left', async () => {
+    const service = await build({
+      VAPID_PUBLIC_KEY: 'pub-key',
+      VAPID_PRIVATE_KEY: 'priv-key',
+      VAPID_SUBJECT: 'mailto:ops@teameet.co.kr',
+    });
+    prisma.v1PushSubscription.findMany.mockResolvedValue([
+      { id: 'sub-1', endpoint: 'https://fcm.googleapis.com/a', p256dh: 'p1', auth: 'a1' },
+    ]);
+    (webpush.sendNotification as jest.Mock).mockResolvedValue({});
+
+    await service.sendToUser('user-1', { title: 'hi' }, { deadline: Date.now() + 4_000 });
+    const [[, , { timeout }]] = (webpush.sendNotification as jest.Mock).mock.calls as Array<[unknown, unknown, { timeout: number }]>;
+    expect(timeout).toBeGreaterThan(3_000);
+    expect(timeout).toBeLessThanOrEqual(4_000);
+
+    (webpush.sendNotification as jest.Mock).mockClear();
+    const late = await service.sendToUser('user-1', { title: 'hi' }, { deadline: Date.now() + PUSH_REQUEST_MIN_TIMEOUT_MS - 100 });
+    expect(webpush.sendNotification).not.toHaveBeenCalled();
+    expect(late).toMatchObject({ subscriptions: 1, delivered: 0, failed: 1 });
+
+    await service.sendToUser('user-1', { title: 'hi' }, { deadline: Date.now() + 60_000 });
+    expect(webpush.sendNotification).toHaveBeenCalledWith(expect.anything(), expect.any(String), { timeout: PUSH_REQUEST_TIMEOUT_MS });
+  });
+
+  // The web-push timeout only bounds an idle socket, so a request still running at the deadline is not waited for.
+  it('a browser push still running when the caller aborts is counted as not delivered, even if it lands later', async () => {
+    const service = await build({
+      VAPID_PUBLIC_KEY: 'pub-key',
+      VAPID_PRIVATE_KEY: 'priv-key',
+      VAPID_SUBJECT: 'mailto:ops@teameet.co.kr',
+    });
+    prisma.v1PushSubscription.findMany.mockResolvedValue([
+      { id: 'sub-1', endpoint: 'https://fcm.googleapis.com/a', p256dh: 'p1', auth: 'a1' },
+      { id: 'sub-2', endpoint: 'https://fcm.googleapis.com/b', p256dh: 'p2', auth: 'a2' },
+    ]);
+    let land!: () => void;
+    (webpush.sendNotification as jest.Mock)
+      .mockResolvedValueOnce({})
+      .mockImplementationOnce(() => new Promise((resolve) => { land = () => resolve({}); }));
+    const abort = new AbortController();
+
+    const sending = service.sendToUser('user-1', { title: 'hi' }, { signal: abort.signal });
+    await new Promise(setImmediate);
+    abort.abort();
+    const summary = await sending;
+    land();
+    await new Promise(setImmediate);
+
+    expect(webpush.sendNotification).toHaveBeenCalledTimes(2);
+    expect(summary).toMatchObject({ subscriptions: 2, delivered: 1, failed: 1 });
+  });
+
+  it('a failed subscription lookup is reported as errored without losing what the app devices got', async () => {
+    const service = await build({
+      VAPID_PUBLIC_KEY: 'pub-key',
+      VAPID_PRIVATE_KEY: 'priv-key',
+      VAPID_SUBJECT: 'mailto:ops@teameet.co.kr',
+    });
+    prisma.v1PushSubscription.findMany.mockRejectedValueOnce(new Error('connection reset'));
+    pushDevices.activeTokens.mockResolvedValueOnce([{ id: 'a1', token: 'android-token-1', platform: 'android' }]);
+    fcmPushService.send.mockResolvedValueOnce({ devices: 1, delivered: 1, failed: 0, disabled: false });
+
+    const summary = await service.sendToUser('user-1', { title: 'hi' });
+
+    expect(summary).toEqual({
+      subscriptions: 0, delivered: 0, failed: 0, disabled: false, errored: true,
+      native: { devices: 1, delivered: 1, failed: 0, disabled: false },
+    });
   });
 
   it('subscribe stores the normalized endpoint and refuses one outside the push services', async () => {
@@ -571,6 +666,55 @@ describe('WebPushService native fan-out', () => {
     expect(result.delivered).toBe(0);
   });
 
+  // A caller that retries (chat push) must tell "this user has no device" (done) from "the devices were never tried".
+  it('marks a failed device lookup as errored, unlike a user with no device', async () => {
+    prisma.v1PushSubscription.findMany.mockResolvedValue([]);
+    const service = await build();
+
+    pushDevices.activeTokens.mockRejectedValueOnce(new Error('connection reset'));
+    const failedLookup = await service.sendToUser('user-1', { notificationId: 'n-4', title: '채팅' });
+    pushDevices.activeTokens.mockResolvedValueOnce([]);
+    const noDevice = await service.sendToUser('user-1', { notificationId: 'n-5', title: '채팅' });
+
+    expect(failedLookup.native).toEqual({ devices: 0, delivered: 0, failed: 0, disabled: false, errored: true });
+    expect(noDevice.native).toEqual({ devices: 0, delivered: 0, failed: 0, disabled: false });
+  });
+
+  it('a device lookup that finishes after the caller aborted hands nothing to the adapters', async () => {
+    prisma.v1PushSubscription.findMany.mockResolvedValue([]);
+    const service = await build();
+    const abort = new AbortController();
+    pushDevices.activeTokens.mockImplementationOnce(async () => {
+      abort.abort();
+      return [{ id: 'a1', token: 'android-token-1', platform: 'android' }, { id: 'i1', token: 'ios-token-1', platform: 'ios' }];
+    });
+
+    const result = await service.sendToUser('user-1', { notificationId: 'n-7', title: '채팅' }, { signal: abort.signal });
+
+    expect(fcm.send).not.toHaveBeenCalled();
+    expect(apns.send).not.toHaveBeenCalled();
+    expect(result.native).toEqual({ devices: 2, delivered: 0, failed: 2, disabled: false });
+  });
+
+  it('passes the caller\'s signal to the adapters', async () => {
+    const service = await build();
+    const abort = new AbortController();
+    pushDevices.activeTokens.mockResolvedValueOnce([{ id: 'a1', token: 'android-token-1', platform: 'android' }]);
+
+    await service.sendToUser('user-1', { notificationId: 'n-8', title: '채팅' }, { signal: abort.signal });
+
+    expect(fcm.send).toHaveBeenCalledWith(expect.any(Array), expect.any(Object), abort.signal);
+  });
+
+  it('marks an unusable push environment as errored', async () => {
+    delete process.env.V1_PUSH_ENVIRONMENT;
+    const service = await build();
+
+    const result = await service.sendToUser('user-1', { notificationId: 'n-6', title: '채팅' });
+
+    expect(result.native.errored).toBe(true);
+  });
+
   it('sends each device to the service that owns its platform', async () => {
     pushDevices.activeTokens.mockResolvedValue([
       { id: 'a1', token: 'android-token-1', platform: 'android' },
@@ -592,6 +736,42 @@ describe('WebPushService native fan-out', () => {
       [{ id: 'i1', token: 'ios-token-1', platform: 'ios' }],
       expect.objectContaining({ notificationId: 'n-1' }),
     );
+  });
+
+  it('puts the notification id on the link of a push that mirrors an inbox row, on every channel', async () => {
+    pushDevices.activeTokens.mockResolvedValue([
+      { id: 'a1', token: 'android-token-1', platform: 'android' },
+      { id: 'i1', token: 'ios-token-1', platform: 'ios' },
+    ]);
+    prisma.v1PushSubscription.findMany.mockResolvedValue([
+      { id: 'sub-1', endpoint: 'https://fcm.googleapis.com/a', p256dh: 'p1', auth: 'a1' },
+    ]);
+    (webpush.sendNotification as jest.Mock).mockResolvedValue({});
+    const previousVapid = { pub: process.env.VAPID_PUBLIC_KEY, priv: process.env.VAPID_PRIVATE_KEY, subject: process.env.VAPID_SUBJECT };
+    process.env.VAPID_PUBLIC_KEY = 'pub-key';
+    process.env.VAPID_PRIVATE_KEY = 'priv-key';
+    process.env.VAPID_SUBJECT = 'mailto:ops@teameet.co.kr';
+    const service = await build();
+    for (const [key, value] of [['VAPID_PUBLIC_KEY', previousVapid.pub], ['VAPID_PRIVATE_KEY', previousVapid.priv], ['VAPID_SUBJECT', previousVapid.subject]] as const) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+
+    await service.sendToUser('user-1', { notificationId: 'n-1', title: '경기 알림', url: '/teams/t-1' });
+
+    const webBody = JSON.parse((webpush.sendNotification as jest.Mock).mock.calls[0][1] as string) as { url: string };
+    expect(webBody.url).toBe('/teams/t-1?nid=n-1');
+    expect(fcm.send).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ route: '/teams/t-1?nid=n-1' }));
+    expect(apns.send).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ route: '/teams/t-1?nid=n-1' }));
+  });
+
+  it('leaves the link of a push with no inbox row untouched', async () => {
+    pushDevices.activeTokens.mockResolvedValue([{ id: 'a1', token: 'android-token-1', platform: 'android' }]);
+    const service = await build();
+
+    await service.sendToUser('user-1', { title: '채팅', url: '/chat/r-1' });
+
+    expect(fcm.send).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ route: '/chat/r-1' }));
   });
 
   it('never hands an iOS token to the Firebase adapter', async () => {
@@ -654,5 +834,74 @@ describe('WebPushService native fan-out', () => {
 
     expect(pushDevices.activeTokens).toHaveBeenCalledTimes(1);
     expect(pushDevices.activeTokens).toHaveBeenCalledWith('user-1', 'alpha');
+  });
+});
+
+describe('WebPushService 알림톡 대체', () => {
+  const prisma = {
+    v1PushSubscription: { findMany: jest.fn().mockResolvedValue([]) },
+    v1WebPushFailureLog: { create: jest.fn() },
+  };
+  const logger = { warn: jest.fn(), error: jest.fn() };
+  const fcm = { platform: 'android', isConfigured: true, send: jest.fn() };
+  const apns = { platform: 'ios', isConfigured: true, send: jest.fn() };
+  const pushDevices = { activeTokens: jest.fn() };
+  const alimtalk = { sendIfPushMissed: jest.fn().mockResolvedValue('sent') };
+  const request: AlimtalkRequest = { template: 'day_before', prefField: 'matchEnabled', match: '금요일 풋살', when: '12/20 (일) 19:00', place: null };
+  let previousEnvironment: string | undefined;
+
+  async function build() {
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        WebPushService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: getLoggerToken(WebPushService.name), useValue: logger },
+        { provide: FcmPushService, useValue: fcm },
+        { provide: ApnsPushService, useValue: apns },
+        { provide: PushDeviceService, useValue: pushDevices },
+        { provide: AlimtalkService, useValue: alimtalk },
+      ],
+    }).compile();
+    const service = moduleRef.get(WebPushService);
+    service.onModuleInit();
+    return service;
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    previousEnvironment = process.env.V1_PUSH_ENVIRONMENT;
+    process.env.V1_PUSH_ENVIRONMENT = 'alpha';
+    pushDevices.activeTokens.mockResolvedValue([{ id: 'a1', token: 'android-token-1', platform: 'android' }]);
+  });
+
+  afterEach(() => {
+    if (previousEnvironment === undefined) delete process.env.V1_PUSH_ENVIRONMENT;
+    else process.env.V1_PUSH_ENVIRONMENT = previousEnvironment;
+  });
+
+  it('웹·앱 전달 수를 합쳐 넘긴다 — 앱 기기에 닿았으면 1, 실패했으면 0', async () => {
+    fcm.send.mockResolvedValueOnce({ devices: 1, delivered: 1, failed: 0, disabled: false });
+    const service = await build();
+    await service.sendToUser('user-1', { notificationId: 'n-1', title: '내일 매치', url: '/matches/m-1', alimtalk: request });
+    expect(alimtalk.sendIfPushMissed).toHaveBeenCalledWith({ userId: 'user-1', notificationId: 'n-1', linkPath: '/matches/m-1', pushDelivered: 1, request });
+
+    fcm.send.mockResolvedValueOnce({ devices: 1, delivered: 0, failed: 1, disabled: false });
+    await service.sendToUser('user-1', { notificationId: 'n-2', title: '내일 매치', url: '/matches/m-1', alimtalk: request });
+    expect(alimtalk.sendIfPushMissed).toHaveBeenLastCalledWith(expect.objectContaining({ notificationId: 'n-2', pushDelivered: 0 }));
+  });
+
+  it('알림톡 내용은 푸시 본문으로 새지 않는다', async () => {
+    fcm.send.mockResolvedValueOnce({ devices: 1, delivered: 1, failed: 0, disabled: false });
+    const service = await build();
+    await service.sendToUser('user-1', { notificationId: 'n-1', title: '내일 매치', url: '/matches/m-1', alimtalk: request });
+    expect(fcm.send.mock.calls[0][1]).not.toHaveProperty('alimtalk');
+  });
+
+  it('알림톡 내용이 없거나 알림함 행이 없는 푸시는 알림톡을 보지 않는다', async () => {
+    fcm.send.mockResolvedValue({ devices: 1, delivered: 0, failed: 1, disabled: false });
+    const service = await build();
+    await service.sendToUser('user-1', { notificationId: 'n-1', title: '채팅', url: '/chat/r-1' });
+    await service.sendToUser('user-1', { title: '수동 푸시', url: '/matches/m-1', alimtalk: request });
+    expect(alimtalk.sendIfPushMissed).not.toHaveBeenCalled();
   });
 });

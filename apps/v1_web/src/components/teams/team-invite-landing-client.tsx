@@ -7,7 +7,7 @@ import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { useV1JoinTeamByInviteLink, useV1TeamInviteLinkPreview } from '@/hooks/use-v1-api';
 import { V1ApiError } from '@/lib/api-client';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { getLoginPathForRedirect } from '@/lib/session-storage';
 import type { V1TeamInviteLinkPreview } from '@/types/api';
 
@@ -41,6 +41,8 @@ export function TeamInviteLandingClient({ token }: { token: string }) {
   }
 
   const { team, viewer } = preview.data;
+  // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 주니 같은 뜻의 배너를 겹치지 않는다.
+  const joinError = join.isError ? extractErrorMessageUnlessGated(join.error, '가입 신청을 보내지 못했어요. 잠시 후 다시 시도해 주세요.') : null;
   const teamHref = `/teams/${team.id}`;
   return (
     <>
@@ -58,9 +60,9 @@ export function TeamInviteLandingClient({ token }: { token: string }) {
           가입 신청을 보내면 팀장·매니저가 확인하고 승인해요. 승인되면 알림으로 알려 드려요.
         </div>
         <ViewerStatus viewer={viewer} justJoined={join.isSuccess} />
-        {join.isError ? (
+        {joinError ? (
           <div style={{ marginTop: 12 }}>
-            <AlertBanner message={extractErrorMessage(join.error, '가입 신청을 보내지 못했어요. 잠시 후 다시 시도해 주세요.')} />
+            <AlertBanner message={joinError} />
           </div>
         ) : null}
       </div>

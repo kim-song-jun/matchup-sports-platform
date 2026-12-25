@@ -152,6 +152,8 @@ describe('QA #47 실제 리그 관리자 route → hooks → 리뷰 관리', () 
     expect(await screen.findByText('숨김 사유: 부적절한 표현')).toBeVisible();
     expect(writes[0]).toEqual({ path: `/api/v1/admin/tournaments/${LEAGUE_ID}/reviews/visible-review/hide`, reason: '부적절한 표현' });
     fireEvent.click(screen.getByRole('button', { name: '공개로 전환' }));
+    const unhideModal = await screen.findByRole('dialog', { name: '리뷰를 다시 공개할까요?' });
+    fireEvent.click(within(unhideModal).getByRole('button', { name: '공개로 전환' }));
     expect(await screen.findByText('리뷰를 다시 공개했어요.')).toBeVisible();
     await waitFor(() => expect(screen.queryByText('숨김 사유: 부적절한 표현')).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: '숨기기' })).toBeEnabled();
@@ -178,6 +180,8 @@ describe('QA #47 실제 리그 관리자 route → hooks → 리뷰 관리', () 
     expect(screen.queryByText('리뷰를 숨겼어요.')).not.toBeInTheDocument();
     fireEvent.click(within(modal).getByRole('button', { name: '취소' }));
     fireEvent.click(screen.getByRole('button', { name: '공개로 전환' }));
+    const unhideModal = await screen.findByRole('dialog', { name: '리뷰를 다시 공개할까요?' });
+    fireEvent.click(within(unhideModal).getByRole('button', { name: '공개로 전환' }));
     expect(await screen.findByText('리뷰를 다시 공개했어요.')).toBeVisible();
     await waitFor(() => expect(screen.getAllByRole('button', { name: '숨기기' })).toHaveLength(2));
   });

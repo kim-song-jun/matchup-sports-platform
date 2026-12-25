@@ -5,7 +5,6 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Card, EmptyState } from '@/components/v1-ui/primitives';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
-import { withFromPath } from '@/lib/session-storage';
 
 /**
  * §순위표 지표 통일 — 같은 대회 `/bracket` 화면의 두 탭(순위·대진표 탭의
@@ -130,7 +129,6 @@ export function TournamentStandingsTable({
   ariaLabel,
   emptyMessage = '순위 집계 전이에요',
   renderDetail,
-  fromHref,
   header,
   keepTeamLink = false,
   myTeamIds,
@@ -146,8 +144,6 @@ export function TournamentStandingsTable({
   header?: ReactNode;
   /** 리그는 기존 팀 전적 링크 옆에 별도 펼침 버튼을 둔다. */
   keepTeamLink?: boolean;
-  /** 팀 전적(`/records`) 링크의 뒤로가기 출처 — 없으면 기존처럼 쿼리 없는 링크. */
-  fromHref?: string | null;
   /** 로그인한 사용자가 소속된 팀 — 그 팀 행에 "우리 팀" 배지와 왼쪽 막대를 단다. 비공개 팀(teamId null) 행은 그대로 그리되 표식 대상에서 제외한다. */
   myTeamIds?: ReadonlySet<string>;
 }) {
@@ -266,7 +262,7 @@ export function TournamentStandingsTable({
                           <div style={cellStyle}>{teamCell}</div>
                         ) : renderDetail && keepTeamLink ? (
                           <div style={cellStyle}>
-                            <Link href={withFromPath(`/teams/${row.teamId}/records`, fromHref)} className="tm-pressable" style={{ ...cellStyle, minWidth: 0 }}>
+                            <Link href={`/teams/${row.teamId}/records`} className="tm-pressable" style={{ ...cellStyle, minWidth: 0 }}>
                               {teamCell}
                             </Link>
                             <button
@@ -306,7 +302,7 @@ export function TournamentStandingsTable({
                             />
                           </button>
                         ) : (
-                          <Link href={withFromPath(`/teams/${row.teamId}/records`, fromHref)} className="tm-pressable" style={cellStyle}>
+                          <Link href={`/teams/${row.teamId}/records`} className="tm-pressable" style={cellStyle}>
                             {teamCell}
                           </Link>
                         )}

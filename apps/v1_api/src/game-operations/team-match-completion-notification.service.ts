@@ -137,7 +137,7 @@ export class TeamMatchCompletionNotificationService {
     return recipients.map((userId) => ({
       userId,
       title: copy.title,
-      body: `${officialResultNoticeBody({ label: `"${teamMatch.title}"`, ...names, score, side: sideOf(userId), record: null, isForfeit })} ${copy.defaultBody}`,
+      body: `${officialResultNoticeBody({ label: teamMatch.title, ...names, score, side: sideOf(userId), record: null, isForfeit })} ${copy.defaultBody}`,
       deepLink: copy.deepLink,
     }));
   }
@@ -205,13 +205,9 @@ export class TeamMatchCompletionNotificationService {
     if (enabled.length === 0) return;
 
     const businessKeyFor = (userId: string) => `team-match-completed:${teamMatchId}:${userId}`;
-    const alreadyDelivered = await tx.v1Notification.findMany({
-      where: { businessKey: { in: enabled.map((row) => businessKeyFor(row.userId)) } },
-      select: { businessKey: true },
-    });
-    const alreadyDeliveredKeys = new Set(alreadyDelivered.map((n) => n.businessKey));
-
-    await tx.v1Notification.createMany({
+    // Only rows this insert actually created are pushed: a key that already exists (a correction
+    // re-run, or a concurrent projection) is skipped, and the push link names the stored row (`nid`).
+    const inserted = await tx.v1Notification.createManyAndReturn({
       data: enabled.map((row) => ({
         recipientUserId: row.userId,
         targetType: 'team_match' as const,
@@ -222,12 +218,16 @@ export class TeamMatchCompletionNotificationService {
         businessKey: businessKeyFor(row.userId),
       })),
       skipDuplicates: true,
+      select: { id: true, recipientUserId: true },
     });
+    const insertedIds = new Map(inserted.map((notification) => [notification.recipientUserId, notification.id]));
 
-    for (const row of enabled.filter((candidate) => !alreadyDeliveredKeys.has(businessKeyFor(candidate.userId)))) {
+    for (const row of enabled) {
+      const notificationId = insertedIds.get(row.userId);
+      if (notificationId === undefined) continue;
       const send = () =>
         void this.webPush
-          ?.sendToUser(row.userId, { title: row.title, body: row.body, url: row.deepLink ?? undefined })
+          ?.sendToUser(row.userId, { notificationId, title: row.title, body: row.body, url: row.deepLink ?? undefined })
           .catch((error: unknown) => {
             // Best-effort — 알림 row 는 이미 커밋 경로에 있다. 조용히 삼키지 않고 추적만 남긴다.
             this.logger.warn(`web push failed for team match completion (teamMatch=${teamMatchId}): ${String(error)}`);

@@ -6,8 +6,8 @@ import { DAY_MS, isoToKstDatetimeLocal, kstDatetimeLocalToIso, kstMidnightMs, to
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { sanitizeRedirectPath, withFromPath } from '@/lib/session-storage';
+import { useRouter } from 'next/navigation';
+import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import {
   useV1CancelTeamMatch,
   useV1CreateTeamMatch,
@@ -22,12 +22,13 @@ import {
 } from '@/hooks/use-v1-api';
 import { trackEvent } from '@/lib/analytics';
 import { clearExpiringDraft, draftStorageAvailable, readExpiringDraft, writeExpiringDraft } from '@/lib/expiring-draft';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { V1ApiError } from '@/lib/api-client';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { readTeamMatchRuleDraft, ruleDraftForOptions, ruleDraftForEdit, ruleDraftMatches, validTeamMatchPeriods, teamMatchEditDraftKey, readTeamMatchEditDraft } from './team-match-rules-draft';
 import { TEAM_MATCH_PERIOD_MINUTES_ERROR } from '@/lib/team-match-periods';
+import { parseTeamFoulThresholdInput, TEAM_FOUL_THRESHOLD_ERROR } from '@/lib/team-foul-counter';
 import { placeFromEditForm, type PlaceValue } from '@/lib/place';
 import { getCreatorProfilePrompt, profileEditHref } from '@/lib/creator-profile';
 import { formatTeamMatchLevelRange } from '@/lib/team-match-level-range';
@@ -60,10 +61,23 @@ const selectionKey = 'teameet:v1:team-match-selection';
 type TeamMatchDraft = TeamMatchCreateViewModel['draft'];
 type TeamMatchSelection = { teamId: string; sportId: string; regionId: string };
 
+/**
+ * The team a team screen asked to create the match for (`?teamId=`). Removed from the address once read so a
+ * later refresh restores the persisted selection instead of overriding a team the user picked since.
+ */
+function takeRequestedTeamId(): string | null {
+  const url = new URL(window.location.href);
+  const teamId = url.searchParams.get('teamId');
+  if (teamId === null) return null;
+  url.searchParams.delete('teamId');
+  window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  return teamId || null;
+}
+
 export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCreateStep, 'edit' | 'edit-rules'> }) {
   const router = useRouter();
-  // 마법사에 들어온 출처(예: 팀 상세)를 단계 사이에 실어 나른다 — 첫 단계 취소가 그 출처로 돌아간다.
-  const from = sanitizeRedirectPath(useSearchParams().get('from'));
+  // 마법사에 들어온 화면(origin, 예: 팀 상세) — 첫 단계 취소가 그 화면으로 돌아간다.
+  const fromPath = useBackOrigin();
   const { confirm, ConfirmModal } = useConfirm();
   const teams = useV1MyTeams();
   const sports = useV1MasterSports();
@@ -83,6 +97,8 @@ export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCre
   });
   const [selectionHydrated, setSelectionHydrated] = useState(false);
   const [selectionTouched, setSelectionTouched] = useState(false);
+  // undefined until read; a ref so a StrictMode effect re-run sees the value the first run already stripped from the URL.
+  const requestedTeamIdRef = useRef<string | null | undefined>(undefined);
   const defaultDraftJson = useMemo(() => JSON.stringify(buildDefaultDraft()), []);
   // 마법사 단계는 모두 /team-matches/new 아래 — 단계 사이 이동은 묻지 않는다.
   const { UnsavedChangesModal, confirmLeave } = useUnsavedChangesGuard(
@@ -105,8 +121,13 @@ export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCre
     // 만료됐거나 깨진 값은 readExpiringDraft가 지우고 null을 준다 → 아래 기본값(첫 팀·첫 지역)
     // 으로 시작한다. 예전에는 만료가 없어 지난번 팀·지역이 새 작성에 그대로 복원됐다.
     const stored = readExpiringDraft<{ teamId?: string; sportId?: string; regionId?: string }>(selectionKey) ?? {};
-    const teamId =
-      stored.teamId && creatableTeams.some((team) => team.teamId === stored.teamId)
+    // A team's own screen links here with ?teamId=. It wins over the stored selection; one that cannot host
+    // a match selects nothing, so Next stays blocked instead of defaulting to a different team.
+    if (requestedTeamIdRef.current === undefined) requestedTeamIdRef.current = takeRequestedTeamId();
+    const requestedTeamId = requestedTeamIdRef.current;
+    const teamId = requestedTeamId
+      ? creatableTeams.some((team) => team.teamId === requestedTeamId) ? requestedTeamId : ''
+      : stored.teamId && creatableTeams.some((team) => team.teamId === stored.teamId)
         ? stored.teamId
         : creatableTeams[0]?.teamId ?? '';
     const selectedTeam = creatableTeams.find((team) => team.teamId === teamId);
@@ -191,12 +212,12 @@ export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCre
     const targetIndex = FULL_STEP_ORDER.indexOf(target);
     const currentIndex = FULL_STEP_ORDER.indexOf(step);
     if (targetIndex <= currentIndex) {
-      router.push(withFromPath(teamMatchStepHref(target), from));
+      router.push(teamMatchStepHref(target));
       return;
     }
     const stepsBeforeTarget = CREATE_STEP_ORDER.slice(0, targetIndex);
     const blockedStep = firstIncompleteTeamMatchStep(validationCtx, stepsBeforeTarget);
-    router.push(withFromPath(teamMatchStepHref(blockedStep ?? target), from));
+    router.push(teamMatchStepHref(blockedStep ?? target));
   };
 
   const model = buildCreateModel({
@@ -248,6 +269,11 @@ export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCre
         if (!options || options.hostTeamId !== selectedTeamId || options.sportId !== selectedSportId) return;
         setDraft((current) => ({ ...current, rules: { ...ruleDraftForOptions(options), periods, confirmed: false } }));
       },
+      teamFoulThreshold: {
+        value: draft.teamFoulThreshold ?? '',
+        error: fieldErrors.teamFoulThreshold,
+        onChange: (value) => setDraft((current) => ({ ...current, teamFoulThreshold: value })),
+      },
     },
     imageUploading,
     uploadImage: async (file) => {
@@ -285,11 +311,11 @@ export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCre
     },
     onBack: () => {
       if (step !== 'team') {
-        router.push(withFromPath(previousHref(step), from));
+        router.push(previousHref(step));
         return;
       }
       void confirmLeave().then((leave) => {
-        if (leave) router.push(from ?? previousHref(step));
+        if (leave) router.push(fromPath ?? previousHref(step));
       });
     },
     onGoToStep: handleGoToStep,
@@ -303,8 +329,14 @@ export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCre
           setPendingFocusField('rules');
           return;
         }
+        // 팀 파울 기준은 선택값이지만 입력했다면 범위 안이어야 다음 단계로 간다.
+        if (parseTeamFoulThresholdInput(draft.teamFoulThreshold ?? '') === 'invalid') {
+          setAttempted(true);
+          setPendingFocusField('teamFoulThreshold');
+          return;
+        }
         setDraft((current) => ({ ...current, rules: { ...ruleDraft, confirmed: true } }));
-        router.push(withFromPath(nextHref(step), from));
+        router.push(nextHref(step));
         return;
       }
       // 팀 스텝의 데이터 준비·권한 게이트는 TeamMatchCreatePageView의 disabled CTA와
@@ -316,7 +348,7 @@ export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCre
         setPendingFocusField(firstInvalidField);
         return;
       }
-      router.push(withFromPath(nextHref(step), from));
+      router.push(nextHref(step));
     },
     onSubmit: () => {
       // 상태가 갱신되기 전 연속 클릭도 같은 저장 요청으로 묶어요.
@@ -359,7 +391,8 @@ export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCre
             });
             return;
           }
-          setError(extractErrorMessage(err, '팀매치를 만들 수 없어요. 다시 시도해 주세요.'));
+          // 안내 창이 따로 뜨는 게이트(휴대폰 인증 등) 오류는 배너에 겹쳐 그리지 않는다(null).
+          setError(extractErrorMessageUnlessGated(err, '팀매치를 만들 수 없어요. 다시 시도해 주세요.'));
         },
       });
     },
@@ -376,8 +409,8 @@ export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCre
 
 export function TeamMatchEditPageClient({ teamMatchId, rulesStep = false }: { teamMatchId: string; rulesStep?: boolean }) {
   const router = useRouter();
-  // 상세가 넘긴 출처(자기 ?from= 포함)가 있으면 취소·저장 뒤 그 상세로 돌아가 체인을 잇는다.
-  const fromDetail = sanitizeRedirectPath(useSearchParams().get('from'));
+  // 들어온 화면(origin, 보통 상세)이 있으면 취소·저장 뒤 그 화면으로 돌아간다.
+  const fromDetail = useBackOrigin();
   const detailHref = fromDetail ?? `/team-matches/${teamMatchId}`;
   const { confirmWithReason, ConfirmModal } = useConfirm();
   const editQuery = useV1TeamMatchEdit(teamMatchId);
@@ -491,13 +524,19 @@ export function TeamMatchEditPageClient({ teamMatchId, rulesStep = false }: { te
         const changed = JSON.stringify(periods) !== JSON.stringify(editQuery.data.form.periods);
         persistEditDraft({ ...editDraftRef.current, rules }, regionId, changed);
       },
+      teamFoulThreshold: {
+        value: draft.teamFoulThreshold ?? '',
+        error: editAttempted && parseTeamFoulThresholdInput(draft.teamFoulThreshold ?? '') === 'invalid' ? TEAM_FOUL_THRESHOLD_ERROR : undefined,
+        // 경기 시간(periods)과 따로 저장되는 값이라 규칙이 잠겨 있어도 바꿀 수 있다.
+        onChange: (value) => persistEditDraft({ ...editDraftRef.current, teamFoulThreshold: value }, regionId, editRulesChanged),
+      },
     },
     primaryBlocked: rulesStep && editQuery.data?.rulesEditable === true
       && (editRuleOptions.isFetching || editRuleOptions.isError || !editRuleOptions.data),
     onOpenRules: () => {
       if (!editQuery.data || editQuery.data.teamMatchId !== teamMatchId || !version) return;
       persistEditDraft(editDraftRef.current, regionId, editRulesChanged, editTouched);
-      router.push(withFromPath('/team-matches/' + teamMatchId + '/edit/rules', fromDetail));
+      router.push('/team-matches/' + teamMatchId + '/edit/rules');
     },
     error: editQuery.isError ? '수정 권한이 없거나 팀매치를 불러오지 못했어요.' : error,
     lockedReason: editQuery.data?.editable === false
@@ -526,7 +565,7 @@ export function TeamMatchEditPageClient({ teamMatchId, rulesStep = false }: { te
     },
     onBack: () => {
       if (rulesStep) {
-        router.push(withFromPath('/team-matches/' + teamMatchId + '/edit', fromDetail));
+        router.push('/team-matches/' + teamMatchId + '/edit');
         return;
       }
       void confirmLeave().then((leave) => {
@@ -535,7 +574,7 @@ export function TeamMatchEditPageClient({ teamMatchId, rulesStep = false }: { te
     },
     onNext: () => {
       if (!editQuery.data?.rulesEditable) {
-        router.push(withFromPath('/team-matches/' + teamMatchId + '/edit', fromDetail));
+        router.push('/team-matches/' + teamMatchId + '/edit');
         return;
       }
       if (!draft.rules || !validTeamMatchPeriods(draft.rules.periods) || editRuleOptions.isError
@@ -546,7 +585,7 @@ export function TeamMatchEditPageClient({ teamMatchId, rulesStep = false }: { te
         return;
       }
       persistEditDraft({ ...editDraftRef.current, rules: { ...draft.rules, confirmed: true } });
-      router.push(withFromPath('/team-matches/' + teamMatchId + '/edit', fromDetail));
+      router.push('/team-matches/' + teamMatchId + '/edit');
     },
     onSubmit: () => {
       // 상태가 갱신되기 전 연속 클릭도 같은 저장 요청으로 묶어요.
@@ -575,7 +614,7 @@ export function TeamMatchEditPageClient({ teamMatchId, rulesStep = false }: { te
         { ...payloadResult.payload, version },
         {
           onSuccess: (result) => { clearExpiringDraft(editStorageKey); router.push(fromDetail ?? (result.detailRoute || `/team-matches/${teamMatchId}`)); },
-          onError: (err) => { editSubmissionRef.current = false; setError(extractErrorMessage(err, '팀매치를 수정할 수 없어요. 다시 시도해 주세요.')); },
+          onError: (err) => { editSubmissionRef.current = false; setError(extractErrorMessageUnlessGated(err, '팀매치를 수정할 수 없어요. 다시 시도해 주세요.')); },
         },
       );
     },
@@ -591,7 +630,7 @@ export function TeamMatchEditPageClient({ teamMatchId, rulesStep = false }: { te
         { reason: reason || null },
         {
           onSuccess: () => { clearExpiringDraft(editStorageKey); router.push(detailHref); },
-          onError: (err) => setError(extractErrorMessage(err, '팀매치를 취소할 수 없어요. 다시 시도해 주세요.')),
+          onError: (err) => setError(extractErrorMessageUnlessGated(err, '팀매치를 취소할 수 없어요. 다시 시도해 주세요.')),
         },
       );
     },
@@ -837,6 +876,7 @@ export function draftFromTeamMatchEdit(edit: V1TeamMatchEdit): TeamMatchDraft {
     endTime: end.slice(11, 16),
     deadlineDate: deadline.slice(0, 10),
     deadlineTime: deadline.slice(11, 16),
+    teamFoulThreshold: edit.form.teamFoulThreshold == null ? '' : String(edit.form.teamFoulThreshold),
   };
 }
 

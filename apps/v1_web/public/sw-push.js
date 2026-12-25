@@ -3,14 +3,13 @@
 // scope('/')에 두 번째 controller 를 등록하려는 시도가 되어 **나중 등록이 이
 // 파일을 통째로 교체**한다 — 한 scope 에는 활성 SW 가 하나뿐인 것이 스펙이다.
 // 그래서 캐싱 핸들러를 이 파일 자체에 얹는다(app-persistence-optimization.md §3.1).
-const STATIC_CACHE_NAME = 'teameet-static-v1'; // 파일명이 안정적인 에셋(폰트·브랜드
+const STATIC_CACHE_NAME = 'teameet-static-v2'; // 파일명이 안정적인 에셋(폰트·브랜드
   // 이미지 등)을 교체 배포했는데 URL 로는 무효화가 안 될 때, 이 문자열을 수동으로
   // 올리면(v1→v2) 아래 activate 핸들러가 구 캐시를 지운다.
 const STATIC_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7일 — x-teameet-release
   // 헤더가 없는(=아래 message 무효화가 오지 않는) 환경(production)을 위한 backstop.
 
 const PRECACHE_URLS = [
-  '/fonts/PretendardVariable.woff2',
   '/brand/icon-192.png',
   '/brand/icon-512.png',
   '/brand/apple-touch-icon.png',

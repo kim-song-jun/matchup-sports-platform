@@ -9,10 +9,12 @@ import { TournamentBracketService } from '../../src/tournaments/tournament-brack
 import { competitionConfigFixture as ids, seedCompetitionConfigFixture } from '../fixtures/competition-config.fixture';
 import { TournamentStaffAccessService } from '../../src/tournaments/staff/tournament-staff-access.service';
 
+import { noopNotifications } from '../helpers/noop-notifications';
+
 const prisma = new PrismaService();
 const user = { id: ids.adminUserId, email: 'group-team-enrollment@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 const games = new GamesService(prisma, new OperationAuditWriterService(), new GameTakeoverService(), new TournamentStaffAccessService(prisma));
-const bracket = new TournamentBracketService(prisma, new AdminContextService(prisma), games);
+const bracket = new TournamentBracketService(prisma, new AdminContextService(prisma), games, noopNotifications);
 
 const [reg0, reg1, reg2, reg3] = ids.registrationIds;
 let groupB: string;

@@ -1,7 +1,7 @@
 'use client';
 import { SixTeamDecisionPanel } from './six-team-template-dialog';
 import { useV1AssignTournamentSlot } from '@/hooks/use-v1-bracket-canvas';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdminBracketGroup, V1AdminBracketSlot, V1AdminTournamentRegistration } from '@/types/api';
 
 /** 목록 보기에만 남는 도구 — 6강 진출 관리와 조별 팀 자리 편집. 만들기·무작위 배정·결선 진출팀은 위의 도구 줄 메뉴에 있다. */
@@ -24,7 +24,7 @@ export function BracketListSlotTools({ tournamentId, groups, slots, registration
               <select className="tm-input min-h-[44px]" value={slot.registrationId ?? ''} disabled={!canWrite || assign.isPending}
                 onChange={(event) => assign.mutate({ slotId: slot.id, registrationId: event.target.value || null }, {
                   onSuccess: () => showToast('조별 자리와 연결된 경기들의 팀을 바꿨어요.', 'success'),
-                  onError: (error) => showToast(extractErrorMessage(error, '팀 배정에 실패했어요.'), 'error'),
+                  onError: (error) => showToast(extractOperatorErrorMessage(error, '팀 배정에 실패했어요.'), 'error'),
                 })}>
                 <option value="">팀 미정</option>
                 {confirmed.map((registration) => <option key={registration.id} value={registration.id}

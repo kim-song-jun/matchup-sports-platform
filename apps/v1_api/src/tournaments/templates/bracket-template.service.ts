@@ -1,23 +1,31 @@
+import { lockCompetitionFixtureRows, untouchedGameWhere } from '../competition-config/tournament-competition-config';
 import { findTournamentManagementAction } from '../../common/tournament-management-history';
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type V1TournamentGroup, type V1TournamentGroupPhase } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
 import type { V1AuthUser } from '../../auth/v1-auth-user';
 import { AdminContextService, type V1TournamentManager } from '../../common/admin-context.service';
 import { GamesService } from '../../games/games.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { resolveFixturePeriodSourceFromData } from '../competition-config/tournament-stage-period-config';
 import { lockCompetitionForBracketMutationInTx, type LockableCompetition } from '../slots/competition-bracket-lock';
 import { assignSlotsBatchInTx } from '../slots/tournament-slot.service';
 import {
-  createEmptyTournamentFixtureInTx, createGroupInTx, deleteTournamentGroupInTx, softDeleteTournamentFixtureInTx,
+  createEmptyTournamentFixtureInTx,
+  createGroupInTx,
+  deleteTournamentGroupsBatchInTx,
+  softDeleteTournamentFixturesBatchInTx,
 } from '../tournament-bracket-tx';
 import { createTournamentMatchAdvancementEdgeInTx } from '../tournament-match-creation';
-import { findTournamentOnSurface, TOURNAMENT_KINDS } from '../tournament-surface-lookup';
+import { findTournamentOnSurface, findTournamentOnSurfaceOrThrow, TOURNAMENT_KINDS } from '../tournament-surface-lookup';
+import type { StoredStagePlan } from '../stages/stage-view';
 import { orderFixturesForTeardown } from './bracket-teardown-order';
 import { planBracketTemplate, type BracketTemplateInput, type BracketTemplatePlan } from './bracket-template-plan';
+import { workbookFixturePlan } from './workbook-fixture-plan';
+import type { WorkbookFixturesDto, WorkbookRanksDto } from './dto/workbook-fixtures.dto';
 import { ApplyBracketTemplateDto, toBracketTemplateInput } from './dto/bracket-template.dto';
 
-// 경기 최대 240개를 한 트랜잭션에서 만든다. 앞단 ALB idle_timeout(60초)보다 낮게 둔다
+// 경기 최대 240개를 한 트랜잭션에서 만든다. 앞단 CloudFront 오리진 응답 대기(60초)보다 낮게 둔다
 // (league-fixture-generator.service.ts 의 TRANSACTION_TIMEOUT_MS 주석과 같은 이유).
 const TRANSACTION_OPTIONS = { timeout: 45_000, maxWait: 5_000 } as const;
 
@@ -25,7 +33,13 @@ import { TOURNAMENT_VENUE_SELECT, type TournamentVenueRow } from '../../places/t
 
 type Tx = Prisma.TransactionClient;
 type PinnedTournament = {
-  id: string; format: string; sportId: string; regionId: string | null; title: string; competitionConfigVersionId: string;
+  id: string;
+  format: string;
+  sportId: string;
+  regionId: string | null;
+  title: string;
+  competitionConfigVersionId: string;
+  stagePlan?: Prisma.JsonValue | null;
 } & TournamentVenueRow;
 
 function lookup(map: ReadonlyMap<string, string>, key: string, what: string): string {
@@ -42,17 +56,76 @@ export class BracketTemplateService {
     private readonly games: GamesService,
   ) {}
 
+  async updateWorkbookRanks(user: V1AuthUser, id: string, dto: WorkbookRanksDto) {
+    const admin = await this.adminContext.getTournamentMutationAdmin(user.id, { tournamentId: id });
+    return this.prisma.$transaction(async tx => {
+      const tournament = await findTournamentOnSurfaceOrThrow(tx, TOURNAMENT_KINDS, { where: { id, deletedAt: null }, select: { id: true, kind: true } });
+      await lockCompetitionForBracketMutationInTx(tx, tournament);
+      const state = await findTournamentOnSurfaceOrThrow(tx, TOURNAMENT_KINDS, { where: { id, deletedAt: null }, select: { format: true, status: true, stagePlan: true } });
+      if (state.stagePlan || state.format !== 'group_knockout' || ['completed','cancelled'].includes(state.status)) throw new ConflictException({ code: 'BRACKET_LOCKED', message: '현재 대회에서 일반 조 순위 연결을 바꿀 수 없어요.' });
+      await lockCompetitionFixtureRows(tx, tournament.kind, id);
+      const slotIds = dto.changes.map(c => c.slotId);
+      const slots = await tx.v1TournamentSlot.findMany({ where: { tournamentId: id, id: { in: slotIds }, kind: 'GROUP_RANK' } });
+      const before = dto.changes.map(c => c.expectedGroupId + ':' + c.expectedRank).sort();
+      const after = dto.changes.map(c => c.groupId + ':' + c.rank).sort();
+      if (slots.length !== slotIds.length || JSON.stringify(before) !== JSON.stringify(after)) throw new UnprocessableEntityException({ code: 'BRACKET_RANK_INVALID', message: '기존 조별 진출권을 중복 없이 다른 자리에 배정해 주세요.' });
+      for (const c of dto.changes) {
+        const slot = slots.find(s => s.id === c.slotId)!;
+        if (slot.registrationId || slot.sourceGroupId !== c.expectedGroupId || slot.position !== c.expectedRank) throw new ConflictException({ code: 'BRACKET_RANK_STALE', message: '진출팀이 배정됐거나 출처가 바뀌었어요. 최신 파일을 확인해 주세요.' });
+      }
+      const targets = await tx.v1TeamMatch.findMany({ where: { tournamentId: id, deletedAt: null, OR: [{ homeSlotId: { in: slotIds } }, { awaySlotId: { in: slotIds } }] },
+        select: { id: true, homeSlotId: true, awaySlotId: true } });
+      const attached = new Set(targets.flatMap(t => [t.homeSlotId, t.awaySlotId]));
+      const untouched = await tx.v1TeamMatch.count({ where: { id: { in: targets.map(t => t.id) }, game: { is: untouchedGameWhere(true) } } });
+      if (slotIds.some(key => !attached.has(key)) || untouched !== targets.length) throw new ConflictException({ code: 'BRACKET_LOCKED', message: '시작 전 경기의 미배정 자리만 변경할 수 있어요.' });
+      for (const c of dto.changes) await tx.v1TournamentSlot.update({ where: { id: c.slotId }, data: { sourceGroupId: c.groupId, position: c.rank } });
+      await this.adminContext.logAdminAction(admin, { action: 'tournament.bracket.workbook.ranks', targetType: 'tournament', targetId: id, afterJson: JSON.parse(JSON.stringify(dto.changes)) }, tx);
+      return { changed: slots.length };
+    }, TRANSACTION_OPTIONS);
+  }
+
+  async createFromWorkbook(user: V1AuthUser, id: string, dto: WorkbookFixturesDto) {
+    const admin = await this.adminContext.getTournamentMutationAdmin(user.id, { tournamentId: id });
+    const action = 'tournament.bracket.workbook.create';
+    const hash = this.hash(dto.fixtures);
+    return this.prisma.$transaction(async tx => {
+      const t = await findTournamentOnSurface(tx, TOURNAMENT_KINDS, { where: { id, deletedAt: null }, select: { id: true, kind: true } });
+      if (!t) throw new NotFoundException({ code: 'TOURNAMENT_NOT_FOUND', message: '대회를 찾을 수 없어요.' });
+      await lockCompetitionForBracketMutationInTx(tx, t);
+      const previous = await findTournamentManagementAction(tx, { action, targetType: 'tournament', targetId: id, afterJson: { path: ['requestId'], equals: dto.requestId } });
+      if (previous) {
+        const saved = previous.afterJson as { hash: string; fixtures: number };
+        if (saved.hash !== hash) throw new ConflictException({ code: 'BRACKET_REQUEST_CONFLICT', message: '동일 요청의 대진 내용이 바뀌었어요.' });
+        return { fixtures: saved.fixtures };
+      }
+      const pinned = await this.loadPinnedTournament(tx, id);
+      if (pinned.stagePlan || !(await this.loadExisting(tx, id)).isEmpty) throw new ConflictException({ code: 'BRACKET_NOT_EMPTY', message: '단계형 대회 또는 이미 생성된 대진이에요. 현재 대진을 다시 확인해 주세요.' });
+      const state = await findTournamentOnSurfaceOrThrow(tx, TOURNAMENT_KINDS, { where: { id, deletedAt: null }, select: { status: true, sixTeamMode: true } });
+      if (state.sixTeamMode || !['league', 'group_knockout', 'knockout'].includes(pinned.format)) throw new ConflictException({ code: 'BRACKET_FORMAT_UNSUPPORTED', message: '전용 결선 구성에서 대진을 생성해 주세요.' });
+      if (['completed', 'cancelled'].includes(state.status)) throw new ConflictException({ code: 'BRACKET_LOCKED', message: '종료·취소한 대회예요.' });
+      const plan = workbookFixturePlan(dto.fixtures, pinned.format);
+      const existingNumbers = await tx.v1TournamentMatchDetails.aggregate({ where: { tournamentId: id }, _max: { fixtureNumber: true } });
+      for (const fixture of plan.fixtures) fixture.fixtureNumber += existingNumbers._max.fixtureNumber ?? 0;
+      await this.materialize(tx, admin, pinned, plan);
+      const count = plan.fixtures.length;
+      await this.adminContext.logAdminAction(admin, { action, targetType: 'tournament', targetId: id, afterJson: { requestId: dto.requestId, hash, fixtures: count } }, tx);
+      return { fixtures: count };
+    }, TRANSACTION_OPTIONS);
+  }
+
   private async snapshot(tx: Tx, tournamentId: string) {
     const tournament = await findTournamentOnSurface(tx, TOURNAMENT_KINDS, {
       where: { id: tournamentId, deletedAt: null }, select: { id: true, format: true, teamCount: true, competitionConfigVersionId: true },
     });
     if (!tournament) throw new NotFoundException({ code: 'TOURNAMENT_NOT_FOUND', message: '대회를 찾을 수 없어요.' });
-    const groups = await tx.v1TournamentGroup.findMany({ where: { tournamentId }, orderBy: { id: 'asc' } });
-    const slots = await tx.v1TournamentSlot.findMany({ where: { tournamentId }, orderBy: { id: 'asc' } });
-    const fixtures = await tx.v1TournamentMatchDetails.findMany({ where: { tournamentId, teamMatch: { deletedAt: null } },
-      include: { teamMatch: { select: { status: true, homeSlotId: true, awaySlotId: true, game: { select: { state: true, currentOfficialRevisionId: true } } } } }, orderBy: { teamMatchId: 'asc' } });
-    const registrations = await tx.v1TournamentRegistration.findMany({ where: { tournamentId }, select: { id: true, status: true }, orderBy: { id: 'asc' } });
-    const edges = await tx.v1TournamentMatchAdvancementEdge.findMany({ where: { tournamentId }, orderBy: { id: 'asc' } });
+    const [groups, slots, fixtures, registrations, edges] = await Promise.all([
+      tx.v1TournamentGroup.findMany({ where: { tournamentId }, orderBy: { id: 'asc' } }),
+      tx.v1TournamentSlot.findMany({ where: { tournamentId }, orderBy: { id: 'asc' } }),
+      tx.v1TournamentMatchDetails.findMany({ where: { tournamentId, teamMatch: { deletedAt: null } },
+        include: { teamMatch: { select: { status: true, homeSlotId: true, awaySlotId: true, game: { select: { state: true, currentOfficialRevisionId: true } } } } }, orderBy: { teamMatchId: 'asc' } }),
+      tx.v1TournamentRegistration.findMany({ where: { tournamentId }, select: { id: true, status: true }, orderBy: { id: 'asc' } }),
+      tx.v1TournamentMatchAdvancementEdge.findMany({ where: { tournamentId }, orderBy: { id: 'asc' } }),
+    ]);
     return { tournament, groups, slots, fixtures, registrations, edges };
   }
 
@@ -60,7 +133,7 @@ export class BracketTemplateService {
 
   private flexibleEnabled(tournamentId: string) {
     const allowed = (process.env.V1_FLEXIBLE_BRACKET_TOURNAMENT_IDS ?? '').split(',').map(id => id.trim());
-    return process.env.V1_FLEXIBLE_BRACKETS_ENABLED === 'true' || allowed.includes(tournamentId);
+    return process.env.V1_FLEXIBLE_BRACKETS_ENABLED !== 'false' || allowed.includes(tournamentId);
   }
 
   async capabilities(user: V1AuthUser, tournamentId: string) {
@@ -84,8 +157,8 @@ export class BracketTemplateService {
       const snapshot = await this.snapshot(tx, tournamentId);
       if (snapshot.tournament.format !== input.kind) throw new UnprocessableEntityException({ code: 'BRACKET_TEMPLATE_FORMAT_MISMATCH', message: '대회 진행 방식과 맞지 않아요.' });
       this.assertSixTeamEligibility(input, snapshot);
-      if (input.kind !== 'league' && input.registrationIds) {
-        const entries = input.kind === 'knockout' ? plan.slots : plan.slots.filter((slot) => slot.kind === 'ENTRY');
+      if (input.registrationIds) {
+        const entries = input.kind === 'group_knockout' ? plan.slots.filter((slot) => slot.kind === 'ENTRY') : plan.slots;
         const confirmed = new Set(snapshot.registrations.filter((row) => row.status === 'confirmed').map((row) => row.id));
         const nonNull = input.registrationIds.filter((id): id is string => id !== null);
         if (input.registrationIds.length !== entries.length || new Set(nonNull).size !== nonNull.length || nonNull.some((id) => !confirmed.has(id))) {
@@ -173,7 +246,7 @@ export class BracketTemplateService {
   ) {
     await lockCompetitionForBracketMutationInTx(tx, tournament);
     const requestHash = this.hash({ input, replaceExisting });
-    if (input.kind !== 'league' && input.schemaVersion === 2 && (!dto.requestId || !dto.previewHash)) {
+    if (input.schemaVersion === 2 && (!dto.requestId || !dto.previewHash)) {
       throw new ConflictException({ code: 'BRACKET_PREVIEW_REQUIRED', message: '미리보기를 확인한 뒤 생성해 주세요.' });
     }
     if (dto.requestId) {
@@ -209,7 +282,7 @@ export class BracketTemplateService {
         existing.groups.some((group) => group.bracketTrack === 'upper' || group.bracketTrack === 'lower'),
         !planBracketTemplate(input, { fixtureNumberOffset: 0 }).groups.some((group) => group.bracketTrack === 'upper' || group.bracketTrack === 'lower'),
       );
-      await this.teardown(tx, admin, tournament.id, existing);
+      await this.teardown(tx, admin, tournament.id, existing, tournament.kind);
       replaced = true;
     }
 
@@ -221,9 +294,10 @@ export class BracketTemplateService {
     if (plan.warnings?.length && !dto.acknowledgeRematches) throw new ConflictException({ code: 'BRACKET_REMATCH_CONFIRMATION_REQUIRED', message: '같은 조 재대결 안내를 확인해 주세요.' });
     if (input.kind !== 'league' && input.sixTeamMode) this.assertSixTeamEligibility(input, await this.snapshot(tx, tournament.id));
     const { slotIds, fixtureIds } = await this.materialize(tx, admin, pinned, plan);
-    if (input.kind !== 'league' && input.registrationIds) {
-      const entries = input.kind === 'knockout' ? [...plan.slots].sort((a, b) => a.position - b.position)
-        : plan.slots.filter((slot) => slot.kind === 'ENTRY');
+    if (input.registrationIds) {
+      const entries = input.kind === 'group_knockout'
+        ? plan.slots.filter((slot) => slot.kind === 'ENTRY')
+        : [...plan.slots].sort((a, b) => a.position - b.position);
       const nonNull = input.registrationIds.filter((id): id is string => id !== null);
       if (entries.length !== input.registrationIds.length || new Set(nonNull).size !== nonNull.length) {
         throw new UnprocessableEntityException({ code: 'BRACKET_ASSIGNMENT_INVALID', message: '배정한 자리에는 서로 다른 확정 참가팀만 넣을 수 있어요.' });
@@ -267,7 +341,7 @@ export class BracketTemplateService {
   private async loadPinnedTournament(tx: Tx, tournamentId: string): Promise<PinnedTournament> {
     const pinned = await findTournamentOnSurface(tx, TOURNAMENT_KINDS, {
       where: { id: tournamentId, deletedAt: null },
-      select: { id: true, format: true, sportId: true, regionId: true, ...TOURNAMENT_VENUE_SELECT, title: true, competitionConfigVersionId: true },
+      select: { id: true, format: true, sportId: true, regionId: true, ...TOURNAMENT_VENUE_SELECT, title: true, competitionConfigVersionId: true, stagePlan: true },
     });
     if (pinned === null) {
       throw new NotFoundException({ code: 'TOURNAMENT_NOT_FOUND', message: '대회를 찾을 수 없어요.' });
@@ -279,16 +353,18 @@ export class BracketTemplateService {
   }
 
   private async loadExisting(tx: Tx, tournamentId: string) {
-    const fixtures = await tx.v1TournamentMatchDetails.findMany({
-      where: { tournamentId, teamMatch: { deletedAt: null } },
-      select: {
-        teamMatchId: true,
-        teamMatch: { select: { status: true, game: { select: { state: true, currentOfficialRevisionId: true } } } },
-      },
-      orderBy: { teamMatchId: 'asc' },
-    });
-    const groups = await tx.v1TournamentGroup.findMany({ where: { tournamentId }, select: { id: true, bracketTrack: true }, orderBy: { id: 'asc' } });
-    const slotCount = await tx.v1TournamentSlot.count({ where: { tournamentId } });
+    const [fixtures, groups, slotCount] = await Promise.all([
+      tx.v1TournamentMatchDetails.findMany({
+        where: { tournamentId, teamMatch: { deletedAt: null } },
+        select: {
+          teamMatchId: true,
+          teamMatch: { select: { status: true, game: { select: { state: true, currentOfficialRevisionId: true } } } },
+        },
+        orderBy: { teamMatchId: 'asc' },
+      }),
+      tx.v1TournamentGroup.findMany({ where: { tournamentId }, select: { id: true, bracketTrack: true }, orderBy: { id: 'asc' } }),
+      tx.v1TournamentSlot.count({ where: { tournamentId } }),
+    ]);
     return { fixtures, groups, isEmpty: fixtures.length === 0 && groups.length === 0 && slotCount === 0 };
   }
 
@@ -338,23 +414,31 @@ export class BracketTemplateService {
     admin: V1TournamentManager,
     tournamentId: string,
     existing: Awaited<ReturnType<BracketTemplateService['loadExisting']>>,
+    tournamentKind: LockableCompetition['kind'] = null,
   ) {
     const edges = await tx.v1TournamentMatchAdvancementEdge.findMany({
       where: { tournamentId },
       select: { sourceTeamMatchId: true, targetTeamMatchId: true },
     });
-    for (const fixtureId of orderFixturesForTeardown(existing.fixtures.map((fixture) => fixture.teamMatchId), edges)) {
-      await softDeleteTournamentFixtureInTx(tx, admin, fixtureId);
-    }
+    const orderedFixtureIds = orderFixturesForTeardown(
+      existing.fixtures.map((fixture) => fixture.teamMatchId),
+      edges,
+    );
+    await softDeleteTournamentFixturesBatchInTx(tx, admin, tournamentId, tournamentKind, orderedFixtureIds);
     await tx.v1TournamentSlot.deleteMany({ where: { tournamentId } });
     await tx.v1TournamentStanding.deleteMany({ where: { group: { tournamentId } } });
     await tx.v1TournamentGroupTeam.deleteMany({ where: { group: { tournamentId } } });
     await tx.v1TournamentByeSlot.deleteMany({ where: { group: { tournamentId } } });
-    for (const group of existing.groups) await deleteTournamentGroupInTx(tx, admin, group.id);
+    await deleteTournamentGroupsBatchInTx(
+      tx,
+      admin,
+      existing.groups.map((group) => group.id),
+    );
   }
 
   async materialize(tx: Tx, admin: V1TournamentManager, tournament: PinnedTournament, plan: BracketTemplatePlan) {
     const groupIds = new Map<string, string>();
+    const createdGroupsByKey = new Map<string, V1TournamentGroup>();
     for (const group of plan.groups) {
       const created = await createGroupInTx(tx, admin, tournament.id, {
         name: group.name, phase: group.phase, sortOrder: group.sortOrder, advanceCount: group.advanceCount,
@@ -362,6 +446,7 @@ export class BracketTemplateService {
         ...(group.stageKey !== undefined ? { stageKey: group.stageKey, poolKey: group.poolKey } : {}),
       });
       groupIds.set(group.key, created.id);
+      createdGroupsByKey.set(group.key, created);
     }
 
     const slotIds = new Map<string, string>();
@@ -387,17 +472,48 @@ export class BracketTemplateService {
     });
 
     const fixtureIds = new Map<string, string>();
-    for (const fixture of [...plan.fixtures].sort((a, b) => a.fixtureNumber - b.fixtureNumber)) {
-      const created = await createEmptyTournamentFixtureInTx(tx, { games: this.games }, admin, {
-        tournament,
-        groupId: lookup(groupIds, fixture.groupKey, 'group'),
-        round: fixture.round,
-        fixtureNumber: fixture.fixtureNumber,
-        legNumber: fixture.legNumber,
-        homeSlotId: fixture.homeSlotKey === null ? null : lookup(slotIds, fixture.homeSlotKey, 'slot'),
-        awaySlotId: fixture.awaySlotKey === null ? null : lookup(slotIds, fixture.awaySlotKey, 'slot'),
-      });
-      fixtureIds.set(fixture.key, created.id);
+    if (plan.fixtures.length > 0) {
+      // Hoist invariant stage period settings and stage plan lookups outside the fixture loop.
+      const [stageSettings, stagePlanOwner] = await Promise.all([
+        tx.v1TournamentStagePeriodSetting.findMany({
+          where: { tournamentId: tournament.id },
+          select: { phase: true, competitionConfigVersionId: true },
+        }),
+        tournament.stagePlan !== undefined
+          ? Promise.resolve({ stagePlan: tournament.stagePlan })
+          : findTournamentOnSurface(tx, TOURNAMENT_KINDS, {
+              where: { id: tournament.id, deletedAt: null },
+              select: { stagePlan: true },
+            }),
+      ]);
+      const stageSettingVersionByPhase = new Map<V1TournamentGroupPhase, string>(
+        stageSettings.map((setting) => [setting.phase, setting.competitionConfigVersionId]),
+      );
+      const stagePlan = (stagePlanOwner?.stagePlan as unknown as StoredStagePlan | null) ?? null;
+
+      for (const fixture of [...plan.fixtures].sort((a, b) => a.fixtureNumber - b.fixtureNumber)) {
+        const group = createdGroupsByKey.get(fixture.groupKey);
+        const groupId = group?.id ?? lookup(groupIds, fixture.groupKey, 'group');
+        const resolvedCompetitionConfigVersionId = resolveFixturePeriodSourceFromData({
+          group: group ?? null,
+          stagePlan,
+          stageSettingVersionByPhase,
+          round: fixture.round,
+          defaultCompetitionConfigVersionId: tournament.competitionConfigVersionId,
+        }).competitionConfigVersionId;
+        const created = await createEmptyTournamentFixtureInTx(tx, { games: this.games }, admin, {
+          tournament,
+          groupId,
+          groupName: group?.name,
+          resolvedCompetitionConfigVersionId,
+          round: fixture.round,
+          fixtureNumber: fixture.fixtureNumber,
+          legNumber: fixture.legNumber,
+          homeSlotId: fixture.homeSlotKey === null ? null : lookup(slotIds, fixture.homeSlotKey, 'slot'),
+          awaySlotId: fixture.awaySlotKey === null ? null : lookup(slotIds, fixture.awaySlotKey, 'slot'),
+        });
+        fixtureIds.set(fixture.key, created.id);
+      }
     }
     for (const edge of plan.edges) {
       await createTournamentMatchAdvancementEdgeInTx(tx, {

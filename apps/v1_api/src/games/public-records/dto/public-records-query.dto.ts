@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, Matches, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import type { TeamRecordCategory } from '../team-record-category';
 
 export class TournamentRecordScopeQueryDto {
@@ -75,6 +75,29 @@ export class TeamRecordsQueryDto extends PublicRecordsQueryDto {
  * 공유 DTO 는 여전히 frozen 이다.
  */
 export class UserRecordsQueryDto extends PublicRecordsQueryDto {
+  @IsOptional()
+  @IsIn(['league', 'tournament', 'friendly'])
+  type?: TeamRecordCategory;
+
+  /**
+   * 한 팀으로 뛴 기록만(2026-12-21 마이페이지 '팀별 내 기록'). 시즌처럼 요약(`summary`)과 목록(`items`)을 함께 좁힌다.
+   * 팀 id 는 길이만 본다 — 없는 팀이면 에러 대신 빈 결과다.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  teamId?: string;
+}
+
+/**
+ * `GET /teams/:id/player-records` -- 팀 기록 탭의 선수 기록(2026-12-05 사용자 확정 A안).
+ * 팀 전적과 같은 구분·시즌을 쓰되 목록이 짧아(팀원 수만큼) 커서·페이지는 받지 않는다.
+ */
+export class TeamPlayerRecordsQueryDto {
+  @IsOptional()
+  @Matches(/^[0-9]{4}$/)
+  season?: string;
+
   @IsOptional()
   @IsIn(['league', 'tournament', 'friendly'])
   type?: TeamRecordCategory;

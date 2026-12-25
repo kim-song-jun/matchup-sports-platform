@@ -6,6 +6,7 @@ import {
   IsPlaceLongitude,
   IsPlaceProvider,
   IsPlaceProviderId,
+  placeColumnsFromFields,
   resolvePlaceSnapshot,
   toPlaceColumns,
   toPlaceView,
@@ -123,5 +124,20 @@ describe('place DTO decorators', () => {
     expect(errorsOf({ lat: 91, lng: 181, provider: 'naver', id: 'x'.repeat(65) }).sort()).toEqual(
       ['id', 'lat', 'lng', 'provider'],
     );
+  });
+});
+
+describe('placeColumnsFromFields', () => {
+  it('장소 칸을 안 보내면 건드리지 않는다', () => {
+    expect(placeColumnsFromFields({})).toBeUndefined();
+  });
+  it('이름을 비워 보내면 전부 비운다(장소 미정)', () => {
+    expect(placeColumnsFromFields({ placeName: null })).toEqual(toPlaceColumns(null));
+  });
+  it('직접 입력은 이름만 저장한다', () => {
+    expect(placeColumnsFromFields({ placeName: ' 학교 운동장 ' })).toMatchObject({ placeName: '학교 운동장', placeProvider: null });
+  });
+  it('이름 없이 주소만 보내면 거절한다', () => {
+    expect(() => placeColumnsFromFields({ placeAddress: '서울' })).toThrow();
   });
 });

@@ -6,14 +6,13 @@ import { Archive } from 'lucide-react';
 import { Card, ListItem } from '@/components/v1-ui/primitives';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { formatTournamentDateMedium, formatTournamentDateTimeShort } from '@/lib/date-utils';
-import { withFromPath } from '@/lib/session-storage';
 import type { V1TeamDetail } from '@/types/api';
 
 /**
  * 해체(보관)된 팀의 읽기 전용 페이지(Task 180 H3). 지난 경기·알림에서 들어와도 막다른 길이
  * 되지 않게 전적으로 가는 길을 남기고, 운영 입구(가입·컨택·관리)는 두지 않는다.
  */
-export function DissolvedTeamView({ team, selfHref, refreshError }: { team: V1TeamDetail; selfHref: string; refreshError?: ReactNode }) {
+export function DissolvedTeamView({ team, refreshError }: { team: V1TeamDetail; refreshError?: ReactNode }) {
   const dissolution = team.dissolution ?? null;
   const dissolvedLabel = formatTournamentDateMedium(dissolution?.dissolvedAt);
   const deadlineLabel = formatTournamentDateTimeShort(dissolution?.restoreDeadlineAt);
@@ -43,7 +42,7 @@ export function DissolvedTeamView({ team, selfHref, refreshError }: { team: V1Te
         <ListItem
           title="팀 전적·지난 경기"
           sub="경기 결과와 기록을 볼 수 있어요"
-          href={withFromPath(`/teams/${team.teamId}/records`, selfHref)}
+          href={`/teams/${team.teamId}/records`}
           chev
         />
       </Card>

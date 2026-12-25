@@ -10,6 +10,7 @@ import { LeagueFixturePanel, type LeagueFixturePanelProps } from './league-fixtu
 
 const mocks = vi.hoisted(() => ({
   assign: vi.fn(),
+  swapSides: vi.fn(),
   quick: vi.fn(),
   formProps: [] as Array<Record<string, unknown>>,
   resultProps: [] as Array<Record<string, unknown>>,
@@ -18,6 +19,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/hooks/use-v1-bracket-canvas', () => ({
   useV1AssignTournamentSlot: () => ({ mutate: mocks.assign, isPending: false }),
   useV1QuickResult: () => ({ mutate: mocks.quick, isPending: false }),
+}));
+vi.mock('@/hooks/use-league-fixture-mutations', () => ({
+  useV1SwapLeagueFixtureSides: () => ({ mutate: mocks.swapSides, isPending: false }),
 }));
 
 // 점수 입력 폼과 결과 동작의 내부는 PR-3 테스트가 지킨다 — 여기서는 리그 패널이 넘기는 값과 반응만 본다.
@@ -101,7 +105,7 @@ beforeEach(() => {
 });
 
 describe('LeagueFixturePanel — 팀 자리', () => {
-  it('시작 전에는 확정 팀만 표시하고 다른 자리에 있는 팀은 교환으로 구분한다', () => {
+  it('자리가 있고 시작 전이면 미배정 팀과 다른 자리 팀(자리 교환)을 고를 수 있고, 미배정 팀을 고르면 그 자리에 배정한다', () => {
     renderPanel(nodeOf());
 
     const select = screen.getByRole('combobox', { name: '홈 팀 선택' });
@@ -115,13 +119,45 @@ describe('LeagueFixturePanel — 팀 자리', () => {
     expect(showToast).toHaveBeenCalledWith('팀을 넣었어요.', 'success');
   });
 
-  it('다른 자리에 배정된 팀을 선택하면 교환할 자리와 현재 배정값을 함께 보낸다', () => {
+  it('다른 자리에 이미 들어간 팀을 고르면 swapSlotId 와 expectedRegistrationId 로 자리를 교환한다', () => {
     renderPanel(nodeOf());
-    fireEvent.change(screen.getByRole('combobox', { name: '홈 팀 선택' }), { target: { value: 'r3' } });
+
+    const select = screen.getByRole('combobox', { name: '홈 팀 선택' });
+    mocks.assign.mockImplementation((_vars: unknown, handlers: { onSuccess: () => void }) => handlers.onSuccess());
+    fireEvent.change(select, { target: { value: 'r3' } });
+
     expect(mocks.assign).toHaveBeenCalledWith(
       { slotId: 's1', registrationId: 'r3', swapSlotId: 's3', expectedRegistrationId: null },
       expect.any(Object),
     );
+    expect(showToast).toHaveBeenCalledWith('자리를 바꿨어요.', 'success');
+  });
+
+  it('시작 전 경기는 자리 방식·수동 모두 홈 ↔ 원정 바꾸기로 맞바꿀 수 있다', () => {
+    mocks.swapSides.mockImplementation((_vars: unknown, handlers: { onSuccess: () => void }) => handlers.onSuccess());
+    const { unmount } = renderPanel(nodeOf({ game: READY_GAME }));
+
+    fireEvent.click(screen.getByRole('button', { name: '홈 ↔ 원정 바꾸기' }));
+    expect(mocks.swapSides).toHaveBeenCalledWith({ teamMatchId: 'fx-1' }, expect.any(Object));
+    expect(showToast).toHaveBeenCalledWith('홈과 원정을 바꿨어요.', 'success');
+    unmount();
+
+    // 자리 없는 수동 경기도 시작 전이면 홈 ↔ 원정 바꾸기가 열린다.
+    renderPanel(nodeOf({ homeTeamId: 't1', awayTeamId: 't2', homeSlotId: null, awaySlotId: null, game: READY_GAME }));
+    expect(screen.getByRole('button', { name: '홈 ↔ 원정 바꾸기' })).toBeEnabled();
+  });
+
+  it('시작했거나 취소·읽기 전용 경기는 홈 ↔ 원정 바꾸기가 없다', () => {
+    const { unmount } = renderPanel(nodeOf({ game: OFFICIAL_GAME }));
+    expect(screen.queryByRole('button', { name: '홈 ↔ 원정 바꾸기' })).toBeNull();
+    unmount();
+
+    const { unmount: unmountCancelled } = renderPanel(nodeOf({ status: 'cancelled' }));
+    expect(screen.queryByRole('button', { name: '홈 ↔ 원정 바꾸기' })).toBeNull();
+    unmountCancelled();
+
+    renderPanel(nodeOf({ game: READY_GAME }), { canWrite: false });
+    expect(screen.queryByRole('button', { name: '홈 ↔ 원정 바꾸기' })).toBeNull();
   });
 
   it('이미 들어간 팀은 그 자리의 선택지에 남고, 비워 두기는 null 로 보낸다', () => {
@@ -175,12 +211,17 @@ describe('LeagueFixturePanel — 결과', () => {
 
   it('빠른 결과가 거부되면 폼 아래에 사유를 남기고 폼을 유지한다 — 명단 동기화 중이면 다시 시도 안내', () => {
     mocks.quick.mockImplementation((_vars: unknown, handlers: { onError: (error: unknown) => void }) =>
-      handlers.onError(new Error('명단을 맞추는 중이에요. 잠시 뒤 다시 눌러 주세요.')));
+      handlers.onError(new Error('명단을 맞추는 중이에요. 잠시 후 다시 눌러 주세요.')));
     renderPanel(nodeOf({ ...TEAMS_FILLED, game: READY_GAME }));
 
     fireEvent.click(screen.getByRole('button', { name: '점수 확정 폼' }));
 
-    expect(mocks.formProps[mocks.formProps.length - 1]).toMatchObject({ errorMessage: '명단을 맞추는 중이에요. 잠시 뒤 다시 눌러 주세요.' });
+    expect(mocks.formProps[mocks.formProps.length - 1]).toMatchObject({ errorMessage: '명단을 맞추는 중이에요. 잠시 후 다시 눌러 주세요.' });
+  });
+
+  it('시작 전 경기에서도 라이브 콘솔 열기 링크를 제공한다', () => {
+    renderPanel(nodeOf({ ...TEAMS_FILLED, game: READY_GAME }));
+    expect(screen.getByRole('link', { name: '콘솔 열기' })).toHaveAttribute('href', '/admin/live/league-1/fixtures/fx-1/operate');
   });
 
   it('팀이 비어 있으면 점수 폼 대신 안내만 보인다', () => {
@@ -193,7 +234,7 @@ describe('LeagueFixturePanel — 결과', () => {
     const { unmount } = renderPanel(nodeOf({ ...TEAMS_FILLED, game: makeGame({ id: 'g1', hasLiveRecords: true }) }));
     expect(screen.getByRole('link', { name: '결과 화면 열기' })).toHaveAttribute(
       'href',
-      '/admin/live/league-1/records/corrections?fixtureId=fx-1',
+      '/admin/live/league-1/results?fixtureId=fx-1',
     );
     expect(mocks.formProps).toHaveLength(0);
     unmount();
@@ -291,7 +332,7 @@ describe('LeagueFixturePanel — 경기 삭제', () => {
     renderPanel(nodeOf({ game: makeGame({ id: 'g1', state: 'LIVE' }) }));
     const button = screen.getByRole('button', { name: '경기 삭제' });
     expect(button).toBeDisabled();
-    expect(button).toHaveAccessibleDescription('경기가 진행 중이에요. 콘솔의 ‘몰수·중단으로 종료’로 먼저 끝내 주세요.');
+    expect(button).toHaveAccessibleDescription('경기가 진행 중이에요. 콘솔의 ‘몰수·중단으로 끝내기’로 먼저 끝내 주세요.');
   });
 
   it('취소된 경기는 결과가 있었어도 삭제할 수 있다 — 취소 뒤 삭제의 두 번째 단계', () => {

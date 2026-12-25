@@ -23,11 +23,13 @@ const teamMatchClaimableMock = vi.fn();
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1TeamMatchClaimableParticipants: (...args: unknown[]) => teamMatchClaimableMock(...args),
   useV1TeamMatchRequestIdentityLink: () => ({ mutate: vi.fn(), isPending: false }),
-  useV1AuthMe: () => authMeMock(),
   useV1ClaimableParticipants: (...args: unknown[]) => claimableMock(...args),
   useV1RequestIdentityLink: () => ({ mutate: requestMutateMock, isPending: false }),
   useV1LeagueClaimableParticipants: (...args: unknown[]) => leagueClaimableMock(...args),
   useV1LeagueRequestIdentityLink: () => ({ mutate: leagueRequestMutateMock, isPending: false }),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
+  useV1AuthMe: () => authMeMock(),
 }));
 vi.mock('@/components/v1-ui/primitives', () => ({
   Card: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -249,7 +251,7 @@ describe('비로그인(게스트) — 이슈 #1401', () => {
       status: 'error',
       statusCode: 401,
       code: 'UNAUTHENTICATED',
-      message: 'V1 authentication is required',
+      message: '로그인이 필요해요.',
       requestId: 'req-1',
       timestamp: '2026-10-01T00:00:00.000Z',
     }),
@@ -268,7 +270,7 @@ describe('비로그인(게스트) — 이슈 #1401', () => {
 
     expect(claimableMock).not.toHaveBeenCalledWith('t-1', 'f-1', { enabled: true });
     expect(screen.getByText('로그인이 필요해요')).toBeInTheDocument();
-    expect(screen.queryByText(/authentication is required/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('로그인이 필요해요.')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '이 선수가 저예요' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: '로그인하기' })).toHaveAttribute(
       'href',

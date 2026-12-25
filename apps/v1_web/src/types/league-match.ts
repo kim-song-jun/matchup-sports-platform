@@ -123,6 +123,8 @@ export type V1LeagueMatchesFilters = {
   sportId?: string;
   regionId?: string;
   state?: 'draft' | 'active' | 'completed' | 'on_hold';
+  /** 리그 이름·소속 체계 이름 부분 일치(대소문자 무시). */
+  query?: string;
   cursor?: string;
   limit?: number;
 };
@@ -133,6 +135,9 @@ export interface V1LeagueFixture {
   title: string;
   homeTeamId: string | null;
   awayTeamId: string | null;
+  /** 팀이 배정됐는지 — 공개 응답이 접수 전·접수 중 리그의 팀 id 를 비워도 참이다. */
+  homeAssigned?: boolean;
+  awayAssigned?: boolean;
   startAt: string;
   placeName: string;
   /** 어드민 상세(V1AdminLeagueDetail)에서만 채워진다 — 공개 상세(V1PublicLeagueDetail)는 미포함. */
@@ -303,6 +308,10 @@ export interface V1AdminLeagueDetail {
   confirmedRegistrationCount: number;
   yellowAccumulationLimit?: number | null;
   redCardSuspensionMatches?: number | null;
+  /** 팀 파울 경고 기준(개). null = 기본값(5개). 구버전 응답에는 없다. */
+  teamFoulThreshold?: number | null;
+  /** 진행 중인 경기의 팀 파울을 관전 화면에 보여줄지. 구버전 응답에는 없다(없으면 켜짐으로 본다). */
+  showTeamFouls?: boolean;
   /**
    * 대진 자리(slot) 목록 — 어드민 상세 전용. optional 은 API 가 먼저 배포되지 않은 창의 구버전 응답용이다.
    * 자리를 쓰지 않는 기존 리그는 빈 배열로 온다.
@@ -471,6 +480,10 @@ export interface V1CreateLeaguePayload {
   bankHolder?: string;
   /** 대회와 같은 성별 카테고리. 화면은 필수로 고르게 하고, 서버는 생략을 허용한다. */
   genderCategory?: V1TournamentGenderCategory;
+  /** 팀 파울 경고 기준(개). 생략·null = 기본값(5개). */
+  teamFoulThreshold?: number | null;
+  /** 진행 중인 경기의 팀 파울을 관전 화면에 보여줄지. 생략 = 켜짐. */
+  showTeamFouls?: boolean;
   /** 이어 갈 지난 시즌(다음 시즌 만들기). */
   previousLeagueId?: string;
 }

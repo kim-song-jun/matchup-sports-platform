@@ -1,8 +1,9 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { CheckCircle2 } from 'lucide-react';
-import { extractErrorMessage } from '@/lib/error-message';
-import { AdminDataTable, AdminEmpty } from '@/components/admin';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
+import { AdminButton, AdminDataTable, AdminEmpty } from '@/components/admin';
 import type { AdminTableColumn } from '@/components/admin';
 
 /**
@@ -23,6 +24,7 @@ export function FailureLogTable<T extends { id: string; acknowledgedAt: string |
   ackAriaLabel,
   emptyTitle,
   emptyDescription,
+  renderMobileCard,
 }: {
   /** 도메인 컬럼(확인 열 제외) — 확인 열은 골격이 항상 마지막에 붙인다 */
   columns: AdminTableColumn<T>[];
@@ -36,7 +38,8 @@ export function FailureLogTable<T extends { id: string; acknowledgedAt: string |
   /** 같은 유형의 행끼리도 스크린리더에서 구분되게 하는 행별 라벨 */
   ackAriaLabel: (row: T) => string;
   emptyTitle: string;
-  emptyDescription: string;
+  emptyDescription?: string;
+  renderMobileCard?: (row: T) => ReactNode;
 }) {
   const allColumns: AdminTableColumn<T>[] = [
     ...columns,
@@ -52,15 +55,16 @@ export function FailureLogTable<T extends { id: string; acknowledgedAt: string |
             확인됨
           </span>
         ) : (
-          <button
+          <AdminButton
             type="button"
+            variant="accent"
+            size="sm"
             onClick={() => onAck([row.id])}
             disabled={ackPending}
-            className="inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-[length:var(--font-size-label)] font-medium text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50"
             aria-label={ackAriaLabel(row)}
           >
             확인
-          </button>
+          </AdminButton>
         ),
     },
   ];
@@ -71,9 +75,12 @@ export function FailureLogTable<T extends { id: string; acknowledgedAt: string |
       rows={rows}
       keyExtractor={(row) => row.id}
       loading={isLoading}
-      error={isError ? extractErrorMessage(error, '실패 기록을 불러오지 못했어요.') : undefined}
+      error={isError ? extractOperatorErrorMessage(error, '실패 기록을 불러오지 못했어요.') : undefined}
       onRetry={onRetry}
       empty={<AdminEmpty title={emptyTitle} description={emptyDescription} />}
+      tableMaxWidth="max-w-none"
+      fitContainer
+      renderMobileCard={renderMobileCard}
     />
   );
 }

@@ -9,6 +9,8 @@ import { Prisma } from '@prisma/client';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import { AdminContextService } from '../common/admin-context.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { MARKETING_TERMS_POLICY_CODE } from '../marketing-consent/marketing-consent-policy';
+import { invalidateSignupTermsSnapshot } from '../terms/managed-terms-runtime.service';
 import {
   AdminTermsListQueryDto,
   ChangeAdminTermsDocumentStatusDto,
@@ -76,7 +78,7 @@ export class AdminTermsService {
 
   async createPolicy(user: V1AuthUser, dto: CreateAdminTermsPolicyDto) {
     const admin = await this.adminContext.getMutationAdmin(user.id);
-    this.assertPlacements(dto.placements);
+    this.assertPlacements(dto.placements, dto.code);
     const now = new Date();
     try {
       const created = await this.prisma.$transaction(async (tx) => {
@@ -121,6 +123,7 @@ export class AdminTermsService {
         );
         return policy;
       });
+      invalidateSignupTermsSnapshot(this.prisma);
       return this.serializePolicy(created);
     } catch (error) {
       this.rethrowUnique(error, '같은 정책 코드 또는 버전이 이미 있어요.');
@@ -129,8 +132,8 @@ export class AdminTermsService {
 
   async updatePolicy(user: V1AuthUser, policyId: string, dto: UpdateAdminTermsPolicyDto) {
     const admin = await this.adminContext.getMutationAdmin(user.id);
-    this.assertPlacements(dto.placements);
     const before = await this.getPolicy(policyId);
+    this.assertPlacements(dto.placements, before.code);
     const updated = await this.prisma.$transaction(async (tx) => {
       await tx.v1ManagedTermsPlacement.deleteMany({ where: { policyId } });
       const policy = await tx.v1ManagedTermsPolicy.update({
@@ -162,6 +165,7 @@ export class AdminTermsService {
       );
       return policy;
     });
+    invalidateSignupTermsSnapshot(this.prisma);
     return this.serializePolicy(updated);
   }
 
@@ -202,6 +206,7 @@ export class AdminTermsService {
           include: POLICY_INCLUDE,
         });
       });
+      invalidateSignupTermsSnapshot(this.prisma);
       return this.serializePolicy(updated);
     } catch (error) {
       this.rethrowUnique(error, '이 정책에 같은 버전이 이미 있어요.');
@@ -254,6 +259,7 @@ export class AdminTermsService {
           include: POLICY_INCLUDE,
         });
       });
+      invalidateSignupTermsSnapshot(this.prisma);
       return this.serializePolicy(updated);
     } catch (error) {
       this.rethrowUnique(error, '이 정책에 같은 버전이 이미 있어요.');
@@ -326,6 +332,7 @@ export class AdminTermsService {
         include: POLICY_INCLUDE,
       });
     });
+    invalidateSignupTermsSnapshot(this.prisma);
     return this.serializePolicy(updated);
   }
 
@@ -468,7 +475,18 @@ export class AdminTermsService {
 
   private assertPlacements(
     placements: Array<{ context: string; requirement: string }>,
+    code: string,
   ) {
+    // 광고성 정보 수신은 법상 선택 동의라 가입 조건으로 만들 수 없다(정보통신망법 제50조).
+    if (
+      code === MARKETING_TERMS_POLICY_CODE
+      && placements.some((placement) => placement.context === 'signup' && placement.requirement !== 'optional')
+    ) {
+      throw new BadRequestException({
+        code: 'MANAGED_TERMS_MARKETING_MUST_BE_OPTIONAL',
+        message: '광고성 정보 수신 동의는 회원가입에서 선택 항목으로만 둘 수 있어요.',
+      });
+    }
     if (new Set(placements.map((placement) => placement.context)).size !== placements.length) {
       throw new BadRequestException({
         code: 'MANAGED_TERMS_DUPLICATE_CONTEXT',

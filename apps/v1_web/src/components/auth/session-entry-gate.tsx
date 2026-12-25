@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
-import { useV1AuthMe } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { isUnauthenticatedError, retryTransientFailure, V1ApiError } from '@/lib/api-client';
 import {
   sanitizeRedirectPath,
@@ -12,8 +12,8 @@ import {
 import { clearStoredV1SessionAfterAuthLoss } from '@/lib/session-expiry';
 import { disconnectV1Socket } from '@/lib/v1-socket';
 import { reportClientError } from '@/lib/client-error-reporter';
-import { BrandMark } from '@/components/v1-ui/brand-logo';
 import { ErrorState } from '@/components/v1-ui/primitives';
+import { SessionWaitBrand } from './session-wait';
 
 type SessionEntryGateProps = {
   mode: 'root' | 'login';
@@ -101,13 +101,7 @@ export function SessionFallback() {
     <div className="tm-auth-frame">
       <div className="tm-auth-scroll tm-auth-scroll-full">
         <div className="tm-auth-login">
-          <div>
-            <div className="tm-auth-logo" style={{ background: 'var(--surface)', boxShadow: 'inset 0 0 0 1px var(--grey200)' }}>
-              <BrandMark size={42} alt="Teameet" />
-            </div>
-            <h1 className="tm-text-heading tm-auth-title">Teameet</h1>
-            <p className="tm-text-body tm-auth-sub">로그인 정보를 확인하고 있어요.</p>
-          </div>
+          <SessionWaitBrand />
         </div>
       </div>
     </div>

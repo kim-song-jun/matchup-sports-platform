@@ -19,11 +19,20 @@ import type {
   HomeViewModel,
 } from './home.types';
 import { chatRoomTypeLabel } from '@/lib/chat-route';
+import { HOME_CHAT_ROW_LIMIT } from '@/lib/home-layout-hint';
 import { formatCardDate as formatDate, formatCardTime as formatTime } from '@/lib/date-utils';
 
 /** 위치 권한이 없거나 날씨를 아직 못 받았을 때 쓰는 빈 값. 목업 날씨('마포 18도 맑음')를
  *  실제 관측치처럼 보여주지 않는다 — 권한 안내 문구(getWeatherPermissionCopy)가 이유를 말한다. */
 export const EMPTY_WEATHER: HomeViewModel['weather'] = { city: '-', temp: '-', cond: '-', wind: '-' };
+
+/** 날씨를 아직 못 받았을 때 띠에 둘 상태 문장. 기온이 '-' 라 띠는 이 문장만 그린다. */
+export function getIdleWeather(permission: NonNullable<HomeViewModel['weatherPermission']>): HomeViewModel['weather'] {
+  if (permission === 'denied') return { city: '내 위치', temp: '-', cond: '위치가 꺼져 있어요', wind: '-' };
+  if (permission === 'unsupported') return { city: '내 위치', temp: '-', cond: '위치 기능을 지원하지 않아요', wind: '-' };
+  if (permission === 'granted') return { city: '내 위치', temp: '-', cond: '날씨를 확인해 주세요', wind: '-' };
+  return { city: '내 위치', temp: '-', cond: '↻ 누르면 날씨가 떠요 · 좌표 1회 전송', wind: '-' };
+}
 
 export function withoutHomeContent(model: HomeViewModel): HomeViewModel {
   return {
@@ -41,6 +50,9 @@ export function withoutHomeContent(model: HomeViewModel): HomeViewModel {
     notices: [],
   };
 }
+
+/** 대기 중인 신청 건수는 개인 매치 신청만 센다 — 그 신청이 모여 있는 「신청·참여 매치」의 개인 매치 목록. */
+const PENDING_APPLICATIONS_HREF = '/my/matches/joined?type=personal';
 
 export function toHomeModel(
   home: V1Home,
@@ -62,6 +74,7 @@ export function toHomeModel(
     hasNewNotification: unreadCount > 0,
     chatUnreadCount,
     stats: normalizeStats(home),
+    pendingApplicationsHref: home.summary?.pendingLabel ? PENDING_APPLICATIONS_HREF : undefined,
     teamActivity: home.teamActivity ?? null,
     featuredMatch: normalizeFeaturedMatch(home, recommendedMatches),
     recommendedMatches,
@@ -78,7 +91,7 @@ export function toHomeChatRooms(rooms: V1ChatRoom[]): HomeChatRoom[] {
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
       return messageTime(b) - messageTime(a);
     })
-    .slice(0, 3)
+    .slice(0, HOME_CHAT_ROW_LIMIT)
     .map((room) => ({
       id: room.roomId,
       title: room.title,

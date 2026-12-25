@@ -111,7 +111,96 @@ describe('flexible bracket', () => {
     expect(p.slots.filter(row => row.kind === 'GROUP_RANK')).toHaveLength(size);
   });
 
-  it.each([0, 3, 65, 66, 4.5])('rejects invalid standalone count %i', (size) => {
+  it.each([0, 1, 129, 130, 4.5])('rejects invalid standalone count %i', (size) => {
     expect(() => plan({ kind: 'knockout', schemaVersion: 2, size, thirdPlace: false })).toThrow();
   });
+
+  it('supports 128-team knockout (round128) with complete playable paths', () => {
+    const p = plan({ kind: 'knockout', schemaVersion: 2, size: 128, thirdPlace: true, drawSeed: 7 });
+    expect(p.groups.map((g) => g.phase)).toEqual(['round128', 'round64', 'round32', 'round16', 'quarter', 'semi', 'final', 'third_place']);
+    expect(p.fixtures).toHaveLength(128);
+    expect(p.slots).toHaveLength(128);
+    expect(p.byeSlots).toHaveLength(0);
+  });
+
+  it('supports v2 lowerBracket across unequal 4+-team groups and rejects < 4 or advanceCount != 2', () => {
+    const p = plan({
+      kind: 'group_knockout', schemaVersion: 2, groupCount: 3, teamsPerGroup: 4, advancePerGroup: 2,
+      legs: 1, thirdPlace: true, lowerBracket: true,
+      groups: [{ name: 'A조', capacity: 5, advanceCount: 2 }, { name: 'B조', capacity: 4, advanceCount: 2 }, { name: 'C조', capacity: 4, advanceCount: 2 }],
+    });
+    expect(p.groups.filter((g) => g.bracketTrack === 'upper').length).toBeGreaterThanOrEqual(4);
+    expect(p.groups.filter((g) => g.bracketTrack === 'lower').length).toBeGreaterThanOrEqual(4);
+    expect(p.slots.filter((s) => s.groupKey?.startsWith('lower:') && (s.position === 3 || s.position === 4))).toHaveLength(6);
+    expect(() => plan({
+      kind: 'group_knockout', schemaVersion: 2, groupCount: 2, teamsPerGroup: 3, advancePerGroup: 2,
+      legs: 1, thirdPlace: false, lowerBracket: true,
+      groups: [{ name: 'A조', capacity: 3, advanceCount: 2 }, { name: 'B조', capacity: 4, advanceCount: 2 }],
+    })).toThrow();
+  });
+
+  it('2 teams make a single final with no bye', () => {
+    const p = plan({ kind: 'knockout', schemaVersion: 2, size: 2, thirdPlace: false, drawSeed: 7 });
+    expect(p.groups.map(group => [group.phase, group.name])).toEqual([['final', '결승']]);
+    expect(p.fixtures).toHaveLength(1);
+    expect(p.fixtures[0]).toMatchObject({ groupKey: 'ko:final', round: '결승' });
+    expect(p.fixtures[0].homeSlotKey).not.toBeNull();
+    expect(p.fixtures[0].awaySlotKey).not.toBeNull();
+    expect(p.slots).toHaveLength(2);
+    expect(p.byeSlots).toHaveLength(0);
+    expect(p.edges).toHaveLength(0);
+  });
+
+  it('3 teams give one team a bye straight into the final', () => {
+    const p = plan({ kind: 'knockout', schemaVersion: 2, size: 3, thirdPlace: false, drawSeed: 7 });
+    expect(p.groups.map(group => group.phase)).toEqual(['semi', 'final']);
+    expect(p.fixtures).toHaveLength(2);
+    expect(p.slots).toHaveLength(3);
+    expect(p.byeSlots).toHaveLength(1);
+    expect(p.slots.filter(slot => slot.byeSortOrder != null)).toHaveLength(1);
+    expect(p.edges).toEqual([expect.objectContaining({ outcome: 'WINNER', targetFixtureKey: 'ko:2:0' })]);
+  });
+
+  it.each([
+    [4, { groups: ['semi', 'final'], fixtures: 3, edges: 2, byes: 0 }],
+    [8, { groups: ['quarter', 'semi', 'final'], fixtures: 7, edges: 6, byes: 0 }],
+    [12, { groups: ['round16', 'quarter', 'semi', 'final'], fixtures: 11, edges: 10, byes: 4 }],
+  ])('%i teams keep the same bracket shape', (size, expected) => {
+    const p = plan({ kind: 'knockout', schemaVersion: 2, size, thirdPlace: false, drawSeed: 7 });
+    expect(p.groups.map(group => group.phase)).toEqual(expected.groups);
+    expect(p.fixtures).toHaveLength(expected.fixtures);
+    expect(p.edges).toHaveLength(expected.edges);
+    expect(p.byeSlots).toHaveLength(expected.byes);
+    expect(p.slots).toHaveLength(size);
+  });
+
+  it.each([2, 3])('%i teams cannot have a third-place match', (size) => {
+    expect(() => plan({ kind: 'knockout', schemaVersion: 2, size, thirdPlace: true })).toThrow();
+  });
+
+  it.each([2, 3])('%i teams have a complete playable path to the final', (size) => {
+    const p = plan({ kind: 'knockout', schemaVersion: 2, size, thirdPlace: false, drawSeed: 7 });
+    expect(p.fixtures).toHaveLength(size - 1);
+    const participants = new Map(p.slots.map((slot, i) => [slot.key, new Set([i])]));
+    const winners = new Map<string, Set<number>>();
+    for (const fixture of p.fixtures) {
+      const sides = (['HOME', 'AWAY'] as const).map((side) => {
+        const key = side === 'HOME' ? fixture.homeSlotKey : fixture.awaySlotKey;
+        const edges = p.edges.filter((edge) => edge.targetFixtureKey === fixture.key && edge.targetSide === side);
+        expect(Number(key !== null) + edges.length).toBe(1);
+        return key ? participants.get(key)! : winners.get(edges[0].sourceFixtureKey)!;
+      });
+      expect([...sides[0]].filter((id) => sides[1].has(id))).toEqual([]);
+      winners.set(fixture.key, new Set([...sides[0], ...sides[1]]));
+    }
+    expect(winners.get('ko:2:0')?.size).toBe(size);
+  });
+});
+
+it('5·6위전만 선택해도 두 조 3위 자리를 추가한다', () => {
+  const p = plan({ kind: 'group_knockout', schemaVersion: 2, groupCount: 2,
+    teamsPerGroup: 3, advancePerGroup: 2, legs: 1, thirdPlace: false, fifthPlace: true });
+  expect(p.fixtures).toHaveLength(10);
+  expect(p.fixtures.at(-1)).toMatchObject({ round: '5·6위전', homeSlotKey: 'rank:0:3', awaySlotKey: 'rank:1:3' });
+  expect(p.groups.some(group => group.phase === 'third_place')).toBe(false);
 });

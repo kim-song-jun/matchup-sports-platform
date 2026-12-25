@@ -43,6 +43,8 @@ const assignment = {
 
 const unscopedFixture = {
   ...fixture,
+  /** 친선 팀 매치가 직접 정한 팀 파울 기준(null = 기본 5개). */
+  teamFoulThreshold: null as number | null,
   tournamentId: null,
   leagueId: null,
   tournament: null,
@@ -91,6 +93,8 @@ function createGameService(options: {
     },
     v1CompetitionConfigVersion: { findUnique: jest.fn().mockResolvedValue(null) },
     v1TournamentMatchDetails: { findUnique: jest.fn().mockResolvedValue(null) },
+    // getGame 이 경기가 속한 대회·리그의 팀 파울 경고 기준을 읽는다(`findTournamentOnSurface` → findFirst).
+    v1Tournament: { findFirst: jest.fn().mockResolvedValue({ teamFoulThreshold: 7 }) },
   };
   const prisma = {
     $transaction: jest.fn((callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
@@ -116,6 +120,56 @@ describe('GET /games/:gameId realtime authorization response', () => {
       realtimeAuthorization: { kind: 'staff', subjectVersion: 2 },
     }));
     expect(response).not.toHaveProperty('teamMatch');
+  });
+
+  // 팀 파울 경고 기준 — 소속 대회·리그가 정한 값을 그대로, 비워 둔 대회·리그는 기본값(5)으로 내려준다.
+  it('returns the competition team-foul threshold, defaulting to 5 when the competition left it unset', async () => {
+    const { service, tx } = createGameService();
+    const user = { id: USER_ID } as V1AuthUser;
+
+    expect(await service.getGame(user, GAME_ID)).toEqual(expect.objectContaining({ teamFoulThreshold: 7 }));
+    expect(tx.v1Tournament.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      select: { teamFoulThreshold: true },
+      // 헬퍼가 `where` 를 종류 조건과 함께 `AND` 로 감싼다.
+      where: { AND: expect.arrayContaining([{ id: TOURNAMENT_ID }]) },
+    }));
+
+    // 새 서비스를 만들어 `findUnique` mockResolvedValueOnce 순서를 처음부터 맞춘다.
+    const unset = createGameService();
+    unset.tx.v1Tournament.findFirst.mockResolvedValue({ teamFoulThreshold: null });
+    expect(await unset.service.getGame(user, GAME_ID)).toEqual(expect.objectContaining({ teamFoulThreshold: 5 }));
+  });
+
+  // 친선 팀 매치(대회·리그 소속이 아닌 경기)는 대회·리그 조회 없이 매치 자신의 기준을 쓴다.
+  it('uses the friendly match own team-foul threshold when it has no competition, defaulting to 5', async () => {
+    const user = { id: USER_ID } as V1AuthUser;
+    const own = createGameService({
+      gameFixture: { ...unscopedFixture, teamFoulThreshold: 8 },
+      assignments: [],
+      memberships: [{ teamId: 'host-team', role: 'owner' }],
+    });
+    expect(await own.service.getGame(user, GAME_ID)).toEqual(expect.objectContaining({ teamFoulThreshold: 8 }));
+    // 대회·리그 단건 조회는 타지 않는다.
+    expect(own.tx.v1Tournament.findFirst).not.toHaveBeenCalled();
+
+    const unset = createGameService({ gameFixture: unscopedFixture, assignments: [], memberships: [{ teamId: 'host-team', role: 'owner' }] });
+    expect(await unset.service.getGame(user, GAME_ID)).toEqual(expect.objectContaining({ teamFoulThreshold: 5 }));
+  });
+
+  // 카드의 팀 파울 여부는 풋살에서만 묻는다.
+  it('asks for the card team-foul answer only on futsal games', async () => {
+    const user = { id: USER_ID } as V1AuthUser;
+    const choiceFor = async (sport?: { code: string }) => {
+      const { service } = createGameService({
+        gameFixture: { ...unscopedFixture, ...(sport === undefined ? {} : { sport }) },
+        assignments: [],
+        memberships: [{ teamId: 'host-team', role: 'owner' }],
+      });
+      return (await service.getGame(user, GAME_ID)).cardTeamFoulChoice;
+    };
+    expect(await choiceFor({ code: 'futsal' })).toBe(true);
+    expect(await choiceFor({ code: 'soccer' })).toBe(false);
+    expect(await choiceFor()).toBe(false);
   });
 
   it('preserves platform-operations bypass as an explicit response state', async () => {

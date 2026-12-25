@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { waitForOverlayHistory } from '@/lib/overlay-history';
 import { readGameResultScore } from '@/lib/game-result-score';
 import { ResultEditModal } from './result-edit-modal';
 import type {
@@ -112,9 +113,9 @@ const AWAY_PARTICIPANT_ID = '22222222-2222-4c3a-9c1e-2222701eb3';
 function baseProps() {
   return {
     open: true,
-    title: '결과를 정정할까요?',
+    title: '결과를 고칠까요?',
     message: '메시지',
-    confirmLabel: '정정 제출',
+    confirmLabel: '고친 내용 저장',
     base: {
       score: SCORE,
       goalEvents: goalsMatching(SCORE),
@@ -133,6 +134,18 @@ function baseProps() {
   };
 }
 
+describe('제출 안내', () => {
+  it('submitHint 를 주면 제출 버튼 앞에 안내로 보이고, 안 주면 안내 줄이 없다', () => {
+    const { rerender } = render(<ResultEditModal {...baseProps()} lineups={[]} />);
+    expect(screen.queryByText('저장한 뒤 결과 확정을 눌러야 순위표에 반영돼요.')).not.toBeInTheDocument();
+
+    rerender(<ResultEditModal {...baseProps()} lineups={[]} submitHint="저장한 뒤 결과 확정을 눌러야 순위표에 반영돼요." />);
+    const hint = screen.getByText('저장한 뒤 결과 확정을 눌러야 순위표에 반영돼요.');
+    const submit = screen.getByRole('button', { name: '고친 내용 저장' });
+    expect(hint.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
 describe('card timeline correction', () => {
   it('shows aggregate cards without time, edits color/player/time and submits consistent totals', () => {
     const props = baseProps();
@@ -141,12 +154,12 @@ describe('card timeline correction', () => {
     expect(screen.getAllByText('시간 미입력')).toHaveLength(2);
     expect(screen.getByLabelText('1번째 카드 시간(분)')).toHaveValue(null);
     fireEvent.change(screen.getByLabelText('1번째 카드 시간(분)'), { target: { value: '12' } });
-    fireEvent.change(screen.getByLabelText('1번째 카드 피리어드'), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText('1번째 카드 전·후반'), { target: { value: '2' } });
     fireEvent.change(screen.getByLabelText('1번째 카드 종류'), { target: { value: 'RED' } });
     fireEvent.change(screen.getByLabelText('1번째 카드 선수'), { target: { value: AWAY_PARTICIPANT_ID } });
     fireEvent.click(screen.getByRole('button', { name: '2번째 카드 삭제' }));
     fireEvent.change(screen.getByLabelText('사유'), { target: { value: '카드 정정' } });
-    fireEvent.click(screen.getByRole('button', { name: '정정 제출' }));
+    fireEvent.click(screen.getByRole('button', { name: '고친 내용 저장' }));
     const submitted = props.onConfirm.mock.calls[0][0].actualParticipants;
     expect(submitted[0].cards).toEqual({ yellow: 0, red: 0, events: [] });
     expect(submitted[1].cards).toMatchObject({ yellow: 0, red: 1,
@@ -158,10 +171,105 @@ describe('card timeline correction', () => {
     fireEvent.click(screen.getByRole('button', { name: '카드 추가' }));
     fireEvent.change(screen.getByLabelText('1번째 카드 시간(분)'), { target: { value: '0' } });
     fireEvent.change(screen.getByLabelText('사유'), { target: { value: '누락 카드 추가' } });
-    fireEvent.click(screen.getByRole('button', { name: '정정 제출' }));
+    // 선수를 고르기 전에는 저장할 수 없다 — 첫 선수를 미리 골라 두지 않는다.
+    expect(screen.getByLabelText('1번째 카드 선수')).toHaveValue('');
+    expect(screen.getByRole('button', { name: '고친 내용 저장' })).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('선수를 고르지 않은 카드가 있어요');
+    fireEvent.change(screen.getByLabelText('1번째 카드 선수'), { target: { value: HOME_PARTICIPANT_ID } });
+    fireEvent.click(screen.getByRole('button', { name: '고친 내용 저장' }));
     expect(props.onConfirm.mock.calls[0][0].actualParticipants[0].cards).toMatchObject({
       yellow: 1, red: 0, events: [{ minute: 0, card: 'YELLOW' }],
     });
+  });
+});
+
+describe('옐로 2장은 언제나 퇴장', () => {
+  const SEND_OFF = /경고 누적 퇴장 · /;
+  const save = () => screen.getByRole('button', { name: '고친 내용 저장' });
+  function open(cards: { yellow: number; red: number } = { yellow: 0, red: 0 }) {
+    const props = baseProps();
+    props.base.participants[0].cards = cards;
+    render(<ResultEditModal {...props} lineups={[]} />);
+    fireEvent.change(screen.getByLabelText('사유'), { target: { value: '카드 정정' } });
+    const saved = () => {
+      fireEvent.click(save());
+      return props.onConfirm.mock.calls[0][0].actualParticipants as Array<{ cards: { yellow: number; red: number; events?: object[] } }>;
+    };
+    return { props, saved };
+  }
+  function addYellow(nth: number, participantId = HOME_PARTICIPANT_ID) {
+    fireEvent.click(screen.getByRole('button', { name: '카드 추가' }));
+    fireEvent.change(screen.getByLabelText(`${nth}번째 카드 선수`), { target: { value: participantId } });
+  }
+
+  it('같은 선수에게 옐로 2장을 적으면 퇴장이 붙어 함께 저장된다', () => {
+    const { saved } = open();
+    addYellow(1);
+    expect(screen.queryByText(SEND_OFF)).not.toBeInTheDocument();
+    addYellow(2);
+    expect(screen.getByText(SEND_OFF)).toBeInTheDocument();
+    // 자동으로 붙은 퇴장은 고치거나 지우는 칸이 없다.
+    expect(screen.queryByLabelText('3번째 카드 선수')).not.toBeInTheDocument();
+    const [home] = saved();
+    expect(home.cards).toMatchObject({ yellow: 2, red: 1 });
+    // 화면용 표시는 서버가 거절하는 필드라 보내지 않는다.
+    expect(JSON.stringify(home.cards)).not.toContain('accumulated');
+  });
+
+  it('옐로를 지우거나 다른 선수로 바꾸면 퇴장도 함께 빠진다', () => {
+    const { saved } = open({ yellow: 2, red: 1 });
+    expect(screen.getByText(SEND_OFF)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('2번째 카드 선수'), { target: { value: AWAY_PARTICIPANT_ID } });
+    expect(screen.queryByText(SEND_OFF)).not.toBeInTheDocument();
+    const [home, away] = saved();
+    expect(home.cards).toMatchObject({ yellow: 1, red: 0 });
+    expect(away.cards).toMatchObject({ yellow: 1, red: 0 });
+  });
+
+  it('선수별 경고·퇴장 숫자 칸으로도 규칙을 벗어날 수 없다', () => {
+    const { saved } = open();
+    fireEvent.change(screen.getAllByLabelText('경고')[0], { target: { value: '2' } });
+    expect(screen.getAllByLabelText('퇴장')[0]).toHaveValue(1);
+    expect(screen.getByText('옐로 2장이라 퇴장이 함께 들어가요.')).toBeInTheDocument();
+    fireEvent.change(screen.getAllByLabelText('퇴장')[0], { target: { value: '0' } });
+    expect(screen.getAllByLabelText('퇴장')[0]).toHaveValue(1);
+    expect(saved()[0].cards).toMatchObject({ yellow: 2, red: 1 });
+  });
+
+  it('이미 퇴장한 선수에게 카드를 더 적으면 이유를 보이고 저장을 막는다', () => {
+    open({ yellow: 2, red: 1 });
+    addYellow(3);
+    expect(screen.getByText(/이미 옐로 2장으로 퇴장한 선수예요/)).toBeInTheDocument();
+    expect(screen.getByLabelText('3번째 카드 선수')).toHaveAttribute('aria-invalid', 'true');
+    expect(save()).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('3번째 카드 선수'), { target: { value: AWAY_PARTICIPANT_ID } });
+    expect(save()).toBeEnabled();
+  });
+
+  it('한 번에 받은 레드는 그대로 고치고 지울 수 있다', () => {
+    const { saved } = open({ yellow: 0, red: 1 });
+    expect(screen.queryByText(SEND_OFF)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '1번째 카드 삭제' }));
+    expect(saved()[0].cards).toMatchObject({ yellow: 0, red: 0 });
+  });
+
+  it('퇴장이 빠진 채 저장된 결과를 열면 퇴장을 채워 두고 바뀐 내용으로 알린다', () => {
+    const { saved } = open({ yellow: 2, red: 0 });
+    expect(screen.getByText(SEND_OFF)).toBeInTheDocument();
+    expect(screen.getByText(/카드 기록 변경/)).toBeInTheDocument();
+    expect(saved()[0].cards).toMatchObject({ yellow: 2, red: 1 });
+  });
+
+  it('퇴장이 있는 결과를 열기만 하면 바뀐 내용이 없다', () => {
+    open({ yellow: 2, red: 1 });
+    expect(screen.queryByText(/카드 기록 변경/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/참가자 기록 변경/)).not.toBeInTheDocument();
+  });
+
+  it('예전에 옐로 3장으로 저장된 결과도 다른 기록을 고쳐 저장할 수 있다', () => {
+    const { saved } = open({ yellow: 3, red: 1 });
+    expect(save()).toBeEnabled();
+    expect(saved()[0].cards).toMatchObject({ yellow: 3, red: 1 });
   });
 });
 
@@ -260,7 +368,7 @@ describe('ResultEditModal — 출전자 빼기·추가(어드민이 누가 뛰�
     expect(options).toEqual(['선수 선택', '원정 · #7 강아라']);
 
     fireEvent.change(screen.getByLabelText('사유'), { target: { value: '출전 명단 정정' } });
-    fireEvent.click(screen.getByRole('button', { name: '정정 제출' }));
+    fireEvent.click(screen.getByRole('button', { name: '고친 내용 저장' }));
     const submitted = onConfirm.mock.calls[0][0].actualParticipants as Array<{ participantId: string; goals: number; started: boolean }>;
     expect(submitted.map((participant) => participant.participantId)).toEqual([HOME_PARTICIPANT_ID, THIRD_ID]);
     expect(submitted[1]).toMatchObject({ goals: 0, started: true, cards: { yellow: 0, red: 0 } });
@@ -922,7 +1030,7 @@ describe('ResultEditModal — 숫자 입력은 정수로 정규화된다', () =>
   });
 });
 
-describe('ResultEditModal — 단판 경기의 득점 피리어드', () => {
+describe('ResultEditModal — 단판 경기의 득점 전·후반', () => {
   const renderWith = (periodCount: number | null | undefined, onConfirm = vi.fn()) => {
     const props = baseProps();
     render(
@@ -938,12 +1046,12 @@ describe('ResultEditModal — 단판 경기의 득점 피리어드', () => {
     return { onConfirm, confirmLabel: props.confirmLabel };
   };
 
-  it('단판이면 피리어드 칸이 없고, 새 골은 첫 피리어드로 제출된다', () => {
+  it('단판이면 전·후반 칸이 없고, 새 골은 첫 구간으로 제출된다', () => {
     const { onConfirm, confirmLabel } = renderWith(1);
-    expect(screen.queryByLabelText('1번째 득점 피리어드')).toBeNull();
+    expect(screen.queryByLabelText('1번째 득점 전·후반')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '득점 추가' }));
-    expect(screen.queryByLabelText('2번째 득점 피리어드')).toBeNull();
+    expect(screen.queryByLabelText('2번째 득점 전·후반')).toBeNull();
     fireEvent.change(screen.getByLabelText('사유'), { target: { value: '단판 득점 추가' } });
     fireEvent.click(screen.getByRole('button', { name: confirmLabel }));
 
@@ -953,9 +1061,29 @@ describe('ResultEditModal — 단판 경기의 득점 피리어드', () => {
     ]);
   });
 
-  it.each([[2], [null], [undefined]])('periodCount=%s 이면 피리어드 칸이 그대로 있다', (periodCount) => {
+  it.each([[2], [null], [undefined]])('periodCount=%s 이면 전·후반 칸이 그대로 있다', (periodCount) => {
     renderWith(periodCount);
-    expect(screen.getByLabelText('1번째 득점 피리어드')).toBeInTheDocument();
+    expect(screen.getByLabelText('1번째 득점 전·후반')).toBeInTheDocument();
+  });
+
+  it('단판에 연장 구간 행이 있으면 득점·카드의 구간 칸이 남고 이름은 경기·연장 전반·연장 후반이다', () => {
+    const props = baseProps();
+    render(
+      <ResultEditModal
+        {...props}
+        periods={[{ number: 1 }, { number: 2 }, { number: 3 }]}
+        periodCount={1}
+        base={{ ...props.base, goalEvents: [{ id: 'goal-1', sideId: HOME_SIDE_ID, participantId: HOME_PARTICIPANT_ID, minute: 1, period: 1, ownGoal: false }] }}
+        lineups={[]}
+      />,
+    );
+
+    const goalPeriod = screen.getByLabelText('1번째 득점 전·후반');
+    expect(within(goalPeriod).getAllByRole('option').map((option) => option.textContent)).toEqual(['선택 안 함', '경기', '연장 전반', '연장 후반']);
+
+    fireEvent.click(screen.getByRole('button', { name: '카드 추가' }));
+    const cardPeriod = screen.getByLabelText('1번째 카드 전·후반');
+    expect(within(cardPeriod).getAllByRole('option').map((option) => option.textContent)).toEqual(['선택 안 함', '경기', '연장 전반', '연장 후반']);
   });
 });
 
@@ -968,11 +1096,11 @@ describe('ResultEditModal — 공식 득점 타임라인 편집', () => {
         ],
       },
       ({ confirmLabel }) => {
-        const period = screen.getByLabelText('1번째 득점 피리어드');
+        const period = screen.getByLabelText('1번째 득점 전·후반');
         expect(screen.getByRole('option', { name: '전반' })).toBeInTheDocument();
         expect(screen.getByRole('option', { name: '후반' })).toBeInTheDocument();
         fireEvent.change(period, { target: { value: '1' } });
-        fireEvent.change(screen.getByLabelText('사유'), { target: { value: '득점 피리어드 정정' } });
+        fireEvent.change(screen.getByLabelText('사유'), { target: { value: '득점 전·후반 정정' } });
         fireEvent.click(screen.getByRole('button', { name: confirmLabel }));
       },
     );
@@ -1144,5 +1272,66 @@ describe('ResultEditModal 점수만 확정된 경기 안내 (MD-QA #94)', () => 
     const props = baseProps();
     render(<ResultEditModal {...props} base={{ ...props.base, goalEvents: [] }} lineups={[]} />);
     expect(screen.getByText(/득점 기록 없이 점수만 확정된 경기예요/)).toBeInTheDocument();
+  });
+});
+
+describe('ResultEditModal — 닫기 가드 및 참가자별 기록 접기·팀 필터', () => {
+  it('수정한 내용이 없으면 헤더 X·배경·ESC 로 즉시 닫힌다', () => {
+    const props = baseProps();
+    render(<ResultEditModal {...props} lineups={[]} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+    expect(props.onCancel).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog', { name: '수정을 그만둘까요?' })).toBeNull();
+  });
+
+  it('점수·참가자·사유 중 하나라도 고쳤으면 닫기(X/배경/ESC) 시 확인 모달을 거친다', async () => {
+    const props = baseProps();
+    render(<ResultEditModal {...props} lineups={[]} />);
+
+    fireEvent.change(screen.getByLabelText('사유'), { target: { value: '점수 오기 정정' } });
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+
+    const confirmDialog = await screen.findByRole('dialog', { name: '수정을 그만둘까요?' });
+    expect(props.onCancel).not.toHaveBeenCalled();
+
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: '계속 수정' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '수정을 그만둘까요?' })).toBeNull());
+    // Wait one tick after useConfirm's effect resolves waitForOverlayHistory so the dismiss guard unlocks cleanly.
+    await act(async () => {
+      await waitForOverlayHistory();
+    });
+    expect(props.onCancel).not.toHaveBeenCalled();
+
+    // 배경 클릭도 동일하게 확인 모달을 거친다.
+    const scrim = screen.getByRole('dialog', { name: '결과를 고칠까요?' }).parentElement as HTMLElement;
+    fireEvent.click(scrim);
+    const backdropConfirm = await screen.findByRole('dialog', { name: '수정을 그만둘까요?' });
+    fireEvent.click(within(backdropConfirm).getByRole('button', { name: '그만두기' }));
+    await waitFor(() => expect(props.onCancel).toHaveBeenCalledTimes(1));
+  });
+
+  it('참가자별 기록은 접기/펼치기와 홈·원정 탭 필터를 지원하고 변경 인원 배지를 보여준다', () => {
+    const lineups: GameLineup[] = [
+      lineup(HOME_SIDE_ID, [{ id: HOME_PARTICIPANT_ID, name: '김골키', jersey: 1 }]),
+      lineup(AWAY_SIDE_ID, [{ id: AWAY_PARTICIPANT_ID, name: '강아라', jersey: 7 }]),
+    ];
+    render(<ResultEditModal {...propsWithoutGoalRecords()} lineups={lineups} />);
+
+    const homeGroup = screen.getByRole('group', { name: '홈 · #1 김골키' });
+    fireEvent.change(within(homeGroup).getByLabelText('어시스트'), { target: { value: '1' } });
+    expect(screen.getByText('변경 1명')).toBeInTheDocument();
+
+    // 원정 탭으로 좁히면 원정 선수만 보인다.
+    fireEvent.click(within(screen.getByRole('tablist', { name: '참가자 팀 필터' })).getByRole('tab', { name: '원정' }));
+    expect(screen.queryByRole('group', { name: '홈 · #1 김골키' })).toBeNull();
+    expect(screen.getByRole('group', { name: '원정 · #7 강아라' })).toBeInTheDocument();
+
+    // 섹션을 접으면 참가자 목록을 가려 사유·저장 영역에 바로 닿는다.
+    const toggle = screen.getByRole('button', { name: /참가자별 기록 \(2명\)/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('group', { name: '원정 · #7 강아라' })).toBeNull();
   });
 });

@@ -8,6 +8,12 @@ describe('normalizeForFingerprint / computeFingerprint', () => {
     expect(a).toBe(b);
   });
 
+  it('distinguishes server failures by stack frame while ignoring per-request exception text', () => {
+    const key = (stack: string) => computeFingerprint('server', 500, '/matches', 'Internal server error', stack);
+    expect(key('Error: a\n    at save (db.js:1:2)')).toBe(key('Error: b\n    at save (db.js:1:2)'));
+    expect(key('Error\n    at save (db.js:1:2)')).not.toBe(key('Error\n    at read (db.js:9:2)'));
+  });
+
   it('normalizes consecutive digits to :n', () => {
     expect(normalizeForFingerprint('/matches/42/join')).toBe('/matches/:n/join');
   });
@@ -112,7 +118,7 @@ describe('ErrorLogService.record', () => {
     await flushMicrotasks();
 
     const call = prisma.v1ErrorLog.upsert.mock.calls[0][0];
-    expect(call.update).toEqual({ occurrenceCount: { increment: 1 }, lastSeenAt: expect.any(Date) });
+    expect(call.update).toMatchObject({ occurrenceCount: { increment: 1 }, lastSeenAt: expect.any(Date) });
     expect(call.create.stack).toBe('stack trace');
     expect(call.create.occurrenceCount).toBe(1);
   });
@@ -202,6 +208,42 @@ describe('ErrorLogService.record', () => {
     expect(call.create.message).not.toContain('hunter2');
     expect(call.create.message).not.toContain('eyJhbGciOiJIUzI1NiJ9');
     expect(call.create.message).toBe('Cannot GET /api/v1/aaaaa?password=[REDACTED]&token=[REDACTED]');
+  });
+
+  // The client error reporter sends the page path as the route, so an error on the invite page carries the credential.
+  // Both the stored route and the fingerprint use the masked value — two tokens must fold into one row.
+  it('stores a masked route for a client report from the invite page and folds different tokens into one fingerprint', async () => {
+    const prisma = buildPrismaMock();
+    const service = new ErrorLogService(prisma as never, logger as never);
+
+    for (const token of ['FAKEINVITETOKEN-aaa', 'FAKEINVITETOKEN-bbb']) {
+      service.record({ source: 'client', level: 'error', route: `/invite/${token}`, message: `boom at /invite/${token}` });
+    }
+    await flushMicrotasks();
+
+    const [first, second] = prisma.v1ErrorLog.upsert.mock.calls.map((call) => call[0]);
+    expect(first.create.route).toBe('/invite/[redacted]');
+    expect(first.create.message).toBe('boom at /invite/[redacted]');
+    expect(JSON.stringify([first.create, second.create])).not.toContain('FAKEINVITETOKEN');
+    expect(second.where).toEqual(first.where);
+  });
+
+  it('masks the invite token a Referer header carries into the stored requestHeaders', async () => {
+    const prisma = buildPrismaMock();
+    const service = new ErrorLogService(prisma as never, logger as never);
+
+    service.record({
+      source: 'server',
+      level: 'warn',
+      statusCode: 409,
+      route: '/api/v1/team-invite-links/[redacted]/join-applications',
+      message: 'HTTP 409',
+      requestHeaders: { referer: 'https://teameet.example.com/invite/FAKEINVITETOKEN-abc_123', 'user-agent': 'jest' },
+    });
+    await flushMicrotasks();
+
+    const { requestHeaders } = prisma.v1ErrorLog.upsert.mock.calls[0][0].create;
+    expect(requestHeaders).toEqual({ referer: 'https://teameet.example.com/invite/[redacted]', 'user-agent': 'jest' });
   });
 
   it('replaces requestBody with a truncated placeholder object (not a bare string) when serialized size exceeds the cap', async () => {

@@ -38,7 +38,10 @@ function fakeTx(options: {
   /** 이 경기에 이번 리비전보다 먼저 공식 확정된 리비전이 있는가(= 이번 확정은 정정). */
   earlierOfficialRevision?: boolean;
 }) {
-  const createMany = jest.fn().mockResolvedValue({ count: 0 });
+  // createManyAndReturn 대역 — skipDuplicates 처럼 이미 있는 businessKey 는 건너뛰고, 만든 행만 id 와 함께 돌려준다.
+  const createMany = jest.fn().mockImplementation(({ data }: { data: Array<{ businessKey: string }> }) =>
+    Promise.resolve(data.filter((row) => !options.alreadyDelivered.includes(row.businessKey)).map((row) => ({ id: `nid:${row.businessKey}`, ...row }))),
+  );
   const resultRows = options.resultRows ?? [];
   const tx = {
     v1TeamMembership: {
@@ -71,12 +74,7 @@ function fakeTx(options: {
         { id: 'team-away', name: '원정팀FC' },
       ]),
     },
-    v1Notification: {
-      findMany: jest
-        .fn()
-        .mockResolvedValue(options.alreadyDelivered.map((businessKey) => ({ businessKey }))),
-      createMany,
-    },
+    v1Notification: { createManyAndReturn: createMany },
   };
   return { tx: tx as never, createMany, findEarlierOfficial: tx.v1GameResultRevision.findFirst };
 }
@@ -120,13 +118,13 @@ describe('TournamentFixtureCompletionNotificationService', () => {
       title: '대회 경기 결과가 확정됐어요',
       targetType: 'tournament',
       targetId: 'tour-1:fixture-1',
-      body: '테스트 대회 · 결승 · 홈팀FC 2 : 1 원정팀FC · 승리.',
+      body: '승리 · 홈팀FC 2 : 1 원정팀FC. (테스트 대회 · 결승)',
       deepLink: '/tournaments/tour-1/matches/fixture-1',
       businessKey: 'tournament-fixture-completed:fixture-1:captain-home',
     });
     // 승패는 받는 사람 팀 기준이다.
     expect(rows.find((row: { recipientUserId: string }) => row.recipientUserId === 'captain-away').body).toBe(
-      '테스트 대회 · 결승 · 홈팀FC 2 : 1 원정팀FC · 패배.',
+      '패배 · 홈팀FC 2 : 1 원정팀FC. (테스트 대회 · 결승)',
     );
   });
 
@@ -142,8 +140,8 @@ describe('TournamentFixtureCompletionNotificationService', () => {
     );
     const rows = createMany.mock.calls[0][0].data as Array<{ recipientUserId: string; body: string }>;
     const bodyOf = (userId: string) => rows.find((row) => row.recipientUserId === userId)?.body;
-    expect(bodyOf('captain-home')).toBe('테스트 대회 · 결승 · 홈팀FC 0 : 3 원정팀FC · 몰수패.');
-    expect(bodyOf('captain-away')).toBe('테스트 대회 · 결승 · 홈팀FC 0 : 3 원정팀FC · 몰수승.');
+    expect(bodyOf('captain-home')).toBe('몰수패 · 홈팀FC 0 : 3 원정팀FC. (테스트 대회 · 결승)');
+    expect(bodyOf('captain-away')).toBe('몰수승 · 홈팀FC 0 : 3 원정팀FC. (테스트 대회 · 결승)');
   });
 
   // W9-V2 — 알림도 화면과 같은 경기 이름("A조 · 조별리그 2라운드")을 쓴다. 예전엔 조 이름이 빠졌다.
@@ -156,7 +154,7 @@ describe('TournamentFixtureCompletionNotificationService', () => {
     });
     await new TournamentFixtureCompletionNotificationService().project(tx, revisionFixture());
     expect(createMany.mock.calls[0][0].data[0].body).toBe(
-      '테스트 대회 · A조 · 조별리그 2라운드 · 홈팀FC 2 : 1 원정팀FC · 승리.',
+      '승리 · 홈팀FC 2 : 1 원정팀FC. (테스트 대회 · A조 · 조별리그 2라운드)',
     );
   });
 
@@ -185,7 +183,7 @@ describe('TournamentFixtureCompletionNotificationService', () => {
       revisionFixture({ score: { home: 1, away: 1, penalties: { home: 4, away: 3 } } }),
     );
     const rows = createMany.mock.calls[0][0].data;
-    expect(rows[0].body).toBe('테스트 대회 · 결승 · 홈팀FC 1 : 1 원정팀FC (승부차기 4 : 3) · 승리.');
+    expect(rows[0].body).toBe('승리 · 홈팀FC 1 : 1 원정팀FC (승부차기 4 : 3). (테스트 대회 · 결승)');
   });
 
   it('공식 결과의 출전자도 받고, 골·도움이 있으면 내 기록을 붙인다 — 결과 행이 없는 팀원은 받지 않는다', async () => {
@@ -203,8 +201,8 @@ describe('TournamentFixtureCompletionNotificationService', () => {
 
     const rows = createMany.mock.calls[0][0].data as Array<{ recipientUserId: string; body: string }>;
     expect(rows.map((row) => [row.recipientUserId, row.body])).toEqual([
-      ['captain-home', '테스트 대회 · 결승 · 홈팀FC 2 : 1 원정팀FC · 승리.'],
-      ['scorer-away', '테스트 대회 · 결승 · 홈팀FC 2 : 1 원정팀FC · 패배. 내 기록 1골이에요.'],
+      ['captain-home', '승리 · 홈팀FC 2 : 1 원정팀FC. (테스트 대회 · 결승)'],
+      ['scorer-away', '패배 · 홈팀FC 2 : 1 원정팀FC. 내 기록 1골이에요. (테스트 대회 · 결승)'],
     ]);
   });
 
@@ -279,28 +277,30 @@ describe('TournamentFixtureCompletionNotificationService', () => {
         title: '대회 경기 결과가 정정됐어요',
         targetType: 'tournament',
         targetId: 'tour-1:fixture-1',
-        body: '테스트 대회 · 결승 · 홈팀FC 2 : 1 원정팀FC · 승리.',
+        body: '승리 · 홈팀FC 2 : 1 원정팀FC. (테스트 대회 · 결승)',
         deepLink: '/tournaments/tour-1/matches/fixture-1',
         businessKey: 'tournament-fixture-corrected:fixture-1:revision-2:captain-home',
       });
       expect(rows.find((row) => row.recipientUserId === 'captain-away')).toMatchObject({
-        body: '테스트 대회 · 결승 · 홈팀FC 2 : 1 원정팀FC · 패배.',
+        body: '패배 · 홈팀FC 2 : 1 원정팀FC. (테스트 대회 · 결승)',
         businessKey: 'tournament-fixture-corrected:fixture-1:revision-2:captain-away',
       });
     });
 
     it('정정 알림도 웹 푸시로 보낸다 — 완료 알림을 이미 받은 사람에게도', async () => {
       const sendToUser = jest.fn().mockResolvedValue(undefined);
-      const { tx } = fakeTx({
+      const { tx, createMany } = fakeTx({
         memberships: [{ userId: 'captain-home' }],
         preferences: [],
         alreadyDelivered: ['tournament-fixture-completed:fixture-1:captain-home'],
         earlierOfficialRevision: true,
       });
       await new TournamentFixtureCompletionNotificationService({ sendToUser } as never).project(tx, corrected());
+      // 푸시는 방금 만든 정정 알림 행 id 를 싣는다 — 열람이 그 행에 기록된다.
       expect(sendToUser).toHaveBeenCalledWith('captain-home', {
+        notificationId: 'nid:tournament-fixture-corrected:fixture-1:revision-2:captain-home',
         title: '대회 경기 결과가 정정됐어요',
-        body: '테스트 대회 · 결승 · 홈팀FC 2 : 1 원정팀FC · 승리.',
+        body: '승리 · 홈팀FC 2 : 1 원정팀FC. (테스트 대회 · 결승)',
         url: '/tournaments/tour-1/matches/fixture-1',
       });
     });

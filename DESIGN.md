@@ -171,6 +171,7 @@
 - Radius: content card보다 chrome이 더 둥글어 보이지 않도록 통제한다.
 - Spacing: section 간 rhythm과 CTA proximity가 카드 장식보다 우선이다.
 - Motion: `transition-all` 대신 목적이 분명한 property만 전환한다.
+- Admin density: `/admin` 셸(`.tm-admin-shell`)과 `.tm-admin-scope`(셸 밖에 그려지는 포털 오버레이, 셸 밖 경로의 어드민 행동 줄 — 운영 보드 「설정」)는 `apps/v1_web/src/components/admin/admin-density.css` 에서 글자 단계를 한 단계 낮춘 값(제목 24 · 본문 13 · 숫자 카드 28)과 컨트롤 높이(버튼 36, 누름 자리 44)를 쓴다. `micro`·`caption`·`label`·입력(16)은 읽기 하한이라 전역 그대로여서, 어드민에서는 `body-sm` 과 `label` 이 둘 다 13px 이 된다 — 같은 값을 갖는 단계는 이 한 쌍뿐이고(굵기로 구분), 나머지 단계의 큰→작은 순서는 `admin-density.test.ts` 가 고정한다. 사용자 화면이 쓰는 전역 토큰(`globals.css` `:root`)은 바꾸지 않는다.
 
 ## 7. Component Guidance
 
@@ -266,6 +267,7 @@ TeamMeet은 금융 앱이 아니다. 사용자가 첫 3초에 읽어야 할 것�
 **큰 숫자(`text-3xl`)가 허용되는 곳:**
 - 프로필 통계 카드 (매너 점수, 총 매치 수, 종목 수) — `grid grid-cols-3 text-center`
 - Admin 대시보드 KPI 카드 — 메트릭 카드 패턴
+- 전광판(`/tournaments/:id/scoreboard`) — 멀리 떨어진 TV 에서 읽는 화면이라 점수·시계·팀 이름에 전광판 전용 크기 단계(`--sb-*`, `globals.css`)를 쓴다. 글자 토큰 사다리(11–24px)는 휴대폰·데스크톱 화면용이라 전광판 밖에서는 이 단계를 쓰지 않는다. 전광판의 다크 화면색도 앱 다크 토큰이 아니라 경기장 고대비 화면색(검정 바탕·흰 글씨·노란 점수)이며, 노란 점수는 "파랑 하나만 강조색" 원칙의 전광판 한정 예외다 — 토큰은 전광판 루트 안에서만 덮는다(`scoreboard.module.css`)
 - 그 외 모든 곳에서 `text-3xl` 숫자는 과잉이다
 
 **숫자 표기 규칙:**
@@ -330,6 +332,7 @@ TeamMeet은 금융 앱이 아니다. 사용자가 첫 3초에 읽어야 할 것�
 3. 텍스트 링크: `text-blue-500 font-medium` — 필요한 만큼
 4. 3개 이상의 동급 CTA가 경쟁하면 위계가 무너진다. 반드시 1-2개로 줄인다
 5. 예외 — 같은 종류의 결정 행(가입 신청·팀매치 신청 목록처럼 행마다 같은 결정을 내리는 곳)은 행마다 승인=주 버튼, 거절=글자 버튼을 허용한다 *(2026-09-30 Task 180 H6·G12-B 결정)*
+6. 예외 — 경기 콘솔은 보조 링크를 회색 글자 버튼으로 둔다(「자세히 ›」·「전체 보기 ›」·「고치기」·돌아가기). 파랑은 진행 단계 줄(지난 단계·지나온 선·지금 단계)과 지금 누를 버튼에만 쓴다 *(2026-11-28 사용자 결정)*
 
 **바텀 고정 CTA 금지 원칙:**
 - 바텀 내비게이션과 겹치는 고정 CTA를 만들지 않는다
@@ -380,6 +383,24 @@ TeamMeet은 금융 앱이 아니다. 사용자가 첫 3초에 읽어야 할 것�
 - 본문 섹션은 기본 상태에서 항상 보이게 두고, 지원 브라우저에서만 view timeline 기반 `opacity + translateY(8px 이하)` 진입을 240ms 이내로 적용한다
 - `content-visibility`로 캠페인 본문을 숨기거나 스크롤 중 뒤늦게 materialize하지 않는다
 - `prefers-reduced-motion: reduce`에서는 모든 캠페인 transform·stagger를 제거하고 최종 상태를 즉시 표시한다
+
+**전광판 이벤트 모션** (`/tournaments/:id/scoreboard`):
+- 모든 움직임은 CSS 키프레임이고 소스 이름이 `sb-` 로 시작한다(실행 때는 CSS Modules 가 `scoreboard_sb-…__해시` 로 바꾸므로 시험·캡처는 `animationName.includes('_sb-')` 로 고른다). `requestAnimationFrame`·JS 보간은 쓰지 않고, `transform`·`opacity` 만 움직인다
+- 표의 `u` 는 `--sb-u`(무대 단위 — `min(0.8333vw, 1.4815vh)`, 스펙 `docs/superpowers/specs/2026-11-30-tournament-scoreboard-design.md` §5·§13)
+
+| 이름 | 대상 | 내용 | 길이 · 곡선 |
+|---|---|---|---|
+| `sb-digit-out` | 바뀌는 쪽의 옛 숫자 | `translateY(0 → −0.6em)`, 불투명 1 → 0 | 280ms · `--ease-standard` |
+| `sb-digit-in` | 새 숫자 | `translateY(0.6em → 0)`, 불투명 0 → 1 | 420ms · `--ease-spring` |
+| `sb-digit-fix` | 골 취소의 새 숫자 | 불투명 0 → 1(움직임 없음 — 축하가 아니라 정정) | 240ms · `--ease-standard` |
+| `sb-ring` | 골 난 경기 칸 | 바깥 테두리 0.375u `--blue500`, 불투명 0 → 1 → 0 | 800ms × 3번 = 2.4초 · `--ease-standard` |
+| `sb-chip-swap` | 바뀐 상태 칩·「골」·「득점 취소」 칩 | 불투명 0 → 1 | 160ms(`--duration-base`) |
+| `sb-banner-in` | 띠 | `translateY(100% → 0)`, 불투명 0 → 1 | 320ms(`--sb-banner-in-duration`) · `--ease-out` |
+| `sb-banner-out` | 띠 | `translateY(0 → 100%)`, 불투명 1 → 0 | 240ms(`--sb-banner-out-duration`) · `--ease-standard` |
+
+- 띠는 띠 칸 안에서만 움직이고 판 본문을 가리지 않는다
+- `prefers-reduced-motion: reduce` 에서는 키프레임을 모두 끈다(`animation: none`). 숫자는 곧바로 바뀌고, 띠는 곧바로 나타나 같은 시간 머문 뒤 곧바로 사라진다. 테두리는 깜빡이지 않고 2.4초 동안 그대로 켜 두며, 「골」·「득점 취소」 칩은 그대로 나온다(강조는 남기고 움직임만 뺀다)
+- 자동 순환·쪽 넘김은 움직임이 아니라 바뀜이라 reduced-motion 에서도 그대로 한다
 
 **스크롤:**
 - 가로 스크롤 영역: 스크롤바 숨김 (`scrollbar-hide`)

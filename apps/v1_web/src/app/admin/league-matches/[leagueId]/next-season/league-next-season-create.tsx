@@ -4,7 +4,7 @@ import { AdminPageSkeleton } from '@/components/admin';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useLeagueSettings } from '@/hooks/use-league-settings';
 import { useTournamentPeriodSettings } from '@/hooks/use-tournament-period-settings';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdminLeagueDetail } from '@/types/league-match';
 import type { LeagueSettings } from '@/types/league-settings';
 import { LeagueCreateWizard, type LeagueCreatePrefill } from '../../league-create-wizard';
@@ -34,6 +34,9 @@ export function nextSeasonPrefill(
       : { unlimited: false, minPlayers: String(league.minPlayers ?? 1), maxPlayers: String(league.maxPlayers) },
     maxTeams: league.maxTeams == null ? '' : String(league.maxTeams),
     plannedFixtureCount: league.plannedFixtureCount == null ? '' : String(league.plannedFixtureCount),
+    // 지난 리그가 정한 팀 파울 기준을 이어 간다(비워 뒀으면 새 리그도 기본값).
+    teamFoulThreshold: league.teamFoulThreshold == null ? '' : String(league.teamFoulThreshold),
+    showTeamFouls: league.showTeamFouls ?? false,
     periodMinutes: periods != null && COPYABLE_PERIOD_COUNTS.has(periods.length)
       ? periods.map((period) => String(period.durationMinutes))
       : null,
@@ -52,7 +55,7 @@ export function LeagueNextSeasonCreate({ league }: { league: V1AdminLeagueDetail
   if (!settings.data || periods.isError || !periods.data) {
     return (
       <ErrorState
-        message={extractErrorMessage(settings.error ?? periods.error, '지난 시즌 정보를 불러오지 못했어요.')}
+        message={extractOperatorErrorMessage(settings.error ?? periods.error, '지난 시즌 정보를 불러오지 못했어요.')}
         onRetry={() => {
           void settings.refetch();
           void periods.refetch();
@@ -60,5 +63,5 @@ export function LeagueNextSeasonCreate({ league }: { league: V1AdminLeagueDetail
       />
     );
   }
-  return <LeagueCreateWizard key={league.leagueId} prefill={nextSeasonPrefill(league, settings.data, periods.data.periods)} />;
+  return <LeagueCreateWizard key={league.leagueId} prefill={nextSeasonPrefill(league, settings.data, periods.data.periods)} embedded />;
 }

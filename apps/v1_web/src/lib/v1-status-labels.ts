@@ -7,7 +7,7 @@
  * 값도 안전한 한글 fallback으로 떨어지게 한다. 새 상태값 추가 시 여기만 갱신한다.
  */
 
-import type { V1InquiryReportReason, V1PlayerEligibilityMethod, V1PlayerEligibilityStatus, V1RegistrationCancelOutcome, V1TournamentRegistrationStatus } from '@/types/api';
+import type { V1AttendanceStatus, V1ChatShareKind, V1ChatShareLiveState, V1ChatShareViewerCode, V1ClientSettableAttendanceStatus, V1InquiryReportReason, V1PlayerEligibilityMethod, V1PlayerEligibilityStatus, V1RegistrationCancelOutcome, V1TournamentRegistrationStatus, V1TournamentStatus } from '@/types/api';
 
 /**
  * 팀 가입 신청 상태 — **관리자(검토자) 관점** 라벨.
@@ -40,15 +40,21 @@ export function teamRoleLabel(role: string | null | undefined): '팀장' | '매�
   return null;
 }
 
-export type TeamRecruitmentLabel = '가입 가능' | '가입 닫힘' | '정원 마감';
+// '모집 마감'은 예전 '가입 닫힘'이다 — 배지로 어색하다는 지적에 사용자가 골랐다(2026-11-27). 정원이 찬 것은 '정원 마감'.
+export type TeamRecruitmentLabel = '가입 가능' | '모집 마감' | '정원 마감';
+
+/** Same rule as the API's isTeamFull: invites, invite links and join approvals all stop once members reach the goal. */
+export function isTeamAtCapacity(team: { memberCount: number; memberGoalCount?: number | null }): boolean {
+  return team.memberGoalCount != null && team.memberCount >= team.memberGoalCount;
+}
 
 /**
- * 팀이 가입을 받는 상태 — 폼·배지·표·목록이 이 세 낱말만 쓴다(H2). 팀장이 닫은 것(가입 닫힘)과
+ * 팀이 가입을 받는 상태 — 폼·배지·표·목록이 이 세 낱말만 쓴다(H2). 팀장이 닫은 것(모집 마감)과
  * 정원이 찬 것(정원 마감)은 다른 상태다. 정원은 memberGoalCount 가 있을 때만 찬다.
  */
 export function teamRecruitmentLabel(team: { joinPolicy?: string | null; memberCount: number; memberGoalCount?: number | null }): TeamRecruitmentLabel {
-  if (team.joinPolicy === 'closed') return '가입 닫힘';
-  if (team.memberGoalCount != null && team.memberCount >= team.memberGoalCount) return '정원 마감';
+  if (team.joinPolicy === 'closed') return '모집 마감';
+  if (isTeamAtCapacity(team)) return '정원 마감';
   return '가입 가능';
 }
 
@@ -215,11 +221,10 @@ export function sharedRecordActionLabel(action: string): string { return actionL
 
 /**
  * 친선 경기 일정의 응답(RSVP) — 참석명단과 이름이 겹치지 않게 "올 수 있어요?"로 부른다(H5 결정 A).
- * 훈련·모임 일정의 "참석/미정/불참"은 그대로다. 일정 화면의 응답 버튼과 참석명단 후보 칩이 같이 쓴다.
+ * 훈련·모임 일정의 "참석/불참"은 그대로다. 일정 화면의 응답 버튼과 참석명단 후보 칩이 같이 쓴다.
  */
 const FRIENDLY_RSVP_LABEL: Record<string, string> = {
   GOING: '올 수 있어요',
-  MAYBE: '미정',
   NOT_GOING: '못 가요',
   WAITLISTED: '대기',
   NO_RESPONSE: '미응답',
@@ -227,6 +232,13 @@ const FRIENDLY_RSVP_LABEL: Record<string, string> = {
 
 export function friendlyRsvpLabel(status: string): string {
   return FRIENDLY_RSVP_LABEL[status] ?? status;
+}
+
+/** 일정 응답의 이름(참석·불참·대기·미응답). */
+const SCHEDULE_RSVP_LABEL: Record<string, string> = { GOING: '참석', NOT_GOING: '불참', WAITLISTED: '대기', NO_RESPONSE: '미응답' };
+
+export function scheduleRsvpLabel(status: string): string {
+  return SCHEDULE_RSVP_LABEL[status] ?? status;
 }
 
 /** 개인 매치가 시작된 뒤의 표시 상태(displayState) 라벨. 시작 전·완료 상태는 null — 호출부의 기존 라벨을 쓴다. */
@@ -323,6 +335,20 @@ export function gameRosterStatusLabel(status: string, remainingMatches?: number 
 // ── Task 180 G13 상태 모델 — 리그·경기·종류 ─────────────────────────────────────
 // 문구만 여기 둔다. 칩 톤·아이콘·노출 조건은 `lib/competition-status.ts` 가 이 라벨로 만든다.
 
+const TOURNAMENT_STATUS_LABEL: Record<V1TournamentStatus, string> = {
+  draft: '초안',
+  open: '접수 중',
+  closed: '접수 마감',
+  in_progress: '진행 중',
+  completed: '완료',
+  cancelled: '취소됨',
+};
+
+/** 대회 상태 이름 — 어드민 대회 상세 머리의 칩·진행 막대, 대회 정보, 목록이 모두 이 이름을 쓴다. */
+export function tournamentStatusLabel(status: V1TournamentStatus): string {
+  return TOURNAMENT_STATUS_LABEL[status];
+}
+
 export type LeagueStateKey = 'draft' | 'active' | 'completed' | 'on_hold';
 
 // `draft` 는 시작 전 단계(초안·접수 중·마감)를 한데 묶은 값이다. 단계를 구분할 수 있으면 `leagueLifecycleLabel` 을 쓴다.
@@ -339,10 +365,11 @@ export function leagueStateLabel(state: LeagueStateKey): string {
   return LEAGUE_STATE_LABEL[state];
 }
 
-// 리그 저장 상태의 어드민 이름 — 대회 어드민(초안·접수 중·마감)과 같은 말에 리그 말(시즌 진행 중·보류)을 더한다(2026-10-27).
+// 리그 저장 상태의 어드민 이름 — 대회 상태 이름(초안·접수 중)에 리그 말(시즌 진행 중·보류)을 더한다(2026-10-27).
+// 접수 마감은 리그 화면이 예전부터 쓰는 짧은 「마감」 이다.
 const LEAGUE_LIFECYCLE_LABEL: Record<string, string> = {
-  draft: '초안',
-  open: '접수 중',
+  draft: tournamentStatusLabel('draft'),
+  open: tournamentStatusLabel('open'),
   closed: '마감',
   in_progress: LEAGUE_STATE_LABEL.active,
   completed: LEAGUE_STATE_LABEL.completed,
@@ -472,6 +499,27 @@ export function registrationCancelOutcomeLabel(outcome: V1RegistrationCancelOutc
   return outcome === 'approved' ? '취소 승인됨' : '거부됨';
 }
 
+/** 무료 대회에는 확인할 입금이 없다 — 입금 말이 든 세 상태를 신청 말로 부른다. */
+const FREE_ENTRY_REGISTRATION_LABEL: Partial<Record<V1TournamentRegistrationStatus, string>> = {
+  awaiting_payment: '신청 작성 중',
+  payment_checking: '신청 확인 중',
+  paid: '신청 완료',
+};
+
+/**
+ * 어드민 신청 알약의 라벨 덮어쓰기. `undefined` 면 알약 기본 라벨을 쓴다.
+ * 기본 「초안」은 대회 초안을 뜻해 임시저장 신청에는 맞지 않아 신청 상태 정본의 말을 쓴다.
+ */
+export function adminRegistrationStatusLabel(
+  status: V1TournamentRegistrationStatus,
+  isFreeEntry: boolean,
+  cancelOutcome: V1RegistrationCancelOutcome | null,
+): string | undefined {
+  if (status === 'cancelled' && cancelOutcome) return registrationCancelOutcomeLabel(cancelOutcome);
+  if (status === 'draft') return REGISTRATION_STATUS.draft.label;
+  return isFreeEntry ? FREE_ENTRY_REGISTRATION_LABEL[status] : undefined;
+}
+
 /**
  * 대회·리그 참가 신청 상태 — 내 신청 화면·대회/리그 상세 "우리 팀 참가" 카드·팀 상세 "참가 중인 대회·리그"가
  * 같은 색·말을 쓴다. 배지는 `badgeClass`, 줄 안의 글자는 `textColor`. 모르는 값은 영문 코드 대신 한글로.
@@ -538,3 +586,147 @@ export const COMPETITION_STAGE_LABEL: Record<CompetitionStage, string> = {
  * 필터의 상태 이름(`COMPETITION_STAGE_LABEL.ongoing`)은 두 종류가 같이 쓰므로 그대로 '진행 중'이다(2026-11-05).
  */
 export const TOURNAMENT_ONGOING_CARD_LABEL = '대회 진행 중';
+
+/** Player card tier names (`PlayerCard.tier`); the card face and the chat card read the same words. */
+export const PLAYER_CARD_TIER_LABEL = {
+  bronze: '브론즈',
+  silver: '실버',
+  gold: '골드',
+  legend: '레전드',
+  special: '스페셜',
+} as const;
+
+/** Tier name for a tier code that arrives as a plain string; a code this build does not know has no name (null). */
+export function playerCardTierLabel(tier: string | null): string | null {
+  return tier !== null && Object.hasOwn(PLAYER_CARD_TIER_LABEL, tier) ? PLAYER_CARD_TIER_LABEL[tier as keyof typeof PLAYER_CARD_TIER_LABEL] : null;
+}
+
+// ── Chat share cards ────────────────────────────────────────────────────────
+// The server sends state, kind and viewer relation as codes only; the wording lives here so the card, the one-liner and
+// the accessible name say the same thing.
+
+/** Kind noun for the one-liner plus the copula that attaches to it ("일정이에요" · "매치예요"). */
+const CHAT_SHARE_KIND_NOUN: Record<V1ChatShareKind, { noun: string; copula: string }> = {
+  team_schedule: { noun: '일정', copula: '이에요' },
+  match: { noun: '매치', copula: '예요' },
+  team_match: { noun: '팀 매치', copula: '예요' },
+  team: { noun: '팀', copula: '이에요' },
+  team_invite: { noun: '팀 초대', copula: '예요' },
+  // A card cannot tell a tournament from a league once it is hidden, so both are named.
+  tournament: { noun: '대회·리그', copula: '이에요' },
+  fixture: { noun: '경기', copula: '예요' },
+  player_card: { noun: '선수 카드', copula: '예요' },
+};
+
+const CHAT_SHARE_KIND_HEAD: Record<V1ChatShareKind, string> = {
+  team_schedule: '팀 일정',
+  match: '매치',
+  team_match: '팀 매치',
+  team: '팀',
+  team_invite: '팀 초대',
+  tournament: '대회·리그',
+  fixture: '경기',
+  player_card: '선수 카드',
+};
+
+/** Kind label in the card head: "매치 공유". */
+export function chatShareKindLabel(kind: V1ChatShareKind): string {
+  return `${CHAT_SHARE_KIND_HEAD[kind]} 공유`;
+}
+
+/** State chip text of an expanded card; collapsed states are drawn as one line, so they have no chip (null). */
+export function chatShareStateLabel(kind: V1ChatShareKind, state: V1ChatShareLiveState): string | null {
+  // null: this kind has nothing to say in that state (a player card is always there; a fixture has no sign-up).
+  switch (state) {
+    case 'open':
+      return {
+        team_schedule: '예정', match: '모집 중', team_match: '상대 모집 중', team: '팀원 모집 중',
+        team_invite: '초대 유효', tournament: tournamentStatusLabel('open'), fixture: null, player_card: null,
+      }[kind];
+    case 'closing_soon':
+      return kind === 'team_invite' ? '만료 임박' : '마감 임박';
+    case 'matched':
+      return '상대 확정';
+    case 'live':
+      return matchPhaseLabel('live');
+    case 'ended':
+      return matchPhaseLabel('ended');
+    case 'scheduled':
+      return {
+        team_schedule: matchPhaseLabel('scheduled'), match: '진행 확정', team_match: '일정 미정', team: '예정',
+        team_invite: null, tournament: COMPETITION_STAGE_LABEL.preparing, fixture: matchPhaseLabel('scheduled'), player_card: null,
+      }[kind];
+    case 'dissolved':
+      return '해체된 팀';
+    case 'closed':
+    case 'cancelled':
+    case 'expired':
+    case 'revoked':
+    case 'unavailable':
+      return null;
+  }
+}
+
+const CHAT_SHARE_COLLAPSED_LEAD = {
+  closed: '마감된',
+  cancelled: '취소된',
+  expired: '만료된',
+  revoked: '회수된',
+  unavailable: '볼 수 없는',
+} as const;
+
+/** States the server marks `collapsed: true`; drawn as one line instead of a chip. */
+export type ChatShareCollapsedState = keyof typeof CHAT_SHARE_COLLAPSED_LEAD;
+
+export function isChatShareCollapsedState(state: V1ChatShareLiveState): state is ChatShareCollapsedState {
+  return Object.hasOwn(CHAT_SHARE_COLLAPSED_LEAD, state);
+}
+
+/** Bold lead of the one-liner: "취소된 매치예요". */
+export function chatShareCollapsedLabel(kind: V1ChatShareKind, state: ChatShareCollapsedState): string {
+  const { noun, copula } = CHAT_SHARE_KIND_NOUN[kind];
+  return `${CHAT_SHARE_COLLAPSED_LEAD[state]} ${noun}${copula}`;
+}
+
+const CHAT_SHARE_VIEWER_LABEL: Record<V1ChatShareViewerCode, string> = {
+  host: '내가 연 매치',
+  participant: '참가 중',
+  requested: '신청했어요',
+  approved: '승인됐어요',
+  rejected: '거절됐어요',
+  team_member: '내 팀',
+  team_operator: '내가 운영하는 팀',
+};
+
+export function chatShareViewerLabel(code: V1ChatShareViewerCode): string {
+  return CHAT_SHARE_VIEWER_LABEL[code];
+}
+
+const CHAT_SHARE_RSVP_LABEL: Record<V1ClientSettableAttendanceStatus, string> = { GOING: '참석', NOT_GOING: '불참' };
+
+/** The two answer buttons of a team schedule card, in the order they are drawn. */
+export const CHAT_SHARE_RSVP_CHOICES: readonly V1ClientSettableAttendanceStatus[] = ['GOING', 'NOT_GOING'];
+
+/** Shown in place of the note while an answer is on its way. */
+export const CHAT_SHARE_RSVP_PENDING_NOTE = '응답을 보내고 있어요';
+
+export function chatShareRsvpChoiceLabel(status: V1ClientSettableAttendanceStatus): string {
+  return CHAT_SHARE_RSVP_LABEL[status];
+}
+
+/** `open`: answering is possible. `deadline_passed`: still upcoming but the RSVP deadline passed. `over`: the schedule ended. */
+export type ChatShareRsvpPhase = 'open' | 'deadline_passed' | 'over';
+
+/** The line under the answer buttons. */
+export function chatShareRsvpNote(
+  response: { status: V1AttendanceStatus; waitlistPosition: number | null } | null,
+  phase: ChatShareRsvpPhase,
+): string {
+  const closedNote = phase === 'deadline_passed' ? ' · 응답이 마감됐어요' : '';
+  if (response === null) return phase === 'open' ? '내 응답: 아직 안 했어요' : `응답하지 않았어요${closedNote}`;
+  if (response.status === 'WAITLISTED') {
+    return `내 응답: 참석 대기${response.waitlistPosition === null ? '' : ` ${response.waitlistPosition}번째`}${closedNote}`;
+  }
+  return `내 응답: ${CHAT_SHARE_RSVP_LABEL[response.status]}${closedNote}`;
+}
+

@@ -13,10 +13,8 @@ import type { V1MyTournamentStaffAssignment, V1MyTournamentStaffGroup } from '@/
 
 /**
  * "내 담당 대회" — 마이페이지에서 대회 운영 화면(`/tournament-ops/**`)으로 들어가는 진입점.
- * `/my/tournament-staff` 항목은 my.view-model.ts에서 배정이 있을 때만 동적으로 추가되므로
- * (my-page-client.tsx의 toMyHomeModel), 이 화면에 도달했다는 것 자체가 이미 최소 1개의
- * 유효한 배정이 있었다는 뜻이다 — 다만 그 사이 전부 만료/해제됐을 수 있어 빈 상태는
- * 여전히 다뤄야 한다.
+ * 메뉴 항목(my.view-model.ts)은 배정이 있을 때만 생기지만, 배정은 만료·해제될 수 있고
+ * 주소로 바로 열 수도 있어 빈 상태를 다뤄야 한다.
  */
 export function MyTournamentStaffPageClient({ directorsOnly = false }: { directorsOnly?: boolean }) {
   const query = useV1MyTournamentStaffAssignments();

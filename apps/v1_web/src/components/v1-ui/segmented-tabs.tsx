@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
+import { onRadioGroupKeyDown, onTabListKeyDown, rovingTabIndexes } from './roving-focus';
 
 export interface SegmentedTabsItem {
   /** 안정된 식별자 — React key 이자 activeId 비교 대상이다. */
@@ -13,6 +14,8 @@ export interface SegmentedTabsItem {
   href?: string;
   /** 버튼 항목에만 적용된다(link 항목에 disabled 를 주는 소비처는 아직 없다). */
   disabled?: boolean;
+  /** Analytics data attributes from `gaClick()`, spread onto the item. */
+  tracking?: Record<string, string>;
 }
 
 export type SegmentedTabsRole = 'tablist' | 'radiogroup';
@@ -93,12 +96,18 @@ export function SegmentedTabs({ items, activeId, onSelect, ariaLabel, role, size
   const allLinks = items.every((item) => Boolean(item.href));
   const Container = role ? 'div' : allLinks ? 'nav' : 'div';
   const containerRole = role ?? (allLinks ? undefined : 'group');
+  // With a role the group keeps the ARIA keyboard contract: one tab stop (the selected item), arrow keys and Home/End
+  // between items. Without one the items are plain links/buttons, each its own tab stop.
+  const tabIndexes = role
+    ? rovingTabIndexes(items.map((item) => ({ selected: item.id === activeId, disabled: !item.href && item.disabled })))
+    : null;
 
   return (
     <Container
       className={trackClassName}
       role={containerRole}
       aria-label={ariaLabel}
+      onKeyDown={role === 'radiogroup' ? onRadioGroupKeyDown : role === 'tablist' ? onTabListKeyDown : undefined}
       style={{ '--tm-segmented-count': count } as CSSProperties}
     >
       {/* 장식용 활성 표시 — 선택 상태 자체는 각 항목의 aria-selected/aria-checked/
@@ -111,8 +120,9 @@ export function SegmentedTabs({ items, activeId, onSelect, ariaLabel, role, size
           opacity: activeIndex >= 0 ? 1 : 0,
         }}
       />
-      {items.map((item) => {
+      {items.map((item, index) => {
         const active = item.id === activeId;
+        const tabIndex = tabIndexes?.[index];
         const stateProps =
           role === 'radiogroup' ? { 'aria-checked': active } : role === 'tablist' ? { 'aria-selected': active } : {};
 
@@ -122,6 +132,7 @@ export function SegmentedTabs({ items, activeId, onSelect, ariaLabel, role, size
               key={item.id}
               href={item.href}
               role={itemRole}
+              tabIndex={tabIndex}
               className="tm-segmented-tab"
               data-active={active}
               aria-current={active ? 'page' : undefined}
@@ -135,6 +146,7 @@ export function SegmentedTabs({ items, activeId, onSelect, ariaLabel, role, size
                 onSelect?.(item.id);
               }}
               {...stateProps}
+              {...item.tracking}
             >
               {item.label}
             </Link>
@@ -146,11 +158,13 @@ export function SegmentedTabs({ items, activeId, onSelect, ariaLabel, role, size
             key={item.id}
             type="button"
             role={itemRole}
+            tabIndex={tabIndex}
             className="tm-segmented-tab"
             data-active={active}
             disabled={item.disabled}
             onClick={() => onSelect?.(item.id)}
             {...stateProps}
+            {...item.tracking}
           >
             {item.label}
           </button>

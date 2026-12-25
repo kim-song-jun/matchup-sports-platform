@@ -20,7 +20,22 @@ describe('목록 API 입력 검증', () => {
   it.each(['preparing', 'recruiting', 'recruit_closed', 'ongoing', 'completed'])('상태 필터 %s 를 받는다', async (stage) => {
     await expect(parse({ stage })).resolves.toMatchObject({ stage });
   });
+  it.each(['home', 'list'])('홍보 필터 %s 를 받는다', async (promo) => {
+    await expect(parse({ promo })).resolves.toMatchObject({ promo });
+  });
+  it('이름 검색어를 받는다', async () => {
+    await expect(parse({ query: 'KUFF 대학', kind: 'tournament' })).resolves.toMatchObject({ query: 'KUFF 대학', kind: 'tournament' });
+    await expect(parse({ query: 'x'.repeat(50) })).resolves.toMatchObject({ query: 'x'.repeat(50) });
+  });
   it.each([
+    ['51자', { query: 'x'.repeat(51) }],
+    ['NUL 문자', { query: 'KU\u0000FF' }],
+    ['반복 파라미터', { query: ['a', 'b'] }],
+  ])('잘못된 이름 검색어(%s)를 400으로 거절한다', async (_label, input) => {
+    await expect(parse(input)).rejects.toMatchObject({ status: 400 });
+  });
+  it.each([
+    { promo: 'true' }, { promo: 'banner' }, { promoHome: 'true' },
     { stage: 'draft' }, { stage: 'upcoming' }, { genderCategory: 'unspecified' }, { sort: 'latest' }, { phase: 'upcoming' }, { registration: 'open' }, { format: 'unknown' },
     { feeMin: '-1' }, { feeMax: '3.5' }, { feeMax: '99999999999' },
     { dateFrom: '0000-01-01' }, { dateFrom: '2026-02-30' }, { dateTo: '2026-11-01T00:00:00Z' }, { withTotal: 'false' }, { arbitrary: 'value' },

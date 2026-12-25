@@ -5,6 +5,7 @@
  */
 const PHASE_LABEL: Readonly<Record<string, string>> = {
   group: '조별리그',
+  round128: '128강',
   round64: '64강', round32: '32강',
   round16: '16강',
   round12: '12강',
@@ -13,10 +14,11 @@ const PHASE_LABEL: Readonly<Record<string, string>> = {
   semifinal: '4강',
   final: '결승',
   third_place: '3·4위전',
+  fifth_place: '5·6위전',
 };
 
 /** 결선 단계 코드, 큰 단계부터. 공개 대진표가 "결선 경기인가"를 판정할 때 쓴다. */
-export const KNOCKOUT_PHASES = ['round64', 'round32', 'round16', 'round12', 'quarter', 'semi', 'final', 'third_place'] as const;
+export const KNOCKOUT_PHASES = ['round128', 'round64', 'round32', 'round16', 'round12', 'quarter', 'semi', 'final', 'third_place', 'fifth_place'] as const;
 
 export function isKnockoutPhase(phase: string): boolean {
   return (KNOCKOUT_PHASES as readonly string[]).includes(phase);
@@ -35,7 +37,7 @@ export function tournamentRoundLabel(round: string): string {
 
 /** 결선은 저장한 조 이름을 표시 이름으로 쓴다. 조별·예선은 조 이름과 라운드를 함께 쓴다. */
 export function isKnockoutRound(round: string): boolean {
-  return /^(\d+강|준결승|결승|3·4위전)$/.test(tournamentRoundLabel(round).trim());
+  return /^(\d+강|준결승|결승|3·4위전|5·6위전)$/.test(tournamentRoundLabel(round).trim());
 }
 
 export type CompetitionMatchLabelInput = {
@@ -59,6 +61,26 @@ export type CompetitionMatchLabelInput = {
 export function competitionFixtureName(input: CompetitionMatchLabelInput & { displayTitle?: string | null }): string {
   const custom = input.displayTitle?.trim();
   return custom ? custom : competitionMatchLabel(input);
+}
+
+/**
+ * 조 이름 앞에 단계 생성기(apps/v1_api/src/tournaments/stages/stage-plan.ts)가 붙이는 "1-1 · 예선 · " 머리.
+ * 단계 이름은 운영자 입력이라 "3·4위전" 처럼 가운뎃점을 품을 수 있어, 첫 " · " 구분자까지만 단계 이름으로 본다.
+ */
+const STAGE_NAME_PREFIX = /^\d+-\d+ · .+? · /;
+
+/**
+ * 목록 줄에 쓰는 짧은 경기 이름 — "A조 1라운드". `competitionFixtureName` 에서 조 이름 앞의 단계 번호·이름을 떼고,
+ * 조가 보일 때는 "조별리그" 를 되풀이하지 않는다. 운영자가 정한 제목이 있으면 그대로 쓴다.
+ * 서버 알림·시드 복사본과 짝이 없는 화면 전용 이름이라 그쪽과 맞출 필요는 없다.
+ */
+export function compactFixtureName(input: CompetitionMatchLabelInput & { displayTitle?: string | null }): string {
+  const custom = input.displayTitle?.trim();
+  if (custom) return custom;
+  const pool = (input.groupName ?? '').trim().replace(STAGE_NAME_PREFIX, '');
+  const leagueRound = LEAGUE_ROUND.exec(input.round.trim());
+  if (leagueRound !== null && pool !== '') return `${pool} ${Number(leagueRound[1])}라운드`;
+  return competitionMatchLabel({ ...input, groupName: pool });
 }
 
 export function competitionMatchLabel({ groupName, round, legNumber, withinGroup = false }: CompetitionMatchLabelInput): string {

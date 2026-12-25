@@ -223,6 +223,9 @@ export function toAdminInquiryDetail(inquiry: V1Inquiry): V1AdminInquiryDetail {
     contact: inquiry.contact,
     replies: (inquiry.replies ?? []).map((reply) => ({ ...reply, adminUserId: 'admin-1' })),
     reportedTeam: reportedTeamId ? buildReportedTeamSummaryFixture(reportedTeamId) : null,
+    relatedReview: inquiry.relatedType === 'review' && inquiry.relatedId
+      ? { reviewId: inquiry.relatedId, reviewerUser: { userId: 'user-reviewer', name: '후기 작성자' }, reviewerTeam: null }
+      : null,
   };
 }
 
@@ -358,6 +361,8 @@ export const v1MatchesFixture: V1Match[] = [
       providerPlaceId: 'kakao-place-seongsu',
     },
     startsAt: '2026-05-18T20:00:00.000Z',
+    completedAt: null,
+    updatedAt: '2026-05-10T03:00:00.000Z',
     capacityText: '7/10명',
     status: 'open',
     ctaState: 'can_apply',
@@ -412,6 +417,7 @@ export const v1TeamsFixture: V1Team[] = [
     regionName: '서울 강동',
     memberCount: 18,
     recentMatchCount: 7,
+    updatedAt: '2026-05-01T03:00:00.000Z',
     trustState: 'verified',
     joinPolicy: 'approval_required',
     levelLabel: '초보-중수',
@@ -424,6 +430,8 @@ export const v1TeamMatchesFixture: V1TeamMatch[] = [
   {
     id: 'team-match-1',
     listImageUrl: null,
+    listGroup: 'open',
+    listPreferredRegion: false,
     title: '마포 FC 상대팀 모집',
     sportName: '축구',
     region: { regionId: 'region-seoul-mapo', name: '마포구', parentName: '서울' },
@@ -432,6 +440,8 @@ export const v1TeamMatchesFixture: V1TeamMatch[] = [
     maxLevel: { code: 'advanced', name: '고수' },
     placeName: '마포 월드컵 보조구장',
     startsAt: '2026-05-22T21:00:00.000Z',
+    completedAt: null,
+    updatedAt: '2026-05-12T03:00:00.000Z',
     capacityText: '상대 0/1팀',
     status: 'recruiting',
     hostTeamId: 'team-mdqa141-football',
@@ -652,6 +662,8 @@ export const v1ChatRoomsFixture: CursorPage<V1ChatRoom> = {
       status: 'active',
       linkedTarget: { type: 'match', id: 'match-1', title: '성수 풋살장 동네 5:5', route: '/matches/match-1' },
       linkedTargetCancelled: false,
+      createdAt: '2026-05-10T09:00:00.000Z',
+      lastMessageAt: '2026-05-18T09:00:00.000Z',
       lastMessage: {
         messageId: 'message-1',
         contentPreview: '오늘 경기 전 준비물을 확인해 주세요.',
@@ -661,6 +673,7 @@ export const v1ChatRoomsFixture: CursorPage<V1ChatRoom> = {
       pinned: false,
       muted: false,
       mutedUntil: null,
+      canLeave: true,
     },
   ],
   nextCursor: null,
@@ -689,11 +702,14 @@ v1ChatRoomsFixture.items = [
     status: 'active',
     linkedTarget: { type: 'match', id: 'match-1', title: '성수 풋살 5:5', route: '/matches/match-1' },
     linkedTargetCancelled: false,
+    createdAt: '2026-05-10T09:00:00.000Z',
+    lastMessageAt: '2026-05-18T09:00:00.000Z',
     lastMessage: { messageId: 'chat-match-1-m3', contentPreview: '오늘 경기 준비물 확인해 주세요', sentAt: '2026-05-18T09:00:00.000Z' },
     unreadCount: 2,
     pinned: true,
     muted: false,
     mutedUntil: null,
+    canLeave: true,
   },
   {
     roomId: 'chat-match-2',
@@ -703,11 +719,14 @@ v1ChatRoomsFixture.items = [
     status: 'active',
     linkedTarget: { type: 'match', id: 'match-2', title: '강동 러닝 번개', route: '/matches/match-2' },
     linkedTargetCancelled: false,
+    createdAt: '2026-05-10T09:00:00.000Z',
+    lastMessageAt: '2026-05-18T08:40:00.000Z',
     lastMessage: { messageId: 'chat-match-2-m3', contentPreview: '나: 10분 전에 도착할게요', sentAt: '2026-05-18T08:40:00.000Z' },
     unreadCount: 0,
     pinned: false,
     muted: false,
     mutedUntil: null,
+    canLeave: true,
   },
   {
     roomId: 'chat-team-1',
@@ -717,11 +736,14 @@ v1ChatRoomsFixture.items = [
     status: 'active',
     linkedTarget: { type: 'team', id: 'team-1', title: '성수 러너스 FC', route: '/teams/team-1' },
     linkedTargetCancelled: false,
+    createdAt: '2026-05-10T09:00:00.000Z',
+    lastMessageAt: '2026-05-18T08:20:00.000Z',
     lastMessage: { messageId: 'chat-team-1-m3', contentPreview: '새 멤버 신청이 들어왔어요', sentAt: '2026-05-18T08:20:00.000Z' },
     unreadCount: 4,
     pinned: false,
     muted: false,
     mutedUntil: null,
+    canLeave: false,
   },
   {
     roomId: 'chat-team-2',
@@ -731,11 +753,14 @@ v1ChatRoomsFixture.items = [
     status: 'active',
     linkedTarget: { type: 'team', id: 'team-2', title: '강동 위클리 풋살', route: '/teams/team-2' },
     linkedTargetCancelled: false,
+    createdAt: '2026-05-10T09:00:00.000Z',
+    lastMessageAt: '2026-05-17T22:00:00.000Z',
     lastMessage: { messageId: 'chat-team-2-m3', contentPreview: '나: 회비 공지 올려둘게요', sentAt: '2026-05-17T22:00:00.000Z' },
     unreadCount: 0,
     pinned: false,
     muted: false,
     mutedUntil: null,
+    canLeave: false,
   },
   {
     roomId: 'chat-team-match-1',
@@ -745,11 +770,14 @@ v1ChatRoomsFixture.items = [
     status: 'active',
     linkedTarget: { type: 'team_match', id: 'team-match-1', title: '마포 FC 팀매치', route: '/team-matches/team-match-1' },
     linkedTargetCancelled: false,
+    createdAt: '2026-05-10T09:00:00.000Z',
+    lastMessageAt: '2026-05-17T21:10:00.000Z',
     lastMessage: { messageId: 'chat-team-match-1-m3', contentPreview: '상대팀 유니폼은 흰색입니다', sentAt: '2026-05-17T21:10:00.000Z' },
     unreadCount: 1,
     pinned: false,
     muted: false,
     mutedUntil: null,
+    canLeave: true,
   },
   {
     roomId: 'chat-team-match-2',
@@ -759,11 +787,14 @@ v1ChatRoomsFixture.items = [
     status: 'active',
     linkedTarget: { type: 'team_match', id: 'team-match-2', title: '잠실 교환매치', route: '/team-matches/team-match-2' },
     linkedTargetCancelled: false,
+    createdAt: '2026-05-10T09:00:00.000Z',
+    lastMessageAt: '2026-05-16T20:30:00.000Z',
     lastMessage: { messageId: 'chat-team-match-2-m3', contentPreview: '나: 심판 섭외는 제가 할게요', sentAt: '2026-05-16T20:30:00.000Z' },
     unreadCount: 0,
     pinned: false,
     muted: false,
     mutedUntil: null,
+    canLeave: true,
   },
 ];
 
@@ -839,6 +870,7 @@ export const v1NotificationsFixture = {
       target: { type: 'match', id: 'match-1', route: '/matches/match-1' },
       status: 'created',
       readAt: null,
+      mergedCount: 1,
       createdAt: '2026-05-24T08:05:00.000Z',
     },
     {
@@ -849,6 +881,7 @@ export const v1NotificationsFixture = {
       target: { type: 'team_match', id: 'team-match-1', route: '/team-matches/team-match-1' },
       status: 'created',
       readAt: null,
+      mergedCount: 1,
       createdAt: '2026-05-24T07:50:00.000Z',
     },
     {
@@ -859,6 +892,7 @@ export const v1NotificationsFixture = {
       target: { type: 'chat', id: 'chat-1', route: '/chat/rooms/chat-1' },
       status: 'read',
       readAt: '2026-05-24T08:10:00.000Z',
+      mergedCount: 3,
       createdAt: '2026-05-23T10:00:00.000Z',
     },
     {
@@ -869,6 +903,7 @@ export const v1NotificationsFixture = {
       target: { type: 'notice', id: 'notice-1', route: '/notices/notice-1' },
       status: 'read',
       readAt: '2026-05-24T08:12:00.000Z',
+      mergedCount: 1,
       createdAt: '2026-05-21T08:30:00.000Z',
     },
   ],
@@ -918,6 +953,13 @@ export const v1SettingsFixture: V1Settings = {
     noticeEnabled: true,
     marketingEnabled: false,
   },
+  marketingConsent: {
+    marketingEnabled: false,
+    consentedAt: null,
+    source: null,
+    nextReconfirmDueAt: null,
+  },
+  alimtalk: { available: false, maskedPhone: null, hasPushDevice: false },
 };
 
 export const v1HomeFixture: V1Home = {

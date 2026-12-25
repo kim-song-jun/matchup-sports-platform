@@ -2,7 +2,8 @@
 
 import { useMemo } from 'react';
 import { useV1Game, useV1GameOperationsLineup, postV1GameCommand } from '@/hooks/use-v1-game-operations';
-import { useV1AuthMe, useV1GameResultRevisions } from '@/hooks/use-v1-api';
+import { useV1GameResultRevisions } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { useV1GameOperationsConsole, gameOperationsErrorMessage, isRetryableGameOperationsErrorCode } from '@/hooks/use-v1-game-operations-console';
 import { useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
@@ -184,42 +185,45 @@ function TeamMatchOperateConsoleRuntime({
     })),
     [lineups.data],
   );
+  // 콘솔 카드는 테두리 없는 흰 카드라 회색 지면 위에 놓는다(대회 운영 셸과 같은 지면·여백).
   return (
-    <OperateConsoleCore
-      gameId={gameId}
-      runtime={{
-        authUserId: authMe.data?.user.id,
-        resultRevisions: resultRevisions.data,
-        queryClient,
-        confirm,
-        confirmModal: ConfirmModal,
-        postGameCommand: postV1GameCommand,
-        gameOperationsErrorMessage,
-        isRetryableGameOperationsErrorCode,
-        operations,
-      }}
-      gameDetail={gameDetail}
-      lineupsQuery={{
-        data: safeLineups,
-        isLoading: lineups.isLoading,
-        isError: lineups.isError,
-        error: lineups.error,
-        refetch: () => lineups.refetch(),
-      }}
-      refreshLineupsAfterStart={async () => {
-        await lineups.refetch({ throwOnError: true });
-      }}
-      leaseRequired={false}
-      takeoverEnabled
-      operatorScopeKey={JSON.stringify(teamMatchContext)}
-      operationContextKey={teamMatchContext.teamMatchId}
-      headerTopClass="top-[52px] lg:top-0"
-      showEmptyRosterNotice={false}
-      allowPenaltyShootout={false}
-      resultReviewEnabled={false}
-      hostContext={teamMatchContext}
-      resultHref={resultHref}
-      renderAbnormalEndDialog={(props) => <AbnormalEndDialog {...props} />}
-    />
+    <main className="min-h-dvh bg-[var(--surface-soft)] px-4 py-4 sm:px-6">
+      <OperateConsoleCore
+        gameId={gameId}
+        runtime={{
+          authUserId: authMe.data?.user.id,
+          resultRevisions: resultRevisions.data,
+          queryClient,
+          confirm,
+          confirmModal: ConfirmModal,
+          postGameCommand: postV1GameCommand,
+          gameOperationsErrorMessage,
+          errorMessage: extractErrorMessage,
+          isRetryableGameOperationsErrorCode,
+          operations,
+        }}
+        gameDetail={gameDetail}
+        lineupsQuery={{
+          data: safeLineups,
+          isLoading: lineups.isLoading,
+          isError: lineups.isError,
+          error: lineups.error,
+          refetch: () => lineups.refetch(),
+        }}
+        refreshLineupsAfterStart={async () => {
+          await lineups.refetch({ throwOnError: true });
+        }}
+        leaseRequired={false}
+        takeoverEnabled
+        operatorScopeKey={JSON.stringify(teamMatchContext)}
+        operationContextKey={teamMatchContext.teamMatchId}
+        headerTopClass="top-0"
+        allowPenaltyShootout={false}
+        resultReviewEnabled={false}
+        hostContext={teamMatchContext}
+        resultHref={resultHref}
+        renderAbnormalEndDialog={(props) => <AbnormalEndDialog {...props} />}
+      />
+    </main>
   );
 }

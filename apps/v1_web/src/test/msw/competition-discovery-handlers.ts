@@ -29,6 +29,10 @@ export function createCompetitionDiscoveryHandlers(api: string, fixtures: readon
       if (kind === 'league' && !league || kind === 'tournament' && league) return false;
       if (query.get('status') && item.status !== query.get('status')) return false;
       if (query.get('sportId') && item.sportId !== query.get('sportId')) return false;
+      const text = query.get('query')?.trim().toLowerCase();
+      if (text && !item.title.toLowerCase().includes(text) && !(item.venue ?? '').toLowerCase().includes(text)) return false;
+      if (query.get('promo') === 'home' && !item.promoHomeEnabled) return false;
+      if (query.get('promo') === 'list' && !item.promoListEnabled) return false;
       if (stage && stageOf(item) !== stage) return false;
       if (query.get('genderCategory')) {
         if (item.genderCategory !== query.get('genderCategory')) return false;

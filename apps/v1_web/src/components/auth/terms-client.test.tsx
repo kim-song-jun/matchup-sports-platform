@@ -2,6 +2,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TermsClient } from './terms-client';
 import { v1Post } from '@/lib/api-client';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { getSavedRedirectPath, saveRedirectPath } from '@/lib/session-storage';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 
 const router = vi.hoisted(() => ({
   push: vi.fn(),
@@ -37,6 +40,7 @@ function currentTerms(renewal = false): {
     requirement: string;
     accepted: boolean;
     requiresAction: boolean;
+    marketingConsent?: boolean;
   }>;
 } {
   return {
@@ -283,6 +287,42 @@ describe('TermsClient GA events (email signup)', () => {
     expect(router.push).toHaveBeenCalledWith('/signup');
   });
 
+  async function acceptAllAndContinue() {
+    render(<TermsClient />);
+    fireEvent.click(screen.getByRole('button', { name: /전체 동의/ }));
+    const continueButton = screen.getByRole('button', { name: '동의하고 회원가입하기' });
+    await waitFor(() => expect(continueButton).toBeEnabled());
+    fireEvent.click(continueButton);
+  }
+
+  // 계정이 만들어지기 전에는 저장하지 않는다 — 가입을 그만두면 다음 이메일 로그인에 옛 목적지가 남는다.
+  it('carries the tournament the user was applying to in the signup URL and stores nothing yet', async () => {
+    searchParamsValue = new URLSearchParams('mode=signup&redirect=%2Ftournaments%2Ft1%2Fmy');
+
+    await acceptAllAndContinue();
+
+    expect(router.push).toHaveBeenCalledWith('/signup?redirect=%2Ftournaments%2Ft1%2Fmy');
+    expect(getSavedRedirectPath()).toBeNull();
+  });
+
+  it.each(['//evil.invalid', '/\\evil.invalid', 'https://evil.invalid/x'])('drops an external redirect %s instead of carrying it into signup', async (unsafe) => {
+    searchParamsValue = new URLSearchParams({ mode: 'signup', redirect: unsafe });
+
+    await acceptAllAndContinue();
+
+    expect(router.push).toHaveBeenCalledWith('/signup');
+    expect(getSavedRedirectPath()).toBeNull();
+  });
+
+  it('does not touch a destination saved earlier when the signup has no redirect of its own', async () => {
+    saveRedirectPath('/teams/new');
+
+    await acceptAllAndContinue();
+
+    expect(router.push).toHaveBeenCalledWith('/signup');
+    expect(getSavedRedirectPath()).toBe('/teams/new');
+  });
+
   it('renders a signup optional policy as a selectable card and stores it only when checked', async () => {
     render(<TermsClient />);
 
@@ -314,12 +354,13 @@ describe('TermsClient GA events (email signup)', () => {
     )).toHaveClass('tm-text-caption');
   });
 
-  // 제목과 안내 문장이 같은 말을 되풀이하면 첫 화면이 "확인해 주세요"로 두 번 시작한다.
-  it('states the title and the required-consent rule once each', () => {
+  // 필수 동의 규칙은 제목과 아래 버튼(「필수 약관에 동의해 주세요」)이 이미 말한다 — 제목 밑 문장은 두지 않는다.
+  it('states the required-consent rule in the title and the button only', () => {
     render(<TermsClient />);
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('약관에 동의해 주세요');
-    expect(screen.getByText('필수 약관에 동의해야 다음 단계로 넘어갈 수 있어요.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '필수 약관에 동의해 주세요' })).toBeDisabled();
+    expect(screen.queryByText('필수 약관에 동의해야 다음 단계로 넘어갈 수 있어요.')).not.toBeInTheDocument();
     expect(screen.queryByText(/가입 전에/)).not.toBeInTheDocument();
   });
 
@@ -542,9 +583,84 @@ describe('TermsClient entry routing contract', () => {
 
 
 describe('공개 약관의 복귀 경로', () => {
-  it.each(['terms', 'privacy', 'location'])('%s 문서는 약관 목록으로 돌아간다', (document) => {
-    searchParamsValue = new URLSearchParams({ document, from: '/my/settings/legal' });
+  afterEach(() => {
+    __resetNavigationHistoryForTests();
+  });
+
+  it.each(['terms', 'privacy', 'location'])('%s 문서는 들어온 약관 목록으로 돌아간다', (document) => {
+    searchParamsValue = new URLSearchParams({ document });
+    enterFrom('/my/settings/legal', `/terms?document=${document}`);
     render(<TermsClient />);
     screen.getAllByRole('link', { name: '뒤로가기' }).forEach((link) => expect(link).toHaveAttribute('href', '/my/settings/legal'));
+  });
+
+  it('들어온 화면이 없으면(새 탭·공유 링크) 로그인으로 돌아간다', () => {
+    searchParamsValue = new URLSearchParams({ document: 'terms' });
+    openColdTab('/terms?document=terms');
+    render(<TermsClient />);
+    screen.getAllByRole('link', { name: '뒤로가기' }).forEach((link) => expect(link).toHaveAttribute('href', '/login'));
+  });
+});
+
+describe('TermsClient 광고성 정보 수신 동의 항목', () => {
+  const MARKETING_DOCUMENT_ID = '44444444-4444-4444-8444-444444444444';
+  const withMarketing = (renewal: boolean) => {
+    const terms = currentTerms(renewal);
+    terms.items.push({
+      documentId: MARKETING_DOCUMENT_ID,
+      title: '광고성 정보 수신 동의',
+      version: 'v1.0',
+      content: '광고성 정보 수신 동의 본문',
+      subtitle: '대회 접수·이벤트·제휴 혜택 광고를 앱 푸시로 보내요(밤 9시~아침 9시 제외).',
+      changeSummary: null,
+      requirement: 'optional',
+      accepted: false,
+      requiresAction: false,
+      marketingConsent: true,
+    });
+    return terms;
+  };
+  const storedIds = () => JSON.parse(window.sessionStorage.getItem('teameet.v1.signupTermsDocumentIds') ?? '[]');
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.sessionStorage.clear();
+  });
+
+  it('가입: 필수만 체크하면 광고 동의 없이 가입을 이어 가고, 전체 동의는 광고 동의까지 담는다', async () => {
+    searchParamsValue = new URLSearchParams('mode=signup');
+    currentTermsValue = withMarketing(false);
+    const { unmount } = render(<TermsClient />);
+    expect(screen.getByText(/광고성 정보 수신 동의/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText(/서비스 이용약관/));
+    fireEvent.click(screen.getByText(/신규 필수 약관/));
+    const continueButton = screen.getByRole('button', { name: '동의하고 회원가입하기' });
+    await waitFor(() => expect(continueButton).toBeEnabled());
+    fireEvent.click(continueButton);
+    expect(storedIds()).toEqual([SERVICE_DOCUMENT_ID, NEW_DOCUMENT_ID]);
+
+    unmount();
+    window.sessionStorage.clear();
+    render(<TermsClient />);
+    fireEvent.click(screen.getByRole('button', { name: /전체 동의/ }));
+    fireEvent.click(screen.getByRole('button', { name: '동의하고 회원가입하기' }));
+    expect(storedIds()).toContain(MARKETING_DOCUMENT_ID);
+  });
+
+  it('기존 회원 재동의에는 광고 동의 항목을 보이지 않고, 전체 동의해도 보내지 않는다', async () => {
+    searchParamsValue = new URLSearchParams('mode=renewal&redirect=%2Fmy');
+    currentTermsValue = withMarketing(true);
+    hooks.acceptSignupTermsMutate.mockImplementation(
+      (_body: { documentIds: string[] }, callbacks: { onSuccess: () => void }) => callbacks.onSuccess(),
+    );
+    render(<TermsClient />);
+
+    expect(screen.queryByText(/광고성 정보 수신 동의/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /전체 동의/ }));
+    fireEvent.click(screen.getByRole('button', { name: '동의하고 계속하기' }));
+
+    await waitFor(() => expect(hooks.acceptSignupTermsMutate).toHaveBeenCalledTimes(1));
+    expect(hooks.acceptSignupTermsMutate.mock.calls[0][0].documentIds).not.toContain(MARKETING_DOCUMENT_ID);
   });
 });

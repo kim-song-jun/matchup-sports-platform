@@ -2,6 +2,7 @@ import { ForbiddenException, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ACTIVITY_RELATION_COUNTS } from '../auth/empty-signup-account';
 import { issueEmailLinkToken } from '../auth/email-link-token';
+import { LIVE_COMPETITION_TEAM_MATCH_WHERE, PUBLIC_COMPETITION_TEAM_MATCH_WHERE } from '../common/competition/competition-visibility';
 import { PrismaService } from '../prisma/prisma.service';
 import { issuePhoneProofToken } from '../verification/phone-proof-token';
 import { issueEmailChangeToken } from './email-change-token';
@@ -399,6 +400,31 @@ describe('ProfileService settings theme preference', () => {
     expect(result.theme).toBe('dark');
     // row가 아직 없는 사용자 — 기본값(전부 켜짐, marketing만 꺼짐)이 write 없이 그대로 응답된다.
     expect(result.notifications).toMatchObject({ matchEnabled: true, marketingEnabled: false });
+  });
+
+  it.each([
+    ['동의 기록 없이 켜져만 있던 옛 행', null, false],
+    ['동의 기록이 있는 행', new Date('2026-12-19T05:32:00Z'), true],
+  ])('settings() 는 %s 의 광고 수신을 두 필드에서 같은 값(%s → %s)으로 답한다', async (_label, consentedAt, expected) => {
+    const prisma = {
+      v1User: {
+        findUnique: jest.fn().mockResolvedValue({
+          email: user.email, phone: null, accountStatus: 'active', themePreference: 'light',
+          authIdentities: [{ provider: 'email', passwordHash: 'hash' }], profile: { nickname: '테스트닉' },
+        }),
+      },
+      v1NotificationPreference: {
+        upsert: jest.fn(),
+        findUnique: jest.fn().mockResolvedValue({
+          activityEnabled: true, marketingEnabled: true, marketingConsentedAt: consentedAt,
+          marketingConsentSource: consentedAt ? 'signup' : null, updatedAt: new Date('2026-12-19T05:32:00Z'),
+        }),
+      },
+    };
+    const result = await createProfileService(prisma as unknown as PrismaService).settings(user);
+
+    expect(result.notifications.marketingEnabled).toBe(expected);
+    expect(result.marketingConsent.marketingEnabled).toBe(expected);
   });
 });
 
@@ -958,7 +984,7 @@ describe('ProfileService tournament appearance aggregation', () => {
           participantId: { in: ['participant-1'] },
           resultRevision: {
             officialAt: { not: null },
-            game: { sourceType: 'TEAM_MATCH' },
+            game: { sourceType: 'TEAM_MATCH', teamMatch: { is: LIVE_COMPETITION_TEAM_MATCH_WHERE } },
           },
         },
         select: {
@@ -1029,7 +1055,7 @@ describe('ProfileService tournament appearance aggregation', () => {
           where: expect.objectContaining({
             resultRevision: {
               officialAt: { not: null },
-              game: { sourceType: 'TEAM_MATCH' },
+              game: { sourceType: 'TEAM_MATCH', teamMatch: { is: LIVE_COMPETITION_TEAM_MATCH_WHERE } },
             },
           }),
         }),
@@ -1170,7 +1196,7 @@ describe('ProfileService tournament appearance aggregation', () => {
             resultRevision: expect.objectContaining({
               game: expect.objectContaining({
                 teamMatch: {
-                  is: { AND: [{ OR: [{ leagueId: null }, { league: { is: { isPublic: true } } }] }, { OR: [{ tournamentId: null }, { tournament: { is: { isPublic: true } } }] }] },
+                  is: PUBLIC_COMPETITION_TEAM_MATCH_WHERE,
                 },
               }),
             }),
@@ -1641,7 +1667,7 @@ describe('ProfileService withdrawal admin lockout', () => {
         findUnique: jest.fn().mockResolvedValue(activeAdmin ? { status: 'active' } : null),
       },
       v1MatchParticipant: {
-        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
       },
       v1TeamMembership: {
         findFirst: jest.fn().mockResolvedValue(null),
@@ -1805,7 +1831,7 @@ describe('ProfileService withdrawal admin lockout', () => {
 
   it('진행 중인 매치가 있으면 409 WITHDRAWAL_BLOCKED_ACTIVE_MATCH — 트랜잭션 진입 전 차단, soft-delete된 매치는 제외 조회', async () => {
     const prisma = createPrisma(null);
-    prisma.v1MatchParticipant.findFirst.mockResolvedValue({ id: 'participant-1' });
+    prisma.v1MatchParticipant.findMany.mockResolvedValue([{ role: 'participant' }]);
     const service = createProfileService(prisma as unknown as PrismaService);
 
     await expect(service.withdrawalRequest(user, { reason: 'leave' })).rejects.toMatchObject({
@@ -1814,13 +1840,33 @@ describe('ProfileService withdrawal admin lockout', () => {
     });
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(prisma.v1User.update).not.toHaveBeenCalled();
-    expect(prisma.v1MatchParticipant.findFirst).toHaveBeenCalledWith(
+    expect(prisma.v1MatchParticipant.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
           match: expect.objectContaining({ deletedAt: null }),
         }),
       }),
     );
+  });
+
+  // 호스트와 참가자의 매치는 서로 다른 목록(만든 매치 / 신청·참여 매치)에 나와서, 클라이언트가 어느 쪽으로 보낼지 역할을 알아야 한다.
+  it.each([
+    ['호스트로만 막힘', [{ role: 'host' }], ['host']],
+    ['참가자로만 막힘', [{ role: 'participant' }], ['participant']],
+    ['호스트와 참가자 둘 다로 막힘(순서와 무관하게 정렬)', [{ role: 'participant' }, { role: 'host' }], ['host', 'participant']],
+  ])('WITHDRAWAL_BLOCKED_ACTIVE_MATCH 는 막는 역할을 details.roles 로 알린다: %s', async (_name, rows, roles) => {
+    const prisma = createPrisma(null);
+    prisma.v1MatchParticipant.findMany.mockResolvedValue(rows);
+    const service = createProfileService(prisma as unknown as PrismaService);
+
+    await expect(service.withdrawalRequest(user, { reason: 'leave' })).rejects.toMatchObject({
+      status: 409,
+      response: {
+        code: 'WITHDRAWAL_BLOCKED_ACTIVE_MATCH',
+        message: '진행 중인 매치가 있어 탈퇴할 수 없어요. 매치를 종료하거나 나간 뒤 다시 시도해주세요.',
+        details: { roles },
+      },
+    });
   });
 
   it('운영 중인 팀(owner/manager)이 있으면 409 WITHDRAWAL_BLOCKED_TEAM_AUTHORITY — 트랜잭션 진입 전 차단, soft-delete/비활성 팀은 제외 조회', async () => {

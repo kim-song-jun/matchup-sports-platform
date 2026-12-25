@@ -12,7 +12,7 @@ const api = 'http://localhost/api/v1';
 const room: V1ChatRoom = {
   roomId: 'room-1', roomType: 'team', title: '우리 팀', status: 'active',
   teamContact: null, linkedTarget: { type: 'team', id: 'team-1', title: '우리 팀', route: '/teams/team-1' },
-  linkedTargetCancelled: false, lastMessage: null, unreadCount: 0, pinned: false, muted: false,
+  linkedTargetCancelled: false, lastMessageAt: null, createdAt: '2026-12-01T00:00:00.000Z', lastMessage: null, unreadCount: 0, pinned: false, muted: false, canLeave: false,
 };
 let serverPinned = false;
 let readsFail = false;
@@ -43,8 +43,10 @@ const server = setupServer(
       roomId: room.roomId, roomType: room.roomType, title: room.title, status: room.status,
       teamContact: room.teamContact, linkedTarget: room.linkedTarget,
       composer: { canSend: true, blockedReason: null },
+      canLeave: false,
+      leaveBlockedReason: 'TEAM_CHAT_LEAVE_NOT_ALLOWED',
       me: { participantId: 'participant-1', status: 'active', pinned: serverPinned,
-        mutedUntil: null, lastReadMessageId: null }, participants: [],
+        mutedUntil: null, lastReadMessageId: null },
     };
     return HttpResponse.json({ status: 'success', data });
   }),

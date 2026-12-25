@@ -7,7 +7,7 @@ export const PROFILE_EDIT_PATH = '/my/profile/edit';
 export const EMAIL_CHANGE_PATH = `${PROFILE_EDIT_PATH}/email`;
 
 /**
- * 이메일 변경을 마치거나 그만두고 돌아갈 곳. 같은 origin 의 프로필 수정 경로(그 화면의 `?from=` 같은 쿼리 포함)만 허용하고,
+ * 이메일 변경을 마치거나 그만두고 돌아갈 곳. 같은 origin 의 프로필 수정 경로(그 화면의 쿼리 포함)만 허용하고,
  * 그 밖의 값은 기본 프로필 수정 화면이다 — 이 화면의 "프로필로 돌아가기"가 다른 곳으로 가지 않는다.
  */
 export function parseEmailChangeReturnTo(value: string | null | undefined): string {

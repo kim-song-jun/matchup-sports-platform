@@ -2,6 +2,10 @@
 
 [시나리오](./all-group-team-controls.md) · [작업](../../.github/tasks/20261144-all-group-team-controls.md). 사용자 A안: 상단 교환 유지 + 데스크톱 상세·모바일 시트·목록 수정창 공통 교환. 모든 group phase 및 단계형/순위별 결선 포함, 상대 부족·시작/기록 상태의 이유와 단계 관리 안내를 제공한다. 실제 확인·취소·409·재조회 및 소비부 회귀를 검증한다. Alpha after 0/30이며 dev 머지 후 ego-browser로 측정한다.
 
+## 2026-11-27 — 결과 무효 후 시작 전 복구 (검증 중)
+
+[시나리오](./void-result-reset.md). `결과 무효` 정확 입력과 사유를 요구하고 기존 Game 이력은 보존하며 새 예정 경기로 대진을 복구한다. 부전승·시간·구장·진출 연결 보존, 하류/단계 잠금, 멱등 재전송, 감사 실패 rollback을 검증한다. 실제 PostgreSQL은 CI, Alpha 실행과3폭 화면은 미완료다.
+
 ## 2026-11-27 — 초기화 직접 입력 확인·감사 상세 (후속 검증 중)
 
 [시나리오](./bracket-reset-button.md) · [작업](../../.github/tasks/20261111-preliminary-edit-reset.md). `초기화한다` 정확 입력 후 실행, 서버 동일 검증, 변경 전 전체 대진/편성/순위와 처리 결과 감사의 원자적 저장. API22/Web23 및 타입/정책 PASS. 최종 감사 실패 rollback 실DB·새 PR/Alpha3폭은 진행 중이다.
@@ -684,3 +688,20 @@ Implementation and isolated API/browser evidence tracked in Task 156; production
 - [League registered time choices](league-schedule-time-picker.md): local API/Web checks; alpha 0/10 flows and 0/3 viewports pending deployment.
 
 2026-11-16 후속: 사용자 승인으로 동등성 감사40항목 전체를 수정·확장했다. 새20팀 자동 본선/70경기/전체1~20위·종료 실제DB 및 운영 UI125건 검증. 기존 Alpha70경기는 그대로다. 당시 브라우저 host 차단은 사용자 승인 headed Playwright로 해소했고 최종39/39 증거는 위 최신 UI 후속과 현행 시나리오를 참조한다. [수정 cursor](./competition-stage-composition.md#2026-11-16-동등성-전체-수정--최신-cursor).
+
+## 2026-11-26 단계별 목업 기본 형식
+- 사용자 선택: 목업 형식에 ‘단계별 대회’를 추가하고 기본 구성으로 만든 뒤 세부 설정은 나중에 진행해요.
+- 대상: `/admin/tournaments` 목업 패널 → `staged` 생성 → `/admin/tournaments/:id/bracket` → 단계·진출팀 관리/구성 수정, 시간·구장 배정.
+- 구현/검증 기록: [.github/tasks/20261130-competition-stage-composition.md](../../.github/tasks/20261130-competition-stage-composition.md)의 2026-11-26 후속 절. Alpha after/실제 DB 미검증이며 기존 증거를 재사용하지 않아요.
+
+- 2026-11-27: [iOS 홈 위젯 PR-A](ios-widget-base.md) — Alpha unsigned 앱+확장 컴파일, 단위 8/8, 고정 샘플 7/7. 실제 alpha API·위젯 호스트 검증 대기.
+
+- 2026-11-27: [iOS 잠금화면 PR-B 및 로고 후속](ios-widget-lock-screen.md) — Alpha 앱+확장 unsigned, 13/13 단위 PASS. 고정 샘플 7/7, 실제 alpha/WidgetKit 호스트 검증 대기.
+
+- 2026-11-27: [iOS Live Activity PR-C](ios-live-activity.md) — PR-B 위 stacked 변경. 17/17 단위·실제 ActivityKit 합성 데이터 UI 검증, 실제 alpha API는 별도 대기.
+
+- 2026-11-27: [iOS Live Activity 푸시 앱 연동 PR-D](ios-live-activity-push.md) — 서버 별도 PR 초안 계약, 토큰 갱신·폐기 및 endedAt 고정 기한. Alpha 관련24개 단위/앱+확장 컴파일·Production unsigned PASS. 실제 alpha/APNs 검증 대기.
+
+## 대회 대진표 엑셀 검증
+
+대회 관리자는 일반 대회의 빈 대진에 준결승 두 경기와 승자 연결 결승을 만들고, 다시 내려받아 시간·구장을 변경한다. 단계형 대회에서는 두 조의 2위를 비교해 결선 자리에 배정하고, 동일 순위·해결되지 않은 동률·오래된 양식의 결과를 확인한다. 작업 범위와 검증 상태는 [대진표 엑셀 작업 문서](../../.github/tasks/20261145-bracket-excel.md)에 기록한다.

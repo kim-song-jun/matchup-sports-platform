@@ -228,13 +228,20 @@ jobs:
       - name: Compose service parity guard tests
         run: node --test scripts/qa/check-compose-service-parity.test.mjs
 
-      # 운영 DB 는 RDS 라 로컬 v1_postgres 컨테이너는 유휴다. API/워커가 그 컨테이너의 건강 상태를
-      # 기다리면 유휴 컨테이너 하나로 전체 `up -d` 에서 API 가 뜨지 않는다. alpha 는 반대로 그 의존이 필수다.
+      # 운영 DB 는 RDS 라 운영 compose 에는 DB 컨테이너도, DATABASE_URL 의 기본 호스트도 없어야 한다(있으면 서버에
+      # 남은 옛 컨테이너로 조용히 붙는다). alpha 는 반대로 오버레이의 v1_postgres 에 의존하고 그 컨테이너를 가리킨다.
       - name: Compose DB dependency (prod no, alpha yes)
         run: pnpm qa:compose-db-dependency
 
       - name: Compose DB dependency guard tests
         run: node --test scripts/qa/check-compose-db-dependency.test.mjs
+
+      # alpha 는 알림톡 수신자 허용 목록을 강제하고(시드 회원 번호가 실제 남의 번호일 수 있다), 운영 compose 에는 그 변수가 없어야 한다.
+      - name: Compose alimtalk allowlist (alpha yes, prod no)
+        run: pnpm qa:compose-alimtalk-allowlist
+
+      - name: Compose alimtalk allowlist guard tests
+        run: node --test scripts/qa/check-compose-alimtalk-allowlist.test.mjs
 
       # 종료 여유가 앱의 정리 시간보다 짧으면 배포마다 임대 해제·트랜잭션이 SIGKILL 로 잘린다.
       - name: Compose stop grace period (worker · api)
@@ -242,6 +249,10 @@ jobs:
 
       - name: Compose stop grace guard tests
         run: node --test scripts/qa/check-compose-stop-grace.test.mjs
+
+      # 종료 신호 뒤 계속 다시 쓰이는 keep-alive 연결 때문에 웹·API 가 유예 끝의 SIGKILL 까지 가지 않는지 실제 서버로 잰다.
+      - name: HTTP drain on shutdown tests
+        run: node --test scripts/qa/http-drain-on-shutdown.test.mjs
 
       # 웹 한도가 512M 로 돌아가면 heap 상한이 259MB 가 돼 서버 렌더가 몰릴 때 웹이 반복해서 죽는다.
       - name: Web memory floor (prod · alpha compose)
@@ -335,6 +346,19 @@ jobs:
       - name: Restart-unhealthy timer tests
         run: bash scripts/qa/test-restart-unhealthy.sh
 
+      # 운영 DB 일일 백업(서버 타이머, 손 설치)의 계약 — 앱이 쓰는 DB 를 뜨는지, 비밀번호를 docker 명령줄에 싣지 않는지,
+      # 진짜 덤프일 때만 S3 에 올리고 하트비트를 내는지.
+      - name: Prod DB backup script contract tests
+        run: bash scripts/qa/test-backup-prod-db.sh
+
+      # nginx 로그 S3 보관(서버 타이머) — KST 날짜 경계, 이미 올린 날 건너뛰기, 확인된 것만 서버에서 지우기, 실패·빈 원본·밀린 날.
+      - name: nginx log archive script tests
+        run: bash scripts/qa/test-nginx-log-archive.sh
+
+      # 운영 알림 코드(수집기 · 알림 판정 · Slack 문구 · 설치 계획)의 시험. node:test 만 쓰고 의존성이 없다.
+      - name: Ops alert code tests
+        run: node --test --test-concurrency=1 infra/monitoring/test/*.test.mjs
+
       # 웹 컨테이너 개수(V1_WEB_REPLICAS) — 개수 1 은 예전 compose 명령 그대로, 개수 2 는 웹을
       # 하나씩 healthy 를 기다리며 올리는지, 옛 릴리스 소스로 롤백하면 개수 1 로 처리하는지를
       # 호출 순서로 고정하고, compose·nginx 설정이 개수별로 실제 도구에서 해석되는지 본다.
@@ -347,6 +371,16 @@ jobs:
       # AI 수집기 속도 제한 — 실제 nginx 에 운영·alpha 설정을 올려 수집기 UA 는 한도 초과 시 429, 사람·검색 엔진 UA 는 전부 통과하는지 본다.
       - name: nginx AI crawler rate limit tests
         run: bash scripts/qa/test-nginx-crawler-limit.sh
+
+      # 접속 기록의 비밀 가리기 — 실제 nginx 에 운영·alpha 설정을 올려 캘린더 구독 주소·초대 토큰·OAuth 콜백 쿼리가 요청 줄과 Referer 에서
+      # 가려지고, 비슷한 주소는 그대로이며, upstream 에는 원래 주소가 가고, 수집기 파서가 가린 줄을 읽는지 본다.
+      - name: nginx access log token mask tests
+        run: bash scripts/qa/test-nginx-token-mask.sh
+
+      # upstream 연결 재사용 — 실제 nginx 에 운영·alpha 설정을 올려 일반 요청에는 Connection·Upgrade 헤더가 붙지 않고,
+      # 웹소켓 업그레이드는 헤더 그대로 upstream 에 닿으며, upstream keepalive_timeout 이 Node 기본(5초)보다 짧은지 본다.
+      - name: nginx upstream keepalive tests
+        run: bash scripts/qa/test-nginx-upstream-keepalive.sh
 
       # Task 168 M11 StageB 이관 도구 (PR-A1) — 어떤 배포 경로도 아직 호출하지
       # 않는 도구 계층 계약 테스트. 합성 fixture 로만 실행되고 Docker 는 쓰지
@@ -698,21 +732,6 @@ jobs:
 
       - name: V1 API build check
         run: pnpm --filter v1_api build
-
-      - name: Task 9 literal HTTP and DB manual QA
-        timeout-minutes: 8
-        run: >-
-          node scripts/qa/task9-ci-manual-http.mjs
-          --output-dir "${{ runner.temp }}/task9-ci-manual-http"
-
-      - name: Upload Task 9 literal HTTP and DB evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: task9-ci-manual-http-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/task9-ci-manual-http
-          if-no-files-found: error
-          retention-days: 14
 
   # ── Web: 린트·타입·유닛·빌드 ────────────────────────────────────────────────
   # v1_web 은 Prisma 클라이언트도 Postgres도 쓰지 않으므로 DB 서비스를 붙이지 않는다.
@@ -1158,6 +1177,10 @@ jobs:
           SECRET_KAKAO_SCOPE: ${{ vars.KAKAO_SCOPE }}
           SECRET_V1_HOST_ADMIN_PASSWORD: ${{ secrets.V1_HOST_ADMIN_PASSWORD }}
           SECRET_GA_MEASUREMENT_ID: ${{ secrets.GA_PROD }}
+          # GA4 user_id 가명 식별값. 처리방침에 항목이 게시된 뒤에만 스위치를 "true" 로 켠다(docs/ops/ga-user-id-setup.md).
+          # 비워 두면 기존 값을 유지하므로 끌 때는 "false" 로 둔다.
+          SECRET_GA_USER_ID_ENABLED: ${{ vars.GA_USER_ID_ENABLED }}
+          SECRET_GA_USER_ID_SECRET: ${{ secrets.GA_USER_ID_SECRET }}
           SECRET_VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
           SECRET_VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           SECRET_VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
@@ -1184,13 +1207,21 @@ jobs:
           SECRET_SOLAPI_API_KEY: ${{ secrets.SOLAPI_API_KEY }}
           SECRET_SOLAPI_API_SECRET: ${{ secrets.SOLAPI_API_SECRET }}
           SECRET_SOLAPI_SENDER_NUMBER: ${{ secrets.SOLAPI_SENDER_NUMBER }}
+          # 카카오 알림톡 발신 프로필·템플릿 id(비밀 아님). 비워 두면 기존 값을 유지한다 — docs/ops/kakao-alimtalk.md
+          SECRET_SOLAPI_KAKAO_PF_ID: ${{ vars.SOLAPI_KAKAO_PF_ID }}
+          SECRET_SOLAPI_KAKAO_TEMPLATE_DAY_BEFORE: ${{ vars.SOLAPI_KAKAO_TEMPLATE_DAY_BEFORE }}
+          SECRET_SOLAPI_KAKAO_TEMPLATE_FIXTURE_SCHEDULE: ${{ vars.SOLAPI_KAKAO_TEMPLATE_FIXTURE_SCHEDULE }}
           SECRET_GABIA_SMS_ID: ${{ secrets.GABIA_SMS_ID }}
           SECRET_GABIA_API_KEY: ${{ secrets.GABIA_API_KEY }}
           SECRET_GABIA_SENDER_NUMBER: ${{ secrets.GABIA_SENDER_NUMBER }}
+          # 광고 동의 2년 확인 문자 보충 스위치(비밀 아님). 비워 두면 기존 값을 유지하므로 끌 때는 "false" 로 둔다.
+          SECRET_MARKETING_RECONFIRM_SMS_ENABLED: ${{ vars.MARKETING_RECONFIRM_SMS_ENABLED }}
           SECRET_SES_REGION: ${{ vars.SES_REGION }}
           SECRET_EMAIL_FROM: ${{ vars.EMAIL_FROM }}
           SECRET_SLACK_INQUIRY_WEBHOOK_URL: ${{ secrets.SLACK_INQUIRY_WEBHOOK_URL }}
           SECRET_ANDROID_APP_LINKS_SHA256_CERT_FINGERPRINTS: ${{ vars.ANDROID_APP_LINKS_SHA256_CERT_FINGERPRINTS }}
+          # IndexNow 키는 키 파일로 공개되는 값이라 secret 이 아닌 repository variable 로 둔다.
+          SECRET_INDEXNOW_KEY: ${{ vars.INDEXNOW_KEY }}
         run: bash scripts/release/sync-prod-runtime-env.sh
 
       # 웹 이미지는 서버측 API origin 을 빌드 인자로 굽는다(build-images, 승인 전). 예전에는
@@ -1286,7 +1317,7 @@ jobs:
           fi
 
           # ② 러너에서 퍼블릭 경로를 직접 확인한다. ①은 --resolve 로 루프백을 강제하므로
-          #    ALB·DNS·인증서 경로가 실제로 새 릴리스를 내보내는지는 검증하지 못한다.
+          #    CloudFront·DNS·인증서 경로가 실제로 새 릴리스를 내보내는지는 검증하지 못한다.
           #    릴리스 헤더까지 대조해야 "옛 컨테이너가 응답해서 통과"하는 것을 배제할 수 있다.
           for i in $(seq 1 12); do
             served="$(curl -fsSI --connect-timeout 5 --max-time 15 https://teameet.co.kr/ 2>/dev/null |

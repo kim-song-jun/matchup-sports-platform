@@ -14,7 +14,8 @@
  * 리셋 자체를 `@layer base` 로 옮기는 근본 수정은 하지 않았다 — 저장소의 `tm-btn-*` 버튼들이
  * 정상 렌더되는 것도 그 unlayered 우선순위 덕이라, 전수 조사 없이 옮기면 다른 버튼이 깨진다.
  */
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { PaginationBar } from './pagination-bar';
 
@@ -54,5 +55,60 @@ describe('PaginationBar — 글자 크기', () => {
       expect(b.className).toContain('min-w-[44px]');
       expect(b.className).toContain('min-h-[44px]');
     });
+  });
+});
+
+describe('PaginationBar — 쪽 번호 줄', () => {
+  it('6쪽이면 넓은 화면에서 보일 번호가 모두 버튼으로 있고 지금 쪽만 현재 쪽이다', () => {
+    render(<PaginationBar page={3} totalPages={6} total={118} limit={20} onPageChange={vi.fn()} />);
+
+    for (let n = 1; n <= 6; n += 1) {
+      expect(screen.getByRole('button', { name: `${n}페이지` })).toBeInTheDocument();
+    }
+    expect(screen.getByRole('button', { name: '3페이지' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: '2페이지' })).not.toHaveAttribute('aria-current');
+  });
+});
+
+describe('PaginationBar — 키보드 초점', () => {
+  const bar = (props: { page: number; loading?: boolean }, onPageChange = vi.fn()) => (
+    <PaginationBar totalPages={3} total={60} limit={20} onPageChange={onPageChange} {...props} />
+  );
+
+  it('누른 뒤 새 페이지를 기다리는 동안에도, 마지막 페이지에 닿아도 초점이 그 버튼에 남는다', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(bar({ page: 2 }));
+    const next = screen.getByRole('button', { name: '다음 페이지' });
+    await user.click(next);
+
+    rerender(bar({ page: 2, loading: true }));
+    expect(next).toHaveFocus();
+    rerender(bar({ page: 3 }));
+    expect(next).toHaveFocus();
+    // 잠긴 채로는 새로 초점을 받을 수도 있어야 한다 — `disabled` 는 여기서 걸린다.
+    next.blur();
+    next.focus();
+    expect(next).toHaveFocus();
+  });
+
+  it('기다리는 동안과 양 끝에서는 눌러도 이동하지 않고, 잠긴 것으로 읽힌다', async () => {
+    const user = userEvent.setup();
+    const onPageChange = vi.fn();
+    const { rerender } = render(bar({ page: 1, loading: true }, onPageChange));
+    for (const name of ['이전 페이지', '2페이지', '다음 페이지']) {
+      expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
+      // 전역 `button { cursor: pointer }` 가 유틸리티 클래스를 이겨서 인라인으로 준다.
+      expect(screen.getByRole('button', { name }).style.cursor).toBe('default');
+      await user.click(screen.getByRole('button', { name }));
+    }
+    rerender(bar({ page: 1 }, onPageChange));
+    await user.click(screen.getByRole('button', { name: '이전 페이지' }));
+    rerender(bar({ page: 3 }, onPageChange));
+    await user.click(screen.getByRole('button', { name: '다음 페이지' }));
+    expect(onPageChange).not.toHaveBeenCalled();
+
+    expect(screen.getByRole('button', { name: '2페이지' }).style.cursor).toBe('');
+    await user.click(screen.getByRole('button', { name: '2페이지' }));
+    expect(onPageChange).toHaveBeenCalledExactlyOnceWith(2);
   });
 });

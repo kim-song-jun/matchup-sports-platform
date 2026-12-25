@@ -35,6 +35,7 @@ function teamMatch(input: string): V1TeamMatch {
 let startsAt: string | null | undefined = DATES[0][0];
 const requests: URL[] = [];
 const teamRequests: URL[] = [];
+const leagueRequests: URL[] = [];
 const clients: QueryClient[] = [];
 const ok = (data: unknown) => HttpResponse.json({ status: 'success', data, timestamp: '2026-10-08T00:00:00.000Z' });
 const page = (items: unknown[]) => ({ items, pageInfo: { hasNext: false, nextCursor: null } });
@@ -51,7 +52,11 @@ const server = setupServer(
     teamRequests.push(new URL(request.url));
     return ok(page([]));
   }),
-  http.get('*/api/v1/league-matches', () => ok(page([]))),
+  http.get('*/api/v1/league-matches', ({ request }) => {
+    leagueRequests.push(new URL(request.url));
+    return ok(page([]));
+  }),
+  http.get('*/api/v1/tournaments', () => ok(page([]))),
   http.get('*/api/v1/search/recent', () => ok({ items: [] })),
 );
 
@@ -64,6 +69,7 @@ beforeEach(() => {
   startsAt = DATES[0][0];
   requests.length = 0;
   teamRequests.length = 0;
+  leagueRequests.length = 0;
   window.history.replaceState({}, '', `/search?q=${encodeURIComponent(SEARCH)}`);
 });
 afterEach(() => {
@@ -102,9 +108,8 @@ describe('MD-QA #62 실제 통합 검색 경기 시각', () => {
     }
     fireEvent.click(personal);
     fireEvent.click(team);
-    const from = encodeURIComponent(`/search?${new URLSearchParams({ q: SEARCH })}`);
-    expect(router.push).toHaveBeenNthCalledWith(1, `/matches/personal-match?from=${from}`);
-    expect(router.push).toHaveBeenNthCalledWith(2, `/team-matches/${TEAM_MATCH_ID}?from=${from}`);
+    expect(router.push).toHaveBeenNthCalledWith(1, '/matches/personal-match');
+    expect(router.push).toHaveBeenNthCalledWith(2, `/team-matches/${TEAM_MATCH_ID}`);
   });
 
   // 팀 목록 API 의 정렬은 latest/member_count/activity 뿐이다 — 매치 검색과 같은 sort=recommended 를 보내면 400 으로 팀 검색이 빈다.
@@ -114,6 +119,15 @@ describe('MD-QA #62 실제 통합 검색 경기 시각', () => {
     await vi.waitFor(() => expect(teamRequests).toHaveLength(1));
 
     expect(Object.fromEntries(teamRequests[0].searchParams)).toEqual({ query: SEARCH, limit: '5' });
+  });
+
+  // The league list filters on the server: the typed text must reach it as `query`, and it takes no `sort`.
+  it('리그 검색 요청에 검색어와 개수 제한을 싣는다', async () => {
+    renderSearch();
+    await screen.findByRole('button', { name: /개인 검색 경기/ });
+    await vi.waitFor(() => expect(leagueRequests).toHaveLength(1));
+
+    expect(Object.fromEntries(leagueRequests[0].searchParams)).toEqual({ query: SEARCH, limit: '30' });
   });
 
   it.each(['invalid-date', '', null, undefined])('잘못되거나 빠진 HTTP 시각 %s는 기존처럼 날짜 조각만 생략한다', async (input) => {

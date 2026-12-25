@@ -1,9 +1,13 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminPushHistoryQueryDto } from './dto/admin-push-history.dto';
 
 const ACTION = 'push.manual_send';
+
+export interface AdminPushHistoryQuery {
+  limit?: number;
+  cursor?: string;
+}
 const select = {
   id: true, createdAt: true, targetId: true, afterJson: true,
   adminUser: { select: { adminRole: true, user: { select: { profile: { select: { nickname: true, displayName: true } } } } } },
@@ -32,8 +36,11 @@ function summary(row: HistoryLog) {
     id: row.id,
     createdAt: row.createdAt,
     title: text(data.title),
-    target: data.target === 'broadcast' || data.target === 'user' ? data.target : null,
+    target: data.target === 'broadcast' || data.target === 'user' || data.target === 'competition' ? data.target : null,
     recipientUserId: data.target === 'user' ? row.targetId : null,
+    gender: data.gender === 'male' || data.gender === 'female' ? data.gender : null,
+    competition: data.target === 'competition' && typeof data.competitionId === 'string'
+      ? { id: data.competitionId, title: text(data.competitionTitle) } : null,
     sender: {
       name: row.adminUser.user.profile?.nickname ?? row.adminUser.user.profile?.displayName ?? null,
       role: row.adminUser.adminRole,
@@ -47,10 +54,9 @@ function summary(row: HistoryLog) {
 export class AdminPushHistoryService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(query: AdminPushHistoryQueryDto) {
+  async list(query: AdminPushHistoryQuery) {
     const limit = query.limit ?? 20;
     const where: Prisma.V1AdminActionLogWhereInput = { action: ACTION, targetType: 'push' };
-    if (query.target) where.targetId = query.target === 'broadcast' ? 'broadcast' : { not: 'broadcast' };
     if (query.cursor) {
       const cursor = decodeCursor(query.cursor);
       where.OR = [
@@ -72,6 +78,11 @@ export class AdminPushHistoryService {
           ? Buffer.from(JSON.stringify({ at: last.createdAt.toISOString(), id: last.id })).toString('base64url') : null,
       },
     };
+  }
+
+  /** 지정한 시각 이후의 발송 수 — 보드 「발송됨」 칸의 최근 7일 숫자가 이 이력도 센다. */
+  countSince(since: Date): Promise<number> {
+    return this.prisma.v1AdminActionLog.count({ where: { action: ACTION, targetType: 'push', createdAt: { gte: since } } });
   }
 
   async detail(id: string) {

@@ -101,6 +101,7 @@ describe('presentTournamentDetail — fixtures[].result (신규 경로)', () => 
       updatedAt: fixture.updatedAt ?? new Date('2026-06-01T00:00:00Z'),
       teamMatch: {
         startAt: fixture.scheduledAt ?? null,
+        updatedAt: fixture.updatedAt ?? new Date('2026-06-01T00:00:00Z'),
         fieldId: fixture.fieldId ?? null,
         placeName: fixture.venue ?? null,
         status: fixture.status ?? 'completed',
@@ -627,6 +628,24 @@ describe('presentTournamentDetail — fixtures[].result (신규 경로)', () => 
       }
     },
   );
+
+  it('fixtures[].updatedAt 은 대진 좌표 행이 아니라 경기 행의 갱신 시각을 낸다', () => {
+    const row = baseRow({
+      detailSeeds: [
+        { ...fixtureRow(null, 'scheduled'), id: 'fixture-a', fixtureNumber: 1, updatedAt: new Date('2026-07-02T03:04:05Z') },
+        { ...fixtureRow(null, 'scheduled'), id: 'fixture-b', fixtureNumber: 2, updatedAt: new Date('2026-08-09T10:11:12Z') },
+      ],
+    } as never);
+    // 대진 좌표 행(details)은 일부러 다른 시각으로 둔다 — 이 값이 새면 아래 단언이 깨진다.
+    for (const detail of row.tournamentMatchDetails) Object.assign(detail, { updatedAt: new Date('2026-01-01T00:00:00Z') });
+    for (const detail of row.tournamentMatchDetails) Object.assign(detail.teamMatch, { game: { state: 'SCHEDULED', sides: [], participants: [], events: [], currentOfficialRevision: null, visibilityPolicy: { mode: 'LIVE' } } });
+
+    const fixtures = presentTournamentDetail(row, true).fixtures;
+    expect(fixtures.map(({ id, updatedAt }) => [id, updatedAt])).toEqual([
+      ['fixture-a', '2026-07-02T03:04:05.000Z'],
+      ['fixture-b', '2026-08-09T10:11:12.000Z'],
+    ]);
+  });
 
   it('원본 status 컬럼이 무엇이든 두 레인의 진행 상태는 게임에서만 나온다', () => {
     // 컬럼이 completed 인데 경기가 다시 LIVE 인 조합(결과 정정 중 재개 등)에서도
@@ -1301,4 +1320,54 @@ describe('presentTournamentDetail — 조별 공개 순위표 요약', () => {
     expect(groups[0].qualification?.advancingRegistrationIds).toEqual(['b', 'c']);
   });
 
+});
+
+describe('presentTournamentDetail — 전광판 표시 설정 (showTeamFouls, scoreboardDisplayOptions)', () => {
+  const baseMinimalRow = (overrides: Record<string, unknown> = {}) =>
+    ({
+      id: 'tournament-1',
+      sportId: 'sport-1',
+      sport: { code: 'futsal', name: '풋살' },
+      title: '전광판 공개 테스트 대회',
+      status: 'in_progress',
+      format: 'group_knockout',
+      kind: 'regular_tournament',
+      bracketPublishedAt: new Date('2026-06-01T00:00:00Z'),
+      bracketPublishScheduledAt: null,
+      _count: { registrations: 0, reviews: 0 },
+      registrations: [],
+      groups: [],
+      tournamentMatchDetails: [],
+      announcements: [],
+      sponsors: [],
+      reviews: [],
+      awards: [],
+      createdAt: new Date('2026-06-01T00:00:00Z'),
+      updatedAt: new Date('2026-06-01T00:00:00Z'),
+      ...overrides,
+    }) as unknown as TournamentDetailRow;
+
+  it('showTeamFouls 와 scoreboardDisplayOptions 가 비어 있거나 undefined 면 기본값(false, null)으로 내려준다', () => {
+    const detail = presentTournamentDetail(baseMinimalRow(), true);
+    expect(detail.showTeamFouls).toBe(false);
+    expect(detail.scoreboardDisplayOptions).toBeNull();
+  });
+
+  it('저장된 showTeamFouls 와 부분 scoreboardDisplayOptions 를 정규화해 내려준다', () => {
+    const detail = presentTournamentDetail(
+      baseMinimalRow({
+        showTeamFouls: true,
+        scoreboardDisplayOptions: { standing: false, cards: false },
+      }),
+      true,
+    );
+    expect(detail.showTeamFouls).toBe(true);
+    expect(detail.scoreboardDisplayOptions).toEqual({
+      standing: false,
+      fouls: true,
+      cards: false,
+      scorers: true,
+      clock: true,
+    });
+  });
 });

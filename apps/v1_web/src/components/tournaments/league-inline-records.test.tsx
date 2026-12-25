@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { server } from '@/test/msw/server';
-import { publicGameRecordsKeys } from '@/components/public-game-records/use-public-game-records';
+import { publicGameRecordsKeys } from '@/components/public-game-records/public-game-records-keys';
 import type { PublicScheduleEntry, PublicTournamentScheduleResponse } from '@/components/public-game-records/types';
 import { LeagueProgressSummary, LeagueTeamFixturesDetail } from './league-inline-records';
 

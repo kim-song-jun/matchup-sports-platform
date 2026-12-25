@@ -4,6 +4,7 @@ import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TeamRecordsPageClient } from './team-records-page-client';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import type { PublicTeamRecordsResponse, TeamRecordTypeFilter } from '@/components/public-game-records/types';
 
 /**
@@ -49,13 +50,11 @@ vi.mock('@/components/public-game-records/team-records-content', () => ({
   TeamRecordsContent: ({
     onChangeType,
     onChangeSeason,
-    selfHref,
   }: {
     onChangeType?: (type: TeamRecordTypeFilter) => void;
     onChangeSeason?: (season: string | undefined) => void;
-    selfHref?: string;
   }) => (
-    <div data-testid="records-content" data-self-href={selfHref}>
+    <div data-testid="records-content">
       <button type="button" onClick={() => onChangeType?.('league')}>정규 리그</button>
       <button type="button" onClick={() => onChangeType?.('tournament')}>대회</button>
       <button type="button" onClick={() => onChangeSeason?.('2025')}>2025시즌</button>
@@ -84,7 +83,7 @@ function page(teamName: string): PublicTeamRecordsResponse {
         friendly: { played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0 },
       },
     },
-    availableSeasons: ['2026', '2025'],
+    availableSeasons: ['2026', '2025'], seasonCounts: [{ season: '2026', played: 0, byType: { tournament: 0, league: 0, friendly: 0 } }, { season: '2025', played: 0, byType: { tournament: 0, league: 0, friendly: 0 } }],
     items: [],
     nextCursor: null,
   };
@@ -114,17 +113,15 @@ describe('TeamRecordsPageClient', () => {
     mocks.usePublicTeamRecords.mockReset();
     shellOverride.useShellOverride.mockReset();
     navigation.searchParams = new URLSearchParams();
-    window.history.replaceState(null, '', '/teams/team-1/records');
+    openColdTab('/teams/team-1/records');
   });
 
-  // 팀 상세(출처 포함) → 팀 전적 → 경기 상세로 가도 뒤로가기 체인이 처음 출처까지 이어져야 한다.
-  // D1: 이 화면은 더 이상 useShellOverride로 backHref를 게시하지 않는다 — AppBackLink가
-  // ?from=을 직접 읽으므로 그 컴포넌트로 실제 뒤로가기 href를 본다.
-  it('받은 출처를 뒤로가기로 쓰고, 경기 링크에 넘길 출처에도 이어 싣는다', () => {
+  // D1: 이 화면은 useShellOverride로 backHref를 게시하지 않는다 — AppBackLink가 들어온 화면(origin)으로 보낸다.
+  it('뒤로가기는 들어온 화면으로 가고, 새 탭·공유 링크로 열면 기본 상위 화면으로 간다', () => {
     mocks.usePublicTeamRecords.mockReturnValue(loaded('강남 러닝 크루'));
-    navigation.searchParams = new URLSearchParams({ from: '/teams/team-1?from=%2Fmy%2Fteams' });
+    enterFrom('/teams/team-1?tab=members', '/teams/team-1/records');
 
-    render(
+    const { unmount } = render(
       <>
         <AppBackLink fallbackHref="/teams/team-1">뒤로가기</AppBackLink>
         <TeamRecordsPageClient teamId="team-1" />
@@ -133,11 +130,35 @@ describe('TeamRecordsPageClient', () => {
 
     const calls = shellOverride.useShellOverride.mock.calls;
     expect(calls[calls.length - 1]?.[0]).toEqual({ title: '강남 러닝 크루 전적' });
-    expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/teams/team-1?from=%2Fmy%2Fteams');
-    expect(screen.getByTestId('records-content')).toHaveAttribute(
-      'data-self-href',
-      `/teams/team-1/records?from=${encodeURIComponent('/teams/team-1?from=%2Fmy%2Fteams')}`,
+    expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/teams/team-1?tab=members');
+    unmount();
+
+    openColdTab('/teams/team-1/records');
+    render(
+      <>
+        <AppBackLink fallbackHref="/teams/team-1">뒤로가기</AppBackLink>
+        <TeamRecordsPageClient teamId="team-1" />
+      </>,
     );
+    expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/teams/team-1');
+  });
+
+  it('팀이 기록 공개를 껐고 팀원이 아니면(TEAM_RECORDS_HIDDEN) 오류 대신 팀원 전용 안내를 보인다', () => {
+    mocks.usePublicTeamRecords.mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isError: true,
+      error: Object.assign(new Error('forbidden'), { code: 'TEAM_RECORDS_HIDDEN' }),
+      refetch: vi.fn(),
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      fetchNextPage: vi.fn(),
+    });
+
+    render(<TeamRecordsPageClient teamId="team-1" />);
+
+    expect(screen.getByText('기록은 팀원에게만 공개돼요')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /다시 시도/ })).toBeNull();
   });
 
   it('names which team these records belong to so a deep-linked visitor can tell', () => {

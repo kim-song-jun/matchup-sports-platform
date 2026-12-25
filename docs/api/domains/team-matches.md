@@ -94,7 +94,7 @@ Public team-match list/detail include the assigned field's name. For league/tour
 - 추가 시각은 운영 감사(`LINEUP_LATE_ADDITION`)와, 공동 기록이 있으면 그 변경 이력(`action: participant_add`, `after: { participantId, sideId, name, jerseyNumber }`)에 남는다. 이력이 생기면 기록 `version` 이 오르고 양 팀 종료 확인이 초기화된다.
 - 오류: 409 `LINEUP_NOT_LOCKED`(첫 기록 전 — 참석명단에서 바로 고친다) · `LINEUP_LATE_ADDITION_CLOSED`(결과 revision 존재·제출본 또는 검증된 고정 명단 없음) · `LINEUP_MATCH_TERMINAL` · `ROSTER_MANAGED_BY_ADJUSTMENTS`(대회·리그); 422 `LINEUP_DUPLICATE_PARTICIPANT`/`LINEUP_DUPLICATE_JERSEY_NUMBER`/`LINEUP_PARTICIPANT_INELIGIBLE`; 403 `PERMISSION_DENIED`.
 - **상대 참석명단**: 공개 시각은 `V1GameVisibilityPolicy.lineupAt`, 없으면 킥오프 1시간 전. `GET .../lineup` 의 `opponent: { teamName, submitted, published, participantCount }` — 공개 전에는 제출 여부만, `participantCount` 는 공개 뒤에만 숫자. `GET .../lineup/opponent` 는 공개 뒤 `{ teamMatchId, teamName, publicLineupAt, participants: [{ jerseyNumber, displayName }] }`(번호순, 번호 없는 사람은 뒤)만 준다 — 공개 전 403 `OPPONENT_LINEUP_NOT_PUBLIC`(`details.publicLineupAt`), 미제출 404 `OPPONENT_LINEUP_NOT_SUBMITTED`, 대회·리그 409.
-- **응답 칩**: `eligibleMembers[].rsvpStatus` 는 이 경기 팀 일정(취소 제외)의 응답(`GOING`/`MAYBE`/`NOT_GOING`/`WAITLISTED`, 답이 없으면 `NO_RESPONSE`)이고 연결된 일정이 없으면 null. 읽기 전용 — 저장·추가 자격에 쓰지 않는다.
+- **응답 칩**: `eligibleMembers[].rsvpStatus` 는 이 경기 팀 일정(취소 제외)의 응답(`GOING`/`NOT_GOING`/`WAITLISTED`, 답이 없으면 `NO_RESPONSE`)이고 연결된 일정이 없으면 null. 읽기 전용 — 저장·추가 자격에 쓰지 않는다.
 - `GET .../lineup` 에 `ownTeamName` 도 싣는다.
 - **상대 팀에도 소속 (Task 180 W4-V4)**: `eligibleMembers[].alsoOpponentMember` 는 그 팀원이 **상대 팀의 활성 멤버**인지다(상대가 정해지지 않았으면 전원 false). 상대 참석명단은 읽지 않고 팀 멤버십만 본다 — 공개 전 명단 내용이 새지 않는다. 상대 팀이 멤버 목록을 비공개로 둬도 싣는다(우리 팀원 본인의 소속). 안내용이라 저장·제출·늦은 추가는 이 값으로 막지 않는다 — 화면은 칩을 달고 "모두 넣기"에서 기본으로 뺀다.
 
@@ -128,7 +128,7 @@ Public team-match list/detail include the assigned field's name. For league/tour
 | POST | `/team-match-applications/:applicationId/withdraw` | Yes(신청 팀 owner/manager) | 신청 철회 |
 | POST | `/team-match-applications/:applicationId/approve` | Yes(host team owner/manager) | 신청 승인(경기 확정) |
 | POST | `/team-match-applications/:applicationId/reject` | Yes(host team owner/manager) | 신청 거절 |
-| GET | `/me/team-matches` | Yes | 내 팀매치 워크리스트(`scope=hosted|applied|created|all`, `teamId?`, `status?`) |
+| GET | `/me/team-matches` | Yes | 내 팀매치 워크리스트(`scope=hosted|applied|created|all`, `teamId?`, `status?`, `from?`, `kind?`) |
 | GET | `/team-matches/:teamMatchId/lineup` | Yes | 참석명단 조회 |
 | PUT | `/team-matches/:teamMatchId/lineup` | Yes | 참석명단 저장 — 제출 전이면 초안, 이미 낸 명단이면 곧바로 새 제출본(Task 180 R-2) |
 | POST | `/team-matches/:teamMatchId/lineup/submit` | Yes | 참석명단 제출 — 이미 낸 같은 revision 이면 그대로 성공(멱등, Task 180 R-2) |
@@ -143,6 +143,7 @@ Public team-match list/detail include the assigned field's name. For league/tour
 
 일반 호스트의 기존 `POST /team-matches`, `PATCH /team-matches/:teamMatchId`에 선택적 `periods: [{ durationMinutes: number }]`를 추가한다. 관리형 대회·리그 경기의 관리자 전용 설정 API를 일반 호스트에게 열지 않는다. 생성 시 생략하면 기존 기본 config를 사용하고 수정 시 생략하면 현재 immutable pin을 유지한다. 명시적으로 보낸 경우 1개(단판) 또는 2개(전후반)이며 각각 숫자 정수 `1..2147483647`이어야 한다. 문자열·boolean·null·중첩 배열·추가 필드와 범위 초과는 전역 DTO 검증의 `400 VALIDATION_ERROR`, direct-service의 잘못된 기간은 `422 TEAM_MATCH_PERIODS_INVALID`다. 상한은 실제 PostgreSQL 피리어드 trigger의 int4 범위와 일치한다.
 
+- 친선 팀 매치의 팀 파울 경고 기준(2026-11-28): `POST /team-matches`·`PATCH /team-matches/:teamMatchId`가 선택적 `teamFoulThreshold`(1~20 정수)를 받는다. 생략·`null`은 기본값 5(컬럼은 `NULL`)이고, 수정에서 생략은 유지·`null`은 기본값으로 되돌리기다. 경기 시간(`periods`)과 따로 저장되는 값이라 규칙 잠금(`TEAM_MATCH_RULES_LOCKED`)과 무관하다. `GET /team-matches/:teamMatchId/edit`의 `form.teamFoulThreshold`로 돌려주고, `GET /games/:gameId`의 `teamFoulThreshold`는 대회·리그 소속이 아닌 이 경기에서는 이 값을 읽는다(대회·리그 경기는 소속 대회·리그의 값). 친선 팀 매치에는 관중용 라이브 화면이 없어 관전 표시 설정은 두지 않는다.
 - `GET /api/v1/teams/:teamId/team-match-rule-options`: V1AuthGuard와 active 계정·호스트 owner/manager를 확인한다. `{hostTeamId,sportId,competitionConfigVersionId,periods,twoPeriodDefaults}`를 반환한다. `periods`는 현재 ACTIVE `${sportCode}-v1` 기본값 그대로다. `twoPeriodDefaults`는 같은 종목·global 계열 ACTIVE 이력에서 얻은 실제 FIRST_HALF/SECOND_HALF 두 값 또는 `null`이며, 단판 기본값을 가짜 전후반 값으로 바꾸지 않는다. 이력이 여러 페이지여도 끝까지 확인한다. 현재 지원 가능한 단판·전후반 구성이 없으면 `409 COMPETITION_CONFIG_REQUIRED` 또는 `COMPETITION_PERIODS_UNAVAILABLE`이다.
 - 사용자 기간은 `${sportCode}-team-match-rules-v1` 별도 계열에 발행하여 global default를 변경하지 않는다. 같은 종목·ACTIVE·실제 canonical JSON이 같으면 전역 unique contentHash의 기존 버전을 이름 계열과 관계없이 재사용한다. 종목/상태/실제 내용이 다르면 `409 COMPETITION_CONFIG_CONTENT_HASH_COLLISION`이다. 대회 period writer도 같은 판정을 사용하고 기존 pending fixture 적용·동일 값 복구·감사를 유지한다. 동시 발행으로 결과를 찾지 못하면 명시적 `TEAM_MATCH_RULES_RETRYABLE` 충돌을 반환한다.
 - `PATCH`는 기존 호스트 권한·버전·미래 일정 gate에 추가해 Game 다음 TeamMatch 순서로 잠그고 다시 검증한다. 제출/잠금 명단, 시작·종료·pause 이력, 이벤트·결과 또는 LIVE/PAUSED/ENDED면 `409 TEAM_MATCH_RULES_LOCKED`다. 실제 source가 만든 revision1 DRAFT 명단과 선수 identity는 유지하고 두 pin 및 미시작 period 구성을 같은 트랜잭션에서 바꾼다. 과거 null pin/periods에 임의 규칙을 합성하지 않는다.
@@ -158,6 +159,8 @@ Public team-match list/detail include the assigned field's name. For league/tour
 - `scope=created`: 현재 팀 소속 여부와 관계없이 `V1TeamMatch.createdByUserId`가 로그인 사용자와 같은 팀매치. 마이페이지 `생성한 매치`의 팀매치 소스다.
 - 플랫폼 모집(`platformManaged=true`)도 생성 이력에 포함한다. 첫 팀 승인 전 독립 플랫폼 모집의 호스트 팀이 없어도 시작 시간이 있으면 정상 조회하며, 생성자 항목의 `teamId`·`teamName`은 `null`이다. `scope=applied`는 같은 상태에서도 신청 팀의 정보를 유지한다. 시작 시간 누락, 비플랫폼 모집의 호스트 누락, 호스트 관계 불일치는 `409 TEAM_MATCH_OPERATIONAL_DATA_INVALID`로 유지하며, 플랫폼 생성 이력만으로 관리 권한을 부여하지 않는다.
 - `scope=all` 또는 생략: 현재 소속 팀 기준 hosted + applied 워크리스트. `created` 이력까지 합치는 의미는 아니다.
+
+`from`(ISO 8601 날짜·시각, 선택)을 주면 `startAt >= from` 인 팀매치만 돌려준다. 목록이 시작 시각 오름차순이라 지난 경기가 많으면 다가오는 경기가 첫 쪽 밖으로 밀리는데, 채팅 공유 시트가 `from=지금` 으로 첫 쪽만 받는다. 다른 필터(`status` 포함)와 함께 쓰면 모두 적용되고 커서·정렬은 그대로다. 잘못된 값은 `400 VALIDATION_ERROR` 다. `kind=friendly`(그 밖의 값은 400)는 리그·대회 경기를 빼고 상세가 열리는 친선 팀매치만 돌려준다. 채팅 공유 카드를 만드는 해석기(`share-card.resolve.ts`)·카드 상태 덧입히기(`share-card.overlay.ts`)가 쓰는 `friendlyTeamMatchWhere()`(`team-match-public-where.ts`) 와 같은 조건이라, 이 목록에서 고른 팀매치는 공유가 거절되지 않는다. 공유 해석기는 내 팀과의 관계를 따지지 않으므로 "내 팀 경기"는 목록 쪽 규칙이다: 채팅 공유 시트는 `scope=hosted` 와 `scope=applied&status=approved` 두 요청(둘 다 `from`·`kind=friendly`)으로 첫 쪽에 부적격 경기가 끼지 않게 받는다. 이 필드들을 모르는 옛 API 가 받으면 `forbidNonWhitelisted` 로 400 이 되므로, `from`·`kind` 를 보내는 웹은 이 API 와 같은 배포로 나간다. alpha·prod 모두 한 번의 배포에서 `v1_api`·`v1_web` 을 함께 교체하고(웹 복제본이 둘 이상이면 API 를 먼저 교체 — `deploy/web-replicas-common.sh`), 새 웹 번들이 옛 API 를 만나는 구간은 없다.
 
 응답의 `relation`은 `host_team`, `created_by_me`, `requested`, `approved`, `rejected`, `withdrawn` 중 하나다. `manageRoute`는 현재 호스트팀의 active owner/manager에게만 내려가며 실제 v1 팀매치 상세(`/team-matches/:id`)로 연결된다. 과거 생성자이지만 현재 관리 권한이 없으면 생성 이력은 보이되 `manageRoute=null`이다.
 
@@ -236,6 +239,7 @@ Query:
 | `status` | recruiting/closed/matched/cancelled/completed/expired | No | 기본 recruiting |
 | `teamId` | uuid | No | host 또는 applicant team 기준 |
 | `sort` | recommended/latest/starts_at/deadline | No | 신청 가능 묶음 안의 순서(개인매치 목록과 같음). 생략 시 경기 가까운 순 |
+| `preferRegionId` | string(≤100) | No | 이 지역(시/도를 주면 하위 구/군 포함)의 경기를 **각 상태 묶음 안에서** 먼저 보여 준다. 걸러 내지 않고 묶음 순서와 `sort`는 그대로다 — 내 지역의 끝난 경기는 다른 지역의 진행 중 경기 뒤에 온다. 묶음마다 앞에 "내 지역" 하위 묶음이 서며 커서의 묶음 이름(`open~region:<id>@…`)에 그대로 실린다. 지역이 없는 경기는 그 밖 무리다. 서버는 로그인 사용자의 활동 지역을 읽지 않는다 — 호출한 쪽이 명시해야 같은 주소가 같은 결과를 내고 응답 캐시가 섞이지 않는다. 더 보기 커서는 같은 `preferRegionId`로 이어 읽어야 하고, 없이 읽으면 원래 묶음 목록으로 이어진다. 빈 값은 지정하지 않은 것과 같다 |
 | `view` | card/compact | No | — |
 | `cursor` | string | No | cursor pagination |
 | `limit` | int(1~50) | No | default 20 |
@@ -256,6 +260,8 @@ Rules:
 
 - `status`를 생략한 일반 탐색은 경기 시작 전인 `recruiting`, `closed`, `matched`를 포함한다.
 - 목록은 **상태 묶음 순서**로 채운다(2026-10-21, 개인매치 목록과 같은 `list-status-groups.ts`): 진행 중(경기 기록 진행·일시중지, 또는 친선이 시작~종료 시각 사이) → 신청 가능(모집 중·상대 없음·신청 마감 전) → 경기 예정(상대 확정·시작 전. 기록 전인 리그 경기는 종료 시각까지) → 신청 마감(상대 없이 모집이 닫힘·시작 전) → 끝난 경기(완료·경기 기록 종료·종료 시각이 지난 확정 경기) → 일정 미정(`startAt` null). 묶음은 행마다 카드와 같은 규칙(`team-match-list-group.ts`)으로 정한다. 묶음 안 순서와 `sort` 규칙은 개인매치 목록과 같다.
+- 목록 항목은 자기가 속한 묶음을 `listGroup`(`live`/`open`/`scheduled`/`closed`/`ended`/`unscheduled`)으로, 활동 지역 우선(`preferRegionId`)에서 "내 지역" 하위 묶음에 든 행은 `listPreferredRegion: true`(지역을 주지 않으면 항상 `false`)로 내려준다. 웹은 이 값이 바뀌는 자리마다 머리말을 새로 열어, 묶음이 바뀔 때 날짜 순서가 다시 시작해도 어색하지 않게 보여 준다. 묶음 안 날짜 순서는 위 규칙 그대로다(끝난 경기는 최근 순).
+- 목록 항목은 `completedAt`(결과 확정으로 경기가 완료된 시각, 완료 전이면 `null`)과 `updatedAt`(행의 마지막 갱신 시각)을 내려준다. 웹 사이트맵은 `completedAt ?? updatedAt` 을 친선·리그 경기 주소의 `lastmod` 로 쓴다.
 - `pageInfo.nextCursor` 는 `"<묶음>:<id>@<기준 시각 epoch ms>"`(`live:`/`open:`/`scheduled:`/`closed:`/`ended:`/`unscheduled:`) 형태다 — 기준 시각 규칙(묶음 판정에만 사용, 공개 범위는 요청 시각 판정, 미래 값은 요청 시각으로 내림, 깨진 값·예전 형식 `upcoming:`/`past:`/`latest:` 커서는 첫 페이지부터)은 개인매치 목록과 같다. 커서 행이 그사이 목록 조건을 벗어나도 다음 경기를 건너뛰지 않는 것도 같다.
 - 일반 목록은 신청 마감 시각에 도달한 일반 미매칭 모집도 `closed` 상태로 경기 시작 전까지 노출한다. 신청 마감이 없더라도 시작 시각이 지난 미매칭 모집은 `closed`다. 기본 탐색에서는 기존 시작 후 제외 규칙을 따른다. 취소·보관된 팀매치는 명시적인 status 필터에서도 노출하지 않으며 건수/facets에도 포함하지 않는다.
 - `status=closed`는 저장된 `closed`와 마감 시각이 지난 일반 미매칭 `recruiting`을 포함하며, `status=recruiting`은 마감이 남았거나 마감 시각이 없는 모집만 포함한다. 검색 결과도 같은 필터를 적용한다.
@@ -275,7 +281,7 @@ Rules:
 
 ## GET /team-matches/:teamMatchId — 취소 리그 경기 공개
 
-공개 일정에 남는 취소 리그 경기(`leagueId`가 있는 `cancelled` 경기)는 상세도 `200`으로 제공하며 `status=cancelled`를 유지한다. 일반 친선 모집 취소와 보관 경기, 비공개 리그, 삭제 경기, 미배정 대진은 기존 `404` 차단을 유지한다. 이 예외는 상세 조회에만 적용하며 신청 자격·신청 및 참석명단·경기 기록의 취소 차단을 완화하지 않는다. 리그 상세의 `lifecycle.canEdit`·`canDelete`는 `false`다.
+공개 일정에 남는 취소 리그 경기(`leagueId`가 있는 `cancelled` 경기)는 상세도 `200`으로 제공하며 `status=cancelled`를 유지한다. 일반 친선 모집 취소와 보관 경기, 비공개·보류·삭제된 리그의 경기(목록·내 팀매치에서도 제외), 삭제 경기, 미배정 대진은 `404` 로 막는다. 이 예외는 상세 조회에만 적용하며 신청 자격·신청 및 참석명단·경기 기록의 취소 차단을 완화하지 않는다. 리그 상세의 `lifecycle.canEdit`·`canDelete`는 `false`다.
 
 공개 일정과 공개 경기 기록의 상태는 대진 취소를 게임의 `SCHEDULED`·`LIVE`·`ENDED`보다 우선해 `cancelled`로 반환한다. 취소 이외 상태의 게임 우선 매핑은 유지한다.
 

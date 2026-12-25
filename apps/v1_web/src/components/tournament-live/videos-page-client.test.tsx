@@ -90,7 +90,10 @@ describe('VideosPageClient', () => {
     expect(screen.getByText(/결승 · 1번 경기 · 서울FC vs 부산FC/)).toBeInTheDocument();
     expect(screen.getByText('결승골')).toBeInTheDocument();
     // 출처는 아이콘 옆 문구로도 드러나야 한다(색·아이콘만으로 구분 금지).
-    expect(screen.getByText(/^외부 링크 · https:\/\/youtu\.be\/abcdefghijk$/)).toBeInTheDocument();
+    const externalLink = screen.getByRole('link', { name: 'https://youtu.be/abcdefghijk' });
+    expect(externalLink).toHaveAttribute('target', '_blank');
+    expect(externalLink).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(externalLink.closest('span')).toHaveTextContent(/^외부 링크 · https:\/\/youtu\.be\/abcdefghijk$/);
     expect(screen.getByText(/^업로드한 파일 · \/uploads\/2026\/08\/clip\.mp4$/)).toBeInTheDocument();
     // 제목이 없는 영상은 순번으로 대체된다.
     expect(screen.getByText('경기 영상 2')).toBeInTheDocument();
@@ -105,8 +108,20 @@ describe('VideosPageClient', () => {
 
     render(<VideosPageClient tournamentId="t-1" />);
 
-    expect(screen.getByText('A조 · 조별리그 2라운드 · 3번 경기 · 서울FC vs 부산FC')).toBeInTheDocument();
+    expect(screen.getByText('A조 2라운드 · 3번 경기 · 서울FC vs 부산FC')).toBeInTheDocument();
     expect(screen.getByText('본선 · 9번 경기 · 서울FC vs 부산FC')).toBeInTheDocument();
+  });
+
+  // 단계 생성기가 저장하는 조 이름은 "1-1 · 예선 · A조" 꼴이다 — 줄마다 되풀이되는 번호·단계 이름·「조별리그」는 뗀다.
+  it('단계 번호·이름이 붙은 조 이름도 조와 라운드만 남긴다', () => {
+    setVideos([
+      { ...FIXTURE, fixtureId: 'fixture-s', round: 'league_r1', fixtureNumber: 1, groupName: '1-1 · 예선 · A조', videos: [] },
+    ]);
+
+    render(<VideosPageClient tournamentId="t-1" />);
+
+    expect(screen.getByText('A조 1라운드 · 1번 경기 · 서울FC vs 부산FC')).toBeInTheDocument();
+    expect(screen.queryByText(/1-1 · 예선|조별리그/)).not.toBeInTheDocument();
   });
 
   // 어드민에서 고친 경기 제목은 영상 관리 목록에도 같은 이름으로 보여야 한다.
@@ -124,8 +139,8 @@ describe('VideosPageClient', () => {
   it('업로드 한도와 허용 형식을 미리 알려준다', () => {
     render(<VideosPageClient tournamentId="t-1" />);
 
-    expect(screen.getByText(/mp4, webm, mov/)).toBeInTheDocument();
-    expect(screen.getByText(/200MB/)).toBeInTheDocument();
+    expect(screen.getByText('외부 링크나 mp4·webm·mov 파일을 200MB까지 올려요.')).toBeInTheDocument();
+    expect(screen.queryByText(/공개 경기 기록 화면에서 바로 재생돼요/)).not.toBeInTheDocument();
   });
 
   it('링크를 등록하면 입력한 주소와 제목이 그대로 전달된다', async () => {
@@ -191,5 +206,28 @@ describe('VideosPageClient', () => {
     render(<VideosPageClient tournamentId="t-1" />);
 
     expect(screen.getByText('아직 경기가 없어요')).toBeInTheDocument();
+  });
+
+  it('검색과 영상 있는 경기만 필터로 목록을 좁힌다', async () => {
+    const emptyFixture: TournamentVideoFixture = {
+      ...FIXTURE,
+      fixtureId: 'fixture-2',
+      fixtureNumber: 2,
+      homeTeamName: '인천 유나이티드',
+      awayTeamName: '대구FC',
+      videos: [],
+    };
+    setVideos([FIXTURE, emptyFixture]);
+    const user = userEvent.setup();
+    render(<VideosPageClient tournamentId="t-1" />);
+
+    await user.click(screen.getByRole('button', { name: '영상 있는 경기만' }));
+    expect(screen.getByText(/서울FC vs 부산FC/)).toBeInTheDocument();
+    expect(screen.queryByText(/인천 유나이티드 vs 대구FC/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '영상 있는 경기만' }));
+    await user.type(screen.getByRole('searchbox', { name: '경기 검색' }), '인천');
+    expect(screen.getByText(/인천 유나이티드 vs 대구FC/)).toBeInTheDocument();
+    expect(screen.queryByText(/서울FC vs 부산FC/)).not.toBeInTheDocument();
   });
 });

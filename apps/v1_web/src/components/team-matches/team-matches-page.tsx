@@ -2,16 +2,20 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { ReportMenu } from '@/components/report/report-menu';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
 import { Card, EmptyState, ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { PlaceCard } from '@/components/v1-ui/place-card';
 import { PlacePicker } from '@/components/v1-ui/place-picker';
+import { TEAM_MATCH_TEXT_LIMITS } from '@/lib/create-form-limits';
 import { PLACE_NAME_MAX_LENGTH } from '@/lib/place';
 import type { V1PlaceView } from '@/types/api';
 import { ChevronLeftIcon, ChevronRightIcon, FilterIcon, MoreIcon, PlusIcon, SearchIcon, ShareIcon } from '@/components/v1-ui/icons';
 import { MatchTypeSegment } from '@/components/v1-ui/match-type-segment';
+import { ListRegionNotice } from '@/components/v1-ui/list-region-notice';
+import { ListRegionHold } from '@/components/v1-ui/list-region-hold';
 import { ListSummaryCounts } from '@/components/v1-ui/list-summary-counts';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { CreateField, FieldErrorText, GenderRuleSelector, MissingFieldsBanner, MultiPresetChipSelector, PresetChipSelector } from '@/components/v1-ui/create-form-fields';
@@ -32,17 +36,19 @@ import type {
 import { buildTeamMatchSummaryLabel } from './team-matches.card-model';
 import { teamMatchStepHref } from './team-matches.routes';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
+import { isGloballyHandledError } from '@/lib/error-message';
 import { josa } from '@/lib/korean';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
-import { withFromPath } from '@/lib/session-storage';
+import { gaClick } from '@/lib/click-analytics';
 import { HostApplicationsCard, HostApplicationsErrorCard, HostWaitingCard, MatchProgressCard, PendingApplicationCard } from './team-match-now-card';
 import { TeamMatchApplyTeamSheet, TeamMatchManageMenuSheet } from './team-match-detail-sheets';
-import { TEAM_MATCH_HERO_WIDTH, TEAM_MATCH_THUMB_WIDTH, TeamMatchImagesField, TeamMatchImagesPreview, teamMatchImage, teamMatchBackgroundImage } from './team-match-images';
+import { TEAM_MATCH_HERO_WIDTH, TeamMatchImagesField, TeamMatchImagesPreview, teamMatchImage, teamMatchBackgroundImage } from './team-match-images';
 import { TeamMatchLevelRangeField } from './team-match-level-range-field';
+import { WonAmountField } from './team-match-cost-field';
 import { TeamMatchRulesFields } from './team-match-rules-fields';
 import { teamMatchRuleSummary, teamMatchSavedRuleSummary } from './team-match-rules-draft';
-
-const TEAM_MATCH_COST_EXPLANATION = '신청하는 팀의 비용이에요';
+import { TEAM_MATCH_COST_EXPLANATION, TeamMatchScheduleList, TeamMatchScheduleSkeleton, TeamMatchScheduleSkeletonRows } from './team-match-schedule';
+import { isChronologicalSort } from './team-matches.schedule';
+import { OPEN_TEAM_MATCHES_HREF, isTeamMatchInPlayOrOver, teamMatchUnavailableReason } from './team-match-unavailable';
 
 
 export function TeamMatchListPageView({ model }: { model: TeamMatchListViewModel }) {
@@ -51,31 +57,12 @@ export function TeamMatchListPageView({ model }: { model: TeamMatchListViewModel
   // (app-shell-promotion.md §1b, 6곳 중 하나).
   // 필터 시트가 열려 있으면 FAB 이 시트 하단 버튼·칩을 가리므로 올리지 않는다.
   useShellOverride({ floatingSlot: model.filterSheet?.open ? undefined : <TeamMatchCreateFloatingButton /> });
-  // 상세의 뒤로가기가 검색어·필터가 걸린 이 목록 URL 로 돌아오게 카드마다 출처로 싣는다.
-  // 쿼리 없는 목록은 상세 뒤로가기의 fallback 이 이미 같은 곳이라 싣지 않는다(공개 첫 HTML 의 카드 링크를 깨끗하게 유지).
-  const currentHref = useCurrentHref();
-  let listFromHref = currentHref?.includes('?') ? currentHref : null;
-  // 실제 검색 모델이 있으면 상세 복귀도 replace 완료 전의 URL보다 현재 적용한 검색어를 따른다.
-  // 첫 # 뒤는 앵커 전체로 보존해 앵커 안의 ?를 목록 검색 조건으로 해석하지 않는다.
-  if (currentHref && model.search) {
-    const hashIndex = currentHref.indexOf('#');
-    const hash = hashIndex >= 0 ? currentHref.slice(hashIndex) : '';
-    const pathAndQuery = hashIndex >= 0 ? currentHref.slice(0, hashIndex) : currentHref;
-    const queryIndex = pathAndQuery.indexOf('?');
-    const pathname = queryIndex >= 0 ? pathAndQuery.slice(0, queryIndex) : pathAndQuery;
-    const params = new URLSearchParams(queryIndex >= 0 ? pathAndQuery.slice(queryIndex + 1) : '');
-    const appliedQuery = model.query.trim();
-    if (appliedQuery) params.set('q', appliedQuery);
-    else params.delete('q');
-    const search = params.toString();
-    listFromHref = search ? `${pathname}?${search}${hash}` : null;
-  }
   return (
     <>
       {/* 데스크톱 전용 인라인 헤더 — FAB가 데스크톱에서 숨겨지므로 대체 CTA 제공 */}
       <div className="tm-team-match-desktop-header tm-show-desktop">
         <h1 className="tm-text-heading tm-team-match-desktop-header-title">팀매치</h1>
-        <Link className="tm-team-match-desktop-create-btn" href="/team-matches/new/team" aria-label="팀매치 만들기">
+        <Link className="tm-team-match-desktop-create-btn" href="/team-matches/new/team" aria-label="팀매치 만들기" {...gaClick('team_match_create_start')}>
           <PlusIcon size={18} strokeWidth={2.5} aria-hidden="true" />
           팀매치 만들기
         </Link>
@@ -84,18 +71,19 @@ export function TeamMatchListPageView({ model }: { model: TeamMatchListViewModel
       <MatchTypeSegment active="team" />
       {/* 결과가 0건일 때만 tm-list-empty — matches-page.tsx 와 같은 이유. */}
       <div className={`tm-match-list${!model.isLoading && model.matches.length === 0 ? ' tm-list-empty' : ''}`}>
-        <div className="tm-sport-chip-row">{model.sports.map((sport) => sport.href ? <Link key={sport.label} className={`tm-chip ${sport.active ? 'tm-chip-active' : ''}`} href={sport.href} aria-current={sport.active ? 'page' : undefined}>{sport.label} <span className="tab-num">{sport.count}</span></Link> : <button key={sport.label} className={`tm-chip ${sport.active ? 'tm-chip-active' : ''}`} type="button" aria-pressed={sport.active}>{sport.label} <span className="tab-num">{sport.count}</span></button>)}</div>
+        <div className="tm-sport-chip-row">{model.sports.map((sport) => sport.href ? <Link key={sport.label} className={`tm-chip ${sport.active ? 'tm-chip-active' : ''}`} href={sport.href} aria-current={sport.active ? 'page' : undefined} {...gaClick('sport_chip', { option: sport.key })}>{sport.label} <span className="tab-num">{sport.count}</span></Link> : <button key={sport.label} className={`tm-chip ${sport.active ? 'tm-chip-active' : ''}`} type="button" aria-pressed={sport.active}>{sport.label} <span className="tab-num">{sport.count}</span></button>)}</div>
         {/* P1: 통계 숫자 tabular-nums + weight 차등 (2:1 원칙) */}
         <div className="tm-match-summary-row">
           {/* matches-page.tsx 와 같은 이유 — 이 화면도 모바일 헤딩이 0개였다. */}
           <h2 className="tm-list-scope-heading">{buildTeamMatchSummaryLabel()}</h2>
           <ListSummaryCounts summary={model.summary} />
         </div>
-        {/* #5: 로딩 중엔 PageSkeleton, 완료 후 비어 있으면 EmptyState — 빈/로딩 구분 */}
+        <ListRegionNotice notice={model.regionPriorityNotice} />
+        {/* #5: 로딩 중엔 행 모양 스켈레톤, 완료 후 비어 있으면 EmptyState — 빈/로딩 구분 */}
         {model.isLoading
-          ? <PageSkeleton />
+          ? <TeamMatchScheduleSkeleton />
           : model.matches.length
-            ? <div className="tm-match-card-stack">{model.matches.map((match) => <TeamMatchCard key={match.id} match={match} fromHref={listFromHref} />)}</div>
+            ? <TeamMatchListCards model={model} />
             : (
               /* matches-page.tsx MatchListPageView 와 동일한 이유·조건 — 필터/종목이 걸려 있을
                  때만 "전체 팀매치 보기" CTA 를 준다(웨이브4, 2026-09-04). */
@@ -106,6 +94,7 @@ export function TeamMatchListPageView({ model }: { model: TeamMatchListViewModel
                 sub="다른 종목을 선택하거나 필터를 초기화해 다시 확인해 주세요."
                 cta={model.filterCount > 0 || model.sports.some((sport) => sport.active && sport.label !== '전체') ? '전체 팀매치 보기' : undefined}
                 ctaHref="/team-matches"
+                ctaTracking={gaClick('empty_cta')}
               />
             )
         }
@@ -121,6 +110,7 @@ export function TeamMatchListPageView({ model }: { model: TeamMatchListViewModel
               className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block tm-load-more"
               disabled={model.loadMorePending || model.loadMoreLocked}
               onClick={model.onLoadMore}
+              {...gaClick('load_more')}
             >
               {model.loadMorePending ? '불러오는 중…' : model.loadMoreError ? '다시 불러오기' : '더 보기'}
             </button>
@@ -135,8 +125,8 @@ export function TeamMatchListPageView({ model }: { model: TeamMatchListViewModel
 // /team-matches와 /team-matches/:id 양쪽의 error 분기가 공유하는 컴포넌트 — usePathname()
 // 기반 useShellOverride가 현재 라우트를 알아서 타깃하므로 어느 쪽에서 렌더돼도 정확히
 // 그 라우트의 override만 남긴다. topBar:false(fragments/team-matches.ts)라 셸 뒤로가기가
-// 없고, 이 "목록으로 돌아가기" Link가 유일한 내비다 — model.backHref(?from= 유래)가 있으면
-// 그 출처로, 없으면 '/team-matches'로 돌아간다.
+// 없고, 이 "목록으로 돌아가기" Link가 유일한 내비다 — model.backHref(들어온 화면)가 있으면
+// 그 화면으로, 없으면 '/team-matches'로 돌아간다.
 export function TeamMatchStatePageView({ model }: { model: TeamMatchStateViewModel }) {
   useShellOverride({ title: model.title, desktopHead: true });
   const backHref = model.backHref ?? '/team-matches';
@@ -157,9 +147,19 @@ export function TeamMatchStatePageView({ model }: { model: TeamMatchStateViewMod
   );
 }
 
+function TeamMatchListCards({ model }: { model: TeamMatchListViewModel }) {
+  const list = <TeamMatchScheduleList matches={model.matches} dateHeaders={isChronologicalSort(model.filterSheet?.sort)} />;
+  if (!model.regionHold) return list;
+  return (
+    <ListRegionHold hold={model.regionHold} skeleton={<TeamMatchScheduleSkeletonRows rows={model.matches.length} />}>
+      {list}
+    </ListRegionHold>
+  );
+}
+
 function TeamMatchCreateFloatingButton() {
   return (
-    <Link className="tm-floating-fab" href="/team-matches/new/team" aria-label="팀매치 만들기">
+    <Link className="tm-floating-fab" href="/team-matches/new/team" aria-label="팀매치 만들기" {...gaClick('team_match_create_start')}>
       <PlusIcon size={25} strokeWidth={2.2} />
     </Link>
   );
@@ -227,12 +227,8 @@ function teamMatchOpponentSub(mode: TeamMatchDetailViewModel['mode'], match: Tea
   return '신청 후 승인';
 }
 
-// CTA 카드의 값(model.statusLabel)은 대부분 신청 흐름 상태(승인 대기/완료·신청 마감 등)지만,
-// 경기가 시작되거나 지정 종료 시각을 지나면 modelScheduleLabel()이 경기 상태를 덮어써 의미 축이 바뀐다
-// (team-matches-client.tsx statusLabelKind 참고) — 그때는 캡션도 '신청 상태'가 아니라
-// '경기 상태'라고 해야 값과 뜻이 맞는다.
+// A match-state value (진행 중·종료 확인 중…) is the hero badge's job, so the bar caption only labels application-flow values.
 function teamMatchStatusCaption(model: TeamMatchDetailViewModel) {
-  if (model.statusLabelKind === 'match') return '경기 상태';
   if (model.statusCaption) return model.statusCaption;
   if (model.mode === 'mine') return '내가 만든 팀매치';
   return '신청 상태';
@@ -280,9 +276,9 @@ const LINEUP_ACTION_COPY = {
 
 /** 히어로의 팀 칸 — href 가 있으면 칸 전체가 팀 화면으로 가는 링크(44px 이상)다. */
 function HeroTeamLink({ href, name, align, children }: { href?: string; name: string; align: 'left' | 'right'; children: React.ReactNode }) {
-  if (!href) return <div style={{ textAlign: align }}>{children}</div>;
+  if (!href) return <div className="tm-hero-team" style={{ textAlign: align }}>{children}</div>;
   return (
-    <Link className="tm-pressable" href={href} aria-label={`${name} 팀 보기`} style={{ display: 'block', minHeight: 44, textAlign: align }}>
+    <Link className="tm-hero-team tm-pressable" href={href} aria-label={`${name} 팀 보기`} style={{ minHeight: 44, textAlign: align }} {...gaClick('detail_team_link')}>
       {children}
     </Link>
   );
@@ -303,6 +299,22 @@ function HeroTeamChevron() {
   return <ChevronRightIcon size={14} aria-hidden="true" style={{ display: 'inline', verticalAlign: 'middle', marginLeft: 2, color: 'var(--overlay-white-90)' }} />;
 }
 
+// A linked name's chevron must stay on the line of the name's last characters. Only the last two stay glued:
+// gluing a whole word leaves single-character orphans and overflows the narrow hero column.
+const HERO_NAME_GLUE_CHARS = 2;
+
+function HeroLinkedTeamName({ name }: { name: string }) {
+  const chars = Array.from(name.trimEnd());
+  let glueStart = Math.max(0, chars.length - HERO_NAME_GLUE_CHARS);
+  if (/\s/.test(chars[glueStart] ?? '')) glueStart += 1;
+  return (
+    <>
+      {chars.slice(0, glueStart).join('')}
+      <span style={{ whiteSpace: 'nowrap' }}>{chars.slice(glueStart).join('')}<HeroTeamChevron /></span>
+    </>
+  );
+}
+
 export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: { model: TeamMatchDetailViewModel; recordEntry?: React.ReactNode; lifecyclePanel?: React.ReactNode }) {
   const { confirm, confirmWithReason, ConfirmModal } = useConfirm();
   const { match, mode } = model;
@@ -321,10 +333,6 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
   const requestedTeams = mode === 'mine' ? match.applicantTeams.filter((team) => team.applicationStatus === 'requested') : [];
   const [menuOpen, setMenuOpen] = useState(false);
   const [applyTeamOpen, setApplyTeamOpen] = useState(false);
-  // [P2] 신청한 적 없는 뷰어(mode==='default')가 이미 닫힌(상대 확정·종료·취소·마감) 팀매치를
-  // 볼 때 model.statusLabel 은 히어로 상태 배지(heroStatus)가 이미 말한다 — 하단 바
-  // 캡션+값은 다시 말하지 않는다(버튼만 남는다).
-  const isClosedGuestStatusDuplicate = (mode === 'default' && match.status === 'closed') || mode === 'cancelled';
   const canRunAction = Boolean(model.onApply);
   /* ctaTone: 행동 불가(신청 불가 등 onApply=undefined + 리다이렉트도 없는 상태)는
    * neutral+disabled 조합으로 표시 — primary 파란 버튼처럼 보여 클릭 오인 방지(T1).
@@ -386,7 +394,9 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
         if (!message) return;
         showHeroMessage(message);
       })
-      .catch(() => {
+      .catch((err: unknown) => {
+        // 안내 창이 뜨는 게이트 오류는 창이 알려 주니 실패 안내를 겹쳐 그리지 않는다.
+        if (isGloballyHandledError(err)) return;
         showHeroMessage('처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
       })
       .finally(() => {
@@ -464,6 +474,7 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
         disabled={model.chatPending}
         aria-disabled={!chatEnabled || model.chatPending}
         onClick={handleChatClick}
+        {...gaClick('detail_chat')}
       >
         {model.chatPending ? '연결 중' : model.chatLabel ?? '채팅'}
       </button>
@@ -508,6 +519,7 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
       href={match.hostTeamHref ?? `/teams/${match.hostTeamId}`}
       aria-label={`${match.hostTeam} 팀 보기`}
       style={{ display: 'flex', alignItems: 'center', gap: 16, padding: 16 }}
+      {...gaClick('detail_team_link')}
     >
       {hostTeamCardContent}
     </Link>
@@ -532,6 +544,7 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
           href={team.href!}
           aria-label={`${team.name} 팀 보기`}
           style={{ display: 'flex', alignItems: 'center', gap: 16, padding: 16 }}
+          {...gaClick('detail_team_link')}
         >
           <TeamAvatar teamId={team.teamId} name={team.name} logoUrl={team.logoUrl} size="md" />
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -557,9 +570,14 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
   /* Shared CTA buttons — rendered in both mobile fixed bar and desktop sticky card */
   // W2-V8: 매치 전체의 상태(취소됨·경기 종료 등)는 상대팀 이름 아래가 아니라 히어로 맨 위 배지가 말한다 —
   // 그 자리에 두면 상대 팀의 상태처럼 읽혔다. 상대팀 캡션은 팀 상태(승인 대기·참가 확정 등)만 쓴다.
+  // A match-state label (진행 중·경기 종료…) is shown once, here; neither the score card nor the bottom bar repeats it.
   const heroStatus = mode === 'cancelled'
     ? model.statusLabel ?? TEAM_MATCH_CANCELLED_LABEL
-    : mode === 'default' && match.status === 'closed' ? model.statusLabel ?? null : null;
+    : (mode === 'default' && match.status === 'closed') || model.statusLabelKind === 'match'
+      ? model.statusLabel ?? null
+      : null;
+  // [P2] The bottom bar's caption + value would say the same thing as the hero badge, so it leaves them out.
+  const isClosedGuestStatusDuplicate = heroStatus !== null;
   const heroStatusBadge = heroStatus ? (
     <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
       <span className="tm-badge" style={{ background: 'var(--static-white)', color: 'var(--static-ink)' }}>{heroStatus}</span>
@@ -579,6 +597,9 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
       <MoreIcon size={20} />
     </button>
   ) : null;
+  const reportMenu = model.reportable ? (
+    <ReportMenu target={{ type: 'team_match', id: match.id }} triggerClassName="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" />
+  ) : null;
   // 상세 맨 위 "지금 할 일" 카드 — 같은 자리가 상태마다 바뀐다(H6 A안). 취소는 모든 상태보다 우선한다.
   const nowCard = mode === 'cancelled'
     ? <StateCard tone="grey" title="취소된 팀매치예요" body="이 팀매치는 취소되어 진행되지 않아요." />
@@ -596,6 +617,15 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
             ? <StateCard tone="green" title="승인 완료" body="팀매치 참가가 확정됐어요. 경기 전 안내는 채팅에서 확인할 수 있어요." />
             : null;
 
+  const unavailableReason = teamMatchUnavailableReason(mode, match);
+  // Nothing in the bar the viewer could press: no next step, no apply, no team picker.
+  const ctaIdle = !model.nextAction && !model.applyTeamPicker && !canRunAction;
+  // Not part of this game: say why applying is over and point at matches that still take applications.
+  const showOtherMatches = unavailableReason !== null && model.viewerIsParticipant === false && (mode === 'default' || mode === 'cancelled') && ctaIdle;
+  // The game's own teams watching it live or afterwards get neither the dead button nor that pitch.
+  const quietOwnGame = model.viewerIsParticipant === true && isTeamMatchInPlayOrOver(mode, match) && ctaIdle;
+  const otherMatchesLink = <Link className="tm-btn tm-btn-lg tm-btn-primary" href={OPEN_TEAM_MATCHES_HREF}>신청 가능한 팀매치 보기</Link>;
+
   const nextAction = model.nextAction;
   const ctaButtons = (
     <>
@@ -609,11 +639,11 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
             {nextAction.label}
           </button>
         )
-      ) : mode === 'mine' ? (
+      ) : quietOwnGame ? null : mode === 'mine' ? (
         <button className="tm-btn tm-btn-lg tm-btn-neutral tm-btn-disabled" type="button" disabled>{cta}</button>
       ) : model.applyTeamPicker ? (
         // 신청할 수 있는 팀이 있으면 곧바로 신청하지 않고 시트에서 팀·부담금을 확인하게 한다(N-1).
-        <button className="tm-btn tm-btn-lg tm-btn-primary" type="button" disabled={model.applyPending} onClick={() => setApplyTeamOpen(true)}>
+        <button className="tm-btn tm-btn-lg tm-btn-primary" type="button" disabled={model.applyPending} onClick={() => setApplyTeamOpen(true)} {...gaClick('team_match_apply_start')}>
           {model.applyPending ? '처리 중' : cta}
         </button>
       ) : (
@@ -631,8 +661,8 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
 
   return (
     <>
-      {/* Desktop page header: back link + title (mobile topbar is hidden on desktop). AppBackLink
-          reads `?from=` itself, so the fallback is only the no-from default. */}
+      {/* Desktop page header: back link + title (mobile topbar is hidden on desktop). AppBackLink goes
+          to the screen this one was entered from; the fallback is the default when there is none. */}
       <div className="tm-desktop-page-head tm-show-desktop">
         <AppBackLink className="tm-desktop-back" fallbackHref="/team-matches">
           <ChevronLeftIcon size={22} strokeWidth={2.2} />
@@ -666,13 +696,15 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
                 </Link>
                 <div style={{ display: 'flex', gap: 4 }}>
                   {manageMenuButton}
-                  <button className="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" type="button" aria-label="공유" onClick={() => runHeroAction(model.onShare, '링크를 복사했어요')}><ShareIcon size={20} /></button>
+                  <button className="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" type="button" aria-label="공유" onClick={() => runHeroAction(model.onShare, '링크를 복사했어요')} {...gaClick('detail_share')}><ShareIcon size={20} /></button>
+                  {reportMenu}
                 </div>
               </div>
               {/* Desktop-only share action inside hero */}
               <div className="tm-team-match-hero-actions tm-show-desktop">
                 {manageMenuButton}
-                <button className="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" type="button" aria-label="공유" onClick={() => runHeroAction(model.onShare, '링크를 복사했어요')}><ShareIcon size={20} /></button>
+                <button className="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" type="button" aria-label="공유" onClick={() => runHeroAction(model.onShare, '링크를 복사했어요')} {...gaClick('detail_share')}><ShareIcon size={20} /></button>
+                {reportMenu}
               </div>
               {awaitingPlatformTeams ? (
                 <div className="tm-team-vs-summary">
@@ -695,20 +727,25 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
               ) : (
                 <div className="tm-team-vs-summary">
                   {heroStatusBadge}
-                  <div className="tm-team-vs-row">
+                  {/* Each team cell is label / name / details so the two cells' rows line up (see .tm-team-vs-row-paired). */}
+                  <div className="tm-team-vs-row tm-team-vs-row-paired">
                     <HeroTeamLink href={confirmedOpponent ? match.hostTeamHref ?? `/teams/${match.hostTeamId}` : undefined} name={match.hostTeam} align="left">
                       <div className="tm-text-caption" style={{ color: 'var(--overlay-white-90)' }}>{hasAssignedHostTeam ? '홈팀' : '운영 주관'}</div>
-                      <div className="tm-text-subhead" style={{ color: 'var(--static-white)' }}>{match.hostTeam}{confirmedOpponent ? <HeroTeamChevron /> : null}</div>
-                      {hostHeroSub ? <div className="tm-text-micro" style={{ color: 'var(--overlay-white-90)' }}>{hostHeroSub}</div> : null}
-                      {confirmedOpponent ? <HeroTrustBadge trustState={match.hostTeamTrustState} align="left" /> : null}
+                      <div className="tm-text-subhead" style={{ color: 'var(--static-white)' }}>{confirmedOpponent ? <HeroLinkedTeamName name={match.hostTeam} /> : match.hostTeam}</div>
+                      <div>
+                        {hostHeroSub ? <div className="tm-text-micro" style={{ color: 'var(--overlay-white-90)' }}>{hostHeroSub}</div> : null}
+                        {confirmedOpponent ? <HeroTrustBadge trustState={match.hostTeamTrustState} align="left" /> : null}
+                      </div>
                     </HeroTeamLink>
                     <div className="tm-text-label" style={{ color: 'var(--overlay-white-90)' }}>vs</div>
                     <HeroTeamLink href={confirmedOpponent?.href} name={confirmedOpponent?.name ?? ''} align="right">
                       <div className="tm-text-caption" style={{ color: 'var(--overlay-white-90)' }}>{(mode === 'pending' && model.myApplicationTeam) || model.viewerOnApplicantSide ? '우리 팀' : '상대팀'}</div>
-                      <div className="tm-text-subhead" style={{ color: 'var(--static-white)' }}>{teamMatchOpponentLabel(mode, match, model.myApplicationTeam?.name)}{confirmedOpponent ? <HeroTeamChevron /> : null}</div>
-                      {opponentHeroSub ? <div className="tm-text-micro" style={{ color: 'var(--overlay-white-90)' }}>{opponentHeroSub}</div> : null}
-                      {confirmedOpponent ? <HeroTrustBadge trustState={confirmedOpponent.trustState} align="right" /> : null}
-                      {opponentSub ? <div className="tm-text-micro" style={{ color: 'var(--overlay-white-90)' }}>{opponentSub}</div> : null}
+                      <div className="tm-text-subhead" style={{ color: 'var(--static-white)' }}>{confirmedOpponent ? <HeroLinkedTeamName name={teamMatchOpponentLabel(mode, match, model.myApplicationTeam?.name)} /> : teamMatchOpponentLabel(mode, match, model.myApplicationTeam?.name)}</div>
+                      <div>
+                        {opponentHeroSub ? <div className="tm-text-micro" style={{ color: 'var(--overlay-white-90)' }}>{opponentHeroSub}</div> : null}
+                        {confirmedOpponent ? <HeroTrustBadge trustState={confirmedOpponent.trustState} align="right" /> : null}
+                        {opponentSub ? <div className="tm-text-micro" style={{ color: 'var(--overlay-white-90)' }}>{opponentSub}</div> : null}
+                      </div>
                     </HeroTeamLink>
                   </div>
                   {match.platformManaged ? (
@@ -824,34 +861,54 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
         <div className="tm-team-match-detail-right tm-show-desktop">
           {/* 플랫폼 매치는 미배정 상태에서 비워두고, 팀이 생기면 홈/어웨이를 모두 노출한다. */}
           {teamViewCards ? <div className="tm-team-match-right-host">{teamViewCards}</div> : null}
-          <div className="tm-team-match-cta-card">
-            {isClosedGuestStatusDuplicate ? null : (
-              <div className="tm-team-match-cta-meta">
-                <span className="tm-text-caption">{teamMatchStatusCaption(model)}</span>
-                {/* 비용을 모르면(costNote 미기재) 금액 대신 '비용 미정' — 0원으로 단정하지 않는다. */}
-                <span className="tm-text-label">{model.statusLabel ?? (match.opponentCost !== null ? `${formatAmountNumber(match.opponentCost)}원` : '비용 미정')}</span>
+          {showOtherMatches ? (
+            <div className="tm-team-match-cta-card">
+              <p className="tm-text-caption tm-team-match-closed-note">{unavailableReason}</p>
+              <div className="tm-team-match-cta-actions">
+                {showChat ? chatButton : null}
+                {otherMatchesLink}
               </div>
-            )}
-            <div className="tm-team-match-cta-actions">
-              {ctaButtons}
             </div>
-          </div>
+          ) : quietOwnGame && !showChat ? null : (
+            <div className="tm-team-match-cta-card">
+              {isClosedGuestStatusDuplicate ? null : (
+                <div className="tm-team-match-cta-meta">
+                  <span className="tm-text-caption">{teamMatchStatusCaption(model)}</span>
+                  {/* 비용을 모르면(costNote 미기재) 금액 대신 '비용 미정' — 0원으로 단정하지 않는다. */}
+                  <span className="tm-text-label">{model.statusLabel ?? (match.opponentCost !== null ? `${formatAmountNumber(match.opponentCost)}원` : '비용 미정')}</span>
+                </div>
+              )}
+              <div className="tm-team-match-cta-actions">
+                {ctaButtons}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
       {/* Mobile fixed CTA — hidden on desktop (desktop card above replaces it) */}
-      <div className="tm-fixed-cta tm-team-match-mobile-cta">
-        {isClosedGuestStatusDuplicate ? null : (
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
-            <span className="tm-text-caption">{teamMatchStatusCaption(model)}</span>
-            {/* 비용을 모르면(costNote 미기재) 금액 대신 '비용 미정' — 0원으로 단정하지 않는다. */}
-            <span className="tm-text-label">{model.statusLabel ?? (match.opponentCost !== null ? `${formatAmountNumber(match.opponentCost)}원` : '비용 미정')}</span>
+      {showOtherMatches ? (
+        <div className="tm-fixed-cta tm-team-match-mobile-cta">
+          <p className="tm-text-caption tm-team-match-closed-note">{unavailableReason}</p>
+          <div style={{ display: 'grid', gridTemplateColumns: showChat ? '120px 1fr' : '1fr', gap: 8 }}>
+            {showChat ? chatButton : null}
+            {otherMatchesLink}
           </div>
-        )}
-        <div style={{ display: 'grid', gridTemplateColumns: showChat ? '120px 1fr' : '1fr', gap: 8 }}>
-          {ctaButtons}
         </div>
-      </div>
+      ) : quietOwnGame && !showChat ? null : (
+        <div className="tm-fixed-cta tm-team-match-mobile-cta">
+          {isClosedGuestStatusDuplicate ? null : (
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
+              <span className="tm-text-caption">{teamMatchStatusCaption(model)}</span>
+              {/* 비용을 모르면(costNote 미기재) 금액 대신 '비용 미정' — 0원으로 단정하지 않는다. */}
+              <span className="tm-text-label">{model.statusLabel ?? (match.opponentCost !== null ? `${formatAmountNumber(match.opponentCost)}원` : '비용 미정')}</span>
+            </div>
+          )}
+          <div style={{ display: 'grid', gridTemplateColumns: showChat && !quietOwnGame ? '120px 1fr' : '1fr', gap: 8 }}>
+            {ctaButtons}
+          </div>
+        </div>
+      )}
       {chatNoticeVisible ? (
         <div className="tm-team-match-chat-notice" role="alert" aria-live="assertive">
           승인 완료 후 이용할 수 있어요
@@ -992,7 +1049,7 @@ function TeamMatchSearchBar({ filterCount, search, query, filterHref = '/team-ma
           </div>
         ) : null}
       </form>
-      <Link className="tm-list-filter-button" href={filterHref} aria-label="필터">
+      <Link className="tm-list-filter-button" href={filterHref} aria-label="필터" {...gaClick('filter_open')}>
         <FilterIcon size={21} strokeWidth={2} />
         {filterCount > 0 ? <span className="tm-list-filter-count tab-num">{filterCount}</span> : null}
       </Link>
@@ -1015,13 +1072,13 @@ function TeamMatchFilterSheet({ model }: { model: TeamMatchListViewModel }) {
             <div className="tm-text-subhead">필터</div>
             <div className="tm-text-caption" style={{ marginTop: 2 }}>원하는 조건으로 정렬하거나 필터를 설정할 수 있어요</div>
           </div>
-          <Link className="tm-btn tm-btn-sm tm-btn-ghost" href={sheet.resetHref} style={{ color: 'var(--text-caption)' }}>초기화</Link>
+          <Link className="tm-btn tm-btn-sm tm-btn-ghost" href={sheet.resetHref} style={{ color: 'var(--text-caption)' }} {...gaClick('filter_reset')}>초기화</Link>
         </div>
         <div className="tm-filter-section">
           <div className="tm-text-label">구분</div>
           <div className="tm-filter-chip-wrap">
             {sheet.kindOptions.map((option) => (
-              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined}>{option.label}</Link>
+              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined} {...gaClick('filter_chip', { option: 'kind' })}>{option.label}</Link>
             ))}
           </div>
         </div>
@@ -1029,7 +1086,7 @@ function TeamMatchFilterSheet({ model }: { model: TeamMatchListViewModel }) {
           <div className="tm-text-label">정렬</div>
           <div className="tm-filter-chip-wrap">
             {sheet.sortOptions.map((option) => (
-              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined}>{option.label}</Link>
+              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined} {...gaClick('filter_chip', { option: 'sort' })}>{option.label}</Link>
             ))}
           </div>
         </div>
@@ -1037,7 +1094,7 @@ function TeamMatchFilterSheet({ model }: { model: TeamMatchListViewModel }) {
           <div className="tm-text-label">성별 조건</div>
           <div className="tm-filter-chip-wrap">
             {sheet.genderOptions.map((option) => (
-              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined}>{option.label}</Link>
+              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined} {...gaClick('filter_chip', { option: 'gender' })}>{option.label}</Link>
             ))}
           </div>
         </div>
@@ -1045,165 +1102,16 @@ function TeamMatchFilterSheet({ model }: { model: TeamMatchListViewModel }) {
           <div className="tm-text-label">레벨</div>
           <div className="tm-filter-chip-wrap">
             {sheet.levelOptions.map((option) => (
-              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined}>{option.label}</Link>
+              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined} {...gaClick('filter_chip', { option: 'level' })}>{option.label}</Link>
             ))}
           </div>
         </div>
         <div className="tm-filter-actions">
           <Link className="tm-btn tm-btn-lg tm-btn-neutral" href={sheet.closeHref}>닫기</Link>
-          <Link className="tm-btn tm-btn-lg tm-btn-primary" href={sheet.applyHref}>적용하기</Link>
+          <Link className="tm-btn tm-btn-lg tm-btn-primary" href={sheet.applyHref} {...gaClick('filter_apply')}>적용하기</Link>
         </div>
       </BottomSheet>
     </>
-  );
-}
-
-function TeamMatchCard({ match, fromHref }: { match: TeamMatchModel; fromHref: string | null }) {
-  const listImage = teamMatchImage(match, 'list');
-  /* #20: 상대팀 부담금은 핵심 결정요소 — tm-text-body-lg(17px/700)+blue로 격상.
-   *      P1: 숫자:단위 2:1 비율 + tabular-nums. 매너·승 통계는 caption 유지. */
-  const league = match.league;
-  // 리그 대진은 편성될 때 어드민 명의의 '승인된 신청서'가 함께 만들어진다
-  // (league-fixture-creation.ts). 그래서 viewerState 'approved' 는 "내 팀이 승인됐다" 가 아니라
-  // "내가 편성했다" 이고, 신청 개념이 없는 리그에서 '승인 완료'·'상대 모집 중' 은 둘 다 거짓이다.
-  // 리그 카드의 관계 배지는 호스트 팀 관리자('내 매치')만 남긴다 — 원정팀 관계는 목록 응답에
-  // 팀 id 가 없어 판정할 수 없다(없는 사실을 만들지 않는다).
-  const isLeagueFixture = league != null;
-  // '마감'만으로는 무엇이 마감인지 안 드러난다 — 목록에 마감된 매치가 함께 놓이면서
-  // '모집 중'과 대비되는 문구가 필요해졌다(2026-09-07 제보: "신청마감인거랑 신청가능이랑 차이가 보여야지").
-  // 배지는 두 가지 서로 다른 사실을 말한다 — **나와의 관계**와 **매치 상태**.
-  // 예전엔 한 배지에 눌러 담아서, 호스트가 보는 매치는 마감·취소·종료여도 '내 매치'로만
-  // 보이고 마감 표시가 아예 없었다(statusToCardStatus 가 viewerState 를 먼저 본다).
-  // 관계가 있으면 관계 배지를, 마감이면 마감 배지를 각각 붙인다 — 둘 다인 경우 둘 다 붙는다.
-  const relation = match.status === 'mine'
-    ? { label: '내 매치', className: 'tm-badge-blue' }
-    : isLeagueFixture
-      ? null
-      : match.status === 'pending'
-        ? { label: '승인 대기', className: 'tm-badge-orange' }
-        : match.status === 'approved'
-          ? { label: '승인 완료', className: 'tm-badge-green' }
-          : null;
-  // 마감된 팀매치도 경기 시작 전까지 목록에 남는다(team-matches.service.ts list()) —
-  // 배지만으로는 스크롤 중에 안 걸리므로 카드 지면·사진도 함께 눌러 한눈에 갈리게 한다.
-  // 판정은 관계가 아니라 API status 로 한다(match.closed) — 호스트도 같은 규칙으로 본다.
-  //
-  // **리그 대진은 제외한다.** 리그엔 신청 개념이 없어 `closed` 가 "모집이 끝났다" 가 아니라
-  // 그냥 "상대가 정해져 있다" 는 뜻인데, 그 상태가 원정팀 팀장·선수 전원에게 붙어
-  // **자기 팀 경기가 마감·흐림으로** 보였다.
-  const isEnded = match.apiStatus === 'completed' || match.apiStatus === 'cancelled' || match.apiStatus === 'expired';
-  const isClosed = isEnded || (match.closed && !isLeagueFixture && !match.live && !match.completionPending);
-  // 관계도 없고 마감도 아니면 "상대가 아직 없다"를 쓴다 — 목록 응답에 상대팀이 없어
-  // 화면 어디에도 없던 정보다. 상대 "팀 이름"은 응답에 없으므로 만들어내지 않는다.
-  const openLabel = !relation && !isClosed && !isLeagueFixture && !match.live && !match.completionPending
-    ? (match.platformManaged ? '팀 모집 중' : '상대 모집 중')
-    : null;
-  return (
-    <Link className={`tm-match-row tm-card-interactive tm-pressable${isClosed ? ' tm-card-closed' : ''}`} href={withFromPath(`/team-matches/${match.id}`, fromHref)}>
-      {/* 예전엔 카드 위쪽 124px(카드의 44%)이 파란 VS 밴드였다. 그 밴드의 "상대팀" 칸에는
-          담을 값이 없다 — 목록 API 응답에 상대팀이 없고, 팀매치는 대부분 상대가 아직 정해지지
-          않은 모집 글이라 그 자리를 상태 배지가 차지하고 있었다. 결과적으로 시각 무게가 가장 큰
-          영역이 정보를 가장 적게 담았다(alpha 실측 2026-09-07: 390에서 카드 280px·한 화면 2.75장,
-          같은 토글의 개인 탭은 131px·5.88장).
-          그래서 개인 탭과 같은 행 카드(.tm-match-row)로 통일한다 — 새 카드 체계를 만들지 않고
-          이미 배포된 규칙을 그대로 쓴다. */}
-      <div className={`tm-match-row-thumb${listImage ? '' : ' tm-match-media-sport'}`} style={listImage ? { backgroundImage: teamMatchBackgroundImage(listImage, match.sport, TEAM_MATCH_THUMB_WIDTH) } : undefined}>
-        {listImage ? null : <SportIllustration sport={match.sport} sizes="76px" />}
-
-      </div>
-      <div className="tm-match-row-main">
-        {/* 팀이 이 목록의 신원이다 — 제목보다 먼저 읽히도록 맨 위 줄에 둔다.
-            매너·승수는 모르면(공개 후기 0건) 아예 안 쓴다. 0 으로 채우면 잘하는 팀이 최악으로 보인다. */}
-        {/* 상태 배지는 제목 줄이 아니라 이 신원 줄에 둔다. 팀매치는 개인 매치와 달리 거의 모든
-            카드에 배지가 붙어(모집 중·신청 마감·승인 완료…), 제목 줄에 인라인으로 두면 매 카드에서
-            제목이 그만큼 잘린다 — 데스크톱 실측(2026-09-07)에서 본문 191px 중 제목이 111px 였다. */}
-        <div className="tm-text-caption tm-match-row-meta tm-team-match-row-id">
-          {/* 상태는 여러 개가 동시에 참일 수 있다. 팀명과 한 flex 줄을 공유하면
-              320~430px에서 고정폭 배지가 카드 밖으로 밀린다. 배지만 독립적으로 줄바꿈하고
-              신원은 아래 한 줄에서 말줄임해 세 상태를 모두 보존한다. */}
-          <div className="tm-team-match-row-badges">
-            {match.platformManaged ? <span className="tm-badge tm-badge-grey">플랫폼 주관</span> : null}
-            {relation ? (
-              <span className={`tm-badge ${relation.className}`}>
-                <svg width="7" height="7" viewBox="0 0 7 7" aria-hidden="true" style={{ flexShrink: 0 }}><circle cx="3.5" cy="3.5" r="3.5" fill="currentColor" /></svg>
-                {relation.label}
-              </span>
-            ) : null}
-            {match.live && <span className="tm-badge tm-badge-green">진행 중</span>}
-            {match.completionPending ? <span className="tm-badge tm-badge-orange">종료 확인 중</span> : null}
-            {isClosed ? (
-              <span className="tm-badge tm-badge-grey tm-card-closed-badge">
-                <svg width="7" height="7" viewBox="0 0 7 7" aria-hidden="true" style={{ flexShrink: 0 }}><circle cx="3.5" cy="3.5" r="3.5" fill="currentColor" /></svg>
-                {match.apiStatus === 'completed' ? '경기 종료' : '신청 마감'}
-              </span>
-            ) : null}
-            {openLabel ? (
-              <span className="tm-badge tm-badge-blue">
-                <svg width="7" height="7" viewBox="0 0 7 7" aria-hidden="true" style={{ flexShrink: 0 }}><circle cx="3.5" cy="3.5" r="3.5" fill="currentColor" /></svg>
-                {openLabel}
-              </span>
-            ) : null}
-            {/* 리그 배지는 형제 배지와 같은 정적 칩이다(링크 아님). 리그명은 조건 줄에 적는다. */}
-            {league ? <span className="tm-badge tm-badge-grey">정규 리그</span> : null}
-          </div>
-          <span className="tm-team-match-row-host">
-            {/* **누구와 붙는지**. 목록 응답에 상대팀이 없어 화면 어디에도 없던 정보다
-                (`toListItem` 이 `approvedOpponentTeam` 을 싣게 되면서 생겼다 — 추가 쿼리 없음).
-                상대가 아직 없으면 붙이지 않는다 — 없는 사실을 만들지 않는다. */}
-            <strong style={{ fontWeight: 600, color: 'var(--text-strong)' }}>
-              {match.opponentTeam ? `${match.hostTeam} vs ${match.opponentTeam}` : match.hostTeam}
-            </strong>
-            {match.manner !== null && match.wins !== null ? (
-              <> · 매너 <span className="tab-num">{match.manner}</span> · 승 <span className="tab-num">{match.wins}</span></>
-            ) : null}
-          </span>
-        </div>
-        <div className="tm-match-row-headline">
-          <div className="tm-text-body-lg tm-match-row-title">{match.title}</div>
-        </div>
-        <div className="tm-text-caption tm-match-row-when">
-          <strong style={{ fontWeight: 600 }}>{match.date} {match.time}</strong>
-          {' · '}{match.venue}
-        </div>
-        <div className="tm-match-row-foot">
-          <span className="tm-text-caption tm-team-match-row-cond">
-            <span>
-              {[match.sport, match.grade ? `${match.grade}등급` : '', match.format, match.gender].filter(Boolean).join(' · ')}
-            </span>
-            {/* 어느 리그인지는 이 줄이 말한다 — 배지엔 종류만, 제목은 여기서 말줄임된다. */}
-            {/* 구분점은 리그명과 한 flex item 이어야 줄바꿈 때 혼자 다음 줄로 떨어지지 않는다.
-                구분점만 aria-hidden — 스크린리더는 "풋살", "가을 리그" 두 요소로 나눠 읽는다. */}
-            {league ? (
-              <span className="tm-team-match-row-cond-league">
-                <span aria-hidden="true">{' · '}</span>
-                {league.title}
-              </span>
-            ) : null}
-          </span>
-          {/* 비용을 모르면(costNote 미기재) '비용 미정'으로 둔다 — 0 으로 채워 '무료'라고 하면
-              없는 사실을 만들어낸다.
-
-              **리그 대진은 그 자리를 행동 라벨로 바꾼다.** 리그 경기에는 상대팀 부담금이라는
-              개념이 없어 '비용 미정' 이 영원히 미정으로 남는다 — 채워질 수 없는 값을 계속
-              "미정" 이라 말하면 운영자가 안 채운 것처럼 읽힌다. 자리를 비우지도 않는다(푸터의
-              좌우 배치가 무너진다). 카드 탭이 리그 경기 상세로 가므로 그것을 그대로 적는다
-              (개인 매치 행 카드의 actionLabel 자리와 같은 클래스). */}
-          {isLeagueFixture && match.opponentCost === null ? (
-            <span className="tm-text-label tm-match-row-act">경기 보기</span>
-          ) : match.opponentCost === null ? (
-            <span className="tm-text-caption tm-match-row-cost">비용 미정</span>
-          ) : match.opponentCost === 0 ? (
-            <span className="tm-text-label tm-match-row-act"><span className="sr-only">상대팀 부담금, {TEAM_MATCH_COST_EXPLANATION}. </span>무료초청</span>
-          ) : (
-            <span className="tab-num tm-match-row-cost" style={{ display: 'inline-flex', alignItems: 'baseline', gap: 1 }}>
-              <span className="sr-only">상대팀 부담금, {TEAM_MATCH_COST_EXPLANATION}. </span>
-              <span style={{ fontSize: 'var(--font-size-body-lg)', fontWeight: 700, color: 'var(--blue700)', fontVariantNumeric: 'tabular-nums' }}>{formatAmountNumber(match.opponentCost)}</span>
-              <span style={{ fontSize: 'var(--font-size-body-sm)', fontWeight: 500, color: 'var(--blue700)' }}>원</span>
-            </span>
-          )}
-        </div>
-      </div>
-    </Link>
   );
 }
 
@@ -1309,9 +1217,9 @@ function InfoStep({ model, edit }: { model: TeamMatchCreateViewModel; edit: bool
           캡션은 단계 이름으로 역할을 가른다. */}
       <h1 className="tm-text-heading">어떤 매치인가요?</h1>
       {edit ? <ImmutableMatchContext team={model.selectedTeam} sport={model.selectedSport} /> : null}
-      <CreateField id="field-title" error={model.form?.fieldErrors?.title} label="매치 제목" value={d.title} placeholder="예: 토요일 저녁 풋살 상대팀 구합니다" onChange={(value) => model.form?.onFieldChange('title', value)} />
+      <CreateField id="field-title" error={model.form?.fieldErrors?.title} label="매치 제목" value={d.title} lengthLimit={TEAM_MATCH_TEXT_LIMITS.title} placeholder="예: 토요일 저녁 풋살 상대팀 구합니다" onChange={(value) => model.form?.onFieldChange('title', value)} />
       <RequiredHint shown={!model.form?.fieldErrors?.title && !d.title.trim()} />
-      <CreateField label="설명" value={d.description} placeholder="예: 친선 위주로 즐겁게 경기할 팀을 찾고 있어요." multiline onChange={(value) => model.form?.onFieldChange('description', value)} />
+      <CreateField id="field-description" error={model.form?.fieldErrors?.description} label="설명" value={d.description} lengthLimit={TEAM_MATCH_TEXT_LIMITS.description} placeholder="예: 친선 위주로 즐겁게 경기할 팀을 찾고 있어요." multiline onChange={(value) => model.form?.onFieldChange('description', value)} />
       <TeamMatchImagesField images={d} sport={model.selectedSport} onChange={(field, value) => model.form?.onFieldChange(field, value)} onUpload={model.form?.uploadImage} disabled={model.form?.submitting} />
       {edit ? (
         <>
@@ -1380,7 +1288,7 @@ function ConditionStep({ model }: { model: TeamMatchCreateViewModel }) {
 function ConditionFields({ model }: { model: TeamMatchCreateViewModel }) {
   const d = model.draft;
   const formatOptions = matchFormatOptionsForSport(model.selectedSport);
-  return <><TeamMatchLevelRangeField value={d.grade} error={model.form?.fieldErrors?.grade} onChange={(value) => model.form?.onFieldChange('grade', value)} /><PresetChipSelector label="경기방식" options={formatOptions} value={d.format} allowFreeText freeTextPlaceholder="예: 10:10, 3:3" onChange={(value) => model.form?.onFieldChange('format', value)} /><MultiPresetChipSelector label="경기 스타일" options={MATCH_STYLE_OPTIONS} values={d.style} allowFreeText freeTextPlaceholder="목록에 없으면 직접 입력해 주세요" maxItems={MATCH_STYLE_MAX_ITEMS} onChange={(value) => model.form?.onFieldChange('style', value)} /><PresetChipSelector label="유니폼 색상" options={UNIFORM_COLOR_OPTIONS} value={d.uniform} allowFreeText freeTextPlaceholder="예: 줄무늬 상의" onChange={(value) => model.form?.onFieldChange('uniform', value)} /><GenderRuleSelector value={d.gender} onChange={(value) => model.form?.onFieldChange('gender', value)} /><div className="tm-create-two-col"><CreateField label="총비용" value={`${d.cost}`} suffix="원" type="number" onChange={(value) => model.form?.onFieldChange('cost', Number(value))} /><CreateField id="field-opponentCost" error={model.form?.fieldErrors?.opponentCost} label="상대팀 부담금" value={`${d.opponentCost}`} suffix="원" type="number" description={TEAM_MATCH_COST_EXPLANATION} onChange={(value) => model.form?.onFieldChange('opponentCost', Number(value))} /></div></>;
+  return <><TeamMatchLevelRangeField value={d.grade} error={model.form?.fieldErrors?.grade} onChange={(value) => model.form?.onFieldChange('grade', value)} /><PresetChipSelector label="경기방식" options={formatOptions} value={d.format} allowFreeText freeTextPlaceholder="예: 10:10, 3:3" onChange={(value) => model.form?.onFieldChange('format', value)} /><MultiPresetChipSelector label="경기 스타일" options={MATCH_STYLE_OPTIONS} values={d.style} allowFreeText freeTextPlaceholder="목록에 없으면 직접 입력해 주세요" maxItems={MATCH_STYLE_MAX_ITEMS} onChange={(value) => model.form?.onFieldChange('style', value)} /><PresetChipSelector label="유니폼 색상" options={UNIFORM_COLOR_OPTIONS} value={d.uniform} allowFreeText freeTextPlaceholder="예: 줄무늬 상의" onChange={(value) => model.form?.onFieldChange('uniform', value)} /><GenderRuleSelector value={d.gender} onChange={(value) => model.form?.onFieldChange('gender', value)} /><div className="tm-create-two-col"><WonAmountField id="field-cost" error={model.form?.fieldErrors?.cost} label="총비용" value={d.cost} onChange={(value) => model.form?.onFieldChange('cost', value)} /><WonAmountField id="field-opponentCost" error={model.form?.fieldErrors?.opponentCost} label="상대팀 부담금" value={d.opponentCost} description={TEAM_MATCH_COST_EXPLANATION} onChange={(value) => model.form?.onFieldChange('opponentCost', value)} /></div></>;
 }
 
 // [P3] 위와 동일 원칙 — 캡션은 '장소와 시간'(단계 이름) 그대로, h1 만 질문형으로.
@@ -1436,7 +1344,19 @@ function RegionSelect({ value, regions, onChange, error }: { value: string; regi
   }, [selectedRegion?.parentName]);
 
   if (parentNames.length === 0) {
-    return <label className="tm-create-field"><div className="tm-text-label">지역</div><select id="field-regionId" className="tm-create-input tm-create-select-control" value={value} onChange={(event) => onChange?.(event.target.value)}><option value="">시/군/구 선택</option>{regions.map((region) => <option key={region.id} value={region.id}>{region.name}</option>)}</select><div className="tm-text-caption" style={{ marginTop: 8 }}>지역은 검색·추천에 쓰여요. 장소는 아래에서 검색해 골라 주세요.</div><FieldErrorText message={error} /><RequiredHint shown={!error && !value} /></label>;
+    // A <label> wrapper is inline, so .tm-create-field's margin-top is ignored; keep the block structure CreateField uses.
+    return (
+      <div className="tm-create-field">
+        <label htmlFor="field-regionId" className="tm-text-label">지역</label>
+        <select id="field-regionId" className="tm-create-input tm-create-select-control" value={value} onChange={(event) => onChange?.(event.target.value)}>
+          <option value="">시/군/구 선택</option>
+          {regions.map((region) => <option key={region.id} value={region.id}>{region.name}</option>)}
+        </select>
+        <div className="tm-text-caption" style={{ marginTop: 8 }}>지역은 검색·추천에 쓰여요. 장소는 아래에서 검색해 골라 주세요.</div>
+        <FieldErrorText message={error} />
+        <RequiredHint shown={!error && !value} />
+      </div>
+    );
   }
 
   return (

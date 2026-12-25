@@ -12,7 +12,9 @@ import {
   type ReactNode,
 } from 'react';
 import { decideBackAction, markAppInitiatedBack, suppressNextPop } from '@/lib/navigation-history';
+import { useOverlayScopeClass, withOverlayScope } from './overlay-scope';
 import { useModalA11y } from './use-modal-a11y';
+import { useScrollEdges } from './use-scroll-edges';
 
 interface BottomSheetBaseProps {
   /**
@@ -26,6 +28,8 @@ interface BottomSheetBaseProps {
    */
   open: boolean;
   pending?: boolean;
+  /** title 머리의 닫기(✕) 버튼을 그리지 않는다 — 바깥(scrim)·드래그·ESC·뒤로가기로 닫는다(팀원 모집 시트, 2026-12-19). */
+  hideClose?: boolean;
   children: ReactNode;
 }
 
@@ -85,8 +89,9 @@ const INTERACTIVE_SELECTOR = 'button, a, input, select, textarea, label, [role="
  * 없으므로 임계치 미만이면 무조건 원위치, 초과면 무조건 닫는다.
  */
 export function BottomSheet(props: BottomSheetProps) {
-  const { open, pending = false, closeHref, onClose, children, title, ariaLabel } = props;
+  const { open, pending = false, hideClose = false, closeHref, onClose, children, title, ariaLabel } = props;
   const router = useRouter();
+  const scopeClass = useOverlayScopeClass();
 
   const navigate = useCallback(
     (href: string) => {
@@ -107,12 +112,15 @@ export function BottomSheet(props: BottomSheetProps) {
   }, [closeHref, navigate, onClose, pending]);
 
   // 시트 안의 링크(칩·초기화·적용·닫기)는 push 대신 navigate 로 — 시트 항목을 쌓지 않는다.
+  // 시트 밖 다른 화면으로 나가는 링크는 `data-sheet-exit` 로 표시한다 — 가로채지 않으므로 그 링크 자체의 이동(push)이
+  // 돌고, 돌아오면 시트가 열린 그 목록이 남아 있다. replace 로 가로채면 시트 항목이 사라져 돌아올 곳을 잃는다.
   const onLinkClick = useCallback(
     (event: ReactMouseEvent<HTMLElement>) => {
       if (event.defaultPrevented || event.button !== 0) return;
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const anchor = (event.target as Element | null)?.closest?.('a');
       if (!anchor || anchor.target === '_blank' || anchor.hasAttribute('download')) return;
+      if (anchor.hasAttribute('data-sheet-exit')) return;
       const url = new URL(anchor.href, window.location.href);
       if (url.origin !== window.location.origin) return;
       event.preventDefault();
@@ -140,6 +148,20 @@ export function BottomSheet(props: BottomSheetProps) {
     pending,
     closeOnBack: Boolean(onClose), // URL 시트는 열림이 URL 항목이라 뒤로가기가 이미 닫는다.
   });
+
+  // 시트 자체가 스크롤 상자다. 내용이 고정 머리 밑으로 들어가면 표시를 달아 머리 아래 선을 그린다(globals.css).
+  const { ref: scrollEdgesRef, scrolled } = useScrollEdges<HTMLElement>();
+  const sheetRef = useCallback(
+    (node: HTMLElement | null) => {
+      dialogRef.current = node;
+      const detach = scrollEdgesRef(node);
+      return () => {
+        dialogRef.current = null; // 객체 ref 처럼 떼어 낸다 — 모달 훅이 닫힌 뒤 안쪽 여부를 이 값으로 가른다.
+        detach?.();
+      };
+    },
+    [dialogRef, scrollEdgesRef],
+  );
 
   const handlePointerDown = useCallback((event: ReactPointerEvent<HTMLElement>) => {
     if (pending) return;
@@ -190,13 +212,14 @@ export function BottomSheet(props: BottomSheetProps) {
   return (
     <>
     {closeHref !== undefined ? (
-      <Link className="tm-filter-scrim" href={closeHref} aria-label="필터 닫기" onClick={onLinkClick} />
+      <Link className={withOverlayScope('tm-filter-scrim', scopeClass)} href={closeHref} aria-label="필터 닫기" onClick={onLinkClick} />
     ) : (
-      <div className="tm-filter-scrim" aria-hidden="true" onClick={onRequestClose} />
+      <div className={withOverlayScope('tm-filter-scrim', scopeClass)} aria-hidden="true" onClick={onRequestClose} />
     )}
-    <div className="tm-filter-layer" onClickCapture={closeHref !== undefined ? onLinkClick : undefined}>
+    <div className={withOverlayScope('tm-filter-layer', scopeClass)} onClickCapture={closeHref !== undefined ? onLinkClick : undefined}>
       <section
-        ref={dialogRef}
+        ref={sheetRef}
+        data-scrolled={scrolled ? 'true' : undefined}
         className={`tm-filter-sheet tm-scrollable-drag-sheet${isDragging ? ' is-dragging' : ''}`}
         role="dialog"
         aria-modal="true"
@@ -211,11 +234,11 @@ export function BottomSheet(props: BottomSheetProps) {
         {/* title 을 넘기는 시트는 헤더를 이 컴포넌트가 그리므로 드래그 손잡이도 여기서 앞에 둔다. */}
         {title ? <div className="tm-filter-sheet-handle" aria-hidden="true" /> : null}
         {title ? (
-          <div className="tm-filter-sheet-head" style={{ marginBottom: 4 }}>
+          <div className="tm-filter-sheet-head" style={hideClose ? { marginBottom: 16, minHeight: 0 } : { marginBottom: 4 }}>
             <p id={titleId} className="tm-text-body-lg" style={{ fontWeight: 700, color: 'var(--text-strong)' }}>
               {title}
             </p>
-            <button
+            {hideClose ? null : <button
               ref={initialFocusRef}
               disabled={pending}
               type="button"
@@ -224,7 +247,7 @@ export function BottomSheet(props: BottomSheetProps) {
               className="tm-btn tm-btn-icon tm-btn-ghost"
             >
               ✕
-            </button>
+            </button>}
           </div>
         ) : null}
         {children}

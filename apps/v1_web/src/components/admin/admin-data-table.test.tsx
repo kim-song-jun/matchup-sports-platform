@@ -100,3 +100,101 @@ describe('AdminDataTable 데스크톱 표 폭', () => {
     expect(screen.getByRole('table')).not.toHaveClass('w-max');
   });
 });
+
+describe('AdminDataTable rowTone', () => {
+  // 한쪽만 두꺼운 색 띠(R-K3)는 상태를 색으로만 말한다 — 상태는 열의 글자가 맡고 행은 배경 틴트만 쓴다.
+  it.each(['active', 'danger', 'warning'] as const)('rowTone=%s 는 배경 틴트만 쓰고 한쪽 색 띠를 만들지 않는다 — 상태는 글자로 남는다', (tone) => {
+    const { container } = render(
+      <AdminDataTable<{ id: string; name: string; status: string }>
+        columns={[
+          { key: 'n', header: '이름', render: (row) => row.name },
+          { key: 's', header: '상태', render: (row) => row.status },
+        ]}
+        rows={[{ id: 'a', name: '가', status: '취소됨' }]}
+        keyExtractor={(row) => row.id}
+        rowTone={() => tone}
+      />,
+    );
+    expect(screen.getAllByText('취소됨').length).toBeGreaterThan(0);
+    for (const element of container.querySelectorAll('tr, td, li')) expect(element.className).not.toMatch(/border-l-/);
+    const expectedClass =
+      tone === 'active'
+        ? 'bg-[var(--blue50)]/45'
+        : tone === 'danger'
+          ? 'bg-[var(--red50)]/30'
+          : 'bg-[var(--tint-orange)]/45';
+    expect(container.querySelector('tbody tr')!.className).toContain(expectedClass);
+    expect(container.querySelector('li')!.className).toContain(expectedClass);
+  });
+
+  it('기본값은 stickyActions=false 라 작업 셀이 sticky 나 세로 경계선으로 분리되지 않는다', () => {
+    const { container } = render(
+      <AdminDataTable<Row>
+        columns={columns}
+        rows={rows}
+        keyExtractor={(row) => row.id}
+        renderActions={() => <button type="button">보기</button>}
+      />,
+    );
+    for (const cell of container.querySelectorAll('th, td')) {
+      expect(cell.className).not.toContain('sticky');
+      expect(cell.className).not.toContain('border-l');
+    }
+  });
+
+  it('stickyActions=true 면 작업 셀이 오른쪽에 sticky 로 고정된다', () => {
+    const { container } = render(
+      <AdminDataTable<Row>
+        columns={columns}
+        rows={rows}
+        keyExtractor={(row) => row.id}
+        stickyActions
+        renderActions={() => <button type="button">보기</button>}
+      />,
+    );
+    expect(container.querySelectorAll('th.sticky, td.sticky').length).toBeGreaterThan(0);
+  });
+
+  it('에러 상태에서는 다시 시도하기 버튼과 헤어라인 경계를 렌더한다', () => {
+    const onRetry = vi.fn();
+    const { container } = render(
+      <AdminDataTable<Row>
+        columns={columns}
+        rows={[]}
+        keyExtractor={(row) => row.id}
+        error="불러오지 못했어요."
+        onRetry={onRetry}
+      />,
+    );
+    expect(container.firstElementChild?.className).toContain('border-y');
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도하기' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AdminDataTable renderMobileCard', () => {
+  it('renderMobileCard 가 주어지면 모바일 목록에서 기본 dl 스택 대신 커스텀 카드를 렌더한다', () => {
+    render(
+      <AdminDataTable<Row>
+        columns={columns}
+        rows={rows}
+        keyExtractor={(row) => row.id}
+        renderMobileCard={(row) => <div data-testid="custom-mobile-card">{row.title} 컴팩트</div>}
+      />,
+    );
+    const list = screen.getByRole('list');
+    expect(within(list).getByTestId('custom-mobile-card')).toHaveTextContent('첫 행 컴팩트');
+    expect(list.querySelector('dl')).toBeNull();
+  });
+});
+
+describe('AdminDataTable 기본 밀도', () => {
+  it('데스크톱 머리·셀 여백은 어드민 변수에서 오고, 변수가 없는 운영자 화면에서는 예전 여백(14px·12px)으로 돌아간다', () => {
+    render(<AdminDataTable<Row> columns={columns} rows={rows} keyExtractor={(row) => row.id} />);
+    const table = screen.getByRole('table');
+    const header = within(table).getByRole('columnheader');
+    const cell = within(table).getByRole('cell');
+    expect(header).toHaveClass('px-[var(--admin-cell-px,0.875rem)]', 'py-[var(--admin-head-py,0.75rem)]');
+    expect(cell).toHaveClass('px-[var(--admin-cell-px,0.875rem)]', 'py-[var(--admin-cell-py,0.875rem)]');
+  });
+});

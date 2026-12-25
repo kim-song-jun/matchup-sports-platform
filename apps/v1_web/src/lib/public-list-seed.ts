@@ -1,8 +1,9 @@
 import type { CompetitionKind } from '@/components/v1-ui/competition-kind-segment';
 import { parseCompetitionKind } from '@/components/v1-ui/competition-kind-segment';
 import { resolveSportIdParam, statusFiltersFor } from '@/components/v1-ui/competition-filter-model';
+import { TOURNAMENT_LIST_PAGE_SIZE } from '@/lib/competition-discovery';
 import { toLevelCodes } from '@/lib/v1-levels';
-import type { CursorPage, V1Sport, V1TournamentListPage } from '@/types/api';
+import type { CursorPage, V1Sport, V1TournamentListItem, V1TournamentListPage } from '@/types/api';
 import type { V1TournamentCampaignList } from '@/types/tournament-campaign';
 
 /*
@@ -10,7 +11,13 @@ import type { V1TournamentCampaignList } from '@/types/tournament-campaign';
  * 'use client' 파일에 두면 서버 컴포넌트가 받는 것은 값이 아니라 클라이언트 참조라 여기 둔다.
  */
 
-export const TOURNAMENT_LIST_PAGE_SIZE = 20;
+/*
+ * 카드 그리드 목록의 페이지 크기는 데스크톱 열 수(2열·3열)로 모두 나누어떨어지는 값이어야 한다.
+ * 20 처럼 3으로 안 나뉘면 3열(≥1440)에서 페이지마다 마지막 줄에 빈칸이 생기고, "더 보기"로
+ * 누적하는 팀 목록은 빈칸이 0·1·2칸으로 바뀌어 보인다. 24·30 은 2·3열 모두 꽉 찬다.
+ * 대회 값은 서버 seed 경로(competitionDiscoverySeedPath)와 한 곳에서 맞추려고 competition-discovery 에 둔다.
+ */
+export { TOURNAMENT_LIST_PAGE_SIZE };
 export const EVENT_CAMPAIGN_PAGE_SIZE = 30;
 
 /** 서버가 받아 둔 대회 목록 첫 페이지와, 그것을 받은 유형. 다른 유형 화면에 쓰면 안 된다. */
@@ -19,6 +26,26 @@ export type TournamentListSeed = {
   readonly page: V1TournamentListPage;
   readonly query: string;
   readonly sports: V1Sport[];
+  /** When the API produced `page` (epoch ms). Without it the seed is only ever a placeholder. */
+  readonly fetchedAt?: number;
+};
+
+/** Page size of the client's walk over promoted tournaments (`fetchAllV1Tournaments`). */
+export const TOURNAMENT_PROMO_PAGE_SIZE = 50;
+
+/** The first request `useV1AllTournaments({ status: 'open', promo: 'list', sportId })` sends. */
+export function tournamentPromoSeedPath(sportId?: string): string {
+  const query = new URLSearchParams({ status: 'open', promo: 'list' });
+  if (sportId) query.set('sportId', sportId);
+  query.set('limit', String(TOURNAMENT_PROMO_PAGE_SIZE));
+  return `/tournaments?${query.toString()}`;
+}
+
+export type TournamentPromoSeed = {
+  readonly query: string;
+  /** Absent when the server could not read the whole promo list. */
+  readonly items?: V1TournamentListItem[];
+  readonly fetchedAt?: number;
 };
 
 export type EventCampaignSeed = V1TournamentCampaignList;
@@ -29,9 +56,12 @@ export type CursorListSeed<T> = {
   readonly sports: V1Sport[];
   /** Effective first-page request whose response is in `page`. */
   readonly query?: string;
+  /** When the API produced `page` (epoch ms). Without it the seed is only ever a placeholder. */
+  readonly fetchedAt?: number;
 };
 
-export const TEAM_LIST_PAGE_SIZE = 20;
+/** 2·3열 그리드 모두 꽉 차도록 24(위 페이지 크기 주석 참고). */
+export const TEAM_LIST_PAGE_SIZE = 24;
 
 /** 팀 목록 기본 정렬 — URL 에 sort 가 없을 때 API 로 보내는 값. */
 export const DEFAULT_TEAM_SORT = 'activity';
@@ -56,7 +86,8 @@ export const TEAM_LIST_SEED_PATH = teamListSeedPath();
 const COMMON_LIST_FILTER_PARAMS = ['sportId', 'sort', 'genderRule', 'levelCodes', 'levels', 'q', 'recruitingOnly'] as const;
 export const MATCH_LIST_FILTER_PARAMS = [...COMMON_LIST_FILTER_PARAMS, 'view', 'regionId'] as const;
 export const TEAM_MATCH_LIST_FILTER_PARAMS = [...COMMON_LIST_FILTER_PARAMS, 'view', 'kind'] as const;
-export const TEAM_LIST_FILTER_PARAMS = [...COMMON_LIST_FILTER_PARAMS, 'regionId'] as const;
+// `near` 는 "내 지역 팀 먼저"의 기준 지역이다. 사람이 고르는 필터가 아니라 이어 보기 주소가 순서를 이어 가려고 싣는 값이라 UI 에는 칩이 없다.
+export const TEAM_LIST_FILTER_PARAMS = [...COMMON_LIST_FILTER_PARAMS, 'regionId', 'near'] as const;
 /** 기본(활동 많은순)이 아닌 팀 정렬. URL 과 API 가 같은 값을 쓴다. 그 밖의 값은 기본 순서로 연다. */
 export type TeamSort = 'latest' | 'member_count' | typeof DEFAULT_TEAM_SORT;
 
@@ -73,6 +104,8 @@ export function teamListQueryFilters(params: Record<string, string | string[] | 
   genderRule?: string;
   levelCodes?: string;
   regionId?: string;
+  /** 활동 많은순에서 이 지역(시/도) 팀을 먼저 보여 준다. URL 의 `near` 에 대응한다. */
+  preferRegionId?: string;
 } {
   const filters: ReturnType<typeof teamListQueryFilters> = {};
   const sportId = firstSearchParam(params.sportId);
@@ -94,6 +127,10 @@ export function teamListQueryFilters(params: Record<string, string | string[] | 
 
   const regionId = firstSearchParam(params.regionId);
   if (regionId) filters.regionId = regionId;
+
+  // 지역 우선은 기본 정렬(활동 많은순)에서만 의미가 있고, 지역을 직접 고른 목록은 이미 그 지역뿐이라 싣지 않는다.
+  const near = firstSearchParam(params.near);
+  if (near && !regionId && filters.sort === DEFAULT_TEAM_SORT) filters.preferRegionId = near;
   return filters;
 }
 
@@ -136,6 +173,8 @@ export function teamListContinuationPath(params: Record<string, string | string[
   if (search) query.set('q', search);
   // 브라우저 주소에는 기본 정렬을 싣지 않는다 — 기본은 파라미터가 없는 상태다.
   if (filters.sort && filters.sort !== DEFAULT_TEAM_SORT) query.set('sort', filters.sort);
+  // 지역 우선으로 읽던 목록의 이어 보기는 같은 기준을 실어야 커서가 같은 순서에서 이어진다(없으면 기본 순서로 읽혀 겹치거나 빠진다).
+  if (filters.preferRegionId) query.set('near', filters.preferRegionId);
 
   query.set('cursor', cursor);
   return `/teams?${query.toString()}`;

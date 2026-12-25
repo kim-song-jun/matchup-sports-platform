@@ -2,7 +2,7 @@
 
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { useState } from 'react';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { ReasonModal } from '@/components/tournament-result-review/reason-modal';
 import { REVISION_STATE_LABELS } from '@/components/tournament-result-review/result-review-copy';
@@ -18,6 +18,7 @@ import { formatGameResultScoreWithPenalties } from '@/lib/game-result-score';
 import type { V1AdminBracketFixtureGame, V1QuickResultScore } from '@/types/api';
 import { BracketQuickResultForm } from './bracket-quick-result-form';
 import { josa } from '@/lib/korean';
+import { adminLiveBase, resultsHref } from '@/lib/tournament-live-routes';
 
 export type BracketResultActionsProps = {
   tournamentId: string;
@@ -26,7 +27,6 @@ export type BracketResultActionsProps = {
   isKnockout: boolean;
   homeLabel: string;
   awayLabel: string;
-  league?: boolean;
   canWrite: boolean;
   showToast: (message: string, variant?: 'success' | 'error') => void;
 };
@@ -40,7 +40,6 @@ export function BracketResultActions({
   isKnockout,
   homeLabel,
   awayLabel,
-  league = false,
   canWrite,
   showToast,
 }: BracketResultActionsProps) {
@@ -57,14 +56,14 @@ export function BracketResultActions({
   const latest = game.latestRevision;
   if (latest === null) return null;
 
-  const correctionsHref = `/admin/live/${encodeURIComponent(tournamentId)}/records/corrections?fixtureId=${encodeURIComponent(fixtureId)}`;
+  const resultHref = resultsHref(adminLiveBase(tournamentId), fixtureId);
   const isOfficial = latest.state === 'OFFICIAL';
-  const summary = `${REVISION_STATE_LABELS[latest.state]} · ${formatGameResultScoreWithPenalties(latest.score)}`;
+  const summary = latest.state === 'VOID' ? REVISION_STATE_LABELS.VOID : `${REVISION_STATE_LABELS[latest.state]} · ${formatGameResultScoreWithPenalties(latest.score)}`;
 
   const runCorrection = async (score: V1QuickResultScore, reason: string) => {
     const base = revisionsQuery.data?.find((candidate) => candidate.id === latest.id);
     if (base === undefined) {
-      setModalError('결과 정보를 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요.');
+      setModalError('결과 정보를 불러오는 중이에요. 잠시 후 다시 눌러 주세요.');
       return;
     }
     setBusy(true);
@@ -103,7 +102,7 @@ export function BracketResultActions({
       setStep('idle');
       showToast('점수를 고쳤어요.', 'success');
     } catch (error) {
-      setModalError(`${describeBracketCanvasError(error, '결과를 고치지 못했어요.')} 고치던 내용은 남아 있어요. 칸의 "결과 확정"이나 결과 고치기 화면에서 이어서 처리해 주세요.`);
+      setModalError(`${describeBracketCanvasError(error, '결과를 고치지 못했어요.')} 고치던 내용은 남아 있어요. 칸의 "결과 확정"이나 결과 화면에서 이어서 처리해 주세요.`);
     } finally {
       setBusy(false);
     }
@@ -113,9 +112,9 @@ export function BracketResultActions({
     setBusy(true);
     setModalError(null);
     try {
-      await voidRevision.mutateAsync({ ...(league ? { resetToScheduled: true } : {}), revisionId: latest.id, expectedVersion: game.version, reason });
+      const result = await voidRevision.mutateAsync({ revisionId: latest.id, expectedVersion: game.version, reason });
       setStep('idle');
-      showToast('결과를 무효로 처리했어요.', 'success');
+      showToast(result.replacement ? '결과를 무효로 처리하고 시작 전으로 복구했어요.' : '결과를 무효로 처리했어요.', 'success');
     } catch (error) {
       setModalError(describeBracketCanvasError(error, '결과를 무효로 처리하지 못했어요.'));
     } finally {
@@ -161,31 +160,31 @@ export function BracketResultActions({
       {game.hasLiveRecords ? (
         <>
           <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
-            라이브로 득점이 기록된 경기예요. 결과 고치기 화면에서 고쳐 주세요.
+            라이브로 득점이 기록된 경기예요. 결과 화면에서 고쳐 주세요.
           </p>
-          <Link href={correctionsHref} className="tm-btn tm-btn-sm tm-btn-outline self-start">
-            결과 고치기 화면 열기
+          <Link href={resultHref} className="inline-flex min-h-[36px] items-center justify-center self-start rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-3 py-1.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] hover:bg-[var(--surface-soft)]">
+            {isOfficial ? '결과 고치기' : '결과 화면 열기'}
           </Link>
         </>
       ) : null}
 
-      {(!game.hasLiveRecords || (league && latest.state === 'VOID')) && canWrite && step === 'idle' ? (
-        isOfficial || (league && latest.state === 'VOID') ? (
+      {(!game.hasLiveRecords || latest.state === 'VOID') && canWrite && step === 'idle' ? (
+        isOfficial || latest.state === 'VOID' ? (
           <div className="flex flex-wrap gap-2">
-            {isOfficial && <Button variant="outline" size="md" disabled={revisionsQuery.isPending} onClick={() => setStep('form')}>
+            {isOfficial ? <AdminButton variant="secondary" size="md" disabled={revisionsQuery.isPending} onClick={() => setStep('form')}>
               점수 고치기
-            </Button>}
-            <Button variant="outline" size="md" style={{ color: 'var(--red700)' }} onClick={() => { setModalError(null); setStep('void'); }}>
+            </AdminButton> : null}
+            <AdminButton variant="secondary" size="md" style={{ color: 'var(--red700)' }} onClick={() => { setModalError(null); setStep('void'); }}>
               {isOfficial ? '결과 무효' : '시작 전으로 복구'}
-            </Button>
+            </AdminButton>
           </div>
         ) : (
           <div className="flex flex-col items-start gap-2">
-            <Button variant="primary" size="md" loading={officialize.isPending} onClick={() => void confirmPending()}>
-              결과 확정
-            </Button>
-            <Link href={correctionsHref} className="tm-text-caption underline" style={{ color: 'var(--text-muted)' }}>
-              결과 고치기 화면에서 정리하기
+            <AdminButton variant="primary" size="md" disabled={officialize.isPending} onClick={() => void confirmPending()}>
+              {officialize.isPending ? '확정 중…' : '결과 확정'}
+            </AdminButton>
+            <Link href={resultHref} className="tm-text-caption underline" style={{ color: 'var(--text-muted)' }}>
+              결과 화면에서 정리하기
             </Link>
           </div>
         )
@@ -221,9 +220,10 @@ export function BracketResultActions({
       />
       <ReasonModal
         open={step === 'void'}
+        key={step === 'void' ? 'void-open' : 'void-closed'}
         title="결과를 무효로 처리할까요?"
-        message={league ? '이전 기록을 보존하고 새 예정 경기로 교체해요.' : '무효로 처리하면 이 경기의 공식 점수와 기록이 취소돼요. 사유를 남겨 주세요.'}
-        confirmationText={league ? '결과 무효' : undefined}
+        message="공식 결과와 진출 배정을 취소하고 경기를 시작 전으로 돌려요. 기록은 이력으로 남아요."
+        confirmationText="결과 무효"
         reasonLabel="무효 사유"
         confirmLabel="무효로 처리"
         tone="danger"

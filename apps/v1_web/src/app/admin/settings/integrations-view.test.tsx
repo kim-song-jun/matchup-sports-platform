@@ -10,22 +10,28 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import {
-  useV1ActivePopup,
   useV1AdminIntegrationSettings,
   useV1AdminMe,
   useV1UpdateIntegrationSettings,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-console';
+import { useV1ActivePopup } from '@/hooks/use-v1-app-shell';
 import { IntegrationsView as AdminIntegrationSettingsPage } from './integrations-view';
 
 vi.mock('@/components/auth/pending-social-signup-gate', () => ({
   PendingSocialSignupGate: ({ children }: { children: React.ReactNode }) => children,
 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
-  useV1ActivePopup: vi.fn(),
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminIntegrationSettings: vi.fn(),
   useV1AdminMe: vi.fn(),
   useV1UpdateIntegrationSettings: vi.fn(),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
+  useV1ActivePopup: vi.fn(),
+  // GlobalPopup in Providers also asks whether the privacy policy change notice is due.
+  useV1AuthMe: vi.fn(() => ({ data: undefined })),
+  useV1PrivacyNotice: vi.fn(() => ({ data: undefined })),
   // Providers 안의 ThemeProvider가 전역으로 호출한다 — 이 테스트가 <Providers>로 렌더하는 한 필요.
   useV1Settings: vi.fn(() => ({ data: undefined, isError: false, refetch: vi.fn() })),
   useV1UpdateSettings: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
@@ -75,6 +81,15 @@ describe('AdminIntegrationSettingsPage', () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('keeps the one thing an operator must do for the browser-visible JS key, without maker jargon or a key-issuing walkthrough', () => {
+    renderPage();
+
+    const consoleLink = screen.getByRole('link', { name: '카카오 콘솔' });
+    expect(consoleLink).toHaveAttribute('href', 'https://developers.kakao.com/console/app');
+    expect(consoleLink.parentElement).toHaveTextContent('JS 키는 브라우저에 보여서, 카카오 콘솔에 사용 도메인을 꼭 등록해 주세요.');
+    expect(screen.queryByText(/지오코딩|임베드/)).not.toBeInTheDocument();
   });
 
   it('shows a delete action only for a key that is actually admin-set (source: "admin")', () => {

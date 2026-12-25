@@ -38,8 +38,8 @@ describe('NextGameCard', () => {
     expect(screen.getByText('마포 주말 리그 1주차 · 망원 유수지 풋살장')).toBeInTheDocument();
     expect(screen.getByText('내 출전')).toBeInTheDocument();
     expect(screen.getByText('마포 FC · 10명 출전')).toBeInTheDocument();
-    expect(hrefOf('경기 상세')).toBe('/league-matches/league-1/fixtures/tm-1?from=%2Fhome');
-    expect(hrefOf('경기 출전 보기')).toBe('/teams/team-a/games/game-1/roster?from=%2Fhome');
+    expect(hrefOf('경기 상세')).toBe('/league-matches/league-1/fixtures/tm-1');
+    expect(hrefOf('경기 출전 보기')).toBe('/teams/team-a/games/game-1/roster');
   });
 
   it('명단에서 빠진 팀원: 칩은 없고 경기 상세·명단 보기 링크는 그대로 있다', () => {
@@ -48,7 +48,7 @@ describe('NextGameCard', () => {
     expect(screen.queryByText('내 출전')).not.toBeInTheDocument();
     expect(screen.queryByText(/빠졌|없어요/)).not.toBeInTheDocument();
     expect(hrefOf('경기 상세')).toContain('/league-matches/league-1/fixtures/tm-1');
-    expect(hrefOf('경기 출전 보기')).toBe('/teams/team-a/games/game-1/roster?from=%2Fhome');
+    expect(hrefOf('경기 출전 보기')).toBe('/teams/team-a/games/game-1/roster');
   });
 
   it('팀장·매니저: 주 버튼이 명단 확인이 되고 경기 상세가 보조로 내려간다', () => {
@@ -56,7 +56,7 @@ describe('NextGameCard', () => {
 
     const links = screen.getAllByRole('link').map((link) => link.textContent);
     expect(links).toEqual(['이번 경기 출전 관리', '경기 상세']);
-    expect(hrefOf('이번 경기 출전 관리')).toBe('/teams/team-a/games/game-1/roster?from=%2Fhome');
+    expect(hrefOf('이번 경기 출전 관리')).toBe('/teams/team-a/games/game-1/roster');
     expect(screen.getByText('마포 FC · 10명 출전 · 경기 시작 전까지 바꿀 수 있어요')).toBeInTheDocument();
   });
 
@@ -105,7 +105,7 @@ describe('NextGameCard', () => {
       render(<NextGameCard game={untimed({ participantCount: null, viewerParticipating: false })} now={NOW} />);
 
       expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['경기 상세']);
-      expect(hrefOf('경기 상세')).toBe('/tournaments/t-1/matches/tm-1?from=%2Fhome');
+      expect(hrefOf('경기 상세')).toBe('/tournaments/t-1/matches/tm-1');
     });
 
     it('팀장은 주 버튼이 출전 관리가 되고, 시작 전이라 명단을 바꿀 수 있다는 안내가 남는다', () => {
@@ -126,7 +126,7 @@ describe('NextGameCard', () => {
     render(<NextGameCard game={friendly} now={NOW} />);
 
     expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['경기 상세']);
-    expect(hrefOf('경기 상세')).toBe('/team-matches/tm-1?from=%2Fhome');
+    expect(hrefOf('경기 상세')).toBe('/team-matches/tm-1');
     expect(screen.getByText('친선')).toBeInTheDocument();
   });
 
@@ -148,6 +148,6 @@ describe('NextGameCard', () => {
     render(<NextGameCard game={tournament} now={NOW} />);
 
     expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['경기 상세']);
-    expect(hrefOf('경기 상세')).toBe('/tournaments/t-1/matches/tm-1?from=%2Fhome');
+    expect(hrefOf('경기 상세')).toBe('/tournaments/t-1/matches/tm-1');
   });
 });

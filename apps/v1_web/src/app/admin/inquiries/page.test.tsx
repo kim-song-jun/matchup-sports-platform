@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installMatchMedia } from '@/test/match-media';
 import AdminInquiriesPage from './page';
 import type { AdminListFilters, V1AdminInquiryRow } from '@/types/api';
 
@@ -9,15 +10,20 @@ const inquiriesMock = vi.fn<(filters?: AdminListFilters) => unknown>();
 let searchParamsValue = new URLSearchParams();
 
 vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => '/admin/inquiries',
   useSearchParams: () => searchParamsValue,
 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
+  useV1AdminMe: () => ({ data: undefined }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
   useV1AdminInquiries: (filters?: AdminListFilters) => inquiriesMock(filters),
   // 파기 패널은 guest-inquiry-purge-panel.test.tsx 가 다룬다 — 여기선 대상 0건(패널 숨김).
   useV1AdminGuestInquiryPurgeCandidates: () => ({ data: { retentionDays: 365, total: 0, items: [] }, isError: false }),
   useV1PurgeGuestInquiries: () => ({ mutate: vi.fn(), isPending: false }),
-  useV1AdminMe: () => ({ data: undefined }),
 }));
 
 const reportRow: V1AdminInquiryRow = {
@@ -61,13 +67,18 @@ function mockInquiriesData() {
   });
 }
 
+let media: ReturnType<typeof installMatchMedia>;
+
+// 이 파일은 768px 이상 배치 기준이다 — 폰 배치(상세 필터)는 page.mobile-filters.test.tsx.
 describe('AdminInquiriesPage — 신고 사유 필터', () => {
   beforeEach(() => {
+    media = installMatchMedia(1280);
     searchParamsValue = new URLSearchParams();
     window.history.replaceState(null, '', '/admin/inquiries');
     inquiriesMock.mockReset();
     mockInquiriesData();
   });
+  afterEach(() => media.restore());
 
   it('전체 사유 건수는 사유 미지정 신고까지 포함한 서버의 reportReasonTotal 을 쓴다', async () => {
     inquiriesMock.mockReturnValue({
@@ -131,6 +142,13 @@ describe('AdminInquiriesPage — 신고 사유 필터', () => {
     const lastCallArgs = inquiriesMock.mock.calls.at(-1)?.[0];
     expect(lastCallArgs).toMatchObject({ category: 'account' });
     expect(lastCallArgs).not.toHaveProperty('reportReason');
+  });
+
+  it('제목 아래에 「답변 상태를 관리해요」 소개 문장을 두지 않는다', () => {
+    render(<AdminInquiriesPage />);
+
+    expect(screen.getByRole('heading', { name: '문의 관리' })).toBeInTheDocument();
+    expect(screen.queryByText(/답변 상태를 관리해요/)).not.toBeInTheDocument();
   });
 
   it('신고 문의 행에는 분류 옆에 사유 라벨이 함께 보인다', () => {

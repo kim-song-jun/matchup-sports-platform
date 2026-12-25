@@ -178,7 +178,7 @@ export class AccountLinkService {
         },
       },
     });
-    if (!caller) throw new NotFoundException({ code: 'NOT_FOUND', message: 'V1 user was not found' });
+    if (!caller) throw new NotFoundException({ code: 'NOT_FOUND', message: '계정을 찾을 수 없어요.' });
     assertLinkableCaller(caller, 'social');
 
     const sameProvider = caller.authIdentities.find((existing) => existing.provider === identity.provider);

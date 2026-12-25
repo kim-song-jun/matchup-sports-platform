@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from 'react';
 import { AlertCircle, Clapperboard, ExternalLink, Film, Trash2 } from 'lucide-react';
+import { AdminButton } from '@/components/admin/admin-button';
 import { AdminEmpty } from '@/components/admin/admin-empty';
+import { AdminFilterBar } from '@/components/admin/admin-filter-bar';
 import { AdminListSkeleton } from '@/components/admin/admin-skeleton';
 import { AdminToasts, useAdminToast } from '@/components/admin/admin-toast';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
@@ -10,10 +12,10 @@ import { useTournamentOpsRole } from '@/components/tournament-ops/role-context';
 import { OpsPageHeader } from '@/components/tournament-ops/ops-page-header';
 // 등록 폼은 리그 어드민 영상 화면과 공유한다 — components/fixture-videos/ 참고.
 import { FixtureVideoAddForm } from '@/components/fixture-videos/fixture-video-add-form';
-import { useV1Tournament } from '@/hooks/use-v1-api';
+import { useOperationsTournamentDetail } from './result-public-view';
 import { formatAdminDateTime } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
-import { competitionFixtureName } from '@/lib/tournament-round-label';
+import { extractOperatorErrorMessage, extractOperatorErrorMessageUnlessGated } from '@/lib/error-message';
+import { compactFixtureName } from '@/lib/tournament-round-label';
 import {
   useCreateFixtureVideoLink,
   useDeleteFixtureVideo,
@@ -30,7 +32,7 @@ interface Props {
 }
 
 function fixtureLabel(fixture: TournamentVideoFixture): string {
-  const name = competitionFixtureName({ displayTitle: fixture.displayTitle, groupName: fixture.groupName, round: fixture.round, legNumber: fixture.legNumber });
+  const name = compactFixtureName({ displayTitle: fixture.displayTitle, groupName: fixture.groupName, round: fixture.round, legNumber: fixture.legNumber });
   const home = fixture.homeTeamName ?? '미정';
   const away = fixture.awayTeamName ?? '미정';
   // 다른 운영 화면과 같은 "N번 경기" — "4강 9경기"는 "4강의 9번째 경기"로 읽힌다(번호는 대회 전체 연번).
@@ -39,6 +41,10 @@ function fixtureLabel(fixture: TournamentVideoFixture): string {
 
 function videoTitle(video: TournamentFixtureVideo, index: number): string {
   return video.title?.trim() || `경기 영상 ${index + 1}`;
+}
+
+function isSafeHttpUrl(url: string): boolean {
+  return /^https?:\/\//i.test(url.trim());
 }
 
 // 등록 폼(AddVideoForm)은 components/fixture-videos/fixture-video-add-form.tsx 로
@@ -64,7 +70,7 @@ function FixtureVideoCard({
   const upload = useUploadFixtureVideo(tournamentId);
 
   return (
-    <li className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] px-4 py-3 flex flex-col gap-2">
+    <li className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] px-4 py-3 flex flex-col gap-2">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] break-keep">
@@ -76,15 +82,15 @@ function FixtureVideoCard({
           </p>
         </div>
         {canManage && (
-          <button
-            type="button"
+          <AdminButton
+            variant="secondary"
+            size="sm"
             onClick={() => setFormOpen((open) => !open)}
             aria-expanded={formOpen}
-            className="shrink-0 inline-flex items-center gap-2 h-[44px] px-3 rounded-xl text-sm font-semibold bg-[var(--surface-soft)] text-[var(--text-body)] hover:bg-[var(--border)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            icon={<Film size={15} aria-hidden="true" />}
           >
-            <Film size={16} aria-hidden="true" />
             {formOpen ? '닫기' : '영상 추가'}
-          </button>
+          </AdminButton>
         )}
       </div>
 
@@ -95,7 +101,7 @@ function FixtureVideoCard({
           {fixture.videos.map((video, index) => (
             <li
               key={video.id}
-              className="flex items-center gap-2 rounded-xl bg-[var(--surface-soft)] px-3 py-2"
+              className="flex items-center gap-2 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 py-2"
             >
               <span className="text-[var(--text-muted)] shrink-0" aria-hidden="true">
                 {video.source === 'upload' ? <Clapperboard size={16} /> : <ExternalLink size={16} />}
@@ -106,18 +112,31 @@ function FixtureVideoCard({
                 </span>
                 {/* 출처는 아이콘만으로 구분하지 않는다 — 텍스트를 함께 둔다. */}
                 <span className="block text-[length:var(--font-size-caption)] text-[var(--text-muted)] truncate">
-                  {video.source === 'upload' ? '업로드한 파일' : '외부 링크'} · {video.url}
+                  {video.source === 'upload' ? '업로드한 파일' : '외부 링크'} ·{' '}
+                  {isSafeHttpUrl(video.url) ? (
+                    <a
+                      href={video.url.trim()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[var(--blue700)] underline underline-offset-2 hover:text-[var(--blue800)]"
+                    >
+                      {video.url}
+                    </a>
+                  ) : (
+                    video.url
+                  )}
                 </span>
               </span>
               {canManage && (
-                <button
-                  type="button"
+                <AdminButton
+                  variant="ghost"
+                  size="sm"
                   onClick={() => onDelete(fixture, video)}
                   aria-label={`${videoTitle(video, index)} 삭제`}
-                  className="shrink-0 inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl text-[var(--text-muted)] hover:text-[var(--red700)] hover:bg-[var(--red50)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                  className="text-[var(--text-muted)] hover:text-[var(--red700)] hover:bg-[var(--red50)]"
                 >
                   <Trash2 size={16} aria-hidden="true" />
-                </button>
+                </AdminButton>
               )}
             </li>
           ))}
@@ -149,22 +168,33 @@ function FixtureVideoCard({
  * (`apps/v1_api/src/tournaments/videos/tournament-fixture-videos.service.ts`). 이 셸에 들어올 수
  * 있는 역할 중 그 권한이 없는 쪽은 지원 담당(SUPPORT_READONLY) 하나뿐이라, 그 역할에게는
  * 버튼을 감추고 이유를 적는다 — 눌러 보고 403 을 받는 버튼은 만들지 않는다.
- * 필드 담당자(FIELD_OPERATOR)는 서버에서는 담당 경기에 등록할 수 있지만 이 셸 자체에 들어올
+ * 구장 담당자(FIELD_OPERATOR)는 서버에서는 담당 경기에 등록할 수 있지만 이 셸 자체에 들어올
  * 수 없다(`_gate.tsx`) — 담당 경기 화면이 열릴 때 같은 API 를 재사용하면 된다.
  */
 export function VideosPageClient({ tournamentId }: Props) {
   const role = useTournamentOpsRole();
   /* 머리말 eyebrow 에 쓸 대회명 — 이 화면만 eyebrow 가 없어서 셸 안에서 혼자
      "어느 대회인지" 문맥이 끊겼다. 다른 네 화면과 같은 소스를 쓴다. */
-  const tournament = useV1Tournament(tournamentId);
+  const tournament = useOperationsTournamentDetail(tournamentId);
   const videos = useTournamentFixtureVideos(tournamentId);
   const remove = useDeleteFixtureVideo(tournamentId);
-  const { toasts, showToast } = useAdminToast();
+  const { toasts, showToast, dismiss } = useAdminToast();
   const { confirm, ConfirmModal } = useConfirm();
+
+  const [query, setQuery] = useState('');
+  const [onlyWithVideos, setOnlyWithVideos] = useState(false);
 
   const canManage = role === 'PLATFORM_OPS' || role === 'TOURNAMENT_DIRECTOR';
 
   const fixtures = useMemo(() => videos.data?.items ?? [], [videos.data]);
+  const filteredFixtures = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return fixtures.filter((fixture) => {
+      if (onlyWithVideos && fixture.videos.length === 0) return false;
+      if (!q) return true;
+      return fixtureLabel(fixture).toLowerCase().includes(q);
+    });
+  }, [fixtures, query, onlyWithVideos]);
   const totalVideos = useMemo(
     () => fixtures.reduce((sum, fixture) => sum + fixture.videos.length, 0),
     [fixtures],
@@ -185,7 +215,11 @@ export function VideosPageClient({ tournamentId }: Props) {
       { fixtureId: fixture.fixtureId, videoId: video.id },
       {
         onSuccess: () => showToast('영상을 삭제했어요.'),
-        onError: (error) => showToast(extractErrorMessage(error, '영상을 삭제하지 못했어요.'), 'error'),
+        onError: (error) => {
+          // 게이트 오류는 전역 안내 창이 설명하므로 토스트로 겹쳐 알리지 않는다.
+          const message = extractOperatorErrorMessageUnlessGated(error, '영상을 삭제하지 못했어요.');
+          if (message !== null) showToast(message, 'error');
+        },
       },
     );
   }
@@ -196,18 +230,12 @@ export function VideosPageClient({ tournamentId }: Props) {
     <div className="tm-content-enter flex flex-col gap-4 w-full">
       <OpsPageHeader
         tournamentTitle={tournament.data?.title}
-        title="경기 영상"
-        description={
-          <>
-            경기마다 하이라이트·중계 영상을 등록해요. 유튜브 같은 외부 링크를 붙이거나,{' '}
-            {VIDEO_UPLOAD_EXTENSION_LABEL} 파일을 {VIDEO_UPLOAD_MAX_LABEL}까지 직접 올릴 수 있어요.
-            등록한 영상은 공개 경기 기록 화면에서 바로 재생돼요.
-          </>
-        }
+        title="영상"
+        description={`외부 링크나 ${VIDEO_UPLOAD_EXTENSION_LABEL.split(', ').join('·')} 파일을 ${VIDEO_UPLOAD_MAX_LABEL}까지 올려요.`}
       />
       {!canManage && (
         <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)]" role="status">
-          지원 담당은 등록된 영상을 확인만 할 수 있어요. 등록·삭제는 대회 운영자(디렉터)나 플랫폼
+          지원 담당은 등록된 영상을 확인만 할 수 있어요. 등록·삭제는 대회 운영자나 플랫폼
           운영자에게 요청해 주세요.
         </p>
       )}
@@ -219,15 +247,11 @@ export function VideosPageClient({ tournamentId }: Props) {
           icon={<AlertCircle size={40} />}
           role="alert"
           title="영상 정보를 불러오지 못했어요"
-          description={extractErrorMessage(videos.error, '잠시 후 다시 시도해 주세요.')}
+          description={extractOperatorErrorMessage(videos.error, '잠시 후 다시 시도해 주세요.')}
           action={
-            <button
-              type="button"
-              onClick={() => void videos.refetch()}
-              className="h-[44px] px-4 rounded-xl bg-blue-500 text-white text-sm font-semibold hover:bg-blue-600 transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-            >
+            <AdminButton variant="primary" size="md" onClick={() => void videos.refetch()}>
               다시 시도
-            </button>
+            </AdminButton>
           }
         />
       ) : fixtures.length === 0 ? (
@@ -238,26 +262,49 @@ export function VideosPageClient({ tournamentId }: Props) {
         />
       ) : (
         <>
-          <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)]" role="status">
-            경기 {fixtures.length}개 · 등록된 영상 {totalVideos}개
-          </p>
-          <ul className="flex flex-col gap-2" role="list">
-            {fixtures.map((fixture) => (
-              <FixtureVideoCard
-                key={fixture.fixtureId}
-                tournamentId={tournamentId}
-                fixture={fixture}
-                canManage={canManage}
-                onToast={showToast}
-                onDelete={handleDelete}
-              />
-            ))}
-          </ul>
+          <AdminFilterBar
+            variant="plain"
+            searchLabel="경기 검색"
+            searchPlaceholder="팀명·경기 검색"
+            searchValue={query}
+            onSearchChange={setQuery}
+            rightSlot={
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)]" role="status">
+                  경기 {fixtures.length}개 · 등록된 영상 {totalVideos}개
+                </p>
+                <AdminButton
+                  variant={onlyWithVideos ? 'accent' : 'secondary'}
+                  size="sm"
+                  aria-pressed={onlyWithVideos}
+                  onClick={() => setOnlyWithVideos((prev) => !prev)}
+                >
+                  영상 있는 경기만
+                </AdminButton>
+              </div>
+            }
+          />
+          {filteredFixtures.length === 0 ? (
+            <AdminEmpty title="조건에 맞는 경기가 없어요" description="검색어나 필터를 조정해 보세요." />
+          ) : (
+            <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2" role="list">
+              {filteredFixtures.map((fixture) => (
+                <FixtureVideoCard
+                  key={fixture.fixtureId}
+                  tournamentId={tournamentId}
+                  fixture={fixture}
+                  canManage={canManage}
+                  onToast={showToast}
+                  onDelete={handleDelete}
+                />
+              ))}
+            </ul>
+          )}
         </>
       )}
 
       {ConfirmModal}
-      <AdminToasts toasts={toasts} />
+      <AdminToasts toasts={toasts} onDismiss={dismiss} />
     </div>
   );
 }

@@ -22,6 +22,7 @@
 | `GET` | `/api/v1/users/:userId/public-profile` | Optional | - | 공개 프로필 |
 | `GET` | `/api/v1/me/settings` | Required | - | 계정·알림 설정 |
 | `PATCH` | `/api/v1/me/settings` | Required | `UpdateSettingsDto` | 알림 설정 수정 |
+| `PUT` | `/api/v1/me/marketing-consent` | Required | `UpdateMarketingConsentDto` | 광고성 정보 수신 동의·철회 |
 | `PATCH` | `/api/v1/me/regions` | Required | `UpdateMyRegionsDto` | 대표 활동 지역 수정 |
 | `PATCH` | `/api/v1/me/preferences` | Required | `UpdateMyPreferencesDto` | 종목·지역 선호 전체 동기화 |
 | `POST` | `/api/v1/auth/logout` | Controller guard 없음 | - | 세션 로그아웃 응답 |
@@ -113,10 +114,34 @@ PROFILE_COMPLETION_REQUIRED`와 `details.missingFields`, `details.next.route = "
 
 ### `GET/PATCH /me/settings`
 
-- 조회 응답은 `account`, `profile`, `notifications`를 반환한다.
-- `UpdateSettingsDto.notifications`의 선택 boolean 필드: `activityEnabled`, `matchEnabled`, `teamEnabled`, `teamMatchEnabled`, `chatEnabled`, `noticeEnabled`, `marketingEnabled`.
+- 조회 응답은 `account`, `profile`, `notifications`, `marketingConsent`, `alimtalk`를 반환한다.
+  `marketingConsent`는 `{ marketingEnabled, consentedAt, source: 'signup'|'settings'|null, nextReconfirmDueAt }`다.
+  `notifications.marketingEnabled`와 `marketingConsent.marketingEnabled`는 같은 값이고, 동의 기록 없이 켜져만 있던 옛 행은 `false`다.
+- 조회 응답의 `alimtalk`는 `{ available, maskedPhone, hasPushDevice }`다(수정 응답에는 없다).
+  - `available`: 카카오 알림톡이 이 회원에게 켜져 있다(서버 설정 `SOLAPI_KAKAO_*` 가 모두 있고, alpha 허용 목록이 있으면 회원 번호가 그 안에 있다). 꺼져 있으면 나머지도 중립값(`null`·`false`)이고 DB 를 더 조회하지 않는다.
+  - `maskedPhone`: 인증된 번호를 가린 `010-****-1234`. 번호가 없거나 인증 전이거나 알림톡을 받을 수 없는 계정(정지·탈퇴 대기·삭제)이면 `null`.
+  - `hasPushDevice`: 웹 푸시 구독이나 이 환경의 회수되지 않은 앱 기기가 하나라도 있다.
+  - 화면은 세 조건(`available`, `maskedPhone` 있음, `hasPushDevice` 없음)이 모두 맞을 때만 알림 설정에 알림톡 안내를 보인다. 설정·알림 규칙은 `docs/ops/kakao-alimtalk.md`.
+- `UpdateSettingsDto.notifications`의 선택 boolean 필드: `activityEnabled`, `matchEnabled`, `teamEnabled`, `teamMatchEnabled`, `chatEnabled`, `noticeEnabled`.
+  `marketingEnabled`는 받지 않는다(400) — 아래 `PUT /me/marketing-consent`로만 바꾼다.
 - 사용자 화면의 경기·대회 스위치는 `matchEnabled`, `teamMatchEnabled`, `activityEnabled`를 함께 갱신한다.
 - 수정 응답은 `{ profile, notifications, updatedAt }`이다.
+
+### `PUT /me/marketing-consent`
+
+```json
+{ "enabled": true }
+```
+
+- 광고성 정보(앱 푸시 광고) 수신 동의·철회. active 계정만(그 밖은 `403 PERMISSION_DENIED`).
+- 바뀔 때만 `v1_marketing_consent_events`에 `granted`/`withdrawn`(source `settings`)를 남기고, 알림 설정의
+  `marketingEnabled`·`marketingConsentedAt`·`marketingConsentSource`를 같은 트랜잭션에서 맞춘다. 같은 값을 다시 보내면
+  아무것도 남기지 않는다.
+- 바뀌면 처리 결과(일시·내용)를 알림함에 남기고 푸시한다(`marketing_consent_granted`/`_withdrawn`, 알림 설정과 무관).
+- 동의하면 동의일 기준 2년마다(만료 30일 전 10:00 KST) 확인 안내가 예약된다(outbox `MARKETING_CONSENT_RECONFIRM`).
+  철회하면 예약된 안내는 실행 때 스스로 끝난다. 가입 때 동의한 약관 문서(`signup_marketing`)가 있으면 철회 때
+  그 약관 기록에 `revoked`를 덧붙인다.
+- 응답 `data`: `{ marketingEnabled, consentedAt, source, nextReconfirmDueAt, processedAt }`.
 
 ### `PATCH /me/regions`
 
@@ -162,6 +187,7 @@ PROFILE_COMPLETION_REQUIRED`와 `details.missingFields`, `details.next.route = "
 - 현재 `accountStatus=active`인 사용자만 `withdrawal_pending`으로 전이할 수 있다.
 - 서비스는 사용자 행을 `FOR UPDATE`로 잠근 뒤 최신 계정 상태와 운영자 상태를 다시 확인하고, 상태 변경·활성 멤버십/로스터 정리·웹 Push 구독 삭제·네이티브 Push 기기 revoke·`V1StatusChangeLog` 기록을 같은 트랜잭션에서 처리한다.
 - active 운영자는 이 self-service 경로로 사용자 계정을 비활성화할 수 없다. owner가 먼저 운영자 접근을 revoke해야 하며, 위반하면 `403 ADMIN_WITHDRAWAL_FORBIDDEN`이다.
+- 진행 중(`recruiting`·`closed`, 삭제되지 않은) 매치에 `active` 참여 행이 있으면 `409 WITHDRAWAL_BLOCKED_ACTIVE_MATCH`이고, 팀 관리 권한(owner·manager)이 있으면 `409 WITHDRAWAL_BLOCKED_TEAM_AUTHORITY`다. 매치 쪽이 먼저 판정된다. 호스트의 매치와 참가한 매치는 다른 목록에 나와서 매치 거절은 `details: { roles: ("host" | "participant")[] }` 를 싣는다 — 막고 있는 참여 행의 역할(중복 없이, `host` → `participant` 순). 클라이언트는 `host` 이면 만든 매치(`/my/matches/created`), `participant` 이면 신청·참여 매치(`/my/matches/joined`)로 보낸다.
 - 성공 응답은 `{ userId, accountStatus: "withdrawal_pending", requestedAt }`이다.
 - 탈퇴 요청이 성공하면 응답과 함께 `teameet_v1_session` 쿠키를 만료한다. 요청이 거부되거나 실패하면 세션 쿠키는 유지된다.
 - 서버 트랜잭션이 성공한 뒤 해당 사용자의 모든 실시간 user-room 연결을 끊는다. 탈퇴 대기 계정의 새 연결은 handshake에서 거부한다. 트랜잭션이 실패하면 기존 연결을 유지한다.
@@ -172,7 +198,7 @@ PROFILE_COMPLETION_REQUIRED`와 `details.missingFields`, `details.next.route = "
 - 관리자 최종 삭제 전에는 본인이 `POST /api/v1/auth/withdrawal/cancel`로 요청을 철회할 수 있다(로그인 자격을 확인한 거절 응답의 `details.withdrawalCancelToken`, 10분). 철회는 계정을 `active`로 돌리고 새 세션을 발급하지만, 요청 때 정리된 팀 멤버십·로스터·Push 등록은 되돌리지 않는다. 계약은 [Auth](./auth.md)의 "Taking a withdrawal back"에 있다.
 - 탈퇴 요청 후 30일(`WITHDRAWAL_GRACE_DAYS`)이 지나면 서버가 계정을 자동으로 최종 삭제한다(`WithdrawalFinalizationService`, 매시간 실행). 유예 기산 시각은 `targetType=user`, `toStatus=withdrawal_pending`인 가장 최근 `V1StatusChangeLog`이고, 철회 뒤 다시 신청하면 새 신청부터 센다. 계정 행을 `FOR UPDATE`로 잠근 뒤 상태·유예 경과를 다시 확인하므로 API 인스턴스가 여러 개여도 한 번만 삭제한다. 삭제는 운영자 삭제와 같은 코어를 쓰며 상태 로그의 `actorType=system`, `reason=withdrawal_grace_elapsed`로 남는다. 한 번에 최대 20건(`MAX_FINALIZATIONS_PER_RUN`)까지만 삭제하고 남은 기한 경과 계정 수는 보고에 담아 다음 실행으로 넘긴다. 활성 운영자 기록이 있거나, 보관·삭제되지 않은 팀(정지 포함)의 소유자·매니저이거나, 신청 기록이 없거나, 삭제 중 오류가 난 계정은 삭제하지 않고 건너뛴 뒤 운영 Slack(`WITHDRAWAL_FINALIZATION_REPORT` 아웃박스 이벤트)으로 사용자 id와 사유만 알린다. 같은 결과는 하루에 한 번만 알린다. 삭제가 커밋된 뒤 카카오 로그인 행이 있던 계정마다 카카오 연결 해제를 요청한다(`reason=withdrawal_grace_elapsed`, 삭제 전에 읽어 둔 회원번호 사용). 이 작업은 시간 작업이라 응답을 기다리지만(호출 하나는 5초로 묶인다) 결과는 삭제·건너뜀 목록·보고에 영향을 주지 않고, `KAKAO_ADMIN_KEY` 가 없으면 요청 없이 경고 로그만 남긴다. 실패는 탈퇴 신청 때와 같이 `provider_unlink_failed` 한 줄로 남지만 `reason=withdrawal_grace_elapsed:<결과>` 라서 운영자 삭제(`account_deleted:<결과>`)와 따로 센다.
 - 운영자 삭제(`DELETE /admin/users/:userId`)는 트랜잭션이 커밋된 뒤 같은 방식으로 카카오 연결 해제를 요청한다(`reason=account_deleted`). 삭제는 로그인 행의 키를 `deleted:` 값으로 바꾸므로 카카오 회원번호는 삭제 전에 읽어 두며, 관리자 응답에는 싣지 않는다. 삭제 뒤의 실패는 회원번호가 남지 않아 다시 부를 수 없다. 30일 유예 뒤 자동 삭제 시점에도 한 번 더 요청하므로, 신청 때 호출이 실패한 계정이나 키가 없던 때 신청한 계정도 삭제 시점에 다시 시도된다. 남는 한계는 두 가지다. 삭제 시점의 요청이 실패하면 회원번호가 없어 다시 부를 수 없고, 삭제 시점에도 키가 없으면 카카오 연결이 끊기지 않은 채 삭제된다.
-- 관리자 최종 삭제는 FCM/APNs 토큰과 웹 Push endpoint를 영구 제거하고, 프로필의 실명·생년월일·성별·표시 지역 및 활동 지역·선호 종목·검색 기록·인증 토큰·카카오/Apple 가입 중 임시 보관한 프로필(`draftJson`)을 삭제 또는 비식별화한다. 완료 경기·결제·분쟁·감사 기록처럼 별도 보관 근거가 있는 데이터는 해당 정책을 따른다.
+- 관리자 최종 삭제는 FCM/APNs 토큰과 웹 Push endpoint를 영구 제거하고, 프로필의 실명·생년월일·성별·표시 지역 및 활동 지역·선호 종목·검색 기록·인증 토큰·캘린더 구독·위젯 토큰(`v1_access_tokens`, 위젯 실시간 카드 푸시 토큰 포함)·카카오/Apple 가입 중 임시 보관한 프로필(`draftJson`)을 삭제 또는 비식별화한다. 이 목록은 운영자 최종 삭제와 탈퇴 유예 만료 삭제, 미완료 가입 정리가 함께 쓴다. 완료 경기·결제·분쟁·감사 기록처럼 별도 보관 근거가 있는 데이터는 해당 정책을 따른다.
 
 ## Permission / Error Rules
 

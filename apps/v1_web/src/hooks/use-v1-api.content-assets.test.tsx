@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useV1UploadAdminContentAsset } from './use-v1-api';
+import { useV1UploadAdminContentAsset } from './admin/use-v1-admin-console';
 
 describe('useV1UploadAdminContentAsset', () => {
   afterEach(() => {
@@ -14,6 +14,8 @@ describe('useV1UploadAdminContentAsset', () => {
       assetId: '123e4567-e89b-42d3-a456-426614174000',
       url: '/uploads/2026/07/123e4567-e89b-42d3-a456-426614174000.webp',
       status: 'temporary' as const,
+      width: 1080,
+      height: 1350,
     };
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

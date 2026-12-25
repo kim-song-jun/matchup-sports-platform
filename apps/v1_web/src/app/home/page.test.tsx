@@ -59,7 +59,9 @@ describe('HomePage', () => {
     expect(document.body.textContent).not.toContain(fallback.viewerName);
     expect(screen.getByText('로그인하면 매치와 팀 채팅을 이어볼 수 있어요.')).toBeInTheDocument();
     expect(screen.getAllByText('공지사항').length).toBeGreaterThan(0);
-    expect(screen.getByText('새 공지사항이 없어요.')).toBeInTheDocument();
+    // 답이 오기 전에는 「없어요」라고 단정하지 않는다.
+    expect(screen.getByText('공지사항을 가져오고 있어요…')).toBeInTheDocument();
+    expect(screen.queryByText('새 공지사항이 없어요.')).not.toBeInTheDocument();
 
     for (const match of fallback.recommendedMatches) {
       expect(screen.queryByText(match.title)).not.toBeInTheDocument();
@@ -68,6 +70,17 @@ describe('HomePage', () => {
     for (const notice of fallback.notices) {
       expect(screen.queryByText(notice.title)).not.toBeInTheDocument();
     }
+  });
+
+  it('says there are no notices only after the home answer arrived with none', () => {
+    render(
+      <Providers>
+        <HomePageView model={{ ...getHomeViewModel(), notices: [], statsLoading: false }} />
+      </Providers>,
+    );
+
+    expect(screen.getByText('새 공지사항이 없어요.')).toBeInTheDocument();
+    expect(screen.queryByText('공지사항을 가져오고 있어요…')).not.toBeInTheDocument();
   });
 
   it('anchors the unread badge to the floating chat button instead of the page corner', () => {

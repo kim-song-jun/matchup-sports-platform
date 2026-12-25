@@ -16,8 +16,10 @@ import {
 import { normalizeEmail } from '../auth/normalize-email';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import { ChatService, type ChatSystemLine } from '../chat/chat.service';
+import { MEMBERSHIP_SETTINGS_CLEARED } from '../chat/chat-participant-settings';
 import { NotificationsService, notificationPersonName } from '../notifications/notifications.service';
 import { toSportFacets, totalFromSportFacets } from '../common/pagination/list-facets';
+import { isInPreferredRegion, PREFERRED_REGION_SELECT } from '../common/region/preferred-region';
 import { PrismaService } from '../prisma/prisma.service';
 import { contactRecruitingWhere } from '../team-matches/contact-recruiting';
 import { assertCreatorProfileComplete } from '../profile/creator-profile.guard';
@@ -46,6 +48,9 @@ import {
 } from './dto/team-join-application.dto';
 import { MyTeamsQueryDto, TeamsQueryDto } from './dto/teams-query.dto';
 import { buildDissolutionInfo, loadTeamArchivedBy } from './team-dissolution';
+import { recruitmentSummary } from './team-recruitment';
+import { publicTeamWhere } from './team-public-where';
+import { placeColumnsFromFields, toPlaceView } from '../places/place-snapshot';
 import { countRecentPlayedByTeam, recentThreeMonthsSince } from '../games/public-records/team-record-public-sql';
 
 /**
@@ -70,7 +75,7 @@ const PAST_INVITATION_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 const PAST_INVITATION_LIMIT = 50;
 
 type TeamWithRelations = V1Team & {
-  sport: { id: string; name: string };
+  sport: { id: string; name: string; code: string };
   region: { id: string; name: string; parent: { name: string } | null } | null;
   profile: {
     logoUrl: string | null;
@@ -85,6 +90,12 @@ type TeamWithRelations = V1Team & {
     minSportLevel: { id: string; code: string; name: string; sortOrder: number; sportId: string } | null;
     maxSportLevel: { id: string; code: string; name: string; sortOrder: number; sportId: string } | null;
     genderRule: string | null;
+    placeName: string | null;
+    placeAddress: string | null;
+    placeLatitude: number | null;
+    placeLongitude: number | null;
+    placeProvider: string | null;
+    placeProviderId: string | null;
     memberGoalCount: number | null;
   } | null;
   memberships: Array<
@@ -98,7 +109,17 @@ type TeamWithRelations = V1Team & {
     id: string;
     profile: { nickname: string; displayName: string | null; profileImageUrl: string | null } | null;
   };
+  /** 팀원 모집 행. teamInclude 가 싣는다 — 다른 경로에서 만든 팀 객체에는 없을 수 있다. */
+  recruitment?: { positions: string[]; ageGroups: string[]; gender: string | null; message: string | null; startedAt: Date; endsAt: Date; closedAt: Date | null } | null;
 };
+
+/** Team list rows: the viewer's own membership only (see teamListInclude). */
+type TeamListRow = Omit<TeamWithRelations, 'memberships'> & {
+  memberships?: Array<Pick<V1TeamMembership, 'id' | 'userId' | 'role' | 'status'>>;
+};
+
+/** What a team-chat leave leaves to do once its transaction commits. */
+type TeamChatLeft = { line: ChatSystemLine; userId: string; readNotifications: number };
 
 /** 여러 명 초대의 항목별 결과. 'ambiguous' 는 같은 닉네임이 여럿이라 고를 수 없을 때(이메일로 다시 적게 한다). */
 export type TeamInvitationBatchResult = {
@@ -128,10 +149,10 @@ export class TeamsService {
     const withFacets = query.includeFacets === true && !query.cursor;
     const [teams, sportRows] = await Promise.all([
       query.sort === 'activity'
-        ? this.listByActivity(user, where, limit, query.cursor)
+        ? this.listByActivity(user, where, limit, query.cursor, query.preferRegionId)
         : this.prisma.v1Team.findMany({
             where,
-            include: this.teamInclude(user),
+            include: this.teamListInclude(user),
             orderBy: getTeamOrderBy(query.sort),
             take: limit + 1,
             ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
@@ -172,29 +193,64 @@ export class TeamsService {
   }
 
   /**
+   * 팀원 모집 목록(TeamRecruitmentService)이 순서를 정한 팀 id 들을 팀 목록과 같은 항목 모양으로 돌려준다. 순서는 받은 대로다.
+   * 그 사이 보관·삭제된 팀은 빠진다.
+   */
+  async listItemsInOrder(user: V1AuthUser | null, teamIds: readonly string[]) {
+    if (teamIds.length === 0) return [];
+    const rows = await this.prisma.v1Team.findMany({
+      where: { id: { in: [...teamIds] }, status: 'active', deletedAt: null },
+      include: this.teamListInclude(user),
+    });
+    const [liveTrustByTeam, recentPlayedByTeam] = await Promise.all([
+      computeRevealedTeamTrustBatch(this.prisma, rows.map((row) => row.id)),
+      countRecentPlayedByTeam(this.prisma, rows.map((row) => row.id), recentThreeMonthsSince(new Date())),
+    ]);
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return teamIds.flatMap((id) => {
+      const team = byId.get(id);
+      return team ? [this.toListItem(team, user, liveTrustByTeam.get(id), recentPlayedByTeam.get(id) ?? 0)] : [];
+    });
+  }
+
+  /** 팀별 활동량 — 취소·삭제되지 않은 팀 매치를 호스트로 올린 횟수. 모집 목록(team-recruitment.service)도 같은 기준을 쓴다. */
+  async hostedMatchCounts(where: Prisma.V1TeamWhereInput): Promise<Map<string, number>> {
+    const hosted = await this.prisma.v1TeamMatch.groupBy({
+      by: ['hostTeamId'],
+      where: { deletedAt: null, status: { not: 'cancelled' }, hostTeam: where },
+      _count: { _all: true },
+    });
+    return new Map(hosted.flatMap((row) => (row.hostTeamId ? [[row.hostTeamId, row._count._all] as const] : [])));
+  }
+
+  /**
    * 활동 많은순 — 취소·삭제되지 않은 팀 매치를 호스트로 올린 횟수. Prisma 는 관계 개수 정렬에 조건을 걸 수 없어서
-   * 조건에 맞는 팀의 순서를 먼저 정하고(횟수 → 최근 등록 → id, 커서가 흔들리지 않게 항상 같은 순서), 그 순서로 한 페이지만 읽는다.
+   * 조건에 맞는 팀의 순서를 먼저 정하고(내 지역 팀 먼저 → 횟수 → 최근 등록 → id, 커서가 흔들리지 않게 항상 같은 순서), 그 순서로 한 페이지만 읽는다.
+   * `preferRegionId` 가 있으면 그 지역(시/도면 하위 구/군 포함)의 팀이 전체 활동 순위와 무관하게 앞 무리가 되고, 두 무리 안에서는 각각 활동순이다.
    * ponytail: 조건에 맞는 팀 전체의 id 를 메모리에서 정렬한다. 팀이 수만 개를 넘으면 SQL 집계 정렬로 바꾼다.
    */
-  private async listByActivity(user: V1AuthUser | null, where: Prisma.V1TeamWhereInput, limit: number, cursor: string | undefined) {
-    const [teams, hosted] = await Promise.all([
-      this.prisma.v1Team.findMany({ where, select: { id: true, createdAt: true } }),
-      this.prisma.v1TeamMatch.groupBy({
-        by: ['hostTeamId'],
-        where: { deletedAt: null, status: { not: 'cancelled' }, hostTeam: where },
-        _count: { _all: true },
-      }),
+  private async listByActivity(
+    user: V1AuthUser | null,
+    where: Prisma.V1TeamWhereInput,
+    limit: number,
+    cursor: string | undefined,
+    preferRegionId?: string,
+  ) {
+    const [teams, counts] = await Promise.all([
+      this.prisma.v1Team.findMany({ where, select: { id: true, createdAt: true, ...PREFERRED_REGION_SELECT } }),
+      this.hostedMatchCounts(where),
     ]);
-    const counts = new Map(hosted.map((row) => [row.hostTeamId, row._count._all]));
+    // 팀의 지역은 실제로는 구/군 단위라, 시/도를 고르면 그 하위 구/군도 같은 지역이다(common/region/preferred-region.ts — 매치·대회 목록도 같은 판정).
     const ordered = teams
       .sort((a, b) =>
-        (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0)
+        Number(isInPreferredRegion(b, preferRegionId)) - Number(isInPreferredRegion(a, preferRegionId))
+        || (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0)
         || b.createdAt.getTime() - a.createdAt.getTime()
         || (a.id < b.id ? 1 : -1))
       .map((team) => team.id);
     const start = cursor ? ordered.indexOf(cursor) + 1 || ordered.length : 0;
     const pageIds = ordered.slice(start, start + limit + 1);
-    const rows = await this.prisma.v1Team.findMany({ where: { id: { in: pageIds } }, include: this.teamInclude(user) });
+    const rows = await this.prisma.v1Team.findMany({ where: { id: { in: pageIds } }, include: this.teamListInclude(user) });
     const byId = new Map(rows.map((row) => [row.id, row]));
     return pageIds.flatMap((id) => byId.get(id) ?? []);
   }
@@ -210,7 +266,18 @@ export class TeamsService {
     const viewer = dissolved ? dissolvedTeamViewer() : actualViewer;
     const archivedBy = dissolved && viewerIsOwner ? (await loadTeamArchivedBy(this.prisma, [team.id]))(team.id) : null;
     const canViewMembers = !dissolved && this.canViewMembers(team, viewer);
-    const canSendContact = dissolved ? undefined : await this.canSendContactTo(user, team, viewer);
+    // 팀 상세 상단의 '최근 3개월 N경기' — 목록 카드와 같은 함수·같은 기준(공개·공식 경기)으로 센다.
+    const [canSendContact, recentPlayedByTeam] = await Promise.all([
+      dissolved ? Promise.resolve(undefined) : this.canSendContactTo(user, team, viewer),
+      countRecentPlayedByTeam(this.prisma, [team.id], recentThreeMonthsSince(new Date())),
+    ]);
+    // 팀원 모집 띠의 "N명 지원" — 이번 모집을 시작한 뒤 들어온 가입 신청(대기·승인)의 수. 숫자만 내려가고 신청자는 드러나지 않는다.
+    const recruitment = recruitmentSummary(team.recruitment, team, new Date());
+    const applicantCount = recruitment
+      ? await this.prisma.v1TeamJoinApplication.count({
+          where: { teamId: team.id, status: { in: ['requested', 'approved'] }, createdAt: { gte: new Date(recruitment.startedAt) } },
+        })
+      : 0;
 
     return {
       id: team.id,
@@ -219,7 +286,7 @@ export class TeamsService {
       status: team.status,
       visibility: 'public',
       sportName: team.sport.name,
-      sport: { sportId: team.sport.id, name: team.sport.name },
+      sport: { sportId: team.sport.id, name: team.sport.name, code: team.sport.code },
       regionName: formatRegionDisplayName(team.region),
       region: team.region ? { regionId: team.region.id, name: team.region.name, parentName: team.region.parent?.name ?? null } : null,
       joinPolicy: team.joinPolicy,
@@ -259,6 +326,7 @@ export class TeamsService {
         joinPolicy: team.joinPolicy,
         memberGoalCount: team.profile?.memberGoalCount ?? null,
         membershipFee: team.profile?.membershipFee ?? null,
+        homePlace: team.profile ? toPlaceView(team.profile) : null,
       },
       owner: {
         userId: team.ownerUser.id,
@@ -266,6 +334,7 @@ export class TeamsService {
         profileImageUrl: team.ownerUser.profile?.profileImageUrl ?? null,
       },
       membersVisibilityEnabled: team.membersVisible,
+      recordsVisibilityEnabled: team.recordsVisible,
       canViewMembers,
       // teamInclude()의 memberships where절은 로그인 사용자의 viewer.role/joinState 계산을 위해
       // "status: active OR userId: 현재 사용자"로 본인의 비활성(탈퇴·추방) 멤버십도 함께 내려준다.
@@ -285,6 +354,11 @@ export class TeamsService {
         : [],
       memberCount: team.memberCount,
       managerCount: team.managerCount,
+      recentMatchCount: recentPlayedByTeam.get(team.id) ?? 0,
+      // 팀 상세 상단 '신생팀' 배지 — 만든 지 3개월이 안 됐는지는 화면이 이 값으로 판단한다.
+      createdAt: team.createdAt.toISOString(),
+      // 팀원 모집 띠(방문자·팀원). 모집 중이 아니면 null — 해체된 팀은 늘 null 이다.
+      recruitment: recruitment ? { ...recruitment, applicantCount } : null,
       trust: {
         trustState: team.trustScore?.trustState ?? 'none',
         score: team.trustScore?.mannerScore ? Number(team.trustScore.mannerScore) : null,
@@ -353,6 +427,7 @@ export class TeamsService {
               genderRule: dto.genderRule ?? null,
               memberGoalCount: dto.memberGoalCount ?? null,
               membershipFee: dto.membershipFee ?? null,
+              ...placeColumnsFromFields(dto),
             },
           },
         },
@@ -411,11 +486,13 @@ export class TeamsService {
     const { team, membership } = await this.getManageableTeam(user, teamId);
 
     if (team.updatedAt.toISOString() !== dto.version) {
-      throw stateConflict('Team version is stale', 'VERSION_CONFLICT');
+      throw stateConflict('다른 곳에서 팀 정보를 먼저 수정했어요. 새로고침한 뒤 다시 시도해 주세요.', 'VERSION_CONFLICT');
     }
 
     await this.validateMasterRefs(dto.sportId, dto.regionId);
     this.assertMemberGoalFitsCurrentMembers(dto.memberGoalCount, team.memberCount);
+    // 칸을 안 보낸 저장(예전 클라이언트)은 undefined 라 홈구장을 그대로 둔다.
+    const homePlace = placeColumnsFromFields(dto);
     const updated = await this.prisma.$transaction(async (tx) => {
       // 이름·종목·지역이 그대로면 묻지 않는다 — 규칙 전부터 있던 중복 팀도 다른 항목은 고칠 수 있어야 한다.
       const nameTarget = { name: dto.name, sportId: dto.sportId, regionId: dto.regionId, excludeTeamId: team.id };
@@ -429,6 +506,7 @@ export class TeamsService {
           name: dto.name,
           joinPolicy: dto.joinPolicy,
           membersVisible: dto.membersVisibilityEnabled ?? team.membersVisible,
+          recordsVisible: dto.recordsVisibilityEnabled ?? team.recordsVisible,
         },
       });
 
@@ -450,6 +528,7 @@ export class TeamsService {
           memberGoalCount: dto.memberGoalCount ?? null,
           // 예전 클라이언트가 이 칸을 모르고 저장해도 설정해 둔 회비를 지우지 않는다.
           membershipFee: dto.membershipFee,
+          ...homePlace,
         },
         create: {
           teamId: team.id,
@@ -467,8 +546,17 @@ export class TeamsService {
           genderRule: dto.genderRule ?? null,
           memberGoalCount: dto.memberGoalCount ?? null,
           membershipFee: dto.membershipFee ?? null,
+          ...homePlace,
         },
       });
+
+      // 종목이 바뀌면 구하던 포지션 코드가 새 종목에 없다 — 켜 둔 모집을 끝낸다(다시 켤 때 새 종목 포지션을 고른다).
+      if (team.sportId !== dto.sportId) {
+        await tx.v1TeamRecruitment.updateMany({
+          where: { teamId: team.id, closedAt: null },
+          data: { closedAt: new Date(), closedReason: 'sport_changed' },
+        });
+      }
 
       if (team.joinPolicy !== dto.joinPolicy) {
         await tx.v1StatusChangeLog.create({
@@ -497,6 +585,20 @@ export class TeamsService {
         });
       }
 
+      if (team.recordsVisible !== (dto.recordsVisibilityEnabled ?? team.recordsVisible)) {
+        await tx.v1StatusChangeLog.create({
+          data: {
+            targetType: 'team',
+            targetId: team.id,
+            fromStatus: team.recordsVisible ? 'records_visible' : 'records_hidden',
+            toStatus: dto.recordsVisibilityEnabled ? 'records_visible' : 'records_hidden',
+            actorType: 'user',
+            actorUserId: user.id,
+            reason: `records_visibility_changed_by_${membership.role}`,
+          },
+        });
+      }
+
       return nextTeam;
     });
 
@@ -505,6 +607,7 @@ export class TeamsService {
       updatedAt: updated.updatedAt,
       version: updated.updatedAt.toISOString(),
       membersVisibilityEnabled: updated.membersVisible,
+      recordsVisibilityEnabled: updated.recordsVisible,
       detailRoute: `/teams/${updated.id}`,
     };
   }
@@ -531,7 +634,7 @@ export class TeamsService {
     if (!this.canViewMembers(team, viewer)) {
       throw new ForbiddenException({
         code: 'MEMBERS_VISIBILITY_DISABLED',
-        message: 'Team member list is visible only to active team members',
+        message: '팀 멤버만 멤버 목록을 볼 수 있어요.',
       });
     }
 
@@ -685,6 +788,8 @@ export class TeamsService {
           activityMemo: membership.team.profile?.activityNote ?? null,
           activitySummary: formatTeamActivitySummary(membership.team.profile),
           memberGoalCount: membership.team.profile?.memberGoalCount ?? null,
+          // Raw stored value (null = never set); competition apply screens decide eligibility from it.
+          genderRule: membership.team.profile?.genderRule ?? null,
           sport: { sportId: membership.team.sport.id, name: membership.team.sport.name },
           region: membership.team.region
             ? {
@@ -735,7 +840,7 @@ export class TeamsService {
     await this.getManageableTeam(user, target.teamId);
 
     if (target.status !== 'active') {
-      throw stateConflict('Only active memberships can have a jersey number');
+      throw stateConflict('팀에 속한 멤버에게만 등번호를 정할 수 있어요.');
     }
     if (target.jerseyNumber === dto.jerseyNumber) {
       return { membershipId: target.id, teamId: target.teamId, jerseyNumber: target.jerseyNumber };
@@ -770,7 +875,7 @@ export class TeamsService {
     const actorRole = await this.getManagementActor(user, target.teamId);
 
     if (target.status !== 'active') {
-      throw stateConflict('Only active memberships can change role');
+      throw stateConflict('팀에 속한 멤버만 역할을 바꿀 수 있어요.');
     }
     if (target.role === dto.role) {
       return {
@@ -782,7 +887,7 @@ export class TeamsService {
     }
     if (dto.role === 'owner') {
       if (target.role !== 'manager') {
-        throw stateConflict('Owner can only be delegated to a manager', 'OWNER_DELEGATION_TARGET_MUST_BE_MANAGER');
+        throw stateConflict('팀장은 매니저에게만 넘길 수 있어요.', 'OWNER_DELEGATION_TARGET_MUST_BE_MANAGER');
       }
       const currentOwner = await this.prisma.v1TeamMembership.findFirst({
         where: { teamId: target.teamId, userId: user.id, role: 'owner', status: 'active' },
@@ -790,7 +895,7 @@ export class TeamsService {
       if (!currentOwner) {
         throw new ForbiddenException({
           code: 'PERMISSION_DENIED',
-          message: 'Only the current team owner can delegate ownership',
+          message: '팀장만 팀장을 넘길 수 있어요.',
         });
       }
 
@@ -802,7 +907,7 @@ export class TeamsService {
           data: { role: 'manager' },
         });
         if (ownerCheck.count !== 1) {
-          throw stateConflict('Ownership has already been transferred', 'CONCURRENT_UPDATE');
+          throw stateConflict('이미 팀장이 바뀌었어요. 새로고침해서 확인해 주세요.', 'CONCURRENT_UPDATE');
         }
         const delegatedOwner = await tx.v1TeamMembership.update({
           where: { id: target.id },
@@ -857,13 +962,13 @@ export class TeamsService {
       };
     }
     if (target.role === 'owner') {
-      throw stateConflict('Owner role cannot be changed by this API');
+      throw stateConflict('팀장의 역할은 바꿀 수 없어요.');
     }
     // manager 는 member 대상만 역할 변경 가능 (다른 manager·owner 변경은 owner 전용)
     if (actorRole === 'manager' && target.role !== 'member') {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Managers can only change member roles',
+        message: '매니저는 멤버의 역할만 바꿀 수 있어요.',
       });
     }
     if (dto.role === 'manager' && target.team.managerCount >= 5) {
@@ -983,19 +1088,19 @@ export class TeamsService {
     const actorRole = await this.getManagementActor(user, target.teamId);
 
     if (target.role === 'owner') {
-      throw stateConflict('Owner cannot be removed by this API');
+      throw stateConflict('팀장은 내보낼 수 없어요.');
     }
     // manager 는 member 대상만 추방 가능 (다른 manager·owner 추방은 owner 전용)
     if (actorRole === 'manager' && target.role !== 'member') {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Managers can only remove members',
+        message: '매니저는 멤버만 내보낼 수 있어요.',
       });
     }
     if (target.status !== 'active') {
       throw new ConflictException({
         code: 'ALREADY_PROCESSED',
-        message: 'Membership is already inactive',
+        message: '이미 팀에서 나간 멤버예요.',
       });
     }
 
@@ -1028,7 +1133,7 @@ export class TeamsService {
           reason: dto.reason ?? 'team_membership_removed',
         },
       });
-      const leftLine = await this.leaveTeamChatParticipant(
+      const leftChat = await this.leaveTeamChatParticipant(
         tx,
         target.teamId,
         target.userId,
@@ -1046,10 +1151,10 @@ export class TeamsService {
       });
       await enqueueRosterResync(tx, teamMembersTargets([target.teamId]));
 
-      return { updated, team, removedRosterCount, leftLine };
+      return { updated, team, removedRosterCount, leftChat };
     });
 
-    if (result.leftLine) void this.chat.deliverSystemLine(result.leftLine);
+    this.announceTeamChatLeft(result.leftChat);
     if (result.removedRosterCount > 0) {
       this.logger.log(
         `roster cleanup on member removal team=${target.teamId} user=${target.userId} rosters=${result.removedRosterCount}`,
@@ -1101,7 +1206,7 @@ export class TeamsService {
         data: { status: 'left', leftAt },
       });
       if (updateGuard.count !== 1) {
-        throw stateConflict('Membership has already changed', 'CONCURRENT_UPDATE');
+        throw stateConflict('그 사이 멤버 정보가 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.', 'CONCURRENT_UPDATE');
       }
       const updated = await tx.v1TeamMembership.findUniqueOrThrow({
         where: { id: membership.id },
@@ -1130,7 +1235,7 @@ export class TeamsService {
           reason,
         },
       });
-      const leftLine = await this.leaveTeamChatParticipant(tx, teamId, user.id, user.id, leftAt, reason);
+      const leftChat = await this.leaveTeamChatParticipant(tx, teamId, user.id, user.id, leftAt, reason);
 
       // 추방(removeMembership)과 같은 이유로 자진 이탈에서도 대회 명단을 비운다.
       const removedRosterCount = await removeUserFromActiveRosters(tx, user.id, {
@@ -1139,10 +1244,10 @@ export class TeamsService {
       });
       await enqueueRosterResync(tx, teamMembersTargets([teamId]));
 
-      return { updated, team: updatedTeam, removedRosterCount, leftLine };
+      return { updated, team: updatedTeam, removedRosterCount, leftChat };
     });
 
-    if (result.leftLine) void this.chat.deliverSystemLine(result.leftLine);
+    this.announceTeamChatLeft(result.leftChat);
     if (result.removedRosterCount > 0) {
       this.logger.log(
         `roster cleanup on self leave team=${teamId} user=${user.id} rosters=${result.removedRosterCount}`,
@@ -1300,13 +1405,13 @@ export class TeamsService {
     if (application.applicantUserId !== user.id) {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Only the applicant can withdraw this team join application',
+        message: '신청한 본인만 가입 신청을 철회할 수 있어요.',
       });
     }
     if (application.status !== 'requested') {
       throw new ConflictException({
         code: 'ALREADY_PROCESSED',
-        message: 'Only requested join applications can be withdrawn',
+        message: '이미 처리된 가입 신청이에요. 팀장·매니저가 먼저 승인하거나 거절했을 수 있어요.',
       });
     }
 
@@ -1353,10 +1458,10 @@ export class TeamsService {
     await this.assertManagerOrOwner(user, application.teamId);
 
     if (application.status !== 'requested') {
-      throw stateConflict('Only requested join applications can be approved');
+      throw stateConflict('이미 처리되거나 철회된 가입 신청이라 승인할 수 없어요. 새로고침해서 확인해 주세요.');
     }
     if (application.team.status !== 'active' || application.team.joinPolicy === 'closed') {
-      throw stateConflict('Team is not accepting join applications');
+      throw stateConflict('지금은 가입 신청을 받지 않는 팀이에요.');
     }
     this.assertTeamHasCapacity(application.team);
 
@@ -1474,7 +1579,7 @@ export class TeamsService {
     await this.assertManagerOrOwner(user, application.teamId);
 
     if (application.status !== 'requested') {
-      throw stateConflict('Only requested join applications can be rejected');
+      throw stateConflict('이미 처리되거나 철회된 가입 신청이라 거절할 수 없어요. 새로고침해서 확인해 주세요.');
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -1530,12 +1635,12 @@ export class TeamsService {
       select: { id: true },
     });
     if (!invitedUser) {
-      throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'User with this email was not found' });
+      throw new NotFoundException({ code: 'USER_NOT_FOUND', message: '이 이메일로 가입한 사용자를 찾지 못했어요.' });
     }
 
     const result = await this.inviteUser(user.id, team, invitedUser.id, dto.message ?? null);
     if (result.outcome === 'already_member') {
-      throw new ConflictException({ code: 'ALREADY_MEMBER', message: 'User is already an active team member' });
+      throw new ConflictException({ code: 'ALREADY_MEMBER', message: '이미 이 팀의 멤버예요.' });
     }
     return {
       invitationId: result.invitationId,
@@ -1620,10 +1725,10 @@ export class TeamsService {
       },
     });
     if (!team) {
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Team was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 팀이에요. 목록에서 다시 찾아 주세요.' });
     }
     if (team.status !== 'active') {
-      throw stateConflict('Team is not active', 'STATE_CONFLICT');
+      throw stateConflict('지금은 활동 중이 아닌 팀이에요.', 'STATE_CONFLICT');
     }
     this.assertTeamHasCapacity(team);
     return team;
@@ -1735,10 +1840,10 @@ export class TeamsService {
       select: { id: true, teamId: true, invitedUserId: true, status: true, updatedAt: true, team: { select: { name: true } } },
     });
     if (!invitation) {
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Invitation was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND', message: '삭제됐거나 볼 수 없는 초대예요.' });
     }
     if (invitation.teamId !== teamId) {
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Invitation does not belong to this team' });
+      throw new NotFoundException({ code: 'NOT_FOUND', message: '이 팀에서 보낸 초대가 아니에요.' });
     }
 
     if (invitation.status === 'cancelled') {
@@ -1746,7 +1851,7 @@ export class TeamsService {
     }
     if (invitation.status !== 'pending') {
       throw stateConflict(
-        `Invitation in status '${invitation.status}' cannot be cancelled`,
+        '이미 처리된 초대라 취소할 수 없어요.',
         'STATE_CONFLICT',
       );
     }
@@ -1890,10 +1995,10 @@ export class TeamsService {
       },
     });
     if (!invitation) {
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Invitation was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND', message: '삭제됐거나 볼 수 없는 초대예요.' });
     }
     if (invitation.invitedUserId !== user.id) {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Only the invited user can accept this invitation' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '초대받은 본인만 수락할 수 있어요.' });
     }
 
     if (invitation.status === 'accepted') {
@@ -1911,12 +2016,12 @@ export class TeamsService {
     }
     if (invitation.status !== 'pending') {
       throw stateConflict(
-        `Invitation in status '${invitation.status}' cannot be accepted`,
+        '이미 처리된 초대라 수락할 수 없어요.',
         'STATE_CONFLICT',
       );
     }
     if (invitation.team.status !== 'active') {
-      throw stateConflict('Team is not active', 'TEAM_NOT_ACTIVE');
+      throw stateConflict('지금은 활동 중이 아닌 팀이에요.', 'TEAM_NOT_ACTIVE');
     }
     this.assertTeamHasCapacity(invitation.team);
 
@@ -1930,7 +2035,7 @@ export class TeamsService {
       });
       if (acceptCount.count !== 1) {
         throw stateConflict(
-          'Invitation was cancelled or already processed before acceptance could be recorded',
+          '수락하는 사이 초대가 취소됐거나 이미 처리됐어요. 새로고침해서 확인해 주세요.',
           'STATE_CONFLICT',
         );
       }
@@ -2035,10 +2140,10 @@ export class TeamsService {
       },
     });
     if (!invitation) {
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Invitation was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND', message: '삭제됐거나 볼 수 없는 초대예요.' });
     }
     if (invitation.invitedUserId !== user.id) {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Only the invited user can decline this invitation' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '초대받은 본인만 거절할 수 있어요.' });
     }
 
     if (invitation.status === 'declined') {
@@ -2046,7 +2151,7 @@ export class TeamsService {
     }
     if (invitation.status !== 'pending') {
       throw stateConflict(
-        `Invitation in status '${invitation.status}' cannot be declined`,
+        '이미 처리된 초대라 거절할 수 없어요.',
         'STATE_CONFLICT',
       );
     }
@@ -2074,16 +2179,14 @@ export class TeamsService {
 
   private async getPublicTeam(teamId: string, user: V1AuthUser | null, options?: { includeDissolved?: boolean }) {
     const team = await this.prisma.v1Team.findFirst({
-      where: options?.includeDissolved
-        ? { id: teamId, OR: [{ status: 'active', deletedAt: null }, { status: 'archived' }] }
-        : { id: teamId, status: 'active', deletedAt: null },
+      where: { id: teamId, ...publicTeamWhere(options) },
       include: this.teamInclude(user),
     });
 
     if (!team) {
       throw new NotFoundException({
         code: 'NOT_FOUND_OR_ARCHIVED',
-        message: 'Team was not found',
+        message: '삭제됐거나 볼 수 없는 팀이에요. 목록에서 다시 찾아 주세요.',
       });
     }
 
@@ -2126,7 +2229,7 @@ export class TeamsService {
       update: {
         status: 'active',
         leftAt: null,
-        ...(existingParticipant?.status === 'left' ? { lastReadMessageId: null, visibleFromAt: null } : {}),
+        ...(existingParticipant?.status === 'left' ? { lastReadMessageId: null, visibleFromAt: null, ...MEMBERSHIP_SETTINGS_CLEARED } : {}),
       },
       create: { chatRoomId: room.id, userId, status: 'active', visibleFromAt: null },
       select: { id: true },
@@ -2158,7 +2261,11 @@ export class TeamsService {
     return { room, participant, joinedLine };
   }
 
-  /** 팀 채팅에서 내보내고 '나갔어요' 줄을 저장한다 — 커밋 뒤 반환된 줄을 deliverSystemLine 으로 알린다. */
+  /**
+   * Takes the member out of the team chat and stores the '나갔어요' line. The row change itself (pin and mute cleared, the
+   * room's unread chat notifications read, status log) is the chat's shared leave routine. After the commit, pass the
+   * result to announceTeamChatLeft.
+   */
   private async leaveTeamChatParticipant(
     tx: Prisma.TransactionClient,
     teamId: string,
@@ -2166,34 +2273,19 @@ export class TeamsService {
     actorUserId: string,
     leftAt: Date,
     reason: string,
-  ): Promise<ChatSystemLine | null> {
+  ): Promise<TeamChatLeft | null> {
     const room = await tx.v1ChatRoom.findUnique({ where: { teamId }, select: { id: true } });
     if (!room) return null;
-    const participant = await tx.v1ChatRoomParticipant.findUnique({
-      where: { chatRoomId_userId: { chatRoomId: room.id, userId } },
-      select: { id: true, status: true },
-    });
-    if (!participant || participant.status === 'left') return null;
+    const left = await this.chat.leaveParticipant(tx, { chatRoomId: room.id, userId, leftAt, actorUserId, reason });
+    if (!left) return null;
+    const line = await this.chat.recordSystemLine(tx, { chatRoomId: room.id, userId, event: 'left', at: leftAt });
+    return { line, userId, readNotifications: left.readNotifications };
+  }
 
-    await tx.v1ChatRoomParticipant.update({
-      where: { id: participant.id },
-      data: { status: 'left', leftAt },
-      select: { id: true },
-    });
-    const leftLine = await this.chat.recordSystemLine(tx, { chatRoomId: room.id, userId, event: 'left', at: leftAt });
-    await tx.v1StatusChangeLog.create({
-      data: {
-        targetType: 'chat_room_participant',
-        targetId: participant.id,
-        fromStatus: participant.status,
-        toStatus: 'left',
-        actorType: 'user',
-        actorUserId,
-        reason,
-      },
-    });
-
-    return leftLine;
+  private announceTeamChatLeft(left: TeamChatLeft | null) {
+    if (!left) return;
+    void this.chat.deliverSystemLine(left.line);
+    this.chat.announceNotificationsRead(left.userId, left.line.roomId, left.readNotifications);
   }
 
   private async getActiveTeamMembership(user: V1AuthUser, teamId: string) {
@@ -2210,7 +2302,7 @@ export class TeamsService {
     if (!team) {
       throw new NotFoundException({
         code: 'NOT_FOUND_OR_ARCHIVED',
-        message: 'Team was not found',
+        message: '삭제됐거나 볼 수 없는 팀이에요. 목록에서 다시 찾아 주세요.',
       });
     }
 
@@ -2218,7 +2310,7 @@ export class TeamsService {
     if (!membership) {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Only active team members can access this team surface',
+        message: '팀 멤버만 볼 수 있는 화면이에요.',
       });
     }
 
@@ -2249,7 +2341,7 @@ export class TeamsService {
     if (!membership) {
       throw new NotFoundException({
         code: 'NOT_FOUND',
-        message: 'Team membership was not found',
+        message: '이 팀의 멤버를 찾지 못했어요.',
       });
     }
 
@@ -2268,15 +2360,16 @@ export class TeamsService {
     if (!application) {
       throw new NotFoundException({
         code: 'NOT_FOUND',
-        message: 'Team join application was not found',
+        message: '삭제됐거나 볼 수 없는 가입 신청이에요. 새로고침해서 확인해 주세요.',
       });
     }
 
     return application;
   }
 
+  /** owner·manager 가 아니면 PERMISSION_DENIED. 통과하면 그 역할을 돌려준다(감사 기록의 행위자 역할). */
   async assertManagerOrOwner(user: V1AuthUser, teamId: string) {
-    await this.getManagementActor(user, teamId);
+    return this.getManagementActor(user, teamId);
   }
 
   // owner/manager 멤버십 단일 조회 소스 — 권한 검증 + 행위자 role 반환
@@ -2302,7 +2395,7 @@ export class TeamsService {
     if (user.accountStatus !== 'active') {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Account cannot mutate teams',
+        message: '지금 계정 상태에서는 팀을 바꿀 수 없어요.',
       });
     }
   }
@@ -2325,7 +2418,7 @@ export class TeamsService {
       select: { id: true },
     });
     if (!sport) {
-      throw validationError('sportId is invalid or inactive', 'sportId');
+      throw validationError('선택한 종목을 사용할 수 없어요. 다른 종목을 골라 주세요.', 'sportId');
     }
 
     if (regionId) {
@@ -2334,20 +2427,27 @@ export class TeamsService {
         select: { id: true },
       });
       if (!region) {
-        throw validationError('regionId must be an active city or district region', 'regionId');
+        throw validationError('선택한 지역을 사용할 수 없어요. 시·도 또는 시·군·구 단위 지역을 골라 주세요.', 'regionId');
       }
     }
   }
 
   private teamInclude(user: V1AuthUser | null) {
     return {
-      sport: { select: { id: true, name: true } },
+      // code 는 팀 상세 상단 배너의 종목 색(웹 v1-sport-accent)에 쓴다.
+      sport: { select: { id: true, name: true, code: true } },
       region: { select: { id: true, name: true, parent: { select: { name: true } } } },
       profile: {
         select: {
           logoUrl: true,
           coverImageUrl: true,
           description: true,
+          placeName: true,
+          placeAddress: true,
+          placeLatitude: true,
+          placeLongitude: true,
+          placeProvider: true,
+          placeProviderId: true,
           activityNote: true,
           activityDays: true,
           activityFrequency: true,
@@ -2386,10 +2486,21 @@ export class TeamsService {
           profile: { select: { nickname: true, displayName: true, profileImageUrl: true } },
         },
       },
+      recruitment: { select: { positions: true, ageGroups: true, gender: true, message: true, startedAt: true, endsAt: true, closedAt: true } },
     } satisfies Prisma.V1TeamInclude;
   }
 
-  private teamListWhere(query: TeamsQueryDto): Prisma.V1TeamWhereInput {
+  /** List cards only read the viewer's own membership; the detail include keeps every active member. */
+  private teamListInclude(user: V1AuthUser | null) {
+    const { memberships: _detailMemberships, ...rest } = this.teamInclude(user);
+    return {
+      ...rest,
+      memberships: user ? { where: { userId: user.id }, select: { id: true, userId: true, role: true, status: true } } : false,
+    } satisfies Prisma.V1TeamInclude;
+  }
+
+  /** 팀 목록의 조건. 모집 중 목록(team-recruitment.service)도 같은 조건을 쓴다. */
+  teamListWhere(query: Pick<TeamsQueryDto, 'sportId' | 'regionId' | 'genderRule' | 'levelCodes' | 'joinPolicy' | 'query'>): Prisma.V1TeamWhereInput {
     return {
       status: 'active',
       deletedAt: null,
@@ -2414,7 +2525,7 @@ export class TeamsService {
     };
   }
 
-  private toListItem(team: TeamWithRelations, user: V1AuthUser | null, liveTrust: RevealedTeamTrust | undefined, recentMatchCount: number) {
+  private toListItem(team: TeamListRow, user: V1AuthUser | null, liveTrust: RevealedTeamTrust | undefined, recentMatchCount: number) {
     const viewer = this.getViewer(team, user);
     return {
       id: team.id,
@@ -2444,9 +2555,13 @@ export class TeamsService {
       memberCount: team.memberCount,
       // 최근 3개월 공개·공식 경기 수(팀 전적과 같은 기준). 경기가 없으면 0 — 카드가 '0경기'를 그대로 보여 준다.
       recentMatchCount,
+      // 사이트맵 lastmod. 팀 수정은 이 행을 함께 갱신한다(수정 폼의 낙관적 락 버전과 같은 값).
+      updatedAt: team.updatedAt.toISOString(),
       trustState: liveTrust?.trustState ?? team.trustScore?.trustState ?? 'none',
       viewerRole: viewer.role,
       viewerJoinState: viewer.joinState,
+      // 팀원 모집 중이면 포지션·한 줄 소개·기간(카드의 '모집 중' 배지). 아니면 null.
+      recruitment: recruitmentSummary(team.recruitment, team, new Date()),
       owner: {
         userId: team.ownerUser.id,
         displayName: team.ownerUser.profile?.nickname ?? team.ownerUser.profile?.displayName ?? '팀장',
@@ -2455,7 +2570,7 @@ export class TeamsService {
     };
   }
 
-  private getViewer(team: TeamWithRelations, user: V1AuthUser | null) {
+  private getViewer(team: TeamListRow, user: V1AuthUser | null) {
     if (!user) {
       return {
         role: 'none',
@@ -2467,7 +2582,7 @@ export class TeamsService {
       };
     }
 
-    const membership = team.memberships.find(
+    const membership = team.memberships?.find(
       (item) => item.userId === user.id && item.status === 'active',
     );
     if (membership) {

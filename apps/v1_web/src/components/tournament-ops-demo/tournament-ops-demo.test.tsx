@@ -19,16 +19,16 @@ import { BracketNodePanel } from '@/components/admin/bracket-canvas/bracket-node
 import { OperationsBoardClient } from '@/components/tournament-live/operations-board-client';
 import { StaffClient } from '@/components/tournament-live/staff-client';
 import { TournamentOpsRoleProvider } from '@/components/tournament-ops/role-context';
-import { useV1AdminBracket, useV1AdminTournamentRegistrations } from '@/hooks/use-v1-api';
+import { useV1AdminBracket, useV1AdminTournamentRegistrations } from '@/hooks/admin/use-v1-admin-tournaments';
 import { ADMIN_DEMO_ID, ADMIN_DEMO_STORAGE_KEY, createAdminDemoState, restoreAdminDemo } from '@/lib/tournament-admin-demo';
 
-const nav = vi.hoisted(() => ({ pathname: '/tournament-ops-demo/registrations', push: vi.fn(), replace: vi.fn() }));
+const nav = vi.hoisted(() => ({ pathname: '/tournament-ops-demo/registrations', search: '', push: vi.fn(), replace: vi.fn() }));
 vi.mock('next/navigation', () => ({
   usePathname: () => nav.pathname,
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(nav.search),
   useRouter: () => ({ push: nav.push, replace: nav.replace }),
 }));
-beforeEach(() => { sessionStorage.clear(); vi.restoreAllMocks(); });
+beforeEach(() => { sessionStorage.clear(); vi.restoreAllMocks(); nav.search = ''; });
 function QueriesSettled() {
   const pending = useIsFetching();
   return <output data-testid="pending-queries">{pending}</output>;
@@ -52,12 +52,14 @@ function seedBracket() {
 }
 
 describe('실제 어드민을 사용하는 공개 대회 체험', () => {
-  it('실제 대회 정보 편집 모달로 대회명을 저장하고 공유 헤더에 반영한다', async () => {
+  it('실제 대회 정보의 기본 수정 시트로 대회명을 저장하고 공유 헤더에 반영한다', async () => {
     const user = userEvent.setup();
     const network = vi.spyOn(globalThis, 'fetch');
+    nav.pathname = '/tournament-ops-demo/info';
+    nav.search = 'edit=basic';
     render(<TournamentOpsDemo><TournamentInfoSection /></TournamentOpsDemo>);
-    await user.click(await screen.findByRole('button', { name: '대회 정보 수정' }));
-    const dialog = await screen.findByRole('dialog');
+    expect(await screen.findByRole('button', { name: '기본 수정' })).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: '기본' });
     const title = within(dialog).getByLabelText(/^대회명/);
     await user.clear(title); await user.type(title, '파트너 시연 대회');
     await user.click(within(dialog).getByRole('button', { name: '저장' }));
@@ -128,18 +130,30 @@ describe('실제 어드민을 사용하는 공개 대회 체험', () => {
   });
   it('체험 진입은 로그인 없는 공개 경로를 유지한다', () => {
     render(<TournamentOpsDemoEntry />);
-    expect(screen.getByRole('link', { name: /운영 콘솔 체험하기/ })).toHaveAttribute('href', '/field-console-demo');
+    expect(screen.getByRole('link', { name: /경기 콘솔 연습하기/ })).toHaveAttribute('href', '/field-console-demo');
   });
   it('실제 관리 셸과 11개 섹션을 샘플 경로 안에서 제공한다', async () => {
     const network = vi.spyOn(globalThis, 'fetch');
     render(<TournamentOpsDemo><TournamentOverviewSection /></TournamentOpsDemo>);
     expect(await screen.findByRole('heading', { name: 'Teameet 파트너컵 · 샘플' })).toBeInTheDocument();
     const menu = screen.getByRole('navigation', { name: '대회 관리 섹션' });
-    const links = within(menu).getAllByRole('link');
-    expect(links).toHaveLength(11);
-    for (const link of links) expect(link.getAttribute('href')).toMatch(/^\/tournament-ops-demo\//);
-    expect(within(menu).getByRole('link', { name: '신청 관리 4' })).toHaveAttribute('href', '/tournament-ops-demo/registrations');
+    const tabs = within(menu).getAllByRole('link');
+    expect(tabs).toHaveLength(5);
+    await userEvent.click(within(menu).getByRole('button', { name: /더보기/ }));
+    const more = within(await screen.findByRole('dialog', { name: '더보기' })).getAllByRole('link');
+    expect(more).toHaveLength(6);
+    for (const link of [...tabs, ...more]) expect(link.getAttribute('href')).toMatch(/^\/tournament-ops-demo\//);
+    expect(within(menu).getByRole('link', { name: '신청 4' })).toHaveAttribute('href', '/tournament-ops-demo/registrations');
     expect(network).not.toHaveBeenCalled();
+  });
+  it('체험 안내는 각각 한 줄로 이 탭에만 남는다는 것·해 볼 순서·못 하는 것과 개인정보 주의만 말한다', async () => {
+    render(<TournamentOpsDemo><TournamentOverviewSection /></TournamentOpsDemo>);
+    await screen.findByRole('heading', { name: 'Teameet 파트너컵 · 샘플' });
+
+    expect(screen.getByText('바꾼 내용은 이 탭에만 남아요.')).toBeInTheDocument();
+    expect(screen.getByText('4팀을 확정하고 토너먼트를 만든 뒤 결과를 넣어 보세요.')).toBeInTheDocument();
+    expect(screen.getByText('4팀 토너먼트만 돼요. 실제 개인정보는 넣지 마세요.')).toBeInTheDocument();
+    expect(screen.queryByText(/이전 단계형 체험/)).not.toBeInTheDocument();
   });
   it('실제 신청 관리에서 참가 확정하고 다시 열어 복원한다', async () => {
     const network = vi.spyOn(globalThis, 'fetch');

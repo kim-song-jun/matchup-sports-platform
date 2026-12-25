@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { trackEvent } from '@/lib/analytics';
 import { useShellOverrideForRoute } from '@/components/v1-ui/shell-override';
 import type { V1MyTeam, V1TournamentDetail, V1TournamentRegistration } from '@/types/api';
@@ -11,6 +11,8 @@ const tournamentApplyApiMocks = vi.hoisted(() => ({
   useV1AuthMe: vi.fn(),
   useV1Tournament: vi.fn(),
   useV1MyTeams: vi.fn(),
+  // 팀 성별은 팀 상세 응답에만 있다. 받기 전(undefined)에는 막지 않는다.
+  useV1TeamDetail: vi.fn<(teamId: string) => { data: { profile: { genderRule: string | null } } | undefined }>(),
   useV1MyRegistrations: vi.fn(),
   useV1Registration: vi.fn(),
   useV1CreateRegistration: vi.fn(),
@@ -20,6 +22,10 @@ const tournamentApplyApiMocks = vi.hoisted(() => ({
 
 vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-v1-api')>()),
+  ...tournamentApplyApiMocks,
+}));
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-v1-app-shell')>()),
   ...tournamentApplyApiMocks,
 }));
 
@@ -189,6 +195,8 @@ describe('TournamentApplyPageClient GA events', () => {
     window.sessionStorage.clear();
     searchParams = new URLSearchParams();
 
+    tournamentApplyApiMocks.useV1TeamDetail.mockReset();
+    tournamentApplyApiMocks.useV1TeamDetail.mockReturnValue({ data: undefined });
     // 기본은 본인인증을 마친 신청자 — 신청 위저드의 정상 경로.
     tournamentApplyApiMocks.useV1AuthMe.mockReturnValue({
       data: { verification: { phoneVerified: true } },
@@ -270,7 +278,7 @@ describe('TournamentApplyPageClient GA events', () => {
     const depositorInput = screen.getByLabelText('입금자명 *');
     fireEvent.change(depositorInput, { target: { value: '성수 풋살 크루' } });
 
-    const [submitButton] = screen.getAllByRole('button', { name: '신청 제출하기' });
+    const [submitButton] = screen.getAllByRole('button', { name: '신청하기' });
     fireEvent.click(submitButton);
     fireEvent.click(await screen.findByRole('button', { name: '확인하고 신청하기' }));
 
@@ -311,7 +319,7 @@ describe('TournamentApplyPageClient GA events', () => {
     fireEvent.click(await screen.findByLabelText('대회 규정 필수'));
     fireEvent.click(screen.getByLabelText('개인정보 동의 필수'));
     fireEvent.click(screen.getByLabelText('환불 정책 필수'));
-    const [submitButton] = screen.getAllByRole('button', { name: '신청 제출하기' });
+    const [submitButton] = screen.getAllByRole('button', { name: '신청하기' });
     fireEvent.click(submitButton);
     fireEvent.click(await screen.findByRole('button', { name: '확인하고 신청하기' }));
 
@@ -382,7 +390,7 @@ describe('TournamentApplyPageClient GA events', () => {
     fireEvent.click(await screen.findByLabelText('전체 동의'));
     // 무료 대회라 입금자명 입력 자체가 없다(결함 #6 수정) — 동의만 하면 제출할 수 있다.
     expect(screen.queryByLabelText('입금자명 *')).not.toBeInTheDocument();
-    const [submitButton] = screen.getAllByRole('button', { name: '신청 제출하기' });
+    const [submitButton] = screen.getAllByRole('button', { name: '신청하기' });
     fireEvent.click(submitButton);
     fireEvent.click(await screen.findByRole('button', { name: '확인하고 신청하기' }));
 
@@ -435,7 +443,7 @@ describe('TournamentApplyPageClient GA events', () => {
       fireEvent.click((await screen.findAllByRole('button', { name: /^다음 단계/ }))[0]);
       fireEvent.click(await screen.findByLabelText('전체 동의'));
       if (currentFee > 0) fireEvent.change(await screen.findByLabelText('입금자명 *'), { target: { value: '김성준' } });
-      fireEvent.click(screen.getAllByRole('button', { name: '신청 제출하기' })[0]);
+      fireEvent.click(screen.getAllByRole('button', { name: '신청하기' })[0]);
       fireEvent.click(await screen.findByRole('button', { name: '확인하고 신청하기' }));
       expect(await screen.findByText('신청했어요')).toBeInTheDocument();
     }
@@ -540,7 +548,7 @@ describe('TournamentApplyPageClient GA events', () => {
       await openAgreementsStep();
       fireEvent.click(screen.getByLabelText('전체 동의'));
       fireEvent.change(screen.getByLabelText('입금자명 *'), { target: { value: '성수 풋살 크루' } });
-      fireEvent.click(screen.getAllByRole('button', { name: '신청 제출하기' })[0]);
+      fireEvent.click(screen.getAllByRole('button', { name: '신청하기' })[0]);
       return screen.findByRole('dialog', { name: '신청 전 확인해 주세요' });
     }
 
@@ -606,8 +614,89 @@ describe('TournamentApplyPageClient GA events', () => {
     fireEvent.click(nextButton);
     fireEvent.click(await screen.findByLabelText('전체 동의'));
 
-    const [submitButton] = screen.getAllByRole('button', { name: '신청 제출하기' });
+    const [submitButton] = screen.getAllByRole('button', { name: '신청하기' });
     expect(submitButton).toBeEnabled();
+  });
+
+  describe('신청하기 버튼이 잠긴 이유', () => {
+    function useFeeTournament() {
+      tournamentApplyApiMocks.useV1Tournament.mockReturnValue({
+        data: makeTournament({ entryFee: 20000 }),
+        isLoading: false,
+        isError: false,
+        error: null,
+      });
+    }
+
+    it('무엇이 빠졌는지를 버튼 곁에 적고, 채워질 때마다 남은 것만 알린다', async () => {
+      useFeeTournament();
+      await openAgreementsStep();
+      const buttons = screen.getAllByRole('button', { name: '신청하기' });
+
+      // 모바일 하단 줄과 데스크톱 레일이 각자 같은 안내를 가진다.
+      expect(screen.getAllByText('필수 약관에 동의하고 입금자명을 적어 주세요.')).toHaveLength(2);
+
+      fireEvent.click(screen.getByLabelText('전체 동의'));
+      expect(screen.queryByText('필수 약관에 동의하고 입금자명을 적어 주세요.')).not.toBeInTheDocument();
+      expect(screen.getAllByText('입금자명을 적어 주세요.')).toHaveLength(2);
+
+      fireEvent.change(screen.getByLabelText('입금자명 *'), { target: { value: '김성준' } });
+      expect(screen.queryByText('입금자명을 적어 주세요.')).not.toBeInTheDocument();
+      for (const button of buttons) expect(button).toBeEnabled();
+    });
+
+    it('안내 문장은 버튼의 설명으로 이어지고, 이름은 눈에 보이는 글자 그대로다', async () => {
+      useFeeTournament();
+      await openAgreementsStep();
+
+      const buttons = screen.getAllByRole('button', { name: '신청하기' });
+      expect(buttons).toHaveLength(2);
+      for (const button of buttons) {
+        expect(button).toBeDisabled();
+        expect(button).toHaveAccessibleDescription('필수 약관에 동의하고 입금자명을 적어 주세요.');
+      }
+    });
+
+    it('하단 고정 줄의 실제 높이를 스크롤 영역에 알려 안내 문장이 두 줄이 되어도 본문을 가리지 않게 한다', async () => {
+      useFeeTournament();
+      const style = document.createElement('style');
+      style.textContent = '.tm-fixed-cta { position: fixed; }';
+      document.head.append(style);
+      const offsetHeight = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(144);
+      try {
+        tournamentApplyApiMocks.useV1CreateRegistration.mockReturnValue({
+          mutateAsync: vi.fn().mockResolvedValue({ id: 'registration-1', status: 'draft' }),
+          isPending: false,
+        });
+        tournamentApplyApiMocks.useV1SubmitRegistration.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+        render(<main className="tm-scroll-area"><TournamentApplyPageClient tournamentId="tournament-1" /></main>);
+        fireEvent.click((await screen.findAllByRole('button', { name: /^다음 단계/ }))[0]);
+        await screen.findByLabelText('전체 동의');
+
+        const scroll = document.querySelector<HTMLElement>('.tm-scroll-area')!;
+        expect(scroll.style.getPropertyValue('--tm-create-cta-height')).toBe('144px');
+      } finally {
+        style.remove();
+        offsetHeight.mockRestore();
+      }
+    });
+
+    it('제출 중에는 이름이 「신청 중…」으로 바뀌고 바쁨 상태를 알린다', async () => {
+      useFeeTournament();
+      tournamentApplyApiMocks.useV1CreateRegistration.mockReturnValue({
+        mutateAsync: vi.fn().mockResolvedValue({ id: 'registration-1', status: 'draft' }),
+        isPending: false,
+      });
+      tournamentApplyApiMocks.useV1SubmitRegistration.mockReturnValue({ mutateAsync: vi.fn(), isPending: true });
+      render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+      fireEvent.click((await screen.findAllByRole('button', { name: /^다음 단계/ }))[0]);
+      await screen.findByLabelText('전체 동의');
+
+      for (const button of screen.getAllByRole('button', { name: '신청 중…' })) {
+        expect(button).toBeDisabled();
+        expect(button).toHaveAttribute('aria-busy', 'true');
+      }
+    });
   });
 
   describe('입금자명 입력', () => {
@@ -637,14 +726,15 @@ describe('TournamentApplyPageClient GA events', () => {
 
       const depositorInput = await screen.findByLabelText('입금자명 *');
       expect(depositorInput).toHaveValue('');
+      expect(depositorInput).toHaveAttribute('autocomplete', 'name');
 
       fireEvent.click(await screen.findByLabelText('전체 동의'));
-      for (const button of screen.getAllByRole('button', { name: '신청 제출하기' })) {
+      for (const button of screen.getAllByRole('button', { name: '신청하기' })) {
         expect(button).toBeDisabled();
       }
 
       fireEvent.change(depositorInput, { target: { value: '김성준' } });
-      expect(screen.getAllByRole('button', { name: '신청 제출하기' })[0]).toBeEnabled();
+      expect(screen.getAllByRole('button', { name: '신청하기' })[0]).toBeEnabled();
     });
   });
 
@@ -696,7 +786,7 @@ describe('TournamentApplyPageClient GA events', () => {
 
       fireEvent.click(await screen.findByLabelText('전체 동의'));
       fireEvent.change(screen.getByLabelText('입금자명 *'), { target: { value: '성수 풋살 크루' } });
-      fireEvent.click(screen.getAllByRole('button', { name: '신청 제출하기' })[0]);
+      fireEvent.click(screen.getAllByRole('button', { name: '신청하기' })[0]);
       fireEvent.click(await screen.findByRole('button', { name: '확인하고 신청하기' }));
 
       // 취소된 신청 id로 submit하면 서버가 409(REGISTRATION_NOT_DRAFT)로 막는다.
@@ -960,8 +1050,8 @@ describe('TournamentApplyPageClient GA events', () => {
     });
   });
 
-  describe('"대회 상세로 돌아가기" CTA는 받은 from 을 잇는다', () => {
-    it('대회 정보를 못 불러왔을 때의 CTA가 받은 from 을 싣는다', async () => {
+  describe('"대회 상세로 돌아가기" CTA는 상세 경로만 쓴다', () => {
+    it('대회 정보를 못 불러왔을 때의 CTA는 주소에 옛 from 이 남아 있어도 상세 경로만 쓴다', async () => {
       searchParams = new URLSearchParams({ from: '/home' });
       tournamentApplyApiMocks.useV1Tournament.mockReturnValue({
         data: undefined,
@@ -974,13 +1064,10 @@ describe('TournamentApplyPageClient GA events', () => {
       render(<TournamentApplyPageClient tournamentId="tournament-1" />);
 
       const cta = await screen.findByRole('link', { name: '대회 상세로 돌아가기' });
-      expect(cta).toHaveAttribute(
-        'href',
-        `/tournaments/tournament-1?from=${encodeURIComponent('/home')}`,
-      );
+      expect(cta).toHaveAttribute('href', '/tournaments/tournament-1');
     });
 
-    it('본인인증 게이트의 CTA도 받은 from 을 싣는다', async () => {
+    it('본인인증 게이트의 CTA도 상세 경로만 쓴다', async () => {
       searchParams = new URLSearchParams({ from: '/home' });
       tournamentApplyApiMocks.useV1AuthMe.mockReturnValue({
         data: { verification: { phoneVerified: false } },
@@ -991,13 +1078,10 @@ describe('TournamentApplyPageClient GA events', () => {
       render(<TournamentApplyPageClient tournamentId="tournament-1" />);
 
       const cta = await screen.findByRole('link', { name: '대회 상세로 돌아가기' });
-      expect(cta).toHaveAttribute(
-        'href',
-        `/tournaments/tournament-1?from=${encodeURIComponent('/home')}`,
-      );
+      expect(cta).toHaveAttribute('href', '/tournaments/tournament-1');
     });
 
-    it('대조군: from 없이 신청을 받지 않는 대회에 들어오면 CTA는 상세 경로만 쓴다', async () => {
+    it('신청을 받지 않는 대회에 들어오면 CTA는 상세 경로만 쓴다', async () => {
       tournamentApplyApiMocks.useV1Tournament.mockReturnValue({
         data: makeTournament({ status: 'in_progress' }),
         isLoading: false,
@@ -1027,7 +1111,7 @@ describe('TournamentApplyPageClient GA events', () => {
       render(<TournamentApplyPageClient tournamentId="tournament-1" />);
 
       const cta = await screen.findByRole('link', { name: '리그 상세로 돌아가기' });
-      expect(cta).toHaveAttribute('href', `/tournaments/tournament-1?from=${encodeURIComponent('/home')}`);
+      expect(cta).toHaveAttribute('href', '/tournaments/tournament-1');
       expect(screen.queryByText(/대회 상세로 돌아가기/)).not.toBeInTheDocument();
     });
 
@@ -1179,6 +1263,459 @@ describe('TournamentApplyPageClient GA events', () => {
     });
   });
 
+  // 서버는 팀 성별이 비었거나 부문과 맞지 않으면 신청 생성을 거절한다 — 누르기 전에 이유와 팀 설정 길을 보인다.
+  describe('팀 성별 사전 안내', () => {
+    const TEAM_GENDER: Record<string, string | null> = {};
+
+    beforeEach(() => {
+      for (const key of Object.keys(TEAM_GENDER)) delete TEAM_GENDER[key];
+      tournamentApplyApiMocks.useV1TeamDetail.mockImplementation((teamId: string) => ({
+        data: teamId in TEAM_GENDER ? { profile: { genderRule: TEAM_GENDER[teamId] } } : undefined,
+      }));
+    });
+
+    function arrange(genderCategory: V1TournamentDetail['genderCategory'], kind: V1TournamentDetail['kind'] = 'regular_tournament') {
+      tournamentApplyApiMocks.useV1Tournament.mockReturnValue({
+        data: makeTournament({ genderCategory, kind }),
+        isLoading: false,
+        isError: false,
+        error: null,
+      });
+      const create = vi.fn().mockResolvedValue({ id: 'registration-1', status: 'draft' });
+      tournamentApplyApiMocks.useV1CreateRegistration.mockReturnValue({ mutateAsync: create, isPending: false });
+      tournamentApplyApiMocks.useV1SubmitRegistration.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+      return create;
+    }
+
+    it('성별을 정하지 않은 팀은 이유와 팀 설정 바로가기를 보이고 다음 버튼을 막는다 — 구분 없는 대회도 마찬가지', async () => {
+      TEAM_GENDER['team-1'] = null;
+      const create = arrange('mixed');
+
+      render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+      expect(await screen.findByText('팀 성별을 먼저 정해 주세요')).toBeInTheDocument();
+      expect(screen.getByText('팀 설정에서 성별을 정하면 대회에 신청할 수 있어요.')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: '팀 설정에서 성별 정하기' })).toHaveAttribute('href', '/teams/team-1/edit');
+      const nextButtons = screen.getAllByRole('button', { name: /^다음 단계/ });
+      expect(nextButtons.length).toBeGreaterThan(0);
+      for (const button of nextButtons) {
+        expect(button).toBeDisabled();
+        // 막힌 이유가 버튼의 설명으로 이어진다 — 이유 문장이 목록 아래 화면 밖에 있어도 보조기기는 버튼에서 이유를 듣는다.
+        expect(button).toHaveAccessibleDescription(/팀 성별을 먼저 정해 주세요/);
+        fireEvent.click(button);
+      }
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('부문과 맞지 않는 팀은 서버와 같은 이유를 말하고 막는다 — 리그는 리그라고 부른다', async () => {
+      TEAM_GENDER['team-1'] = '남';
+      arrange('female', 'regular_league');
+
+      render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+      expect(await screen.findByText('여성부 리그에는 남성팀이 신청할 수 없어요.')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: '팀 설정에서 성별 정하기' })).toBeInTheDocument();
+      for (const button of screen.getAllByRole('button', { name: /^다음 단계/ })) expect(button).toBeDisabled();
+    });
+
+    it('부문에 맞는 팀과 팀 정보를 아직 못 받은 팀은 안내 없이 신청을 시작할 수 있다', async () => {
+      TEAM_GENDER['team-1'] = '여';
+      const create = arrange('female');
+
+      const view = render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+      const [nextButton] = await screen.findAllByRole('button', { name: /^다음 단계/ });
+      expect(nextButton).toBeEnabled();
+      expect(screen.queryByText('팀 성별을 먼저 정해 주세요')).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: '팀 설정에서 성별 정하기' })).not.toBeInTheDocument();
+      fireEvent.click(nextButton);
+      await waitFor(() => expect(create).toHaveBeenCalledWith({ teamId: 'team-1' }));
+      view.unmount();
+
+      delete TEAM_GENDER['team-1'];
+      arrange('female');
+      render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+      const [loadingNext] = await screen.findAllByRole('button', { name: /^다음 단계/ });
+      expect(loadingNext).toBeEnabled();
+      expect(screen.queryByText('팀 성별을 먼저 정해 주세요')).not.toBeInTheDocument();
+    });
+
+    it('팀을 바꾸면 고른 팀의 성별로 다시 판정한다', async () => {
+      TEAM_GENDER['team-1'] = null;
+      TEAM_GENDER['team-2'] = '성별 무관';
+      arrange('mixed');
+      tournamentApplyApiMocks.useV1MyTeams.mockReturnValue({
+        data: { items: [makeTeam(), makeTeam({ teamId: 'team-2', membershipId: 'membership-2', name: '성수 2군' })] },
+        isLoading: false,
+      });
+
+      render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+      expect(await screen.findByText('팀 성별을 먼저 정해 주세요')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('radio', { name: /성수 2군/ }));
+
+      expect(screen.queryByText('팀 성별을 먼저 정해 주세요')).not.toBeInTheDocument();
+      for (const button of screen.getAllByRole('button', { name: /^다음 단계/ })) expect(button).toBeEnabled();
+    });
+
+    describe('처음 골라 두는 팀은 신청할 수 있는 팀이다', () => {
+      const teams = (...genders: Array<string | null | undefined>) => ({
+        data: {
+          items: genders.map((genderRule, index) => makeTeam({
+            teamId: `team-${index + 1}`,
+            membershipId: `membership-${index + 1}`,
+            name: `성수 ${index + 1}군`,
+            ...(genderRule === undefined ? {} : { genderRule }),
+          })),
+        },
+        isLoading: false,
+      });
+      const checkedTeam = () => screen.queryByRole('radio', { checked: true });
+
+      it('성별을 정하지 않은 앞 팀을 건너뛰고 신청할 수 있는 팀을 고른다 — 12팀 목록에서도 막힌 채로 시작하지 않는다', async () => {
+        TEAM_GENDER['team-1'] = null;
+        TEAM_GENDER['team-12'] = '성별 무관';
+        arrange('mixed');
+        tournamentApplyApiMocks.useV1MyTeams.mockReturnValue(teams(null, ...Array.from({ length: 10 }, () => null), '성별 무관'));
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        await waitFor(() => expect(checkedTeam()).toHaveAccessibleName(/성수 12군/));
+        expect(screen.queryByText('팀 성별을 먼저 정해 주세요')).not.toBeInTheDocument();
+        for (const button of screen.getAllByRole('button', { name: /^다음 단계/ })) expect(button).toBeEnabled();
+      });
+
+      it('부문과 맞지 않는 팀도 건너뛴다', async () => {
+        TEAM_GENDER['team-2'] = '여';
+        arrange('female');
+        tournamentApplyApiMocks.useV1MyTeams.mockReturnValue(teams('남', '여'));
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        await waitFor(() => expect(checkedTeam()).toHaveAccessibleName(/성수 2군/));
+      });
+
+      it('팀 목록 응답에 성별 칸이 없던 때(예전 캐시)는 막지 않고 첫 팀을 고른다', async () => {
+        arrange('mixed');
+        tournamentApplyApiMocks.useV1MyTeams.mockReturnValue(teams(undefined, undefined));
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        await waitFor(() => expect(checkedTeam()).toHaveAccessibleName(/성수 1군/));
+      });
+
+      it('모든 팀이 막혀 있으면 아무것도 고르지 않고, 이유를 목록 맨 위에 보이며 다음 버튼의 설명으로 잇는다', async () => {
+        TEAM_GENDER['team-1'] = null;
+        TEAM_GENDER['team-2'] = null;
+        const create = arrange('mixed');
+        tournamentApplyApiMocks.useV1MyTeams.mockReturnValue(teams(null, null));
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        expect(await screen.findByText('신청할 수 있는 팀이 없어요')).toBeVisible();
+        expect(checkedTeam()).toBeNull();
+        const list = screen.getByRole('radiogroup');
+        // 이유는 목록 아래가 아니라 위에 있다 — 긴 목록에서도 첫 화면에 보인다.
+        expect(screen.getByText('신청할 수 있는 팀이 없어요').compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        for (const button of screen.getAllByRole('button', { name: /^다음 단계/ })) {
+          expect(button).toBeDisabled();
+          expect(button).toHaveAccessibleDescription(/신청할 수 있는 팀이 없어요/);
+          fireEvent.click(button);
+        }
+        expect(create).not.toHaveBeenCalled();
+      });
+
+      it('팀이 하나뿐이고 막혀 있으면 그 팀의 이유와 팀 설정 바로가기를 곧장 보인다', async () => {
+        TEAM_GENDER['team-1'] = null;
+        arrange('mixed');
+        tournamentApplyApiMocks.useV1MyTeams.mockReturnValue(teams(null));
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        expect(await screen.findByText('팀 성별을 먼저 정해 주세요')).toBeVisible();
+        expect(screen.getByRole('link', { name: '팀 설정에서 성별 정하기' })).toHaveAttribute('href', '/teams/team-1/edit');
+        expect(checkedTeam()).toBeNull();
+        for (const button of screen.getAllByRole('button', { name: /^다음 단계/ })) {
+          expect(button).toBeDisabled();
+          expect(button).toHaveAccessibleDescription(/팀 성별을 먼저 정해 주세요/);
+        }
+      });
+
+      it('막힌 팀을 직접 누르면 그 팀 카드 바로 아래에 이유와 설정 길이 나오고 맨 위 안내는 거둔다', async () => {
+        TEAM_GENDER['team-1'] = null;
+        TEAM_GENDER['team-2'] = null;
+        arrange('mixed');
+        tournamentApplyApiMocks.useV1MyTeams.mockReturnValue(teams(null, null));
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+        fireEvent.click(await screen.findByRole('radio', { name: /성수 2군/ }));
+
+        const reason = await screen.findByText('팀 성별을 먼저 정해 주세요');
+        expect(screen.queryByText('신청할 수 있는 팀이 없어요')).not.toBeInTheDocument();
+        // 목록 맨 아래가 아니라 고른 카드 바로 다음 칸이다 — 목록이 길어도 누른 자리에서 이유가 보인다.
+        const selectedCard = screen.getByRole('radio', { name: /성수 2군/ });
+        expect(selectedCard.nextElementSibling).toContainElement(reason);
+        expect(screen.getByRole('link', { name: '팀 설정에서 성별 정하기' })).toHaveAttribute('href', '/teams/team-2/edit');
+        for (const button of screen.getAllByRole('button', { name: /^다음 단계/ })) {
+          expect(button).toHaveAccessibleDescription(/팀 성별을 먼저 정해 주세요/);
+        }
+      });
+
+      it('대조군 — 막히지 않은 팀을 고르면 설명도 안내도 없다', async () => {
+        TEAM_GENDER['team-1'] = '성별 무관';
+        arrange('mixed');
+        tournamentApplyApiMocks.useV1MyTeams.mockReturnValue(teams('성별 무관'));
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        await waitFor(() => expect(checkedTeam()).toHaveAccessibleName(/성수 1군/));
+        for (const button of screen.getAllByRole('button', { name: /^다음 단계/ })) {
+          expect(button).toBeEnabled();
+          expect(button).not.toHaveAttribute('aria-describedby');
+        }
+      });
+    });
+
+    describe('고른 팀이 긴 목록의 아래쪽이어도 맨 위에서 어느 팀인지 보인다', () => {
+      /** `eligible` 에 든 번호의 팀만 성별이 정해져 있다 — 나머지는 막혀 있어 자동 선택이 건너뛴다. */
+      const longList = (count: number, eligible: number[]) => {
+        for (let n = 1; n <= count; n += 1) TEAM_GENDER[`team-${n}`] = eligible.includes(n) ? '성별 무관' : null;
+        tournamentApplyApiMocks.useV1MyTeams.mockReturnValue({
+          data: {
+            items: Array.from({ length: count }, (_, index) => makeTeam({
+              teamId: `team-${index + 1}`,
+              membershipId: `membership-${index + 1}`,
+              name: `성수 ${index + 1}군`,
+              genderRule: eligible.includes(index + 1) ? '성별 무관' : null,
+            })),
+          },
+          isLoading: false,
+        });
+      };
+      const summary = () => screen.queryByText(/선택한 팀:/);
+      const scrollIntoView = vi.fn();
+      const originalMatchMedia = window.matchMedia;
+
+      beforeEach(() => {
+        scrollIntoView.mockReset();
+        Element.prototype.scrollIntoView = scrollIntoView;
+      });
+
+      afterEach(() => {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+        window.matchMedia = originalMatchMedia;
+      });
+
+      it('12팀 중 12번째가 자동으로 골라져도 목록 위에 「선택한 팀: 이름」이 있고, 모바일·태블릿에서만 보인다', async () => {
+        arrange('mixed');
+        longList(12, [12]);
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        await waitFor(() => expect(screen.getByRole('radio', { checked: true })).toHaveAccessibleName(/성수 12군/));
+        const line = summary();
+        expect(line).toHaveTextContent('선택한 팀: 성수 12군');
+        // 목록 뒤가 아니라 앞에 있어야 첫 화면에서 보인다.
+        expect(line!.compareDocumentPosition(screen.getByRole('radiogroup')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        // 데스크톱에는 신청 요약 레일이 같은 말을 이미 한다.
+        expect(line!.closest('.tm-hide-desktop')).not.toBeNull();
+      });
+
+      it('「바꾸기」는 고른 카드로 스크롤하고 그 카드에 포커스를 둔다', async () => {
+        arrange('mixed');
+        longList(12, [12]);
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+        await waitFor(() => expect(summary()).toBeInTheDocument());
+
+        const button = screen.getByRole('button', { name: '선택한 팀 성수 12군 바꾸기' });
+        expect(button).toHaveTextContent('바꾸기');
+        fireEvent.click(button);
+
+        const checked = screen.getByRole('radio', { checked: true });
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+        expect(scrollIntoView.mock.contexts[0]).toBe(checked);
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' });
+        expect(checked).toHaveFocus();
+      });
+
+      it('움직임 줄이기 설정이면 부드럽게 스크롤하지 않는다', async () => {
+        window.matchMedia = vi.fn().mockReturnValue({ matches: true }) as unknown as typeof window.matchMedia;
+        arrange('mixed');
+        longList(12, [12]);
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+        await waitFor(() => expect(summary()).toBeInTheDocument());
+
+        fireEvent.click(screen.getByRole('button', { name: /바꾸기$/ }));
+
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' });
+      });
+
+      it('다른 팀을 고르면 같은 줄이 새 이름으로 바뀌고 줄이 새로 끼어들지 않는다(누른 자리가 밀리지 않게)', async () => {
+        arrange('mixed');
+        longList(12, [3, 12]);
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+        await waitFor(() => expect(summary()).toHaveTextContent('선택한 팀: 성수 3군'));
+        const line = summary();
+
+        fireEvent.click(screen.getByRole('radio', { name: /성수 12군/ }));
+
+        await waitFor(() => expect(summary()).toHaveTextContent('선택한 팀: 성수 12군'));
+        expect(summary()).toBe(line);
+      });
+
+      // 경계: 5팀부터 줄이 있고 4팀까지는 없다 — 고른 팀이 마지막 칸이어도 같다.
+      it.each([
+        [4, false],
+        [5, true],
+      ])('팀이 %i개이고 마지막 팀이 골라졌을 때 줄이 있는가: %s', async (count, hasRow) => {
+        arrange('mixed');
+        longList(count, [count]);
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        await waitFor(() => expect(screen.getByRole('radio', { checked: true })).toHaveAccessibleName(new RegExp(`성수 ${count}군`)));
+        if (hasRow) expect(summary()).toHaveTextContent(`선택한 팀: 성수 ${count}군`);
+        else expect(summary()).toBeNull();
+      });
+
+      describe('고른 팀이 막힌 팀이면 줄에서도 알리고 같은 안내로 잇는다', () => {
+        /** 자동으로 골라진 팀(`initial`)을 확인한 뒤 `teamNumber` 팀을 직접 누른다. */
+        const pick = async (teamNumber: number, initial = 6) => {
+          render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+          await waitFor(() => expect(summary()).toHaveTextContent(`선택한 팀: 성수 ${initial}군`));
+          fireEvent.click(screen.getByRole('radio', { name: new RegExp(`성수 ${teamNumber}군`) }));
+          await waitFor(() => expect(summary()).toHaveTextContent(`선택한 팀: 성수 ${teamNumber}군`));
+        };
+
+        it('성별을 정하지 않은 팀 — 「성별 설정 필요」와 바꾸기 버튼의 설명', async () => {
+          arrange('mixed');
+          longList(6, [6]);
+          await pick(2);
+
+          const row = summary()!.parentElement!;
+          expect(row).toHaveTextContent('· 성별 설정 필요');
+          // 색만으로 알리지 않는다 — 글자가 본문이고 경고 색을 더한다.
+          expect(within(row).getByText('· 성별 설정 필요')).toHaveStyle({ color: 'var(--orange700)' });
+          const change = screen.getByRole('button', { name: /^선택한 팀 성수 2군 바꾸기/ });
+          expect(change).toHaveAccessibleDescription(/팀 성별을 먼저 정해 주세요/);
+        });
+
+        it('부문이 맞지 않는 팀 — 다른 말로 알린다', async () => {
+          arrange('female');
+          longList(6, [6]);
+          TEAM_GENDER['team-2'] = '남';
+          await pick(2);
+
+          expect(summary()!.parentElement).toHaveTextContent('· 부문이 맞지 않아요');
+          expect(summary()!.parentElement).not.toHaveTextContent('성별 설정 필요');
+          expect(screen.getByRole('button', { name: /^선택한 팀 성수 2군 바꾸기/ })).toHaveAccessibleDescription(/여성부/);
+        });
+
+        it('대조군 — 신청할 수 있는 팀이면 표시도 설명도 없다', async () => {
+          arrange('mixed');
+          longList(6, [2, 6]);
+          await pick(6, 2);
+
+          expect(summary()!.parentElement).not.toHaveTextContent('·');
+          expect(screen.getByRole('button', { name: /^선택한 팀 성수 6군 바꾸기/ })).not.toHaveAttribute('aria-describedby');
+        });
+      });
+
+      it('대조군 — 고른 팀이 없으면(모두 막힘) 줄도 없고 이유 안내만 있다', async () => {
+        arrange('mixed');
+        longList(6, []);
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        expect(await screen.findByText('신청할 수 있는 팀이 없어요')).toBeVisible();
+        expect(summary()).toBeNull();
+      });
+    });
+
+    // 「내 신청」의 「신청 시작」 링크(`?team=`)는 팀 단계를 건너뛰어 곧장 약관 단계로 가던 길이었다.
+    describe('`?team=` 바로가기도 같은 기준으로 막는다', () => {
+      beforeEach(() => {
+        searchParams = new URLSearchParams('team=team-1');
+      });
+
+      it('성별을 정하지 않은 팀이면 약관 단계로 넘기지 않고 이유와 팀 설정 바로가기를 보인다', async () => {
+        TEAM_GENDER['team-1'] = null;
+        const create = arrange('mixed');
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        expect(await screen.findByText('팀 성별을 먼저 정해 주세요')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: '팀 설정에서 성별 정하기' })).toHaveAttribute('href', '/teams/team-1/edit');
+        expect(screen.queryByLabelText('전체 동의')).not.toBeInTheDocument();
+        for (const button of screen.getAllByRole('button', { name: /^다음 단계/ })) expect(button).toBeDisabled();
+        expect(create).not.toHaveBeenCalled();
+      });
+
+      it('부문과 맞지 않는 팀이면 서버와 같은 이유를 말하고 약관 단계로 넘기지 않는다', async () => {
+        TEAM_GENDER['team-1'] = '남';
+        arrange('female');
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        expect(await screen.findByText('여성부 대회에는 남성팀이 신청할 수 없어요.')).toBeInTheDocument();
+        expect(screen.queryByLabelText('전체 동의')).not.toBeInTheDocument();
+      });
+
+      it('부문에 맞는 팀이면 예전처럼 곧장 약관 단계로 간다 — 대조군', async () => {
+        TEAM_GENDER['team-1'] = '여';
+        arrange('female');
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        expect(await screen.findByLabelText('전체 동의')).toBeInTheDocument();
+        expect(screen.queryByText('팀 성별을 먼저 정해 주세요')).not.toBeInTheDocument();
+      });
+
+      it('팀 정보를 받는 동안에는 약관 단계를 비췄다 거두지 않고 기다렸다가 판정한다', async () => {
+        arrange('mixed');
+        tournamentApplyApiMocks.useV1TeamDetail.mockImplementation(() => ({ data: undefined, isLoading: true }));
+
+        const view = render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+        expect(screen.queryByLabelText('전체 동의')).not.toBeInTheDocument();
+        expect(screen.queryByText('팀 성별을 먼저 정해 주세요')).not.toBeInTheDocument();
+
+        tournamentApplyApiMocks.useV1TeamDetail.mockImplementation(() => ({
+          data: { profile: { genderRule: null } },
+          isLoading: false,
+        }));
+        view.rerender(
+          <QueryClientProvider client={new QueryClient()}>
+            <TournamentApplyPageClient tournamentId="tournament-1" />
+          </QueryClientProvider>,
+        );
+
+        expect(await screen.findByText('팀 성별을 먼저 정해 주세요')).toBeInTheDocument();
+        expect(screen.queryByLabelText('전체 동의')).not.toBeInTheDocument();
+      });
+
+      it('막힌 채 다른 팀을 고르면 그 선택이 유지되고 그 팀으로 신청을 시작할 수 있다', async () => {
+        TEAM_GENDER['team-1'] = null;
+        TEAM_GENDER['team-2'] = '성별 무관';
+        const create = arrange('mixed');
+        tournamentApplyApiMocks.useV1MyTeams.mockReturnValue({
+          data: { items: [makeTeam(), makeTeam({ teamId: 'team-2', membershipId: 'membership-2', name: '성수 2군' })] },
+          isLoading: false,
+        });
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+        expect(await screen.findByText('팀 성별을 먼저 정해 주세요')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('radio', { name: /성수 2군/ }));
+
+        expect(screen.getByRole('radio', { name: /성수 2군/ })).toBeChecked();
+        expect(screen.queryByText('팀 성별을 먼저 정해 주세요')).not.toBeInTheDocument();
+        const [nextButton] = screen.getAllByRole('button', { name: /^다음 단계/ });
+        expect(nextButton).toBeEnabled();
+        fireEvent.click(nextButton);
+        await waitFor(() => expect(create).toHaveBeenCalledWith({ teamId: 'team-2' }));
+      });
+    });
+  });
+
   // 서버가 신청을 거절하면 아래 배너만으로는 놓치기 쉬워 화면 가운데 확인 창으로도 사유를 알린다.
   describe('신청 거절 사유 안내', () => {
     const MESSAGE = '팀 성별을 설정한 뒤 대회에 신청할 수 있어요. 팀 설정에서 성별을 선택해 주세요.';
@@ -1211,7 +1748,7 @@ describe('TournamentApplyPageClient GA events', () => {
 
       render(<TournamentApplyPageClient tournamentId="tournament-1" />);
       fireEvent.click(await screen.findByLabelText('전체 동의'));
-      const [submitButton] = screen.getAllByRole('button', { name: '신청 제출하기' });
+      const [submitButton] = screen.getAllByRole('button', { name: '신청하기' });
       fireEvent.click(submitButton);
       fireEvent.click(await screen.findByRole('button', { name: '확인하고 신청하기' }));
 
@@ -1221,6 +1758,75 @@ describe('TournamentApplyPageClient GA events', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: '확인' }));
       expect(screen.queryByRole('dialog', { name: '신청하지 못했어요' })).not.toBeInTheDocument();
       expect(await screen.findByRole('alert')).toHaveTextContent(MESSAGE);
+    });
+  });
+
+  // 팀 카드는 radiogroup 이다 — Tab 정차점은 선택한 팀 하나, 팀 사이 이동은 화살표 키. 권한 없는 팀(disabled)은 건너뛴다.
+  describe('팀 선택 키보드 이동', () => {
+    function arrangeFourTeams() {
+      tournamentApplyApiMocks.useV1CreateRegistration.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+      tournamentApplyApiMocks.useV1SubmitRegistration.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+      tournamentApplyApiMocks.useV1MyTeams.mockReturnValue({
+        data: {
+          items: [
+            makeTeam({ teamId: 'team-a', membershipId: 'm-a', name: '성수 1군' }),
+            makeTeam({ teamId: 'team-b', membershipId: 'm-b', name: '성수 2군', role: 'member' }),
+            makeTeam({ teamId: 'team-c', membershipId: 'm-c', name: '성수 3군', role: 'manager' }),
+            makeTeam({ teamId: 'team-d', membershipId: 'm-d', name: '성수 4군' }),
+          ],
+        },
+        isLoading: false,
+      });
+    }
+    const team = (name: string) => screen.getByRole('radio', { name: new RegExp(name) });
+    const press = (key: string) => fireEvent.keyDown(document.activeElement as HTMLElement, { key });
+
+    it('선택한 팀만 Tab 정차점이고, 권한 없는 팀과 나머지 팀은 tabindex -1 이다', async () => {
+      arrangeFourTeams();
+      render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+      expect(await screen.findByRole('radio', { name: /성수 1군/ })).toBeChecked();
+      expect(screen.getAllByRole('radio').map((radio) => radio.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1']);
+    });
+
+    it('↓ 는 권한 없는 팀을 건너뛰어 다음 팀으로 가고 그 팀을 고르며, 정차점도 따라간다', async () => {
+      arrangeFourTeams();
+      render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+      const first = await screen.findByRole('radio', { name: /성수 1군/ });
+      first.focus();
+
+      press('ArrowDown');
+
+      expect(team('성수 3군')).toHaveFocus();
+      expect(team('성수 3군')).toBeChecked();
+      expect(first).not.toBeChecked();
+      expect(team('성수 2군')).not.toBeChecked();
+      expect(screen.getAllByRole('radio').map((radio) => radio.getAttribute('tabindex'))).toEqual(['-1', '-1', '0', '-1']);
+    });
+
+    it('처음에서 ↑ 는 끝 팀으로, 끝에서 ↓ 는 처음 팀으로 돈다', async () => {
+      arrangeFourTeams();
+      render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+      (await screen.findByRole('radio', { name: /성수 1군/ })).focus();
+
+      press('ArrowUp');
+      expect(team('성수 4군')).toHaveFocus();
+      expect(team('성수 4군')).toBeChecked();
+
+      press('ArrowDown');
+      expect(team('성수 1군')).toHaveFocus();
+      expect(team('성수 1군')).toBeChecked();
+    });
+
+    it('End 는 끝 팀으로, Home 은 처음 팀으로 간다', async () => {
+      arrangeFourTeams();
+      render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+      (await screen.findByRole('radio', { name: /성수 1군/ })).focus();
+
+      press('End');
+      expect(team('성수 4군')).toHaveFocus();
+      press('Home');
+      expect(team('성수 1군')).toHaveFocus();
     });
   });
 });

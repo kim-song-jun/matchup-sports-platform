@@ -1,20 +1,21 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
+import { PeriodField, type DatePeriod } from '@/components/v1-ui/period-field';
 import { AlertBanner } from '@/components/v1-ui/primitives';
 import { Button } from '@/components/v1-ui/button';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
+import { useV1TeamSchedules } from '@/hooks/use-v1-api';
 import {
   useV1CreateMemberUnavailability,
   useV1MemberUnavailability,
   useV1RevokeMemberUnavailability,
-  useV1TeamGameRosters,
   type V1MemberUnavailability,
-  type V1TeamRosterMatrix,
 } from '@/hooks/use-v1-game-roster';
 import { formatExclusiveEndRangeShort } from '@/lib/date-utils';
-import { DATE_INPUT_MAX, DAY_MS, kstMidnightMs, toKstDateString } from '@/lib/kst-calendar';
-import { gameRosterErrorMessage } from '@/lib/game-roster-errors';
+import { DAY_MS, kstMidnightMs, toKstDateString } from '@/lib/kst-calendar';
+import type { V1TeamSchedulesPage } from '@/types/api';
+import { gameRosterErrorMessageUnlessGated } from '@/lib/game-roster-errors';
 import {
   MEMBER_UNAVAILABILITY_REASON_OPTIONS,
   gameRosterActorRoleLabel,
@@ -25,33 +26,42 @@ import {
 /**
  * 결장 기간 등록 시트(Task 179 팀 C) — 팀장·매니저·플랫폼 운영자만 연다(본인 것은 서버가 막는다).
  * 기간은 KST 날짜 단위다: 시작일 0시(포함) ~ 마지막 날 다음 0시(미포함). 그 사이 시작하는
- * 대회·리그 경기에서 자동으로 빠지고, 나중에 잡히는 경기에도 걸린다.
+ * 대회·리그, 매치, 팀 활동에서 자동으로 불참이 되고, 나중에 잡히는 일정에도 걸린다.
+ *
+ * `picker` 를 주면(멤버 관리) 멤버를 시트 안에서 고르고, 등록하면 닫힌다 — 등록된 기간은 결장 탭이 보여 준다.
  */
 export function MemberUnavailabilitySheet({
   open,
   teamId,
   userId,
   displayName,
+  picker,
+  showScheduleCounts = true,
   onClose,
 }: {
   open: boolean;
   teamId: string;
   userId: string;
   displayName: string;
+  picker?: {
+    options: ReadonlyArray<{ userId: string; displayName: string }>;
+    onPick: (userId: string) => void;
+    onRegistered: (displayName: string) => void;
+  };
+  /** 팀 일정 전체를 볼 수 있는 팀원에게만 — 플랫폼 운영자에겐 공개 일정만 와서 숫자가 틀린다. */
+  showScheduleCounts?: boolean;
   onClose: () => void;
 }) {
-  const list = useV1MemberUnavailability(teamId, userId, { enabled: open });
-  const matrix = useV1TeamGameRosters(teamId, { enabled: open });
+  const list = useV1MemberUnavailability(teamId, userId, { enabled: open && picker === undefined });
   const create = useV1CreateMemberUnavailability(teamId, userId);
   const revoke = useV1RevokeMemberUnavailability(teamId, userId);
   const pending = create.isPending || revoke.isPending;
   const [reason, setReason] = useState<MemberUnavailabilityReason | null>(null);
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const [dates, setDates] = useState<DatePeriod>({ start: null, end: null });
+  const [fieldKey, setFieldKey] = useState(0);
   const [notice, setNotice] = useState<{ tone: 'info' | 'error'; message: string } | null>(null);
   const titleId = useId();
-  const startId = useId();
-  const endId = useId();
+  const memberId = useId();
   const reasonLabelId = useId();
   const { dialogRef, initialFocusRef, onBackdropClick, mounted, closing } = useModalA11y<HTMLButtonElement, HTMLElement>({
     open,
@@ -61,26 +71,33 @@ export function MemberUnavailabilitySheet({
   });
 
   function resetForm() {
-    const today = toKstDateString(new Date());
     setReason(null);
-    setStartDate(today);
-    setEndDate(today);
+    setDates({ start: null, end: null });
+    setFieldKey((key) => key + 1); // 펼친 달력도 접는다.
   }
 
   useEffect(() => {
     if (!open) return;
     resetForm();
     setNotice(null);
-  }, [open, userId]);
+  }, [open]);
+
+  const today = toKstDateString(new Date());
+  const schedules = useV1TeamSchedules(teamId, upcomingScheduleFilters(today), { enabled: open && showScheduleCounts });
 
   if (!mounted) return null;
 
-  const period = toPeriod(startDate, endDate);
-  const affected = period === null ? null : countAffectedGames(matrix.data, userId, period);
+  const period = toPeriod(dates.start ?? '', dates.end ?? '');
+  const affected = period === null || !showScheduleCounts ? null : countSchedules(schedules.data, period);
   const active = (list.data?.items ?? []).filter((item) => isActive(item));
 
+  // null = 게이트 오류 — 안내 창이 따로 뜨니 시트 안에는 같은 뜻을 겹쳐 그리지 않는다.
+  function showFailure(message: string | null) {
+    if (message !== null) setNotice({ tone: 'error', message });
+  }
+
   async function submit() {
-    if (period === null) return;
+    if (period === null || userId === '') return;
     setNotice(null);
     try {
       await create.mutateAsync({
@@ -90,9 +107,10 @@ export function MemberUnavailabilitySheet({
       });
       // 같은 값으로 다시 누르면 같은 기간이 중복 등록되므로(서버는 겹침을 허용한다) 입력을 초기값으로 되돌린다.
       resetForm();
-      setNotice({ tone: 'info', message: '결장 기간을 등록했어요.' });
+      if (picker) picker.onRegistered(displayName);
+      else setNotice({ tone: 'info', message: '결장 기간을 등록했어요.' });
     } catch (caught) {
-      setNotice({ tone: 'error', message: gameRosterErrorMessage(caught, '결장 기간을 등록하지 못했어요. 잠시 후 다시 시도해 주세요.') });
+      showFailure(gameRosterErrorMessageUnlessGated(caught, '결장 기간을 등록하지 못했어요. 잠시 후 다시 시도해 주세요.'));
     }
   }
 
@@ -105,11 +123,11 @@ export function MemberUnavailabilitySheet({
       setNotice({
         tone: 'info',
         message: stillCovered
-          ? '결장 기간을 취소했어요. 다른 결장 기간에 걸린 경기는 계속 빠져요.'
-          : '결장 기간을 취소했어요. 그 기간 경기에 다시 출전으로 들어가요.',
+          ? '결장 기간을 취소했어요. 다른 결장 기간에 걸린 일정은 계속 불참이에요.'
+          : '결장 기간을 취소했어요. 자동 불참은 원래 응답으로 돌아가요.',
       });
     } catch (caught) {
-      setNotice({ tone: 'error', message: gameRosterErrorMessage(caught, '결장 기간을 취소하지 못했어요. 잠시 후 다시 시도해 주세요.') });
+      showFailure(gameRosterErrorMessageUnlessGated(caught, '결장 기간을 취소하지 못했어요. 잠시 후 다시 시도해 주세요.'));
     }
   }
 
@@ -127,7 +145,7 @@ export function MemberUnavailabilitySheet({
           <div className="tm-filter-sheet-handle" />
           <div className="tm-filter-sheet-head">
             <h2 id={titleId} className="tm-text-body-lg" style={{ fontWeight: 700, margin: 0, overflowWrap: 'anywhere' }}>
-              결장 기간 · {displayName}
+              {picker ? '결장 기간 등록' : `결장 기간 · ${displayName}`}
             </h2>
             <button
               ref={initialFocusRef}
@@ -170,6 +188,22 @@ export function MemberUnavailabilitySheet({
             </p>
           ) : null}
 
+          {picker ? (
+            <div style={{ marginTop: 8 }}>
+              <label htmlFor={memberId} className="tm-text-label" style={{ display: 'block', marginBottom: 8 }}>
+                멤버
+              </label>
+              <select id={memberId} className="tm-input" value={userId} onChange={(event) => picker.onPick(event.target.value)}>
+                <option value="">멤버를 골라 주세요</option>
+                {picker.options.map((option) => (
+                  <option key={option.userId} value={option.userId}>
+                    {option.displayName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
           <div id={reasonLabelId} className="tm-text-label" style={{ marginTop: 16, marginBottom: 6 }}>
             사유 <span className="tm-text-caption">(선택)</span>
           </div>
@@ -190,53 +224,34 @@ export function MemberUnavailabilitySheet({
             })}
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 16 }}>
-            <div>
-              <label htmlFor={startId} className="tm-text-label" style={{ display: 'block', marginBottom: 6 }}>
-                시작일
-              </label>
-              <input
-                id={startId}
-                className="tm-input"
-                type="date"
-                max={DATE_INPUT_MAX}
-                value={startDate}
-                onChange={(event) => setStartDate(event.target.value)}
-              />
-            </div>
-            <div>
-              <label htmlFor={endId} className="tm-text-label" style={{ display: 'block', marginBottom: 6 }}>
-                마지막 날
-              </label>
-              <input
-                id={endId}
-                className="tm-input"
-                type="date"
-                value={endDate}
-                min={startDate || undefined}
-                max={DATE_INPUT_MAX}
-                onChange={(event) => setEndDate(event.target.value)}
-              />
-            </div>
+          <div style={{ marginTop: 16 }}>
+            <PeriodField
+              key={fieldKey}
+              label="결장 기간"
+              endLabel="마지막 날"
+              guide="시작일과 마지막 날을 차례로 눌러요"
+              period={dates}
+              today={today}
+              isSelectable={(date) => date >= today}
+              onPick={(date) => setDates((current) => (!current.start || current.end || date < current.start ? { start: date, end: null } : { start: current.start, end: date }))}
+            />
           </div>
 
-          <div style={{ marginTop: 12 }}>
-            {period === null ? (
-              <AlertBanner tone="warning" message="마지막 날은 시작일과 같거나 뒤여야 해요." />
-            ) : (
+          {period !== null ? (
+            <div style={{ marginTop: 12 }}>
               <AlertBanner
                 tone="info"
-                message={`${affected === null ? '이 기간 대회·리그 경기에서' : `이 기간 대회·리그 경기 ${affected}개에서`} 빠져요. 나중에 잡히는 경기도 자동으로 빠져요. 친선 경기는 자동으로 빠지지 않고, 참석명단에 결장 배지만 붙어요.`}
+                message={`${affected === null ? '이 기간에 잡힌 일정은 불참으로 표시돼요.' : affected === '' ? '이 기간에 잡힌 일정은 아직 없어요.' : `${affected}에 불참으로 표시돼요.`} 나중에 생기는 일정도 자동으로 불참이 돼요.`}
               />
-            )}
-          </div>
+            </div>
+          ) : null}
           {notice !== null ? (
             <div style={{ marginTop: 12 }}>
               <AlertBanner tone={notice.tone} message={notice.message} />
             </div>
           ) : null}
           <div style={{ marginTop: 16 }}>
-            <Button variant="primary" size="lg" block loading={create.isPending} disabled={period === null || pending} onClick={() => void submit()}>
+            <Button variant="primary" size="lg" block loading={create.isPending} disabled={period === null || userId === '' || pending} onClick={() => void submit()}>
               결장 등록
             </Button>
           </div>
@@ -257,19 +272,24 @@ export function toPeriod(startDate: string, endDate: string): Period | null {
   return { startsAtMs, endsAtMs };
 }
 
+/** 오늘부터 앞으로의 일정. 결장 탭과 등록 시트가 같은 조회를 나눠 쓴다. */
+export const upcomingScheduleFilters = (today: string) => ({ state: 'SCHEDULED', from: new Date(kstMidnightMs(today)).toISOString(), limit: 100 });
+
 /**
- * 이 기간에 시작하는 시작 전 경기 중 이 선수가 기준 명단에 있는 경기 수(서버 규칙과 같은 반열림 구간).
- * 팀 표를 아직 못 받았으면 null — 호출부가 숫자 없는 문구를 쓴다.
+ * 이 기간에 시작하는 일정을 '대회·리그 1개 · 매치 2개' 로. 없으면 빈 문자열.
+ * 아직 못 받았거나 한 번에 다 못 받는 기간까지 걸치면 null — 틀린 숫자 대신 숫자 없는 문구를 쓴다.
  */
-export function countAffectedGames(matrix: V1TeamRosterMatrix | undefined, userId: string, period: Period): number | null {
-  if (matrix === undefined) return null;
-  const player = matrix.players.find((row) => row.userId === userId);
-  return matrix.games.filter((game, index) => {
-    if (game.gameState !== 'SCHEDULED' || game.scheduledAt === null) return false;
-    const at = Date.parse(game.scheduledAt);
-    if (!(period.startsAtMs <= at && at < period.endsAtMs)) return false;
-    return player !== undefined && player.cells[index]?.status !== 'NOT_IN_ROSTER';
-  }).length;
+export function countSchedules(page: V1TeamSchedulesPage | undefined, period: Period, now: number = Date.now()): string | null {
+  if (page === undefined) return null;
+  const last = page.items.at(-1);
+  if (page.nextCursor !== null && last && Date.parse(last.startAt) < period.endsAtMs) return null;
+  const counts = { '대회·리그': 0, 매치: 0, '팀 활동': 0 };
+  for (const item of page.items) {
+    const at = Date.parse(item.startAt);
+    if (at < Math.max(period.startsAtMs, now) || at >= period.endsAtMs) continue;
+    counts[item.type !== 'MATCH' ? '팀 활동' : item.linkedMatch?.tournamentId || item.linkedMatch?.leagueId ? '대회·리그' : '매치'] += 1;
+  }
+  return Object.entries(counts).filter(([, count]) => count > 0).map(([label, count]) => `${label} ${count}개`).join(' · ');
 }
 
 /** 두 기간이 반열림 구간 [startsAt, endsAt) 으로 겹치는가. */

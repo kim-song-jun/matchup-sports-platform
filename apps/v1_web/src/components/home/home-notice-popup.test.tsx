@@ -26,6 +26,16 @@ describe('HomePopupDialog', () => {
     await waitForOverlayHistory();
   });
 
+  it('팝업 첫 그림만 바로 불러오고, 뒤 그림은 스크롤 때 불러온다', async () => {
+    const image = (name: string) => ({ type: 'image' as const, attrs: { src: `/uploads/2026/11/${name}.png`, alt: name } });
+    render(<HomePopupDialog popup={{ ...popup, content: { type: 'doc', content: [image('poster'), image('detail')] } }} />);
+
+    const poster = await screen.findByRole('img', { name: 'poster' });
+    expect(poster).toHaveAttribute('loading', 'eager');
+    expect(poster).toHaveAttribute('fetchpriority', 'high');
+    expect(screen.getByRole('img', { name: 'detail' })).toHaveAttribute('loading', 'lazy');
+  });
+
   it('renders an internal CTA link when configured', async () => {
     render(<HomePopupDialog popup={{ ...popup, linkUrl: '/matches', linkLabel: '매치 보기' }} />);
 

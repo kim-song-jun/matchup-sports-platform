@@ -20,6 +20,8 @@ export type GameContractErrorCode =
   | 'IDEMPOTENCY_PAYLOAD_CONFLICT'
   | 'PARTICIPANT_INVALID'
   | 'PARTICIPANT_SIDE_MISMATCH'
+  | 'RESULT_SEND_OFF_DUPLICATED'
+  | 'RESULT_SEND_OFF_MISSING'
   | 'REVISION_CONTENT_FROZEN'
   | 'REVISION_MUST_BE_SUPERSEDED'
   | 'SCORE_EVENT_MISMATCH'
@@ -114,13 +116,13 @@ export const TOURNAMENT_GAME_TRANSITIONS: Readonly<
 
 function assertKnownState(state: string): asserts state is V1GameState {
   if (!gameStates.has(state)) {
-    throw new GameContractError('INVALID_GAME_STATE', `Unknown game state: ${state}`);
+    throw new GameContractError('INVALID_GAME_STATE', '경기 상태를 확인하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.');
   }
 }
 
 function assertKnownSource(sourceType: string): asserts sourceType is V1GameSourceType {
   if (!sourceTypes.has(sourceType)) {
-    throw new GameContractError('INVALID_GAME_SOURCE', `Unknown game source: ${sourceType}`);
+    throw new GameContractError('INVALID_GAME_SOURCE', '지원하지 않는 경기예요.');
   }
 }
 
@@ -132,7 +134,7 @@ export function assertGameLifecycleTransition(input: GameLifecycleTransitionInpu
   if (input.sourceType === V1GameSourceType.TOURNAMENT_FIXTURE) {
     throw new GameContractError(
       'INVALID_GAME_SOURCE',
-      'Historical tournament fixture games cannot receive operational lifecycle commands',
+      '지난 방식의 대회 경기 기록이라 진행을 바꿀 수 없어요.',
     );
   }
   assertKnownState(input.from);
@@ -171,7 +173,7 @@ export function assertGameLifecycleTransition(input: GameLifecycleTransitionInpu
   if (!allowed) {
     throw new GameContractError(
       'INVALID_STATE_TRANSITION',
-      `${input.sourceType}/${input.trigger} cannot transition ${input.from} to ${input.to}`,
+      '지금 경기 상태에서는 할 수 없는 작업이에요. 새로고침한 뒤 다시 시도해 주세요.',
       {
         sourceType: input.sourceType,
         trigger: input.trigger,
@@ -185,14 +187,14 @@ export function assertGameLifecycleTransition(input: GameLifecycleTransitionInpu
 function assertActor(actor: GameActorScope): void {
   if (actor.actorType === 'USER') {
     if (actor.actorUserId.trim().length === 0 || !actorRoles.has(actor.role)) {
-      throw new GameContractError('INVALID_ACTOR_SCOPE', 'User actor scope is incomplete');
+      throw new GameContractError('INVALID_ACTOR_SCOPE', '이 작업을 할 권한이 없어요.');
     }
     return;
   }
   if (actor.actorType === 'SYSTEM' && systemActors.has(actor.systemActor)) {
     return;
   }
-  throw new GameContractError('INVALID_ACTOR_SCOPE', 'Actor scope is invalid');
+  throw new GameContractError('INVALID_ACTOR_SCOPE', '이 작업을 할 권한이 없어요.');
 }
 
 export function resolveGameIdempotency<TResponse>(
@@ -200,7 +202,7 @@ export function resolveGameIdempotency<TResponse>(
   incomingPayloadHash: string,
 ): GameIdempotencyDecision<TResponse> {
   if (!/^[a-f0-9]{64}$/i.test(incomingPayloadHash)) {
-    throw new GameContractError('EVENT_INVALID', 'Payload hash must be a SHA-256 hex digest');
+    throw new GameContractError('EVENT_INVALID', '보낸 내용을 확인하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.');
   }
   if (existing === null) {
     return { kind: 'NEW' };
@@ -208,7 +210,7 @@ export function resolveGameIdempotency<TResponse>(
   if (existing.payloadHash.toLowerCase() !== incomingPayloadHash.toLowerCase()) {
     throw new GameContractError(
       'IDEMPOTENCY_PAYLOAD_CONFLICT',
-      'Durable command ID was already used with a different payload',
+      '이미 다른 내용으로 처리한 요청이에요. 새로고침한 뒤 다시 시도해 주세요.',
     );
   }
   return {
@@ -221,10 +223,10 @@ export function resolveGameIdempotency<TResponse>(
 export function assertGameCommandContext(input: GameCommandContextInput): GameCommandContext {
   assertActor(input.actor);
   if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0) {
-    throw new GameContractError('VERSION_CONFLICT', 'Expected version must be a non-negative integer');
+    throw new GameContractError('VERSION_CONFLICT', '보낸 내용을 확인하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.');
   }
   if (input.expectedVersion !== input.currentVersion) {
-    throw new GameContractError('VERSION_CONFLICT', 'Expected version is stale', {
+    throw new GameContractError('VERSION_CONFLICT', '그 사이 경기 정보가 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.', {
       expectedVersion: input.expectedVersion,
       currentVersion: input.currentVersion,
     });
@@ -235,11 +237,11 @@ export function assertGameCommandContext(input: GameCommandContextInput): GameCo
   if (headerCommandId.length === 0 || headerCommandId !== bodyCommandId) {
     throw new GameContractError(
       'COMMAND_IDEMPOTENCY_KEY_MISMATCH',
-      'Idempotency-Key and clientCommandId must be the same non-empty value',
+      '보낸 내용을 확인하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.',
     );
   }
   if (!/^[a-f0-9]{64}$/i.test(input.payloadHash)) {
-    throw new GameContractError('EVENT_INVALID', 'Payload hash must be a SHA-256 hex digest');
+    throw new GameContractError('EVENT_INVALID', '보낸 내용을 확인하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.');
   }
 
   return {
@@ -256,33 +258,33 @@ export function assertGameSourceCreationInput(input: GameSourceCreationInput): v
   if (input.sourceType === V1GameSourceType.TOURNAMENT_FIXTURE) {
     throw new GameContractError(
       'INVALID_GAME_SOURCE',
-      'Historical tournament fixture games cannot be created through the operational game source contract',
+      '지난 방식의 대회 경기는 새로 만들 수 없어요.',
     );
   }
   if (input.sourceId.trim().length === 0) {
-    throw new GameContractError('INVALID_GAME_SOURCE', 'Source ID is required');
+    throw new GameContractError('INVALID_GAME_SOURCE', '경기를 만들 대상을 확인하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.');
   }
   if (input.competitionConfigVersionId.trim().length === 0) {
     throw new GameContractError(
       'COMPETITION_CONFIG_REQUIRED',
-      'An immutable competition config version pin is required',
+      '경기 규칙이 정해지지 않아 경기를 만들 수 없어요. 대회 설정을 확인해 주세요.',
     );
   }
   if (input.sides.length !== 2) {
-    throw new GameContractError('INVALID_GAME_SOURCE', 'A game requires exactly two sides');
+    throw new GameContractError('INVALID_GAME_SOURCE', '경기에는 두 팀이 필요해요.');
   }
   const sideKeys = new Set(input.sides.map((side) => side.sideKey));
   if (sideKeys.size !== 2 || !sideKeys.has('HOME') || !sideKeys.has('AWAY')) {
-    throw new GameContractError('INVALID_GAME_SOURCE', 'A game requires HOME and AWAY sides');
+    throw new GameContractError('INVALID_GAME_SOURCE', '경기에는 홈 팀과 원정 팀이 필요해요.');
   }
   const participantIds = new Set<string>();
   for (const participant of input.participants) {
     if (participantIds.has(participant.sourceParticipantId)) {
-      throw new GameContractError('PARTICIPANT_INVALID', 'Source participant IDs must be unique');
+      throw new GameContractError('PARTICIPANT_INVALID', '명단에 같은 선수가 두 번 들어 있어요.');
     }
     participantIds.add(participant.sourceParticipantId);
     if (!sideKeys.has(participant.sideKey)) {
-      throw new GameContractError('PARTICIPANT_INVALID', 'Participant side does not exist');
+      throw new GameContractError('PARTICIPANT_INVALID', '명단에 어느 팀인지 알 수 없는 선수가 있어요.');
     }
   }
 }

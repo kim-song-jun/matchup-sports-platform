@@ -10,13 +10,14 @@ import { StagePlanService } from '../../src/tournaments/stages/stage-plan.servic
 import { BracketResetService } from '../../src/tournaments/bracket-reset/bracket-reset.service';
 import { competitionConfigFixture as ids, seedCompetitionConfigFixture } from '../fixtures/competition-config.fixture';
 import { seedBracketTournament, seedSupportAdmin } from '../helpers/bracket-canvas-fixture';
+import { noopNotifications } from '../helpers/noop-notifications';
 
 const prisma = new PrismaService(), admins = new AdminContextService(prisma);
 const user = { id: ids.adminUserId, email: 'bracket-reset@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 const games = new GamesService(prisma, new OperationAuditWriterService(), new GameTakeoverService(), new TournamentStaffAccessService(prisma));
 const templates = new BracketTemplateService(prisma, admins, games);
-const finals = new MultiFinalsService(prisma, admins, games, templates);
-const stages = new StagePlanService(prisma, admins, templates, games);
+const finals = new MultiFinalsService(prisma, admins, games, templates, noopNotifications);
+const stages = new StagePlanService(prisma, admins, templates, games, noopNotifications);
 const resets = new BracketResetService(prisma, admins, finals);
 const live = (id: string) => prisma.v1TournamentMatchDetails.findMany({ where: { tournamentId: id, teamMatch: { deletedAt: null } }, orderBy: { teamMatchId: 'asc' } });
 async function seeded(label: string, format: 'league' | 'knockout' | 'group_knockout' = 'knockout') {

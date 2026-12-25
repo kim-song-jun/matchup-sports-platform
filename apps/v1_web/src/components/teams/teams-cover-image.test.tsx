@@ -17,6 +17,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 const COVER = '/uploads/2026/11/team-cover.png';
+const LOGO = '/uploads/2026/11/team-logo.png';
 
 function render(ui: ReactElement) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -43,24 +44,58 @@ function renderedStyle(ui: ReactElement, selector: string) {
 }
 
 describe('팀 상단 이미지', () => {
-  it('상세 히어로(모바일·데스크톱 두 카드)가 어두운 그라디언트 아래에서 1200 폭으로 받는다', () => {
+  it('상세 팀 정보 카드(모바일·데스크톱 두 벌)는 위쪽 배너로 사진을 1200 폭으로 받는다', () => {
     const base = getTeamDetailViewModel('default');
     const { container } = render(<TeamDetailPageView model={{ ...base, team: { ...base.team, coverImageUrl: COVER } }} />);
 
-    const heroes = container.querySelectorAll<HTMLElement>('.tm-team-detail-hero-card');
-    expect(heroes).toHaveLength(2);
-    for (const hero of heroes) {
-      expect(hero.style.backgroundImage).toContain('linear-gradient');
-      expect(firstImageRequest(hero.style.backgroundImage)).toEqual({ pathname: '/_next/image', url: COVER, w: '1200' });
+    // 2026-11-26 개편: 어두운 히어로 위 글자 대신 밝은 카드 위 배너 — 글자가 사진 위에 얹히지 않아 그라디언트가 필요 없다.
+    const banners = container.querySelectorAll<HTMLElement>('.tm-team-profile-cover');
+    expect(banners).toHaveLength(2);
+    for (const banner of banners) {
+      expect(banner).toHaveAttribute('aria-hidden', 'true');
+      expect(firstImageRequest(banner.style.backgroundImage)).toEqual({ pathname: '/_next/image', url: COVER, w: '1200' });
     }
   });
 
-  it('사진이 없으면 배경 이미지를 깔지 않는다', () => {
-    const { container } = render(<TeamDetailPageView model={getTeamDetailViewModel('default')} />);
+  it('사진이 있으면 사진만 깐다 — 로고 번짐 층은 없다', () => {
+    const base = getTeamDetailViewModel('default');
+    const { container } = render(<TeamDetailPageView model={{ ...base, team: { ...base.team, coverImageUrl: COVER, sportCode: 'soccer' } }} />);
 
-    for (const hero of container.querySelectorAll<HTMLElement>('.tm-team-detail-hero-card')) {
-      expect(hero.style.backgroundImage).toBe('');
-    }
+    expect(container.querySelectorAll('.tm-team-profile-cover-photo')).toHaveLength(2);
+    expect(container.querySelectorAll('.tm-team-profile-cover-logo')).toHaveLength(0);
+    expect(container.querySelectorAll('.tm-team-profile-cover-blur')).toHaveLength(0);
+  });
+
+  it.each(['soccer', 'futsal', 'unknown-sport'])(
+    '사진이 없으면 종목(%s)과 상관없이 팀 로고를 번지게 깐다 — 종목 색 그라디언트는 없다',
+    (sportCode) => {
+      const base = getTeamDetailViewModel('default');
+      const { container } = render(
+        <TeamDetailPageView model={{ ...base, team: { ...base.team, coverImageUrl: null, logoUrl: LOGO, sportCode } }} />,
+      );
+
+      const covers = container.querySelectorAll<HTMLElement>('.tm-team-profile-cover');
+      expect(covers).toHaveLength(2); // 모바일·데스크톱 두 벌 — 사진이 없어도 같은 헤더 띠가 있다
+      covers.forEach((cover) => {
+        expect(cover).toHaveClass('tm-team-profile-cover-logo');
+        expect(cover.getAttribute('style')).toBeNull();
+      });
+      const blurs = container.querySelectorAll<HTMLElement>('.tm-team-profile-cover-blur');
+      expect(blurs).toHaveLength(2);
+      blurs.forEach((blur) => {
+        expect(firstImageRequest(blur.style.backgroundImage)).toEqual({ pathname: '/_next/image', url: LOGO, w: '640' });
+        expect(blur.style.backgroundImage).not.toContain('gradient');
+      });
+    },
+  );
+
+  it('사진도 저장한 로고도 없으면 팀 id 로 정해지는 기본 로고를 번지게 깐다', () => {
+    const base = getTeamDetailViewModel('default');
+    const { container } = render(<TeamDetailPageView model={{ ...base, team: { ...base.team, coverImageUrl: null, logoUrl: null } }} />);
+
+    const blurs = container.querySelectorAll<HTMLElement>('.tm-team-profile-cover-blur');
+    expect(blurs).toHaveLength(2);
+    blurs.forEach((blur) => expect(firstImageRequest(blur.style.backgroundImage).pathname).toBe('/_next/image'));
   });
 
   it('수정 폼의 미리보기도 같은 폭으로 받는다', () => {

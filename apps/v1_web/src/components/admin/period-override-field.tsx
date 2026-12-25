@@ -205,7 +205,7 @@ export function PeriodOverrideField({
                   max={240}
                   value={value}
                   onChange={(event) => onChange({ ...choice, minutes: choice.minutes.map((item, at) => at === index ? event.target.value : item) })}
-                  className="h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  className="h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 />
               </div>
             ))}

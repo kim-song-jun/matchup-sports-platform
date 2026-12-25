@@ -3,14 +3,15 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readScrollPosition, saveScrollPosition } from '@/lib/scroll-positions';
-import { useV1NotificationUnreadSummary } from '@/hooks/use-v1-api';
+import { useV1NotificationUnreadSummary } from '@/hooks/use-v1-app-shell';
 import { AppChrome } from './shell';
 
 // AppChrome은 항상 DesktopNav를 렌더하고, DesktopNav는 조건 없이 NotificationBellLink를
 // 그린다 — 그 컴포넌트가 react-query 훅(useV1NotificationUnreadSummary)을 호출하므로
 // QueryClientProvider를 두르는 대신 훅 자체를 목킹한다(notification-bell.test.tsx와
 // 동일 패턴).
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   useV1NotificationUnreadSummary: vi.fn(() => ({ data: { unreadCount: 0 } })),
 }));
 

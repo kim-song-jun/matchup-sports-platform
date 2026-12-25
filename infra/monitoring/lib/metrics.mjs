@@ -1,4 +1,4 @@
-import { CONTAINERS, HEAP_CONTAINERS } from './thresholds.mjs';
+import { CONTAINERS, HEAP_CONTAINERS, splitsByContainer } from './thresholds.mjs';
 
 // docker container name -> short label used as the `Container` dimension.
 export const CONTAINER_LABELS = {
@@ -8,8 +8,8 @@ export const CONTAINER_LABELS = {
   teameet_nginx: 'nginx',
 };
 
-// Alpha only pages on four things (heartbeat, restarts, heap, disk) so it publishes just those.
-const ALPHA_METRICS = new Set(['Heartbeat', 'Restarts', 'HeapOom', 'DiskUsedPct', 'CollectorSeconds', 'StepFailures']);
+// Alpha publishes only what its alarms read: heartbeat, restarts, heap deaths, disk and log-archive successes.
+const ALPHA_METRICS = new Set(['ErrorLogWriteFailures', 'Heartbeat', 'Restarts', 'HeapOom', 'DiskUsedPct', 'NginxLogArchiveSuccess']);
 
 /**
  * Steps whose failure makes a published zero meaningless (restart and heap counters come from them).
@@ -31,12 +31,14 @@ export function buildMetricData(env, sample, { botNames = false } = {}) {
     Value === null || Value === undefined || Number.isNaN(Value)
       ? null
       : { MetricName, Value, Unit, Timestamp: ts, ...(Dimensions ? { Dimensions } : {}) };
-  const byContainer = (name, names, values) =>
-    names.map((c) => entry(name, values[c] ?? 0, 'Count', [{ Name: 'Container', Value: c }]));
+  const counter = (name, names, values) => (splitsByContainer(env)
+    ? names.map((c) => entry(name, values[c] ?? 0, 'Count', [{ Name: 'Container', Value: c }]))
+    : [entry(name, names.reduce((sum, c) => sum + (values[c] ?? 0), 0))]);
 
   const data = [
-    ...byContainer('Restarts', CONTAINERS, sample.restarts),
-    ...byContainer('HeapOom', HEAP_CONTAINERS, sample.heapOom),
+    ...counter('Restarts', CONTAINERS, sample.restarts),
+    ...counter('HeapOom', HEAP_CONTAINERS, sample.heapOom),
+    entry('ErrorLogWriteFailures', sample.errorLogWriteFailures),
     entry('Deploys', sample.deploys),
     entry('DeployWindow', sample.deployWindow),
     entry('Nginx5xx', sample.nginx?.errors5xx),
@@ -56,6 +58,10 @@ export function buildMetricData(env, sample, { botNames = false } = {}) {
     }
   }
   if (sample.originCertDays !== undefined) data.push(entry('OriginCertDays', sample.originCertDays, 'Count'));
+  // Sent once per archive success, at the time of that success (not of this minute).
+  if (sample.nginxLogArchiveSuccessMs) {
+    data.push({ MetricName: 'NginxLogArchiveSuccess', Value: 1, Unit: 'Count', Timestamp: new Date(sample.nginxLogArchiveSuccessMs).toISOString() });
+  }
   if (!sample.failed.some(isCriticalStep)) data.push(entry('Heartbeat', 1));
 
   const present = data.filter(Boolean);

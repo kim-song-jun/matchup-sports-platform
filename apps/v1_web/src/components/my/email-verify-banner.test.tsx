@@ -4,7 +4,7 @@ import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { V1AuthMe, V1Profile } from '@/types/api';
 import { EmailVerifyBanner } from './email-verify-banner';
-import { MyHomePageClient } from './my-api-clients';
+import { MyHomePageClient } from './my-home-client';
 
 const apiMocks = vi.hoisted(() => ({
   useV1Profile: vi.fn(),
@@ -19,6 +19,10 @@ const apiMocks = vi.hoisted(() => ({
 
 vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-v1-api')>()),
+  ...apiMocks,
+}));
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-v1-app-shell')>()),
   ...apiMocks,
 }));
 

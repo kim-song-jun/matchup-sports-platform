@@ -68,7 +68,7 @@ function Routes() {
   return id ? <TeamMatchDetailPageClient key={id} teamMatchId={id} /> : <TeamMatchListPageClient />;
 }
 function mount() { return render(<QueryClientProvider client={client}><Routes /></QueryClientProvider>); }
-function cards() { return Array.from(document.querySelectorAll<HTMLAnchorElement>('a.tm-match-row')); }
+function cards() { return Array.from(document.querySelectorAll<HTMLAnchorElement>('a.tm-team-match-sched-row')); }
 async function expectCards(count: number) {
   await waitFor(() => expect(cards()).toHaveLength(count));
   expect(new Set(cards().map((item) => item.href)).size).toBe(count);
@@ -110,6 +110,8 @@ beforeEach(() => {
     if (path.startsWith('/team-matches/')) return match(Number(path.split('-').at(-1)));
     if (path === '/master/sports') return [{ sportId: 'futsal', name: '풋살' }];
     if (path === '/search/recent') return { items: [] };
+    if (path === '/master/regions') return [];
+    if (path === '/auth/me') return { user: null };
     throw new Error(`Unexpected API path: ${path}`);
   });
   apiPost.mockResolvedValue({});
@@ -130,7 +132,7 @@ describe('#1568 실제 팀매치 목록 누적 상태와 상세 복귀', () => {
   it('q+kind+sort URL을 보존하고 Back→Forward→Back 반복에도 누적 목록을 유지한다', async () => {
     router.replace('/team-matches?q=합성&kind=friendly&sort=latest');
     mount(); await loadTo(40);
-    expect(cards()[0].getAttribute('href')).toContain(encodeURIComponent('/team-matches?q=%ED%95%A9%EC%84%B1&kind=friendly&sort=latest'));
+    expect(cards()[0].getAttribute('href')).toMatch(/^\/team-matches\/[^?#]+$/);
     await openDetail(); await browserBack(); await expectCards(40);
     expect(window.location.search).toBe('?q=%ED%95%A9%EC%84%B1&kind=friendly&sort=latest');
     await act(async () => {
@@ -159,7 +161,7 @@ describe('#1568 실제 팀매치 목록 누적 상태와 상세 복귀', () => {
     mount(); await loadTo(40); const previousCalls = apiGet.mock.calls.length;
     response = (filters) => filters && Object.keys(filters).some((key) => key !== 'cursor') ? page(0, 3, null, 'new') : defaultResponse(filters);
     act(() => router.replace(`/team-matches?${search}`));
-    await waitFor(() => expect(document.querySelectorAll('a.tm-match-row, a.tm-team-match-compact-row')).toHaveLength(3));
+    await waitFor(() => expect(document.querySelectorAll('a.tm-team-match-sched-row')).toHaveLength(3));
     expect(document.body).not.toHaveTextContent('합성 경기 tm-');
     const requests = apiGet.mock.calls.slice(previousCalls).filter(([path, filters]) => path === '/team-matches' && filters && Object.keys(filters).some((key) => key !== 'cursor'));
     expect(requests.length).toBeGreaterThan(0);

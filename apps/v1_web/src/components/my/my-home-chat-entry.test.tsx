@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render as rtlRender, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { MyHomePageClient } from './my-api-clients';
+import { MyHomePageClient } from './my-home-client';
 import type { V1Profile } from '@/types/api';
 
 const apiMocks = vi.hoisted(() => ({
@@ -18,6 +18,10 @@ const apiMocks = vi.hoisted(() => ({
 
 vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-v1-api')>()),
+  ...apiMocks,
+}));
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-v1-app-shell')>()),
   ...apiMocks,
 }));
 
@@ -55,26 +59,26 @@ function mockBaseHooks() {
   apiMocks.useV1MyTournamentStaffAssignments.mockReturnValue({ data: { items: [] } });
 }
 
-// "팀 컨택의 채팅 흡수": 채팅으로 가는 상시 입구가 마이 메뉴에 없었다 — 홈 위젯이 유일했다.
+// "팀 컨택의 채팅 흡수": 채팅으로 가는 상시 입구가 마이에 없었다 — 홈 위젯이 유일했다.
 describe('MyHomePageClient — 채팅 진입점', () => {
-  it('받은 소식 섹션에 "채팅" 행이 /chat 으로 연결되고, 대기 컨택이 없으면 배지가 없다', () => {
+  it('"채팅" 바로가기가 /chat 으로 연결되고, 대기 컨택이 없으면 배지가 없다', () => {
     mockBaseHooks();
     apiMocks.useV1TeamContactSummary.mockReturnValue({ data: { pendingInbound: 0, byTeam: [] } });
 
     render(<MyHomePageClient />);
 
-    expect(screen.getByRole('link', { name: /^채팅/ })).toHaveAttribute('href', '/chat?from=%2Fmy');
+    expect(screen.getByRole('link', { name: /^채팅/ })).toHaveAttribute('href', '/chat');
     expect(screen.queryByLabelText(/답장을 기다리는 컨택/)).not.toBeInTheDocument();
   });
 
-  it('답장을 기다리는 컨택이 있으면 "채팅" 행에 건수 배지가 붙고, 0 이 되면 사라진다', () => {
+  it('답장을 기다리는 컨택이 있으면 "채팅" 바로가기에 건수 배지가 붙고, 0 이 되면 사라진다', () => {
     mockBaseHooks();
     apiMocks.useV1TeamContactSummary.mockReturnValue({ data: { pendingInbound: 3, byTeam: [{ teamId: 't1', pendingInbound: 3 }] } });
 
     const { rerender, unmount } = render(<MyHomePageClient />);
 
     const link = screen.getByRole('link', { name: /^채팅/ });
-    expect(link).toHaveAttribute('href', '/chat?from=%2Fmy');
+    expect(link).toHaveAttribute('href', '/chat');
     expect(screen.getByLabelText('답장을 기다리는 컨택 3건')).toHaveTextContent('3');
 
     // 마지막 컨택에 답한 뒤 요약이 0 으로 내려오면 배지도 사라져야 한다 — 메뉴 모델이

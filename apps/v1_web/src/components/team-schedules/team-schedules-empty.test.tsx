@@ -14,10 +14,10 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1TeamDetail: () => ({ data: { teamId: 'fixture-team', name: '합성 일정 팀', viewer: { role: state.role } } }),
-  useV1TeamSchedules: (teamId: string, filters: { type?: string; state?: string }) => {
+  useV1TeamScheduleList: (teamId: string, filters: { type?: string; state?: string }) => {
     state.query(teamId, filters);
-    return { data: { items: state.items.filter((item) => (!filters.type || item.type === filters.type)
-      && (!filters.state || item.state === filters.state)) },
+    return { data: { pages: [{ items: state.items.filter((item) => (!filters.type || item.type === filters.type)
+      && (!filters.state || item.state === filters.state)) }] },
       isLoading: state.loading, isError: state.error, refetch: state.refetch };
   },
 }));
@@ -57,7 +57,8 @@ describe('#1547 빈 일정의 조회 범위', () => {
     expect(screen.queryByText(/첫 일정을/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '8일' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryAllByRole('link', { name: '일정 만들기' }).length > 0).toBe(role !== 'member');
-    expect(state.query).toHaveBeenLastCalledWith('fixture-team', { limit: 100 });
+    // 10월 달력에 보이는 첫날(9/27)부터 마지막 날(11/7)까지만 읽는다.
+    expect(state.query).toHaveBeenLastCalledWith('fixture-team', { from: '2026-09-26T15:00:00.000Z', to: '2026-11-07T14:59:59.000Z', limit: 100 });
   });
 
   it.each(['owner', 'manager', 'member'])('%s의 필터 없는 전체0은 원래 등록 안내를 유지한다', (role) => {
@@ -73,7 +74,7 @@ describe('#1547 빈 일정의 조회 범위', () => {
     fireEvent.click(screen.getByRole('button', { name: '4일, 일정 1건' }));
     const detailHref = new URL(screen.getByRole<HTMLAnchorElement>('link', { name: /합성 기존 훈련/ }).href);
     expect(detailHref.pathname).toBe('/teams/fixture-team/schedules/fixture-schedule');
-    expect(detailHref.searchParams.get('from')).toBe('/teams/fixture-team/schedules?view=calendar&month=2026-10&date=2026-10-04');
+    expect(detailHref.search).toBe('');
     fireEvent.click(screen.getByRole('button', { name: '8일' }));
     expect(screen.queryByRole('link', { name: /합성 기존 훈련/ })).not.toBeInTheDocument();
     expect(screen.getByText('선택한 날짜에 일정이 없어요')).toBeInTheDocument();
@@ -94,9 +95,12 @@ describe('#1547 빈 일정의 조회 범위', () => {
     expect(screen.queryByText('선택한 날짜에 일정이 없어요')).not.toBeInTheDocument();
   });
 
-  it.each(['이벤트', '완료'])('%s 조건의 결과0을 최초 등록 상태로 오해시키지 않는다', (label) => {
-    page(); fireEvent.click(screen.getByRole('button', { name: label }));
-    expect(screen.getByText('조건에 맞는 일정이 없어요')).toBeInTheDocument();
+  it.each(['이벤트', '완료'])('%s 조건의 결과0을 최초 등록 상태로 오해시키지 않는다', async (label) => {
+    page();
+    fireEvent.click(screen.getByRole('button', { name: '필터' }));
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    fireEvent.click(screen.getByRole('button', { name: '적용하기' }));
+    expect(await screen.findByText('조건에 맞는 일정이 없어요')).toBeInTheDocument();
     expect(screen.getByText('종류·상태 필터를 바꿔서 다시 확인해 보세요.')).toBeInTheDocument();
     expect(screen.queryByText(/첫 일정을/)).not.toBeInTheDocument();
   });
@@ -124,5 +128,39 @@ describe('#1547 빈 일정의 조회 범위', () => {
     fireEvent.click(screen.getByRole('button', { name: '8일' }));
     expect(screen.getByRole('link', { name: /합성 기존 훈련/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '날짜 필터 해제' })).not.toBeInTheDocument();
+  });
+});
+
+describe('보기 방식 탭 — 키보드', () => {
+  const tabIndexes = () => screen.getAllByRole('tab').map((tab) => tab.getAttribute('tabindex'));
+  const press = (key: string) => fireEvent.keyDown(document.activeElement as HTMLElement, { key });
+
+  it('선택한 보기만 Tab 정차점이다 — 나머지는 tabindex -1', () => {
+    page();
+    expect(screen.getByRole('tab', { name: '목록' })).toHaveAttribute('aria-selected', 'true');
+    expect(tabIndexes()).toEqual(['0', '-1']);
+  });
+
+  it('→ 는 다음 보기로 옮기며 연다 — 선택과 정차점이 함께 따라간다', () => {
+    page();
+    screen.getByRole('tab', { name: '목록' }).focus();
+
+    press('ArrowRight');
+
+    expect(screen.getByRole('tab', { name: '캘린더' })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: '캘린더' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: '목록' })).toHaveAttribute('aria-selected', 'false');
+    expect(tabIndexes()).toEqual(['-1', '0']);
+  });
+
+  it('끝에서 → 는 처음으로, 처음에서 ← 는 끝으로 돈다', () => {
+    page();
+    screen.getByRole('tab', { name: '목록' }).focus();
+    press('ArrowLeft');
+    expect(screen.getByRole('tab', { name: '캘린더' })).toHaveFocus();
+
+    press('ArrowRight');
+    expect(screen.getByRole('tab', { name: '목록' })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: '목록' })).toHaveAttribute('aria-selected', 'true');
   });
 });

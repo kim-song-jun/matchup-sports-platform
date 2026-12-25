@@ -7,7 +7,7 @@
  * (2026-10-13 사용자 확정 — 예전 '팀당 하루 경기'는 하루 경기가 라운드 크기의 배수로만 정해졌다).
  */
 
-export type RoundRobinLegs = number;
+export type RoundRobinLegs = 1 | 2;
 
 /**
  * `fixtures` = 리그를 만들 때 정한 총 경기 수. 그 수를 채우는 라운드만 만들고 서버가 그 수에서 자른다.
@@ -56,7 +56,7 @@ export function plannedGameCount(teamCount: number, rounds: number): number {
 
 const PLAN_LABEL: Record<WeeksPlan['kind'], string> = {
   single: '단일 라운드로빈',
-  double: '홈앤어웨이',
+  double: '홈·원정 리그',
   custom: '직접 입력',
   fixtures: '총 경기 수',
 };

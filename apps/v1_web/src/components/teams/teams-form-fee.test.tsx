@@ -4,6 +4,8 @@ import { __resetNavigationHistoryForTests, installNavigationHistory } from '@/li
 import { TeamEditPageClient } from './teams-form-client';
 
 const api = vi.hoisted(() => ({ detail: vi.fn(), update: vi.fn(), push: vi.fn() }));
+// 홈구장 칸은 장소 검색(React Query)을 쓴다 — 칸 자체는 team-home-place.test.tsx 가 검증한다.
+vi.mock('./team-home-place-field', () => ({ TeamHomePlaceField: () => null }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: api.push, replace: vi.fn(), back: vi.fn() }),
   usePathname: () => window.location.pathname,

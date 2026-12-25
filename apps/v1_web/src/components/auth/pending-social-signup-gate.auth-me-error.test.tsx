@@ -194,7 +194,9 @@ describe('app gate when /auth/me keeps failing for a browser that holds the sign
     renderTree(protectedPage);
     await passSeconds(5);
 
-    expect(screen.getByText(CHECKING_MESSAGE)).toBeInTheDocument();
+    // The gate's cover and the page's own placeholder both say it; the page itself must stay out.
+    expect(screen.getAllByText(CHECKING_MESSAGE).length).toBeGreaterThan(0);
+    expect(document.querySelector('.tm-session-wait-overlay')).not.toBeNull();
     expect(screen.queryByText('마이페이지')).not.toBeInTheDocument();
     expect(meRequests).toBe(1);
   });
@@ -239,7 +241,8 @@ describe('app gate when /auth/me keeps failing for a browser that holds the sign
     );
     await passSeconds(5);
 
-    expect(screen.getByText(CHECKING_MESSAGE)).toBeInTheDocument();
+    expect(screen.getAllByText(CHECKING_MESSAGE).length).toBeGreaterThan(0);
+    expect(document.querySelector('.tm-session-wait-overlay')).not.toBeNull();
     expect(screen.queryByText(ERROR_MESSAGE)).not.toBeInTheDocument();
     expect(screen.queryByText('마이페이지')).not.toBeInTheDocument();
   });

@@ -16,6 +16,7 @@ import type {
   V1NoticesResponse,
   V1Team,
   V1TeamMatch,
+  V1TournamentFixture,
   V1TournamentListItem,
 } from '@/types/api';
 import type { V1PublicLeagueListItem, V1PublicLeagueListResponse } from '@/types/league-match';
@@ -78,19 +79,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...publicSiteEntries,
     ...matches.flatMap((item) => {
       const id = item.matchId ?? item.id;
-      return id ? [sitemapEntry(`/matches/${id}`, 0.7, 'daily')] : [];
+      return id ? [sitemapEntry(`/matches/${id}`, 0.7, 'daily', matchLastModified(item))] : [];
     }),
-    ...teams.map((item) => sitemapEntry(`/teams/${item.id}`, 0.6, 'weekly')),
+    ...teams.map((item) => sitemapEntry(`/teams/${item.id}`, 0.6, 'weekly', item.updatedAt)),
     // 리그 경기는 리그의 공개 상세가 있을 때만 열린다 — 없는 리그의 경기는 어느 주소로도 싣지 않는다.
     ...teamMatches.filter((item) => !item.league).flatMap((item) => {
       const id = teamMatchId(item);
-      return id ? [sitemapEntry(`/team-matches/${encodeURIComponent(id)}`, 0.7, 'daily')] : [];
+      return id ? [sitemapEntry(`/team-matches/${encodeURIComponent(id)}`, 0.7, 'daily', matchLastModified(item))] : [];
     }),
     ...publicLeagueFixtures(teamMatches, leagues).flatMap((item) => {
       const id = teamMatchId(item);
       return id ? [sitemapEntry(fixtureDetailHref({
         isRegularLeague: true, competitionId: item.league.leagueId, fixtureId: id,
-      }), 0.7, 'daily')] : [];
+      }), 0.7, 'daily', matchLastModified(item))] : [];
     }),
     ...tournaments.flatMap((item) => {
       const root = sitemapEntry(`/tournaments/${item.id}`, 0.8, 'daily', item.updatedAt);
@@ -124,7 +125,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...leagues.map((item) => sitemapEntry(`/tournaments/${item.leagueId}`, 0.7, 'daily')),
     ...tournamentFixtures.map((item) => sitemapEntry(fixtureDetailHref({
       isRegularLeague: false, competitionId: item.tournamentId, fixtureId: item.fixture.id,
-    }), 0.6, 'daily')),
+    }), 0.6, 'daily', fixtureLastModified(item.fixture))),
   ];
   // 통합 대회 목록과 리그 목록이 같은 공개 리그를 반환할 수 있다. 최종 주소는 한 번만 싣는다.
   const seen = new Set<string>();
@@ -136,6 +137,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 }
 
 const teamMatchId = (item: V1TeamMatch) => item.teamMatchId ?? item.matchId ?? item.id;
+
+// 경기 주소의 lastmod 는 결과 확정(완료) 시각이고, 없으면 행의 갱신 시각이다. 둘 다 없으면 지어내지 않고 싣지 않는다.
+const matchLastModified = (item: Pick<V1Match, 'completedAt' | 'updatedAt'>) => item.completedAt ?? item.updatedAt;
+const fixtureLastModified = (fixture: Pick<V1TournamentFixture, 'result' | 'updatedAt'>) =>
+  fixture.result?.recordedAt ?? fixture.updatedAt;
 
 async function requireInventory<T>(pending: Promise<PublicDiscoveryResult<T>>, path: string): Promise<T[]> {
   const { items, failedSources } = await pending;

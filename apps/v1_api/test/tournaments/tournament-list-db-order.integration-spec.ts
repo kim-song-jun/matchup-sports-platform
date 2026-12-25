@@ -5,7 +5,7 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import { TournamentsReadService } from '../../src/tournaments/tournaments-read.service';
 import { PUBLIC_COMPETITION_STATUS_WHERE } from '../../src/tournaments/tournaments-read.query';
 import { TOURNAMENT_SURFACE_KIND } from '../../src/tournaments/tournament-surface';
-import { PUBLIC_TOURNAMENT_VISIBILITY_WHERE } from '../../src/tournaments/tournament-surface-lookup';
+import { PUBLIC_COMPETITION_WHERE } from '../../src/common/competition/competition-visibility';
 import { createV1IntegrationApp } from '../integration/integration-app';
 
 /**
@@ -350,7 +350,7 @@ describe('대회 공개 목록 DB 정렬·페이지 계약', () => {
           }
           const expected = await db.v1Tournament.findMany({
             where: {
-              AND: [...kinds[kind], statusWhere, PUBLIC_TOURNAMENT_VISIBILITY_WHERE],
+              AND: [...kinds[kind], statusWhere, PUBLIC_COMPETITION_WHERE],
               sportId,
               deletedAt: null,
               ...(genderCategory ? { genderCategory } : {}),

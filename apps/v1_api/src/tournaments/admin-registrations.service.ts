@@ -61,7 +61,7 @@ export class AdminRegistrationsService {
 
   async list(user: V1AuthUser, tournamentId: string, query: AdminRegistrationListQueryDto) {
     await this.adminContext.getTournamentAdmin(user.id, { tournamentId });
-    const limit = query.limit ?? 20;
+    const limit = Math.min(Math.max(query.limit ?? 20, 1), 200);
 
     // 대회 존재 여부 간단 확인 (deleted 포함 어드민은 볼 수 있어야 함).
     const tournament = await findTournamentOnSurface(this.prisma, ALL_COMPETITION_KINDS, { where: { id: tournamentId } });

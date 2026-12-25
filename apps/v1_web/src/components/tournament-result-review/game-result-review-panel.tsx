@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import {
   useGameResultRevisions,
   useOfficializeResultRevision,
@@ -14,7 +13,8 @@ import { useV1GameEventsBackfill } from '@/hooks/use-v1-game-operations';
 import { RecordedEventList } from '@/shared/game-operations';
 import { AlertBanner, ErrorState } from '@/components/v1-ui/primitives';
 import { countMissingAssists } from '@/lib/result-review-warnings';
-import { formatGameResultScoreWithPenalties } from '@/lib/game-result-score';
+import { formatGameResultScoreWithPenalties, readGameResultScore } from '@/lib/game-result-score';
+import { josa } from '@/lib/korean';
 import { matchOutcomeReasonLabel, toDisplayableOutcomeReason } from '@/lib/match-outcome';
 import { deriveEditableGoalEvents } from '@/lib/result-goal-events';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
@@ -26,6 +26,7 @@ import { ResultEditModal, type ResultEditSubmitInput } from './result-edit-modal
 import {
   canActOnResultReview,
   describeResultReviewError,
+  describeResultReviewErrorUnlessGated,
   isDirectorOfficializeDisabledError,
   officializeAlwaysAllowed,
 } from './result-review-copy';
@@ -36,8 +37,8 @@ import { regularPeriodCountOf } from '@/shared/game-operations';
 type DirectorGateStatus = 'unknown' | 'enabled' | 'disabled';
 
 /**
- * GameResultReviewPanel -- the result-review screen's per-game surface
- * (screen A-03's review half). Given a `gameId`, drives exactly the Task 22
+ * GameResultReviewPanel -- the results screen's per-game surface for a
+ * submitted result waiting to be confirmed. Given a `gameId`, drives exactly the Task 22
  * REST endpoints named in `tournament-result-review.controller.ts`: review-
  * decision (reject/request_supplement), supersede-and-submit (resubmit), and
  * officialize (approve). Correction/void live in
@@ -48,7 +49,6 @@ type DirectorGateStatus = 'unknown' | 'enabled' | 'disabled';
 export function GameResultReviewPanel({
   gameId,
   tournamentId,
-  correctionsHref,
   inline = false,
   onSaved,
   onOfficialized,
@@ -57,7 +57,6 @@ export function GameResultReviewPanel({
 }: {
   gameId: string;
   tournamentId?: string;
-  correctionsHref?: string;
   inline?: boolean;
   onSaved?: () => void;
   onOfficialized?: () => void;
@@ -164,8 +163,8 @@ export function GameResultReviewPanel({
       // 승부차기 누락 사고와 같은 종류의 결함이다.
       message: `${formatGameResultScoreWithPenalties(freshRevision.score)}${
         freshOutcome !== null ? ` (${matchOutcomeReasonLabel(freshOutcome)})` : ''
-      } 결과를 공식 결과로 확정해요. 확정 후에는 정정 절차로만 바꿀 수 있어요.`,
-      confirmLabel: '확정',
+      } 결과를 공식 결과로 확정해요. 확정한 뒤에도 「결과 고치기」로 바꿀 수 있어요.`,
+      confirmLabel: '결과 확정',
     });
     if (!ok) return;
     officialize.mutate(
@@ -186,6 +185,8 @@ export function GameResultReviewPanel({
     );
   }
 
+  const submittedScore = latest ? readGameResultScore(latest.score) : null;
+  const officializeLabel = submittedScore === null ? '결과 확정' : `${josa(`${submittedScore.home} : ${submittedScore.away}`, ['으로', '로'])} 결과 확정`;
   const missingAssists = latest ? countMissingAssists(latest.resultParticipants) : 0;
   // 이 배너는 **지금 승인 버튼을 누를 대상**의 사유를 보여줘야 한다. 검토 대기 리비전이
   // 있으면(latest.state === 'SUBMITTED') 그게 승인 대상이므로 그것을, 없으면 지금 유효한
@@ -200,6 +201,8 @@ export function GameResultReviewPanel({
   const outcomeNotice =
     outcomeReason !== null ? { reason: outcomeReason, note: outcomeSource?.outcomeNote?.trim() ?? '' } : null;
   const periodCount = regularPeriodCountOf(game.periods.length, game.periodDurations);
+  const officializeErrorMessage =
+    officialize.isError && !isDirectorOfficializeDisabledError(officialize.error) ? describeResultReviewErrorUnlessGated(officialize.error) : null;
   const resubmitModal = resubmitTarget && !eventsQuery.isPending && !eventsQuery.isError ? (
     <ResultEditModal
       open
@@ -227,9 +230,7 @@ export function GameResultReviewPanel({
       isKnockoutFixture={game.isKnockoutFixture}
       presentation={inline ? 'inline' : 'modal'}
       submitting={supersedeAndSubmit.isPending}
-      errorMessage={
-        supersedeAndSubmit.isError ? describeResultReviewError(supersedeAndSubmit.error) : null
-      }
+      errorMessage={supersedeAndSubmit.isError ? describeResultReviewErrorUnlessGated(supersedeAndSubmit.error) : null}
       onCancel={() => {
         setResubmitTarget(null);
         setResubmitExpectedVersion(null);
@@ -272,11 +273,7 @@ export function GameResultReviewPanel({
           officializeVisible={showOfficializeCta}
           officializeGateClosed={!officializeAlwaysVisible && directorGateStatus === 'disabled'}
           officializing={officialize.isPending}
-          errorMessage={
-            officialize.isError && !isDirectorOfficializeDisabledError(officialize.error)
-              ? describeResultReviewError(officialize.error)
-              : null
-          }
+          errorMessage={officializeErrorMessage}
           onOfficialize={() => latest && void handleOfficialize(latest)}
           onResubmit={() => {
             if (latest === null) return;
@@ -293,11 +290,11 @@ export function GameResultReviewPanel({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="flex flex-col gap-4">
       <GameSummaryHeader game={game} currentRevision={currentOfficial ?? null} />
 
       {missingAssists > 0 ? (
-        <AlertBanner tone="info" message={`어시스트 미기입 ${missingAssists}건 — 확정에는 영향 없어요.`} />
+        <AlertBanner tone="neutral" message={`어시스트 미기입 ${missingAssists}건 — 확정에는 영향 없어요.`} />
       ) : null}
 
       {readOnly ? (
@@ -317,12 +314,12 @@ export function GameResultReviewPanel({
       ) : null}
 
       {/* 경기 세부 기록 — 종류·시점·팀·선수·도움. 승인 버튼보다 위에 둔다(근거를
-          먼저 보고 결정하게). "아직 기록된 이벤트가 없어요"(RecordedEventList의
+          먼저 보고 결정하게). "아직 기록이 없어요"(RecordedEventList의
           빈 상태)와 "불러오지 못했어요"(아래 ErrorState + 다시 시도)를 절대 같은
           화면으로 뭉개지 않는다 — 조회 실패를 미기록으로 오인하면 검토자가 근거
           없이 승인해 버린다. */}
       <div>
-        <p className="tm-text-label" style={{ fontWeight: 600, marginBottom: 8 }}>경기 세부 기록</p>
+        <p className="tm-text-label mb-2 font-semibold">경기 세부 기록</p>
         {eventsQuery.isPending ? (
           <AdminListSkeleton rows={3} />
         ) : eventsQuery.isError ? (
@@ -337,17 +334,18 @@ export function GameResultReviewPanel({
             sides={game.sides}
             lineups={lineupsQuery.data ?? []}
             periodCount={periodCount}
+            cancelledRecords="toggle"
           />
         )}
       </div>
 
       {latest && latest.state === 'SUBMITTED' && !readOnly ? (
-        <div className="tm-card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
           {/* Task 166: 반려·보완 요청 버튼을 없앴다 — 그 두 명령의 백엔드가 사라졌다
               (정본 §4: 결과는 보내기 → 확인 한 단계, 팀에게 되돌려 보내는 왕복 없음).
               틀린 결과는 되돌려 보내지 않고 **이 카드 안에서 고쳐서 확인**한다. */}
-          <p className="tm-text-label" style={{ fontWeight: 600 }}>이 결과를 확인해 주세요</p>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <p className="tm-text-label font-semibold">이 결과를 확정해 주세요</p>
+          <div className="flex flex-wrap gap-2">
             {showOfficializeCta ? (
               <Button
                 variant="primary"
@@ -355,7 +353,7 @@ export function GameResultReviewPanel({
                 loading={officialize.isPending}
                 onClick={() => void handleOfficialize(latest)}
               >
-                확인
+                {officializeLabel}
               </Button>
             ) : null}
             {/* 재제출 모달을 그대로 재사용한다(신규 컴포넌트 없음) — 저장하면 새 SUBMITTED
@@ -368,7 +366,7 @@ export function GameResultReviewPanel({
                 setResubmitExpectedVersion(game.version);
               }}
             >
-              고치고 확인
+              결과 고치기
             </Button>
           </div>
           {!officializeAlwaysVisible && directorGateStatus === 'disabled' ? (
@@ -382,38 +380,20 @@ export function GameResultReviewPanel({
               다시 확인
             </Button>
           ) : null}
-          {officialize.isError && !isDirectorOfficializeDisabledError(officialize.error) ? (
-            <AlertBanner tone="error" message={`${describeResultReviewError(officialize.error)} 다시 시도해 주세요.`} />
+          {officializeErrorMessage !== null ? (
+            <AlertBanner tone="error" message={`${officializeErrorMessage} 다시 시도해 주세요.`} />
           ) : null}
         </div>
       ) : null}
 
-      {latest && latest.state === 'OFFICIAL' ? (
-        <AlertBanner
-          tone="info"
-          message={
-            correctionsHref
-              ? '이미 확정된 결과예요. 정정이 필요하면 정정 화면에서 진행해 주세요.'
-              : '이미 확정된 결과예요.'
-          }
-        />
-      ) : null}
-      {/* **공개 화면 링크는 여기 두지 않는다.** 한 번 뒀다가 도달 불가로 걷어냈다 — 확정
-          한 번에 `revisions`(링크를 띄운다)와 `board`(이 패널을 걷어낸다) 무효화가 같은
-          콜백에서 나가, 링크의 수명이 두 refetch 사이 간격이었다. 확정된 결과가 사라지지
-          않는 정정 화면(`corrections-page-client.tsx`)으로 옮겼다. */}
-      {latest && latest.state === 'OFFICIAL' && correctionsHref ? (
-        <Link href={correctionsHref} className="tm-section-action">
-          정정 화면으로 이동
-        </Link>
-      ) : null}
+      {latest && latest.state === 'OFFICIAL' ? <AlertBanner tone="info" message="이미 확정된 결과예요." /> : null}
 
       {latest && latest.state === 'VOID' ? (
         <AlertBanner tone="error" message="무효 처리된 결과예요." />
       ) : null}
 
       <div>
-        <p className="tm-text-label" style={{ fontWeight: 600, marginBottom: 8 }}>처리 이력</p>
+        <p className="tm-text-label mb-2 font-semibold">처리 이력</p>
         <RevisionTimeline revisions={revisions} />
       </div>
 

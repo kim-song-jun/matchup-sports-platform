@@ -6,6 +6,7 @@ import type { PrismaService } from '../../prisma/prisma.service';
 import { kindAwareFindFirst } from '../../../test/helpers/kind-aware-find-first';
 import { loadGroupRankPreview } from './load-group-rank-preview';
 import { fillSlotsFromStandings, planFillFromStandings, previewGroupRankStandings } from './group-rank-fill';
+import { isScheduleCapture, scheduleCaptureRows, toldTeams } from '../../../test/helpers/fixture-schedule-store';
 
 jest.mock('./load-group-rank-preview', () => ({ loadGroupRankPreview: jest.fn() }));
 const loadMock = loadGroupRankPreview as jest.MockedFunction<typeof loadGroupRankPreview>;
@@ -186,7 +187,12 @@ describe('서비스 본문 — 권한·대상·잠금 순서', () => {
 
   function setup(options: { role?: 'owner' | 'ops' | 'support' | null; kind?: string; preview?: GroupRankPreview } = {}) {
     const events: string[] = [];
+    const scheduled: Record<string, unknown>[] = [
+      { id: 'final', tournamentId: 'tournament-1', startAt: new Date('2026-12-10T10:00:00Z'), hostTeamId: 'team-x', approvedApplicantTeamId: null },
+      { id: 'third-place', tournamentId: 'tournament-1', startAt: new Date('2026-12-10T12:00:00Z'), hostTeamId: 'team-p', approvedApplicantTeamId: 'team-q' },
+    ];
     const prisma = {
+      v1TeamMatch: { findMany: jest.fn(async ({ where }: { where: Record<string, unknown> }) => (isScheduleCapture(where) ? scheduleCaptureRows(scheduled, where) : [])) },
       v1AdminUser: { findUnique: jest.fn().mockResolvedValue(options.role === null ? null : adminRow(options.role ?? 'ops')) },
       v1TournamentStaffAssignment: { findFirst: jest.fn().mockResolvedValue(null) },
       v1Tournament: { findFirst: kindAwareFindFirst({ id: 'tournament-1', kind: options.kind ?? 'regular_tournament' }) },
@@ -201,7 +207,9 @@ describe('서비스 본문 — 권한·대상·잠금 순서', () => {
       lock: jest.fn(async () => { events.push('lock'); }),
       assignBatch: jest.fn(async (_tx: Prisma.TransactionClient, _admin: unknown, changes: readonly { slotId: string; registrationId: string | null }[]) => {
         events.push(`batch:${changes.map((change) => `${change.slotId}=${change.registrationId}`).join(',')}`);
+        Object.assign(scheduled[0], { approvedApplicantTeamId: 'team-y' });
       }),
+      announce: jest.fn(),
       transactionOptions: { timeout: 45_000, maxWait: 5_000 },
     };
     return { prisma, deps, events };
@@ -231,6 +239,18 @@ describe('서비스 본문 — 권한·대상·잠금 순서', () => {
     });
   });
 
+  it('순위로 채운 자리가 새로 정해진 경기의 팀만 알린다 — 상대가 그대로인 경기의 팀은 받지 않는다', async () => {
+    const { deps } = setup();
+    await fillSlotsFromStandings(deps, user, 'tournament-1', [
+      { slotId: 'a1', registrationId: 'Y' },
+      { slotId: 'a2', registrationId: 'X' },
+    ]);
+    expect(deps.announce).toHaveBeenCalledTimes(1);
+    const [competitionId, after, before] = deps.announce.mock.calls[0];
+    expect(competitionId).toBe('tournament-1');
+    expect(toldTeams({ after, before })).toEqual(['team-x', 'team-y']);
+  });
+
   it('바꿀 자리가 없으면(이미 맞게 들어 있거나 전부 건너뜀) 배치를 부르지 않는다 — 시작된 결선 경기 자리를 건드리지 않게', async () => {
     const preview: GroupRankPreview = {
       rows: [row('a1', 'ready', { candidateRegistrationId: 'X', currentRegistrationId: 'X' }), row('b1', 'group_incomplete')],
@@ -242,6 +262,7 @@ describe('서비스 본문 — 권한·대상·잠금 순서', () => {
       skipped: [{ slotId: 'b1', reason: 'group_incomplete' }],
     });
     expect(deps.assignBatch).not.toHaveBeenCalled();
+    expect(deps.announce).not.toHaveBeenCalled();
     expect(events).toEqual(['tx', 'lock', 'load', 'audit']);
   });
 

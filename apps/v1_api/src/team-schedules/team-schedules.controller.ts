@@ -29,7 +29,6 @@ import { TeamSchedulesService } from './team-schedules.service';
  * team-schedules.module.ts to avoid two controllers claiming the same method+path:
  *   - self-only RSVP (PUT .../attendance/me): ScheduleAttendanceController
  *   - guest recruitment + applications: GuestRecruitmentController
- *   - reminder trigger (POST .../reminders): ScheduleRemindersController
  *   - my-schedule (GET me/schedule): MyScheduleController
  */
 @Controller()
@@ -113,7 +112,7 @@ export class TeamSchedulesController {
     if (normalized === undefined || normalized.length === 0) {
       throw new UnprocessableEntityException({
         code: 'IDEMPOTENCY_KEY_REQUIRED',
-        message: 'Idempotency-Key header is required for this mutation',
+        message: '이 요청에는 Idempotency-Key 헤더가 필요해요.',
       });
     }
     return normalized;

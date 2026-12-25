@@ -36,6 +36,7 @@ const PHASE_ORDER: Record<string, number> = {
   semi: 3,
   final: 4,
   third_place: 5,
+  fifth_place: 6,
 };
 
 const PHASE_LABEL: Record<string, string> = {
@@ -46,6 +47,7 @@ const PHASE_LABEL: Record<string, string> = {
   semi: '4강',
   final: '결승',
   third_place: '3·4위전',
+  fifth_place: '5·6위전',
 };
 
 /** Resolve persisted winner/loser sources for every bracket surface. */
@@ -67,6 +69,7 @@ function withBracketSourceNames(fixture: V1TournamentFixture, rounds: Pick<Round
 function getFixturePhase(round: string): keyof typeof PHASE_ORDER | null {
   const normalized = round.trim().toLowerCase();
 
+  if (['fifth_place', '5·6위전', '5-6위전'].includes(normalized)) return 'fifth_place';
   if (normalized.includes('third_place') || normalized.includes('3·4위전') || normalized.includes('3-4위전')) return 'third_place';
   if (normalized === 'final' || normalized === '결승') return 'final';
   if (normalized === 'round64' || normalized === '64강') return 'round64';
@@ -166,6 +169,16 @@ function teamDisplayName(name: string | null): { label: string; isPlaceholder: b
   if (name === null) return { label: '비공개', isPlaceholder: true };
   if (name === 'TBD') return { label: '미정', isPlaceholder: true };
   return { label: name, isPlaceholder: false };
+}
+
+/** 이긴 팀 줄에 붙는 「승」 글자 배지 — 승패를 색(파란 바탕·글자)으로만 알리지 않는다. */
+function WinBadge() {
+  return <span className="tm-badge tm-badge-blue tm-bk2-win">승</span>;
+}
+
+/** 읽어 주는 이름에도 결과를 싣는다(「레드FC(승) 대 블루FC」). */
+function withWinMark(label: string, won: boolean): string {
+  return won ? `${label}(승)` : label;
 }
 
 function getChampion(rounds: RoundGroup[]): string | null {
@@ -343,30 +356,36 @@ function AggregateMatchCard({ matchup }: { matchup: AggregateMatchup }) {
   const isMulti = legs.length > 1;
   const home = teamDisplayName(homeTeamName);
   const away = teamDisplayName(awayTeamName);
+  const homeWon = isDone && winner === 'home';
+  const awayWon = isDone && winner === 'away';
 
   return (
     <div
       className={`tm-bk2-card${isLive ? ' tm-bk2-card-live' : ''}`}
       role="group"
-      aria-label={`${home.label} 대 ${away.label}${isMulti ? ' 합산' : ''}`}
+      aria-label={`${withWinMark(home.label, homeWon)} 대 ${withWinMark(away.label, awayWon)}${isMulti ? ' 합산' : ''}`}
     >
       <div
         className="tm-bk2-row"
         data-winner={winner === 'home' ? 'true' : undefined}
-        data-loser={isDone && winner === 'away' ? 'true' : undefined}
+        data-won={homeWon ? 'true' : undefined}
+        data-loser={awayWon ? 'true' : undefined}
       >
         <TeamAvatar teamId={home.isPlaceholder ? null : homeTeamId} name={home.label} logoUrl={home.isPlaceholder ? null : homeTeamLogoUrl} size="sm" />
         <span className="tm-bk2-name" style={home.isPlaceholder ? { color: 'var(--text-caption)' } : undefined}>{home.label}</span>
+        {homeWon && <WinBadge />}
         <span className="tm-bk2-score tab-num">{homeAggScore}</span>
       </div>
       <div className="tm-bk2-divider" aria-hidden="true" />
       <div
         className="tm-bk2-row"
         data-winner={winner === 'away' ? 'true' : undefined}
-        data-loser={isDone && winner === 'home' ? 'true' : undefined}
+        data-won={awayWon ? 'true' : undefined}
+        data-loser={homeWon ? 'true' : undefined}
       >
         <TeamAvatar teamId={away.isPlaceholder ? null : awayTeamId} name={away.label} logoUrl={away.isPlaceholder ? null : awayTeamLogoUrl} size="sm" />
         <span className="tm-bk2-name" style={away.isPlaceholder ? { color: 'var(--text-caption)' } : undefined}>{away.label}</span>
+        {awayWon && <WinBadge />}
         <span className="tm-bk2-score tab-num">{awayAggScore}</span>
       </div>
       {isLive && <div className="tm-bk2-badge tm-bk2-badge-live">● LIVE</div>}
@@ -414,9 +433,9 @@ function slotCY(i: number) {
 
 /* ── 팀 행 ── */
 function MatchTeamRow({
-  teamId, name, logoUrl, score, isWinner, isLoser, isPending = false,
+  teamId, name, logoUrl, score, isWinner, isLoser, isWon, isPending = false,
 }: {
-  teamId: string | null; name: string | null; logoUrl: string | null; score: number | null; isWinner: boolean; isLoser: boolean; isPending?: boolean;
+  teamId: string | null; name: string | null; logoUrl: string | null; score: number | null; isWinner: boolean; isLoser: boolean; isWon: boolean; isPending?: boolean;
 }) {
   const { label, isPlaceholder } = teamDisplayName(name);
   const decided = !isPlaceholder && !isPending;
@@ -424,11 +443,13 @@ function MatchTeamRow({
     <div
       className="tm-bk2-row"
       data-winner={isWinner ? 'true' : undefined}
+      data-won={isWon ? 'true' : undefined}
       data-loser={isLoser ? 'true' : undefined}
       data-bracket-team-row
     >
       <TeamAvatar teamId={isPending || isPlaceholder ? null : teamId} name={label} logoUrl={isPending || isPlaceholder ? null : logoUrl} size="sm" />
       <span className="tm-bk2-name" title={label} style={!decided ? { color: 'var(--text-caption)' } : undefined}>{label}</span>
+      {isWon && <WinBadge />}
       {score !== null && <span className="tm-bk2-score tab-num">{score}</span>}
       {score === null && decided && <span className="tm-bk2-score" style={{ opacity: 0.25 }}>-</span>}
     </div>
@@ -452,8 +473,10 @@ export function MatchCard({ fixture, fluid = false }: { fixture: V1TournamentFix
   badges.push({ key: 'time', className: 'tm-bk2-badge tm-bk2-badge-time', label: timeLabel ?? '시간 미정' });
   if (isLive) badges.push({ key: 'live', className: 'tm-bk2-badge tm-bk2-badge-live', label: '● LIVE' });
   if (isDone && pk) badges.push({ key: 'pk', className: 'tm-bk2-badge', label: pk });
-  const homeLabel = teamDisplayName(fixture.homeTeamName).label;
-  const awayLabel = teamDisplayName(fixture.awayTeamName).label;
+  const homeWon = isDone && winner === 'home';
+  const awayWon = isDone && winner === 'away';
+  const homeLabel = withWinMark(teamDisplayName(fixture.homeTeamName).label, homeWon);
+  const awayLabel = withWinMark(teamDisplayName(fixture.awayTeamName).label, awayWon);
 
   return (
     <div
@@ -466,14 +489,14 @@ export function MatchCard({ fixture, fluid = false }: { fixture: V1TournamentFix
         teamId={fixture.homeTeamId} logoUrl={fixture.homeTeamLogoUrl}
         name={fixture.homeTeamName} score={hasResult ? fixture.result!.homeScore : null}
         isPending={fixture.homeRegistrationId === null && (fixture.bracketSources?.some((source) => source.side === 'HOME') || fixture.homeSlotLabel !== null)}
-        isWinner={winner === 'home'} isLoser={isDone && winner === 'away'}
+        isWinner={winner === 'home'} isWon={homeWon} isLoser={awayWon}
       />
       <div className="tm-bk2-divider" aria-hidden="true" />
       <MatchTeamRow
         teamId={fixture.awayTeamId} logoUrl={fixture.awayTeamLogoUrl}
         name={fixture.awayTeamName} score={hasResult ? fixture.result!.awayScore : null}
         isPending={fixture.awayRegistrationId === null && (fixture.bracketSources?.some((source) => source.side === 'AWAY') || fixture.awaySlotLabel !== null)}
-        isWinner={winner === 'away'} isLoser={isDone && winner === 'home'}
+        isWinner={winner === 'away'} isWon={awayWon} isLoser={homeWon}
       />
       <div className="tm-bk2-badge-row">
         {badges.map((badge) => <div key={badge.key} className={badge.className}>{badge.label}</div>)}
@@ -787,8 +810,10 @@ function SingleTournamentBracket({ fixtures, groups, selectedRoundKey }: Tournam
   const rounds = groupFixturesByRound(fixtures, groups);
 
 
-  const mainRounds = rounds.filter((r) => r.key !== 'third_place' && (!selectedRoundKey || r.key === selectedRoundKey));
-  const thirdPlace = (!selectedRoundKey || selectedRoundKey === 'third_place') ? rounds.find((r) => r.key === 'third_place') ?? null : null;
+  const visibleRounds = rounds.filter(round => !selectedRoundKey || round.key === selectedRoundKey);
+  const isPlacement = (round: RoundGroup) => round.key === 'third_place' || round.key === 'fifth_place';
+  const mainRounds = visibleRounds.filter(round => !isPlacement(round));
+  const placementRounds = visibleRounds.filter(isPlacement);
   const champion = getChampion(rounds);
   const showChampion = !selectedRoundKey || selectedRoundKey === 'final';
 
@@ -879,7 +904,7 @@ function SingleTournamentBracket({ fixtures, groups, selectedRoundKey }: Tournam
       {/* 실제로 스크롤할 내용이 없으면(트리가 컬럼 폭 안에 다 들어옴) 힌트 자체가
           거짓 안내가 되므로 숨긴다 — 데스크톱 전용 CSS(.tm-bracket-page-grid
           .tm-bk2-scroll-hint)와 별개로 모바일 폭에서도 동일하게 적용. */}
-      {!fitsWithoutScroll && <p className="tm-bk2-scroll-hint">단계별 대진은 옆으로 밀어 확인할 수 있어요.</p>}
+      {!fitsWithoutScroll && <p className="tm-bk2-scroll-hint">옆으로 밀어 보세요</p>}
       {/* ── 수평 스크롤 브래킷 트리 (드래그 가능) ── */}
       <div style={{ position: 'relative' }}>
         <div
@@ -945,21 +970,20 @@ function SingleTournamentBracket({ fixtures, groups, selectedRoundKey }: Tournam
         {!fitsWithoutScroll && <div className="tm-bk2-scroll-fade" aria-hidden="true" />}
       </div>
 
-      {/* ── 3·4위전 ── */}
-      {thirdPlace && (
-        <div className="tm-bk2-third">
+      {placementRounds.map(round => (
+        <section key={round.key} aria-label={round.label} className="tm-bk2-third">
           <div className="tm-bk2-third-header">
-            <span className="tm-bk2-pill tm-bk2-pill-sm">{thirdPlace.label}</span>
-            {/* [R-T2] 고정폭 없는 안내문 — 캡션 토큰과 맞춰 12로 상향. */}
-            <span className="tm-text-caption">4강에서 진 두 팀이 3위를 가려요</span>
+            <span className="tm-bk2-pill tm-bk2-pill-sm">{round.label}</span>
+            <span className="tm-text-caption">{round.key === 'third_place'
+              ? '4강에서 진 두 팀이 3위를 가려요' : '이긴 팀이 5위, 진 팀이 6위예요'}</span>
           </div>
-          {thirdPlace.fixtures.map((f) => (
-            <div key={f.id} className="tm-bk2-third-match">
-              <MatchCard fixture={withBracketSourceNames(f, rounds)} />
+          {round.fixtures.map(fixture => (
+            <div key={fixture.id} className="tm-bk2-third-match">
+              <MatchCard fixture={withBracketSourceNames(fixture, rounds)} />
             </div>
           ))}
-        </div>
-      )}
+        </section>
+      ))}
     </div>
   );
 }

@@ -10,8 +10,6 @@ import { ChevronRight, UsersRound } from 'lucide-react';
 import { getSportAccent } from '@/lib/v1-sport-accent';
 import { appRoute } from '@/lib/app-route';
 import { competitionDetailHref } from '@/lib/fixture-detail-route';
-import { withFromPath } from '@/lib/session-storage';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
 import {
   useV1Tournament,
   useV1MyRegistrations,
@@ -21,7 +19,7 @@ import {
   useV1Team,
   useV1MyTeams,
 } from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { formatEntryFee, formatTournamentDateRangeMedium } from '@/lib/date-utils';
 import { resolveRegistrationAmount } from '@/lib/tournament-registration-amount';
 import {
@@ -280,9 +278,7 @@ function RegistrationPass({
   minPlayers: number;
   belowMinimum: boolean;
 }) {
-  // 명단에서 돌아올 때 이 화면(받은 출처 포함)으로 오도록 출처를 싣는다.
-  const currentHref = useCurrentHref();
-  const rosterHref = withFromPath(appRoute(`/tournaments/${tournamentId}/registrations/${registrationId}/roster`), currentHref);
+  const rosterHref = appRoute(`/tournaments/${tournamentId}/registrations/${registrationId}/roster`);
 
   /* #24: awaiting_payment도 동등 강도로 렌더 — orange accent + 계좌 정보 안내 카드 */
   if (status === 'awaiting_payment') {
@@ -421,7 +417,7 @@ function RegistrationPass({
           {/*
             감사 finding #51: 잠기면 이 링크가 통째로 사라져, 팀장이 대회 당일 자기 팀 확정
             명단을 앱에서 확인할 방법이 없었다(명단 페이지 자체는 잠금 상태에서도 읽기 전용으로
-            잘 그린다 — tournament-roster-client.tsx 참조). 못 고칠 땐(잠금·마감·종료) 글자를
+            잘 그린다 — participant-roster-editor.tsx 참조). 못 고칠 땐(잠금·마감·종료) 글자를
             '참가 선수 보기'로 바꿔 읽기 전용으로라도 계속 연결한다(팀 화면·대회 참가 카드와 같은 이름).
           */}
           <Link
@@ -628,9 +624,9 @@ function RegistrationDetailView({
   applyHref,
 }: {
   tournamentId: string;
-  /** 대회 상세로 돌아가는 CTA href — 받은 from 을 이미 싣고 있다. */
+  /** 대회 상세로 돌아가는 CTA href. */
   detailHref: string;
-  /** '다시 신청하기' CTA href — 이 화면 자신을 apply 의 from 으로 싣고 있다. */
+  /** '다시 신청하기' CTA href. */
   applyHref: string;
   tournament: {
     sportCode: string;
@@ -651,9 +647,7 @@ function RegistrationDetailView({
   registration: V1TournamentRegistration;
   canManageRegistration: boolean;
 }) {
-  // 명단에서 돌아올 때 이 화면(받은 출처 포함)으로 오도록 출처를 싣는다.
-  const currentHref = useCurrentHref();
-  const rosterHref = withFromPath(appRoute(`/tournaments/${tournamentId}/registrations/${registration.id}/roster`), currentHref);
+  const rosterHref = appRoute(`/tournaments/${tournamentId}/registrations/${registration.id}/roster`);
   const { data: rosterData } = useV1TournamentPlayers(tournamentId, registration.id);
   const cancelRequest = useV1CancelRegistrationRequest(tournamentId, registration.id);
   const withdrawCancelRequest = useV1WithdrawCancelRegistrationRequest(tournamentId, registration.id);
@@ -737,7 +731,8 @@ function RegistrationDetailView({
       await cancelRequest.mutateAsync({ reason: reason || undefined });
       setShowCancelModal(false);
     } catch (err) {
-      setCancelError(extractErrorMessage(err, '취소 요청 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.'));
+      // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 준다 — 같은 뜻의 배너를 겹치지 않는다.
+      setCancelError(extractErrorMessageUnlessGated(err, '취소 요청 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.'));
     } finally {
       cancelBusyRef.current = false;
     }
@@ -750,7 +745,7 @@ function RegistrationDetailView({
     try {
       await withdrawCancelRequest.mutateAsync();
     } catch (err) {
-      setWithdrawCancelError(extractErrorMessage(err, '취소 요청 철회 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.'));
+      setWithdrawCancelError(extractErrorMessageUnlessGated(err, '취소 요청 철회 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.'));
     } finally {
       withdrawCancelBusyRef.current = false;
     }
@@ -1376,17 +1371,10 @@ function TeamRegistrationHub({
 export function MyRegistrationPageClient({ tournamentId }: { tournamentId: string }) {
   const searchParams = useSearchParams();
   const selectedRegistrationId = searchParams.get('reg');
-  const selfHref = useCurrentHref();
-  const applyHref = withFromPath(`/tournaments/${tournamentId}/apply`, selfHref);
+  const applyHref = `/tournaments/${tournamentId}/apply`;
   const { data: tournament, isLoading: loadingTournament } = useV1Tournament(tournamentId);
-  // 상세로 돌아가는 CTA는 받은 from 을 잇고, '다시 신청하기'는 이 화면 자신을
-  // apply 의 from 으로 실어 apply → 이 화면 → 상세 순으로 돌아오게 한다.
   const isRegularLeague = tournament?.kind === 'regular_league';
-  const detailHref = competitionDetailHref({
-    isRegularLeague,
-    competitionId: tournamentId,
-    fromHref: searchParams.get('from'),
-  });
+  const detailHref = competitionDetailHref({ isRegularLeague, competitionId: tournamentId });
   const {
     data: myTeamsData,
     isLoading: loadingTeams,

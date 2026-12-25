@@ -16,7 +16,7 @@ import {
  * 바로 그 엔드포인트를 미리 조회해 버튼 상태를 맞춘다(별도 프론트 권한 모델을
  * 새로 만들지 않는다).
  */
-export function TournamentOpsQuickLinks({ tournamentId, staffSurface = false, basePath }: { tournamentId: string; staffSurface?: boolean; basePath?: string }) {
+export function useTournamentOpsAccess({ tournamentId, staffSurface = false, basePath }: { tournamentId: string; staffSurface?: boolean; basePath?: string }): { base: string; reasonLabel: string | undefined } {
   const staffAssignments = useV1TournamentStaffAssignments(tournamentId);
 
   let reasonLabel: string | undefined;
@@ -32,6 +32,11 @@ export function TournamentOpsQuickLinks({ tournamentId, staffSurface = false, ba
   }
 
   const base = basePath ?? (staffSurface ? `/tournament-ops/tournaments/${encodeURIComponent(tournamentId)}` : `/admin/live/${encodeURIComponent(tournamentId)}`);
+  return { base, reasonLabel };
+}
+
+export function TournamentOpsQuickLinks({ tournamentId, staffSurface = false, basePath }: { tournamentId: string; staffSurface?: boolean; basePath?: string }) {
+  const { base, reasonLabel } = useTournamentOpsAccess({ tournamentId, staffSurface, basePath });
   const links = [
     { href: `${base}/staff`, label: '스태프 배정 콘솔' },
     { href: `${base}/operations`, label: '운영 보드' },
@@ -46,7 +51,7 @@ export function TournamentOpsQuickLinks({ tournamentId, staffSurface = false, ba
             type="button"
             disabled
             aria-disabled="true"
-            className="inline-flex flex-col items-start min-h-[44px] px-3 py-1 rounded-lg text-xs font-medium whitespace-nowrap text-[var(--text-muted)] bg-[var(--surface-soft)] cursor-not-allowed text-left"
+            className="inline-flex flex-col items-start min-h-[44px] px-3 py-1 rounded-lg text-[length:var(--font-size-caption)] font-medium whitespace-nowrap text-[var(--text-muted)] bg-[var(--surface-soft)] cursor-not-allowed text-left"
           >
             <span>{link.label}</span>
             <span className="text-[length:var(--font-size-micro)] font-normal text-[var(--text-muted)]">{reasonLabel}</span>
@@ -55,7 +60,7 @@ export function TournamentOpsQuickLinks({ tournamentId, staffSurface = false, ba
           <Link
             key={link.href}
             href={link.href}
-            className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg text-xs font-medium whitespace-nowrap text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--tint-blue)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg text-[length:var(--font-size-caption)] font-medium whitespace-nowrap text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--tint-blue)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
           >
             {link.label}
             <ChevronRight size={12} aria-hidden="true" />

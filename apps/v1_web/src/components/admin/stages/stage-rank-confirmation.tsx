@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton, AdminStatusPill } from '@/components/admin';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useStagePlan } from '@/hooks/use-stage-plan';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { StagePoolView } from '@/types/stage-plan';
 
 export function StageRankConfirmation({ tournamentId, canWrite, onSaved }: {
@@ -14,7 +14,7 @@ export function StageRankConfirmation({ tournamentId, canWrite, onSaved }: {
 }) {
   const { view, confirmRanks } = useStagePlan(tournamentId);
   const [poolKey, setPoolKey] = useState('');
-  if (view.isError) return <ErrorState message={extractErrorMessage(view.error, '순위표를 불러오지 못했어요.')} onRetry={() => void view.refetch()} />;
+  if (view.isError) return <ErrorState message={extractOperatorErrorMessage(view.error, '순위표를 불러오지 못했어요.')} onRetry={() => void view.refetch()} />;
   if (!view.data) return <p role="status">순위표를 불러오는 중이에요.</p>;
 
   const { config, pools, registrations, revision } = view.data;
@@ -24,16 +24,22 @@ export function StageRankConfirmation({ tournamentId, canWrite, onSaved }: {
   const teamNames = new Map(registrations.map(({ id, team }) => [id, team.name]));
 
   return <div className="space-y-4">
-    <label className="grid gap-1 tm-text-label">
-      단계·편성
-      <select className="tm-input" data-stage-rank-pool="" value={pool.key} disabled={confirmRanks.isPending} onChange={event => setPoolKey(event.target.value)}>
-        {config.stages.filter(stage => leaguePools.some(item => item.stageKey === stage.key)).map(stage =>
-          <optgroup key={stage.key} label={stage.name}>
-            {leaguePools.filter(item => item.stageKey === stage.key).map(item => <option key={item.key} value={item.key}>{item.name}</option>)}
-          </optgroup>,
-        )}
-      </select>
-    </label>
+    <div className="flex flex-wrap items-end justify-between gap-2">
+      <label className="grid flex-1 gap-1 tm-text-label">
+        단계·편성
+        <select className="tm-input" data-stage-rank-pool="" data-stage-nav="" value={pool.key} disabled={confirmRanks.isPending} onChange={event => setPoolKey(event.target.value)}>
+          {config.stages.filter(stage => leaguePools.some(item => item.stageKey === stage.key)).map(stage =>
+            <optgroup key={stage.key} label={stage.name}>
+              {leaguePools.filter(item => item.stageKey === stage.key).map(item => <option key={item.key} value={item.key}>{item.name}</option>)}
+            </optgroup>,
+          )}
+        </select>
+      </label>
+      <AdminStatusPill
+        status={pool.confirmedRankRegistrationIds ? 'confirmed' : pool.complete && !pool.stale ? 'result_not_entered' : 'result_draft'}
+        label={pool.confirmedRankRegistrationIds ? '순위 확정됨' : pool.complete && !pool.stale ? '순위 확인 필요' : '경기 진행 중'}
+      />
+    </div>
     <RankEditor key={JSON.stringify([pool.key, pool.rankVersion, revision])} pool={pool} teamNames={teamNames}
       canWrite={canWrite} saving={confirmRanks.isPending}
       onConfirm={async (registrationIds, reason) => {
@@ -69,7 +75,7 @@ function RankEditor({ pool, teamNames, canWrite, saving, onConfirm }: {
     try {
       await onConfirm(ids, reason.trim());
     } catch (cause) {
-      setError(extractErrorMessage(cause, '팀 순위를 확정하지 못했어요.'));
+      setError(extractOperatorErrorMessage(cause, '팀 순위를 확정하지 못했어요.'));
     }
   }
 
@@ -82,7 +88,7 @@ function RankEditor({ pool, teamNames, canWrite, saving, onConfirm }: {
           const position = confirmedPositions.get(row.registrationId) ?? (tiedIndex >= 0 ? `공동 ${tiedIndex + 1}` : row.position ?? '–');
           const values = [position, teamNames.get(row.registrationId) ?? '참가팀', row.wins + row.draws + row.losses,
             row.wins, row.draws, row.losses, row.goalsFor, row.goalsAgainst, row.goalsFor - row.goalsAgainst, row.points, row.fairPlayPoints ?? '–'];
-          return <tr key={row.registrationId}>{values.map((value, index) => <td key={columns[index]} className="border-b border-[var(--border)] p-2">{value}</td>)}</tr>;
+          return <tr key={row.registrationId}>{values.map((value, index) => <td key={columns[index]} className={`border-b border-[var(--border)] p-2 ${index !== 1 ? 'tabular-nums' : ''}`}>{value}</td>)}</tr>;
         })}</tbody>
       </table>
     </div> : <p>표시할 순위가 없어요.</p>}
@@ -108,7 +114,7 @@ function RankEditor({ pool, teamNames, canWrite, saving, onConfirm }: {
         <textarea className="tm-input" maxLength={500} value={reason} disabled={saving} onChange={event => setReason(event.target.value)} />
       </label>
       {error && <p role="alert">{error}</p>}
-      <Button variant="primary" disabled={!ready || saving} onClick={() => void save()}>{saving ? '확정 중…' : '팀 순위 확정'}</Button>
+      <AdminButton variant="primary" disabled={!ready || saving} onClick={() => void save()}>{saving ? '확정 중…' : '팀 순위 확정'}</AdminButton>
     </div>}
   </div>;
 }

@@ -39,23 +39,28 @@ export class PhoneVerificationService {
     return isPhoneVerificationEnforced();
   }
 
-  async issueChallenge(phone: string): Promise<{ expiresAt: string; devCode?: string }> {
+  async issueChallenge(phone: string, requesterIp?: string | null): Promise<{ expiresAt: string; devCode?: string }> {
     await this.assertResendCooldown(phone);
     const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
     const codeHash = await hashPassword(code);
     const expiresAt = new Date(Date.now() + CODE_TTL_MS);
 
-    await this.prisma.v1PhoneVerificationChallenge.upsert({
-      where: { phone },
-      update: { codeHash, expiresAt, attemptCount: 0, verifiedAt: null },
-      create: { phone, codeHash, expiresAt },
-    });
-
+    let stored = false as boolean;
     try {
-      await this.dispatcher.send('phone', phone, code);
+      await this.dispatcher.send('phone', phone, code, {
+        requesterIp,
+        beforeDelivery: async () => {
+          await this.prisma.v1PhoneVerificationChallenge.upsert({
+            where: { phone },
+            update: { codeHash, expiresAt, attemptCount: 0, verifiedAt: null },
+            create: { phone, codeHash, expiresAt },
+          });
+          stored = true;
+        },
+      });
     } catch (err) {
       // 발송 실패 시 방금 만든 챌린지를 정리해, 사용자가 재발송 쿨다운에 걸리지 않고 즉시 재요청할 수 있게 한다.
-      await this.prisma.v1PhoneVerificationChallenge.deleteMany({ where: { phone } });
+      if (stored) await this.prisma.v1PhoneVerificationChallenge.deleteMany({ where: { phone } });
       throw err;
     }
 
@@ -74,7 +79,7 @@ export class PhoneVerificationService {
       await this.smsEventLog.record({
         eventType: SMS_EVENT_TYPE.CODE_MISMATCH,
         phone,
-        detail: `pre-account 인증 시도 ${attemptCount}/${MAX_ATTEMPTS}`,
+        detail: `가입 전 · 인증 시도 ${attemptCount}/${MAX_ATTEMPTS}`,
       });
       throw new BadRequestException({
         code: 'VERIFICATION_CODE_MISMATCH',
@@ -112,7 +117,7 @@ export class PhoneVerificationService {
       await this.smsEventLog.record({
         eventType: SMS_EVENT_TYPE.TOO_MANY_ATTEMPTS,
         phone,
-        detail: `pre-account 인증 시도 ${MAX_ATTEMPTS}회 초과`,
+        detail: `가입 전 · 인증 시도 ${MAX_ATTEMPTS}회 초과`,
       });
       throw new BadRequestException({
         code: 'VERIFICATION_TOO_MANY_ATTEMPTS',
@@ -148,7 +153,7 @@ export class PhoneVerificationService {
       await this.smsEventLog.record({
         eventType: SMS_EVENT_TYPE.RESEND_COOLDOWN,
         phone,
-        detail: `pre-account 재발송 쿨다운 ${retryAfter}초 남음`,
+        detail: `가입 전 · 재발송 대기 ${retryAfter}초`,
       });
       throw new BadRequestException({
         code: 'VERIFICATION_RESEND_COOLDOWN',

@@ -29,6 +29,7 @@ function fakeTransaction(identities: IdentityRow[]) {
     v1UserSportPreference: { deleteMany: jest.fn() },
     v1SearchHistory: { deleteMany: jest.fn() },
     v1VerificationToken: { deleteMany: jest.fn() },
+    v1AccessToken: { deleteMany: jest.fn() },
     v1UserOnboardingProgress: { updateMany: jest.fn() },
     v1AdminActionLog: { create: jest.fn() },
     v1StatusChangeLog: { create: jest.fn().mockResolvedValue({ id: 'status-log-1' }) },

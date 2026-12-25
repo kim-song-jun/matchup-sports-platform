@@ -12,9 +12,11 @@ function pick(select: Record<string, unknown>, value: Record<string, unknown>): 
     const nested = typeof spec === 'object' && spec !== null && 'select' in spec
       ? (spec as { select: Record<string, unknown> }).select
       : null;
-    out[key] = nested !== null && field !== null && typeof field === 'object' && !(field instanceof Date)
-      ? pick(nested, field as Record<string, unknown>)
-      : field;
+    out[key] = nested !== null && Array.isArray(field)
+      ? field.map((entry) => pick(nested, entry as Record<string, unknown>))
+      : nested !== null && field !== null && typeof field === 'object' && !(field instanceof Date)
+        ? pick(nested, field as Record<string, unknown>)
+        : field;
   }
   return out;
 }
@@ -266,5 +268,104 @@ describe('TournamentOperationsBoardService — 끝난 경기는 뒤로', () => {
     await service.list(tournamentId, { limit: 20, cursor: legacy }, now);
 
     expect(isOpenRead(findMany.mock.calls[0][0].where)).toBe(true);
+  });
+});
+
+// 시작 지연은 서버가 한 번만 계산한다 — 운영 보드의 「확인할 것」과 줄 표시가 이 경고 하나를 읽는다.
+describe('TournamentOperationsBoardService — 시작 지연(START_DELAYED)', () => {
+  const scheduledAt = new Date('2026-10-02T03:10:00.000Z');
+  const minutesAfter = (minutes: number) => new Date(scheduledAt.getTime() + minutes * 60_000);
+
+  function gameRow(state: string) {
+    return {
+      id: 'game-1',
+      state,
+      version: 1,
+      updatedAt: new Date('2026-10-01T00:00:00.000Z'),
+      currentOfficialRevisionId: null,
+      currentOfficialRevision: null,
+      sides: [],
+    };
+  }
+
+  function boardWith(rows: Array<{ id: string; startAt: Date | null; game: ReturnType<typeof gameRow> | null }>) {
+    const tx = {
+      v1Tournament: { findFirst: jest.fn().mockResolvedValue({ kind: 'regular_tournament' }) },
+      v1TeamMatch: {
+        findMany: jest.fn(async ({ select, where }: { select: Record<string, unknown>; where?: unknown }) =>
+          JSON.stringify(where ?? {}).includes('"state":{"in":["ENDED","CANCELLED"]}')
+            ? []
+            : rows.map((row, index) => pick(select, {
+              ...teamMatchRow(row.id, { round: 'league_r1', fixtureNumber: index + 1, legNumber: 1, group: null }),
+              startAt: row.startAt,
+              game: row.game,
+            }))),
+      },
+      v1GameLineup: { findMany: jest.fn().mockResolvedValue([]) },
+      v1GameSide: { findMany: jest.fn().mockResolvedValue([]) },
+      v1TournamentStaffAssignment: { findMany: jest.fn().mockResolvedValue([]) },
+      $queryRaw: jest.fn().mockResolvedValue([]),
+    };
+    const prisma = { $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx) };
+    return new TournamentOperationsBoardService(prisma as unknown as PrismaService);
+  }
+
+  const liveOf = (snapshot: Awaited<ReturnType<TournamentOperationsBoardService['list']>>, fixtureId: string) =>
+    snapshot.liveWarnings.find((entry) => entry.fixtureId === fixtureId)?.warnings ?? [];
+
+  const scheduledRow = (state = 'SCHEDULED', startAt: Date | null = scheduledAt) => [{ id: 'fx-1', startAt, game: gameRow(state) }];
+
+  it('예정 시각 +9분까지는 경고가 없고 +11분부터 경고가 뜬다', async () => {
+    const board = boardWith(scheduledRow());
+
+    expect(liveOf(await board.list(tournamentId, { limit: 20 }, minutesAfter(9)), 'fx-1')).not.toContain('START_DELAYED');
+    expect(liveOf(await board.list(tournamentId, { limit: 20 }, minutesAfter(11)), 'fx-1')).toContain('START_DELAYED');
+  });
+
+  it.each(['LIVE', 'PAUSED', 'ENDED', 'CANCELLED'])('게임이 %s 이면 시각이 한참 지나도 경고하지 않는다', async (state) => {
+    const board = boardWith(scheduledRow(state));
+
+    expect(liveOf(await board.list(tournamentId, { limit: 20 }, minutesAfter(18 * 60)), 'fx-1')).not.toContain('START_DELAYED');
+  });
+
+  it('예정 시각이 없거나 게임이 아직 없는 경기는 경고하지 않는다', async () => {
+    const board = boardWith([
+      { id: 'fx-no-time', startAt: null, game: gameRow('SCHEDULED') },
+      { id: 'fx-no-game', startAt: scheduledAt, game: null },
+    ]);
+    const snapshot = await board.list(tournamentId, { limit: 20 }, minutesAfter(18 * 60));
+
+    expect(liveOf(snapshot, 'fx-no-time')).not.toContain('START_DELAYED');
+    expect(liveOf(snapshot, 'fx-no-game')).not.toContain('START_DELAYED');
+  });
+
+  it('늦은 경기만 경고하고, 같은 보드의 시각이 남은 경기는 그대로다', async () => {
+    const board = boardWith([
+      { id: 'fx-late', startAt: scheduledAt, game: gameRow('SCHEDULED') },
+      { id: 'fx-later-today', startAt: minutesAfter(60), game: gameRow('SCHEDULED') },
+    ]);
+    const snapshot = await board.list(tournamentId, { limit: 20 }, minutesAfter(30));
+
+    expect(liveOf(snapshot, 'fx-late')).toContain('START_DELAYED');
+    expect(liveOf(snapshot, 'fx-later-today')).not.toContain('START_DELAYED');
+  });
+
+  it('시계 의존 경고라 안정 스냅샷(items·watermark)에는 들어가지 않는다', async () => {
+    const board = boardWith(scheduledRow());
+    const early = await board.list(tournamentId, { limit: 20 }, minutesAfter(0));
+    const late = await board.list(tournamentId, { limit: 20 }, minutesAfter(120));
+
+    expect(late.items).toEqual(early.items);
+    expect(late.watermark).toBe(early.watermark);
+    expect(late.items[0].warnings).not.toContain('START_DELAYED');
+    expect(liveOf(early, 'fx-1')).not.toContain('START_DELAYED');
+    expect(liveOf(late, 'fx-1')).toContain('START_DELAYED');
+  });
+
+  it('목록 필터(?warning=)로는 쓸 수 없다 — 시계에 따라 items 구성이 달라지기 때문이다', async () => {
+    const board = boardWith(scheduledRow());
+
+    await expect(board.list(tournamentId, { limit: 20, warning: 'START_DELAYED' }, minutesAfter(30)))
+      .rejects.toMatchObject({ response: { code: 'OPERATIONS_BOARD_WARNING_FILTER_NOT_STABLE' } });
   });
 });

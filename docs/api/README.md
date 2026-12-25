@@ -1,3 +1,5 @@
+결과 무효는 `결과 무효` 정확 입력을 요구하며, 대회 경기는 기존 이력을 보존하고 시작 전 대진으로 복구할 수 있다. [결과 무효·복구 계약](./domains/tournament-operations.md#결과-무효-후-대진-복구-2026-11-27).
+
 대회 대진 상단 초기화는 preview snapshot 확인 후 같은 상태만 초기화한다. 참가 신청·설정·등록 시간/구장은 보존하며 진행·기록·결과가 있는 경기는 차단한다. [초기화 계약](./domains/tournaments.md#대진-상단-초기화-2026-11-27).
 
 대회 취소는 공백이 아닌 사유(최대 500자)를 필수로 받고 양쪽 감사 이력에 저장한다. [상태 변경 계약](./domains/tournaments.md).
@@ -6,7 +8,7 @@
 
 Alpha 목업 생성에 예선+순위별 결선 리그 카테고리를 추가한다. 기존 팀 수·상태 선택을 유지하며20팀·등록7명·출전설정6명·70경기를 만든다. 실제 신청 검증과 구분하며 환경·권한·오류 계약은 [대회 API](./domains/tournaments.md#alpha-목업-순위별-리그-카테고리-2026-11-19)를 따른다.
 
-대회 생성·접수는 초안 복원 재검토, 제출 상태 CAS, 종료·취소 후 신규 확정 차단, 과거 마감의 접수 시작 차단을 적용한다. 오류·멱등 계약은 [대회 계약](./domains/tournaments.md#생성접수-상태-보호-2026-11-18)을 따른다.
+대회 생성·접수는 제출 상태 CAS, 종료·취소 후 신규 확정 차단, 과거 마감의 접수 시작 차단을 적용한다. 오류·멱등 계약은 [대회 계약](./domains/tournaments.md#생성접수-상태-보호-2026-11-18)을 따른다.
 
 대회·리그 경기는 빈 출전 명단이어도 시작·익명 팀 득점·종료를 허용한다. 선수별 기록은 현재 유효 명단에 한하며 가상 참가자는 만들지 않는다. [경기 운영 계약](./domains/games.md#tournament-and-league-operation-without-a-roster-2026-11-14).
 
@@ -57,7 +59,7 @@ N개 토너먼트 대회의 독립 대진 초기화와 예선 수정도 활성 �
 
 대회 디렉터의 배정 대회 전체 관리는 [대회 관리 권한 계약](./domains/tournaments.md#scoped-director-management)을 따른다. 기존 관리자 API를 대회 범위로 재사용하며 플랫폼 관리자 계정은 만들지 않는다.
 
-대진 v2는 4~64팀 짝수, 조별 인원·진출 수와 홀수 결선, 서버 미리보기·초안·멱등 생성 계약을 제공한다. 활성화와 수동 결선 진출 표시 규칙은 [대회 v2 계약](./domains/tournaments.md#유연한-대진-v2-2026-10-27)을 따른다.
+대진 v2는 토너먼트 단독 2~64팀(조별은 합계 4~64팀), 조별 인원·진출 수와 홀수 결선, 서버 미리보기·초안·멱등 생성 계약을 제공한다. 활성화와 수동 결선 진출 표시 규칙은 [대회 v2 계약](./domains/tournaments.md#유연한-대진-v2-2026-10-27)을 따른다.
 
 공개 대회 일정의 결선 기본 문구는 저장된 진출 연결로 보완한다(직접 문구·슬롯·실제 팀 우선). [대회 라벨 계약](./domains/tournaments.md)을 따른다.
 
@@ -101,6 +103,8 @@ Competition venue/field selection (2026-10-14): leagues and tournaments share a 
 - [Games](./domains/games.md)
 - [Team schedules](./domains/team-schedules.md)
 - [Team internal matches](./domains/team-internal-matches.md)
+- [Calendar feed](./domains/calendar-feed.md)
+- [Widget](./domains/widget.md)
 - [Tournament operations](./domains/tournament-operations.md)
 - [Tournament operations authorization](./domains/tournament-operations-auth.md)
 - [Tournament operations escalations](./domains/tournament-operations-escalations.md)
@@ -201,17 +205,27 @@ Current Kakao signup and existing-account linking use the [provider contact conf
 
 단계형 대회의 자동 진출·초안/예외 배정·편성/경기 복구·단계별 경기 시간·교차 시드/6강/3위전·명시적 전체 순위는 [단계형 운영 확장 계약](./domains/tournaments.md#단계형-대회-운영-동등성-보완--2026-11-16)을 따른다. 개인 기록의 stageKey/poolKey 필터는 [기록 계약](./domains/public-records.md#단계편성별-대회-개인-기록--2026-11-16)을 따른다.
 
-관리자 수동 푸시의 발송·이력 조회·과거 본문 출처·앱/웹 접수 집계 계약은
-[Admin & Ops — 수동 푸시 발송과 이력](domains/admin-and-ops.md#수동-푸시-발송과-이력)을 따른다.
+관리자 푸시 발송 캠페인(승인·예약·긴급·광고 틀·결과 집계)은
+[Admin & Ops — 발송 캠페인](domains/admin-and-ops.md#발송-캠페인-task-20261219-p2-2)을, 과거 수동 발송 이력의 본문 출처·앱/웹 접수 집계는
+[Admin & Ops — 과거 수동 푸시 발송 이력](domains/admin-and-ops.md#과거-수동-푸시-발송-이력-읽기-전용)을 따른다.
 
 회원·팀별 운영 조회 context와 상태 이력·문의·참가/공식 출전 기록은 active admin 전용이며 private/no-store다. 팀 목록은 종목·지역·팀장 검색을 지원한다. [관리자·운영 계약](./domains/admin-and-ops.md#회원팀-운영-정보-2026-11-19)을 따른다.
 
+어드민 사용자 지표(DAU·가입 단계·신청·알림 열람, owner/ops 전용)는 밤 배치 집계 표만 읽는 `GET /admin/metrics?days=7|30|90` 이다. [관리자·운영 계약](./domains/admin-and-ops.md#사용자-지표-2026-12-19-task-20261219-p3-2)을 따른다.
+
 회원 화면 대리 조회는 최근 로그인한 owner/ops가 별도 감사 grant로 시작하는 10분 조회 전용 세션이다. 일반 로그인 쿠키는 유지하며 모든 쓰기·운영 경로·소켓은 차단하고, 종료 시 감사 기록 후 관리자 화면으로 복귀한다. [관리자·운영 계약](./domains/admin-and-ops.md#회원-화면-대리-조회-2026-11-19)을 따른다.
 
+목업 생성의 `format=staged`는 예선·본선 기본 구성을 만든 뒤 기존 단계 편집기로 세부 설정해요. 상태·결과 제한과 응답 계약은 [단계별 목업](./domains/tournaments.md#단계별-기본-목업-staged-2026-11-26)을 따라요.
 
 대진 초기화 POST는 정확한 confirmationText(초기화한다)를 요구하며, 변경 전 전체 대진 상태와 처리 결과 감사가 같은 트랜잭션에 저장된다. 상세는 tournaments 도메인 계약을 따른다.
 
 
 단계형 대회는 공식 결과가 모두 확정된 풀리그에서 편성 팀의 순서를 운영자가 확정할 수 있다. [대회 API 계약](./domains/tournaments.md)
 
+대진표 엑셀의 빈 대진 생성과 단계별 진출 미리보기 입력·오류 계약은 [대회 API](./domains/tournaments.md#대진표-엑셀)에 있다.
+
+일반 조별 예선의 Excel 진출권 교환 및 특수 결선 양식은 [대회 API](./domains/tournaments.md#대진표-엑셀), 독립 정규 리그 Excel 일정 추가는 [리그 API](./domains/league-matches.md)에 기록한다.
+
 정규리그의 경기 조합 교환 및 결과 무효 후 새 경기 ID는 [정규리그 운영 계약](./domains/league-matches.md#league-fixture-operations-2026-12-17)을 따른다.
+
+- 조별리그 결선 단계 `fifth_place`와 생성 옵션 `fifthPlace`는 [대회 API](domains/tournaments.md)를 따른다.

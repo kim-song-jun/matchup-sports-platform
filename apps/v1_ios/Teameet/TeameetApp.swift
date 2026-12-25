@@ -21,8 +21,20 @@ struct TeameetApp: App {
 
     var body: some Scene {
         WindowGroup {
+            #if DEBUG
+            if #available(iOS 16.2, *), ProcessInfo.processInfo.arguments.contains("--live-activity-preview") {
+                MatchActivityPreview()
+            } else if #available(iOS 16.2, *), ProcessInfo.processInfo.arguments.contains("--schedule-activity-preview") {
+                ScheduleActivityPreview()
+            } else if ProcessInfo.processInfo.arguments.contains("--widget-preview") {
+                WidgetPreviewGallery()
+            } else {
+                RootView(config: config, model: model, sessionStore: sessionStore, appDelegate: appDelegate)
+            }
+            #else
             RootView(
                 config: config, model: model, sessionStore: sessionStore, appDelegate: appDelegate)
+            #endif
         }
     }
 }
@@ -64,9 +76,14 @@ struct RootView: View {
                         .transition(model.shellTransition)
                 }
             }
-            // The KakaoTalk handoff returns through the `kakao<key>://` custom scheme.
+            // A tap on a widget arrives here as our own web origin URL; the KakaoTalk handoff
+            // returns through the `kakao<key>://` custom scheme.
             .onOpenURL { url in
-                if config.isKakaoSignInConfigured { _ = KakaoSignInController.handle(openURL: url) }
+                if let route = UniversalLink.route(for: url, origin: config.webOrigin) {
+                    appDelegate.open(route: route)
+                } else if config.isKakaoSignInConfigured {
+                    _ = KakaoSignInController.handle(openURL: url)
+                }
             }
             // A universal link, such as the Kakao web sign-in redirect to /callback/kakao
             // when it completes in Safari after an external handoff: it brings that last

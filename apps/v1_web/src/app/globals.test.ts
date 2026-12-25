@@ -607,31 +607,9 @@ describe('home featured media band', () => {
   });
 });
 
-describe('home featured graphic size (cascade)', () => {
-  // 이 선택자 쌍은 **같은 속성(width/height)** 을 겨루고, 일반 규칙이 파일 뒤쪽에 있다.
-  // 특이도가 같으면 뒤가 이기므로, 홈 전용 규칙은 반드시 더 좁아야 한다.
-  // (alpha 실측 2026-09-07: 이 조건이 깨져 그래픽이 208px 로 그려졌고, aspect-ratio 2/1 밴드가
-  //  내용에 밀려 208px 까지 자라 같은 행의 사진 카드 밴드 152px 과 다시 벌어졌다.)
-  const countClasses = (selector: string) => selector.split('.').length - 1;
-
+describe('home featured graphic size', () => {
+  // 3클래스 선택자라 기본 `.tm-match-sport-illustration`(132px)을 특이도로 이긴다 — 선언 순서에 기대지 않는다.
   const homeRule = '.tm-home-featured-stack .tm-match-hero-graphic .tm-match-sport-illustration';
-  const genericRule = '.tm-match-hero-graphic .tm-match-sport-illustration';
-
-  it('declares the home-only illustration size, and the generic hero rule still exists', () => {
-    expect(globalsCss).toContain(homeRule);
-    expect(globalsCss).toContain(genericRule);
-  });
-
-  it('wins the cascade against the later generic rule by specificity, not by order', () => {
-    const homeAt = globalsCss.indexOf(homeRule);
-    // -1 을 그대로 쓰면 아래 비교가 전부 통과한다 — 규칙이 사라진 변이를 놓친다.
-    expect(homeAt).toBeGreaterThan(-1);
-    // 일반 규칙은 홈 규칙 **뒤에** 있는 것을 찾는다 — 앞쪽 매치는 홈 선택자 자신의 꼬리다.
-    const genericAt = globalsCss.indexOf(`\n${genericRule}`, homeAt);
-
-    expect(genericAt).toBeGreaterThan(homeAt);
-    expect(countClasses(homeRule)).toBeGreaterThan(countClasses(genericRule));
-  });
 
   it('sizes the graphic to fit inside the 2:1 media band on both breakpoints', () => {
     // 밴드 높이는 카드 폭의 절반이다(alpha 데스크톱 실측 304px 폭 → 152px). 그래픽이 그보다
@@ -757,7 +735,7 @@ describe('틴트 지면 위 보조 텍스트 대비 — grey600 은 흰 배경�
     '.tm-segmented-tabs',
     '.tm-quick-grid',
     '.tm-match-summary-row',
-    '.tm-team-summary-bar',
+    '.tm-team-card-corner-badge',
     '.tm-weather-strip',
     '.tm-player-card-progress',
     '.tm-list-row',
@@ -894,9 +872,11 @@ describe('인라인으로 지면 색을 까는 곳의 보조 텍스트 (.tm-on-t
   it.each([
     ['src/components/tournaments/pending-review-card.tsx', 'Card', /var\(--tint-blue\)/, 1],
     ['src/app/tournaments/tournaments-list-client.tsx', 'Link', /var\(--blue50\)/, 1],
-    // 이 파일은 blue50/red50 을 조건부로 까는 Card 가 셋이다. 하나만 붙이면 나머지
-    // 둘은 그대로 미달로 남는다 — red50 은 4.02:1 로 blue50(4.11)보다 더 낮다.
-    ['src/components/my/my-api-clients.tsx', 'Card', /var\(--blue50\)/, 3],
+    // 프로필 수정·종목 설정·활동 지역 설정에는 blue50/red50 을 조건부로 까는 Card 가 하나씩 있다.
+    // 하나만 붙이면 나머지는 그대로 미달로 남는다 — red50 은 4.02:1 로 blue50(4.11)보다 더 낮다.
+    ['src/components/my/profile-edit-page-client.tsx', 'Card', /var\(--blue50\)/, 1],
+    ['src/components/my/sports-settings-page-client.tsx', 'Card', /var\(--blue50\)/, 1],
+    ['src/components/my/location-settings-page-client.tsx', 'Card', /var\(--blue50\)/, 1],
     ['src/components/teams/teams-page.tsx', 'div', /center\/cover.*var\(--grey50\)/, 1],
     ['src/app/tournaments/[id]/awards/awards-page-client.tsx', 'Card', /background: 'var\(--grey50\)', textAlign/, 2],
     ['src/components/users/public-profile-client.tsx', 'div', /var\(--surface-soft\)/, 1],
@@ -904,8 +884,9 @@ describe('인라인으로 지면 색을 까는 곳의 보조 텍스트 (.tm-on-t
     // StateCard 는 tone 에 따라 --tint-grey/green/orange 셋을 깐다 — 배경이 변수라
     // 태그에서 잡히는 것은 `background: tint` 다. 한 곳이 셋을 다 만든다.
     ['src/components/matches/matches-page.tsx', 'Card', /background: tint/, 1],
-    // 이 파일엔 grey50 카드가 둘이다(에러 상태 · 매치 없음). 둘 다 그 위가 캡션이다.
-    ['src/components/teams/teams-page.tsx', 'Card', /background: 'var\(--grey50\)' \}\}/, 2],
+    // 이 파일엔 grey50 카드가 하나다(에러 상태). "매치 없음" 카드는 팀 상세 개편(2026-11-26)으로 빠졌고,
+    // 그 자리의 "참가 중인 경기 없음" 카드는 team-detail-profile.tsx 가 CSS 로 grey50 을 깔고 tm-on-tint 를 단다.
+    ['src/components/teams/teams-page.tsx', 'Card', /background: 'var\(--grey50\)' \}\}/, 1],
     ['src/components/tournaments/tournament-event-hub-sections.tsx', 'Card', /var\(--grey50\)/, 1],
     // 이 파일의 grey50 Card 넷 — 참가 전 유의사항(모바일·데스크톱 두 벌) · 환불 정책 원문 ·
     // 대진표 준비 중. 표시 클래스를 고르는 조건에 넣으면 순환이 되므로 지면만으로 고른다.
@@ -1238,9 +1219,9 @@ describe('필터 시트의 손잡이·제목·닫기는 스크롤해도 맨 위�
 });
 
 describe('bottom sheet scrim in operations shells', () => {
-  it('covers the whole viewport (top included) inside the admin shell and the tournament-ops shell', () => {
+  it('covers the whole viewport (top included) inside the admin shell, the tournament-ops shell and admin-scoped portals', () => {
     const rule = globalsCss.match(
-      /\.tm-admin-shell \.tm-filter-scrim,\s*\.tm-admin-shell \.tm-filter-layer,\s*\.tm-fullbleed-sheet-host \.tm-filter-scrim,\s*\.tm-fullbleed-sheet-host \.tm-filter-layer\s*\{([^}]*)\}/,
+      /\.tm-admin-shell \.tm-filter-scrim,\s*\.tm-admin-shell \.tm-filter-layer,\s*\.tm-fullbleed-sheet-host \.tm-filter-scrim,\s*\.tm-fullbleed-sheet-host \.tm-filter-layer,\s*\.tm-filter-scrim\.tm-admin-scope,\s*\.tm-filter-layer\.tm-admin-scope\s*\{([^}]*)\}/,
     )?.[1];
 
     expect(rule).toBeDefined();
@@ -1248,5 +1229,144 @@ describe('bottom sheet scrim in operations shells', () => {
     expect(rule).toMatch(/bottom:\s*0/);
     expect(rule).toMatch(/width:\s*100%/);
     expect(rule).toMatch(/transform:\s*none/);
+  });
+});
+
+describe('bracket loser row', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  // Row opacity drags the name and score below 4.5:1 (it was 3.76:1); the losing team is de-emphasised by text colour instead.
+  it('never fades the row and greys its name and score with the muted text token', () => {
+    document.body.innerHTML = '<div class="tm-bk2-row" data-loser="true"><span class="tm-bk2-name">A</span><span class="tm-bk2-score">0</span></div>';
+    const row = document.querySelector('.tm-bk2-row')!;
+
+    expect(declaredValues(row, 'opacity', '.tm-bk2-row')).toEqual([]);
+    expect(declaredValues(document.querySelector('.tm-bk2-name')!, 'color', '.tm-bk2-name').at(-1)).toBe('var(--text-muted)');
+    expect(declaredValues(document.querySelector('.tm-bk2-score')!, 'color', '.tm-bk2-score').at(-1)).toBe('var(--text-muted)');
+  });
+
+  it('keeps the winning row on the strong accent colours', () => {
+    document.body.innerHTML = '<div class="tm-bk2-row" data-winner="true" data-won="true"><span class="tm-bk2-name">A</span></div>';
+
+    expect(declaredValues(document.querySelector('.tm-bk2-name')!, 'color', '.tm-bk2-name').at(-1)).toBe('var(--blue700)');
+  });
+});
+
+describe('하단탭 활성 pill 슬롯', () => {
+  const slot = globalsRootRules.find((rule) => rule.selector === '.tm-bottom-nav-pill-slot');
+  const valueOf = (property: string) => slot?.nodes.find((node): node is postcss.Declaration => node.type === 'decl' && node.prop === property)?.value.trim();
+
+  // absolute 그리드 아이템은 끝 줄이 auto 이면 nav 의 padding 가장자리까지 늘어난다. 슬롯이 탭보다
+  // 아래 패딩만큼 커지고, 슬롯 50% 를 기준으로 놓는 pill 이 아이콘 아래로 밀려 라벨에 걸친다.
+  it('탭이 놓인 행에서 끝나도록 끝 줄을 명시한다', () => {
+    expect(slot).toBeDefined();
+    expect(valueOf('grid-row')).toMatch(/^1\s*\/\s*2$/);
+  });
+
+  // 슬롯은 탭 한 칸 폭의 투명 상자라, 그림자를 걸면 활성 칸 양옆에 세로 선이 생긴다.
+  it('투명 슬롯 자체에는 그림자를 걸지 않는다', () => {
+    expect(valueOf('box-shadow')).toBeUndefined();
+  });
+});
+
+describe('로그인 하단 링크 누름 영역 간격', () => {
+  const marginTop = (selector: string) => {
+    const rule = globalsRootRules.find((candidate) => candidate.selector === selector);
+    const value = rule?.nodes.find((node): node is postcss.Declaration => node.type === 'decl' && node.prop === 'margin-top')?.value.trim();
+    return value ? Number.parseFloat(value) : Number.NaN;
+  };
+
+  // 회원가입(본문 한 줄)·이용약관/개인정보 처리방침(캡션 한 줄)·사업자 정보는 위아래로 이어지는 44px 누름 영역이다.
+  // 줄 사이 간격이 이보다 좁으면 영역이 겹쳐, 겹친 띠를 누르면 DOM 에서 뒤에 오는 링크가 눌림을 가져간다.
+  it('약관 줄은 회원가입 줄과 44px 누름 영역이 겹치지 않을 만큼 떨어져 있다', () => {
+    expect(marginTop('.tm-auth-policy')).toBeGreaterThanOrEqual(24);
+  });
+
+  it('사업자 정보 링크는 약관 링크의 누름 영역 아래에서 시작한다', () => {
+    expect(marginTop('.tm-auth-business-link')).toBeGreaterThanOrEqual(16);
+  });
+});
+
+// jsdom 은 미디어 쿼리·레이아웃을 계산하지 못한다. 대신 실제 _shell.css 의 데스크톱 규칙이 어떤 DOM 에 매칭되는지와
+// 값을 본다. 콘텐츠 영역이 한 화면 높이를 보장해야, 첫 그림 뒤 데이터가 늘어날 때 화면 안에 있던 푸터가 밀려나지 않는다.
+describe('desktop shell — content area keeps the footer below the first screen', () => {
+  const MIN_HEIGHT = 'calc(100dvh - var(--member-access-height, 0px) - var(--v1-desktop-nav-height))';
+  const NAV_TOKEN = 'var(--v1-desktop-nav-height)';
+  const isDesktopMedia = (node: postcss.Container | postcss.Document | undefined) =>
+    node?.type === 'atrule' && /min-width:\s*1024px/.test((node as postcss.AtRule).params);
+
+  const desktopRules: postcss.Rule[] = [];
+  postcss.parse(desktopShellCss).walkRules((rule) => {
+    if (isDesktopMedia(rule.parent)) desktopRules.push(rule);
+  });
+  const declared = (rule: postcss.Rule, property: string) =>
+    rule.nodes.filter((node): node is postcss.Declaration => node.type === 'decl' && node.prop === property).map((node) => node.value.trim());
+  const ruleFor = (selector: string) => desktopRules.find((rule) => rule.selectors.includes(selector));
+
+  const minHeightOf = (element: Element) =>
+    desktopRules
+      .filter((rule) => rule.selectors.some((selector) => selector.includes('.tm-scroll-area') && element.matches(selector)))
+      .flatMap((rule) => declared(rule, 'min-height'));
+  const frame = (frameClass: string, inner = '<p>content</p>') =>
+    `<div class="tm-app-frame ${frameClass}"><main class="tm-scroll-area">${inner}</main></div>`;
+  const scrollArea = () => document.querySelector('.tm-scroll-area')!;
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('fills one screen below the nav in every app frame variant, on desktop widths only', () => {
+    expect(ruleFor('.tm-app-frame > .tm-scroll-area:not(:has(.tm-chat-room))')).toBeDefined();
+    for (const frameClass of ['', 'tm-app-frame-no-topbar', 'tm-app-frame-no-bottom']) {
+      document.body.innerHTML = frame(frameClass);
+      expect(minHeightOf(scrollArea()).at(-1), frameClass).toBe(MIN_HEIGHT);
+    }
+
+    // The mobile scroller is absolutely positioned: outside the desktop media only the base reset applies.
+    document.body.innerHTML = frame('');
+    expect(declaredValues(scrollArea(), 'min-height', '.tm-scroll-area').at(-1)).toBe('0');
+  });
+
+  it('only sizes the content area that is a direct child of the app frame', () => {
+    document.body.innerHTML = '<div class="tm-app-frame"><div class="wrapper"><main class="tm-scroll-area"></main></div></div>';
+
+    expect(minHeightOf(scrollArea()).at(-1)).toBe('0');
+  });
+
+  it('subtracts the admin banner height from the content area exactly as the frame does', () => {
+    const memberAccessCss = readFileSync(resolve(process.cwd(), 'src/components/admin/member-access.css'), 'utf8');
+    const banner = 'var(--member-access-height, 0px)';
+    const frameMinHeight = memberAccessCss.match(/html\[data-member-access\]\s+\.tm-app-frame\s*\{[^}]*min-height:\s*([^;]+);/)?.[1];
+
+    expect(frameMinHeight).toBe(`calc(100dvh - ${banner})`);
+    expect(MIN_HEIGHT).toContain(banner);
+  });
+
+  it('leaves the chat room to size itself', () => {
+    document.body.innerHTML = frame('tm-app-frame-no-bottom', '<section class="tm-chat-room"></section>');
+
+    expect(minHeightOf(scrollArea()).at(-1)).toBe('0');
+  });
+
+  it('does not reach scroll containers outside the app frame (admin shell, auth frame)', () => {
+    for (const html of [
+      '<div class="tm-admin-shell"><main class="tm-scroll-area"></main></div>',
+      '<div class="tm-auth-frame"><div class="tm-scroll-area"></div></div>',
+      '<main class="tm-scroll-area"></main>',
+    ]) {
+      document.body.innerHTML = html;
+      expect(minHeightOf(scrollArea()).at(-1), html).toBe('0');
+    }
+  });
+
+  it('subtracts the same nav height the frame reserves and the nav occupies', () => {
+    const navHeight = globalsCss.match(/--v1-desktop-nav-height:\s*([^;]+);/)?.[1];
+    expect(navHeight).toBe('64px');
+
+    // If these drifted apart the footer would no longer start exactly at the fold.
+    expect(declared(ruleFor('.tm-app-frame')!, 'padding-top')).toEqual([NAV_TOKEN]);
+    expect(declared(ruleFor('.tm-desktop-nav')!, 'height')).toEqual([NAV_TOKEN]);
   });
 });

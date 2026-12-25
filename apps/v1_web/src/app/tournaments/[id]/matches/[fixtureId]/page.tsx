@@ -6,6 +6,7 @@ import { buildFixtureDescription, buildFixtureTitle, buildNoIndexMetadata, build
 import { buildBreadcrumbLd } from '@/lib/structured-data';
 import { fixtureDetailHref } from '@/lib/fixture-detail-route';
 import { buildFixtureEventLd } from '@/lib/structured-data-competition';
+import { resolveTournamentImage } from '@/lib/tournament-promo';
 import type { PublicMatchDetail } from '@/components/public-game-records/types';
 import type { V1TournamentDetail } from '@/types/api';
 
@@ -17,11 +18,14 @@ async function loadMatch(tournamentId: string, fixtureId: string) {
 }
 
 // 정규 리그 경기는 리그 경기 주소가 대표다(사이트맵·llms·팀 매치 이동이 그 주소를 쓴다). 종류가 비어 있는 옛 행은 대회다.
-async function loadIsRegularLeague(tournamentId: string): Promise<boolean> {
-  const tournament = await fetchPublicV1<Pick<V1TournamentDetail, 'kind'>>(
-    `/tournaments/${encodeURIComponent(tournamentId)}`,
-  );
-  return tournament?.kind === 'regular_league';
+// 같은 응답의 커버 이미지는 경기 공유 미리보기·이벤트 image 로 쓴다(대회 상세와 같은 'cover' 자리).
+type CompetitionSummary = Pick<
+  V1TournamentDetail,
+  'kind' | 'coverImageUrl' | 'listImageUrl' | 'promoHomeImageUrl' | 'promoListImageUrl'
+>;
+
+async function loadCompetition(tournamentId: string): Promise<CompetitionSummary | null> {
+  return fetchPublicV1<CompetitionSummary>(`/tournaments/${encodeURIComponent(tournamentId)}`);
 }
 
 export async function generateMetadata({
@@ -35,14 +39,16 @@ export async function generateMetadata({
   // 이 메타데이터도 그 둘을 구분하지 않고 항상 같은 noindex로 떨어진다.
   if (!match) return buildNoIndexMetadata('경기 정보를 찾을 수 없어요');
 
+  const competition = await loadCompetition(id);
   return buildPublicMetadata({
     title: buildFixtureTitle(match),
     description: buildFixtureDescription(match),
     path: fixtureDetailHref({
-      isRegularLeague: await loadIsRegularLeague(id),
+      isRegularLeague: competition?.kind === 'regular_league',
       competitionId: id,
       fixtureId,
     }),
+    image: competition ? resolveTournamentImage(competition, 'cover') : null,
   });
 }
 
@@ -62,8 +68,12 @@ export default async function TournamentMatchPage({
   // 지키면 된다 — 팀장의 사전 준비 동선과 더 이상 얽히지 않는다.
   const match = await loadMatch(id, fixtureId);
   if (!match) notFound();
-  const isRegularLeague = await loadIsRegularLeague(id);
-  const eventLd = buildFixtureEventLd(match, { isRegularLeague });
+  const competition = await loadCompetition(id);
+  const isRegularLeague = competition?.kind === 'regular_league';
+  const eventLd = buildFixtureEventLd(match, {
+    isRegularLeague,
+    image: competition ? resolveTournamentImage(competition, 'cover') : null,
+  });
   return (
     <>
       {eventLd ? <JsonLd data={eventLd} /> : null}

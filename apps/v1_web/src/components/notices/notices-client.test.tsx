@@ -3,21 +3,22 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { useState, type MouseEvent, type ReactElement } from 'react';
+import { useSyncExternalStore, type MouseEvent, type ReactElement } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { __resetNavigationHistoryForTests, installNavigationHistory, subscribeLocation } from '@/lib/navigation-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import type { V1Notice } from '@/types/api';
 import { NoticeDetailPageClient, NoticeListPageClient } from './notices-client';
 
 const navigation = vi.hoisted(() => ({
   pathname: '/notices',
   searchParams: new URLSearchParams(),
-  navigate: (href: string) => window.history.replaceState(null, '', href),
   replace: vi.fn<(href: string, options?: { scroll?: boolean }) => void>(),
 }));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => navigation.searchParams,
   usePathname: () => navigation.pathname,
-  useRouter: () => ({ replace: navigation.replace, push: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
+  useRouter: () => ({ replace: navigation.replace, push: vi.fn(), back: () => window.history.back(), prefetch: vi.fn() }),
 }));
 
 const noticeId = '48cb17a3-3c43-4079-9825-ad13eefe6bae';
@@ -40,14 +41,14 @@ beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
   navigation.pathname = '/notices';
   navigation.searchParams = new URLSearchParams();
-  navigation.navigate = (href) => window.history.replaceState(null, '', href);
   navigation.replace.mockReset();
-  navigation.replace.mockImplementation((href) => navigation.navigate(href));
-  window.history.replaceState(null, '', '/notices');
+  navigation.replace.mockImplementation((href) => window.history.replaceState(window.history.state, '', href));
+  openColdTab('/notices');
 });
 afterEach(() => {
   server.resetHandlers();
   vi.unstubAllEnvs();
+  __resetNavigationHistoryForTests();
 });
 afterAll(() => server.close());
 
@@ -56,20 +57,22 @@ function renderWithQuery(ui: ReactElement) {
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 }
 
-// Only the browser router is substituted: actual clients, links, back action, hooks and API parsing run.
-function NoticeJourney({ initialHref = '/notices' }: { readonly initialHref?: string }) {
-  const [href, setHref] = useState(initialHref);
+const currentHref = () => `${window.location.pathname}${window.location.search}`;
+
+// Only Next's route reading is substituted: the address lives in the real history (the tracker records where each screen
+// was entered from), and actual clients, links, back action, hooks and API parsing run on top of it.
+function NoticeJourney() {
+  const href = useSyncExternalStore(subscribeLocation, currentHref, currentHref);
   const route = new URL(href, 'http://localhost');
   navigation.pathname = route.pathname;
   navigation.searchParams = route.searchParams;
-  navigation.navigate = setHref;
   const openLink = (event: MouseEvent<HTMLDivElement>) => {
     const link = event.target instanceof Element ? event.target.closest('a') : null;
     if (!link || link.hasAttribute('data-nav-back')) return;
     const target = link.getAttribute('href');
     if (!target) return;
     event.preventDefault();
-    setHref(target);
+    window.history.pushState({}, '', target);
   };
   return (
     <div onClickCapture={openLink}>
@@ -80,10 +83,20 @@ function NoticeJourney({ initialHref = '/notices' }: { readonly initialHref?: st
   );
 }
 
+/** Opens the notice screens at `href`, entered from `origin` (a new tab when omitted). */
+function renderJourney(href = '/notices', origin?: string) {
+  if (origin) enterFrom(origin, href);
+  else {
+    openColdTab(href);
+    installNavigationHistory();
+  }
+  return renderWithQuery(<NoticeJourney />);
+}
+
 describe('notice category return journey (MD-QA #23)', () => {
   it('retains the selected notice category after detail back', async () => {
     const user = userEvent.setup();
-    renderWithQuery(<NoticeJourney />);
+    renderJourney();
     await screen.findByRole('link', { name: /서비스 이용 안내/ });
 
     await user.click(screen.getByRole('button', { name: '안내' }));
@@ -98,7 +111,7 @@ describe('notice category return journey (MD-QA #23)', () => {
   });
 
   it('hydrates a selected category from the returned list URL', async () => {
-    renderWithQuery(<NoticeJourney initialHref="/notices?category=%EC%95%88%EB%82%B4" />);
+    renderJourney('/notices?category=%EC%95%88%EB%82%B4');
 
     await screen.findByRole('link', { name: /서비스 이용 안내/ });
     expect(screen.getByRole('button', { name: '안내' })).toHaveAttribute('aria-pressed', 'true');
@@ -107,7 +120,7 @@ describe('notice category return journey (MD-QA #23)', () => {
 
   it('keeps the default list links and back destination', async () => {
     const user = userEvent.setup();
-    renderWithQuery(<NoticeJourney />);
+    renderJourney();
     const link = await screen.findByRole('link', { name: /서비스 이용 안내/ });
     expect(link).toHaveAttribute('href', `/notices/${noticeId}`);
     await user.click(link);
@@ -126,11 +139,9 @@ describe('notice category return journey (MD-QA #23)', () => {
     expect(`${window.location.pathname}${window.location.search}`).toBe('/notices');
   });
 
-  it('uses the latest local category before router query synchronization', async () => {
+  it('records the latest category in the address before a detail opens', async () => {
     const user = userEvent.setup();
-    const pendingRoutes: string[] = [];
-    navigation.replace.mockImplementation((href) => { pendingRoutes.push(href); });
-    renderWithQuery(<NoticeJourney />);
+    renderJourney();
     await screen.findByRole('link', { name: /서비스 이용 안내/ });
     await user.click(screen.getByRole('button', { name: '안내' }));
     await user.click(screen.getByRole('button', { name: '업데이트' }));
@@ -143,18 +154,18 @@ describe('notice category return journey (MD-QA #23)', () => {
   });
 
   it('updates the local category when the existing list receives a new URL', async () => {
-    renderWithQuery(<NoticeJourney />);
+    renderJourney();
     await screen.findByRole('link', { name: /서비스 이용 안내/ });
-    await act(() => navigation.navigate('/notices?category=%EC%97%85%EB%8D%B0%EC%9D%B4%ED%8A%B8'));
+    await act(() => window.history.replaceState(window.history.state, '', '/notices?category=%EC%97%85%EB%8D%B0%EC%9D%B4%ED%8A%B8'));
 
     expect(screen.getByRole('button', { name: '업데이트' })).toHaveAttribute('aria-pressed', 'true');
     await screen.findByRole('link', { name: /서비스 업데이트/ });
     expect(screen.queryByRole('link', { name: /서비스 이용 안내/ })).not.toBeInTheDocument();
   });
 
-  it('preserves a safe nested list origin when a category is selected', async () => {
+  it('keeps the list\'s own origin when a category is selected and a detail is opened and left', async () => {
     const user = userEvent.setup();
-    renderWithQuery(<NoticeJourney initialHref="/notices?from=%2Fnotifications" />);
+    renderJourney('/notices', '/notifications');
     await screen.findByRole('link', { name: /서비스 이용 안내/ });
     await user.click(screen.getByRole('button', { name: '안내' }));
     await user.click(await screen.findByRole('link', { name: /서비스 이용 안내/ }));
@@ -167,19 +178,9 @@ describe('notice category return journey (MD-QA #23)', () => {
   });
 
   it('uses the default category for an unsupported category query', async () => {
-    renderWithQuery(<NoticeJourney initialHref="/notices?category=unknown" />);
+    renderJourney('/notices?category=unknown');
 
     await screen.findByRole('link', { name: /서비스 업데이트/ });
     expect(screen.getByRole('button', { name: '전체' })).toHaveAttribute('aria-pressed', 'true');
   });
-
-  it.each(['https://outside.test/notices', '//outside.test/notices', '/\\outside.test/notices', 'javascript:alert(1)'])(
-    'rejects an unsafe detail return destination: %s', async (from) => {
-      navigation.searchParams = new URLSearchParams({ from });
-      renderWithQuery(<NoticeDetailPageClient noticeId={noticeId} />);
-
-      await screen.findByRole('heading', { name: '서비스 이용 안내' });
-      expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/notices');
-    },
-  );
 });

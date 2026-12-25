@@ -6,6 +6,7 @@ import { Check, ChevronRight, Lock } from 'lucide-react';
 import { Card, ErrorState } from '@/components/v1-ui/primitives';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { josa } from '@/lib/korean';
+import { gaClick } from '@/lib/click-analytics';
 import type { TeamMatchDetailViewModel } from './team-matches.types';
 
 /**
@@ -111,7 +112,7 @@ function ApplicantRow({ team, onApprove, onReject }: {
   return (
     <div style={{ ...INNER_BOX, padding: 12 }}>
       {team.href ? (
-        <Link className="tm-pressable" href={team.href} aria-label={`${team.name} 팀 보기`} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 44 }}>
+        <Link className="tm-pressable" href={team.href} aria-label={`${team.name} 팀 보기`} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 44 }} {...gaClick('detail_team_link')}>
           {identity}
           <ChevronRight size={18} aria-hidden="true" style={{ color: 'var(--text-caption)', flexShrink: 0 }} />
         </Link>

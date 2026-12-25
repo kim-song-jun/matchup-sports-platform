@@ -68,16 +68,18 @@ existing file changed.
 
 | Method/path | Query | Response shape |
 |---|---|---|
-| `GET /tournaments/:id/schedule` | `cursor?`, `limit? (1-100, default 20)`, `round?`, `groupId?` | `{ tournamentId, tournamentTitle, bracketPublished, items[], unscheduled[], standings[], nextCursor }` |
+| `GET /tournaments/:id/schedule` | `cursor?`, `limit? (1-100, default 20)`, `round?`, `groupId?` | `{ tournamentId, tournamentTitle, bracketPublished, serverNowMs, items[], unscheduled[], standings[], nextCursor }` -- conditional request rules below |
 | `GET /tournaments/:id/matches/:fixtureId` | -- | one match projection (see below) |
 | `GET /tournaments/:id/player-records` | -- | `{ tournamentId, goals[], assists[], hiddenByEligibility }` -- per-user `{ userId, nickname, profileHref, goals, assists }`, desc-sorted, top 30 each; `hiddenByEligibility` is true when a row with goals/assists was left out for lack of public eligibility (same rule as the league endpoint, `isRankedRecordHiddenByEligibility`) |
-| `GET /teams/:id/records` | `cursor?`, `limit?`, `season? (YYYY)` | `{ teamId, teamName, teamLogoUrl, summary, availableSeasons[], items[] (including opponentTeamLogoUrl and isForfeit: true for a forfeit-decided game, always false on status_only rows), nextCursor }` |
-| `GET /users/:id/records` | `cursor?`, `limit?`, `season? (YYYY)` | `{ userId, nickname, summary, tournamentAwards[], items[], nextCursor }` |
+| `GET /teams/:id/records` | `cursor?`, `limit?`, `season? (YYYY)` | `{ teamId, teamName, teamLogoUrl, summary, availableSeasons[], seasonCounts[], items[] (including opponentTeamLogoUrl and isForfeit: true for a forfeit-decided game, always false on status_only rows), nextCursor }` |
+| `GET /users/:id/records` | `cursor?`, `limit?`, `season? (YYYY)`, `type? (league\|tournament\|friendly)`, `teamId?` | `{ userId, nickname, viewerIsOwner, consentGranted? (본인만), summary (byType, byTeam[]), availableSeasons[], seasonCounts[], tournamentAwards[], items[], nextCursor }` -- 팀 필터·시즌 목록·팀이 가린 경기는 아래 「개인 기록의 팀 필터」 |
 
 `standings[].sharedRank: number | null` 은 예선 조가 있는 대회(조별+결선 `group_knockout`, 정규리그+N개 토너먼트 `league_knockouts`)의 예선 조 순위 행에서 그 대회의 동점 순서로도 갈리지 않아 추첨으로 정한 팀의 공동 순위(동률 묶음의 최소 `position`)이고, 그 밖(편성 기준선 행·결선 조 등 `phase ≠ group` 행·리그 방식·토너먼트·정규 리그 거울)은 `null` 이다. 대회 상세 `groups[].standings[].sharedRank` 와 같은 값이다(`tournaments.md` 조 순위 항목).
 
 `cursor` is opaque (base64url JSON `{key,id}`); never construct it
 client-side.
+
+`GET /teams/:id/records` is open to everyone by default, but a team can turn **기록 공개** off (`v1_teams.records_visible=false`, see `docs/api/domains/teams.md`). Then only an active member of that team (owner·manager·member, resolved from the server session via `OptionalV1AuthGuard`) gets the projection; everyone else, including anonymous callers, receives `403 TEAM_RECORDS_HIDDEN` ("기록은 팀원에게만 공개돼요.").
 
 For `GET /teams/:id/records`, every item exposes `playedAt`, not
 `officialAt`. `playedAt` is copied from `V1TeamMatch.startAt` for team matches
@@ -90,6 +92,38 @@ updates the score without moving the match to the correction date.
 records page's season dropdown -- always computed from every year the team
 has a *current* official fact, independent of the request's own `season`/
 `type` filters (so picking one season never shrinks the option list itself).
+
+`seasonCounts` (2026-12-19) carries the same seasons in the same order with
+their game counts: `{ season, played, byType: { tournament, league, friendly } }`.
+The records tab's season list shows "N경기" on each row and switches to the
+`byType` count when a 구분 is picked, without refetching. Counts use the summary's
+rule (current official revision, `LIVE`/`OFFICIAL_ONLY` only, public competitions
+only), so a season whose games are all `STATUS_ONLY` stays in the list with `0`.
+
+`GET /teams/:teamId/player-records` (`season?`, `type?`) returns
+`{ teamId, players[], hiddenPlayerCount, attendance[], hiddenAttendeeCount, member }`
+for the records tab's 명예의 전당 and full rankings. Since 2026-12-19 it follows
+the same access rule as `GET /teams/:id/records`: anyone (including anonymous
+callers, via `OptionalV1AuthGuard`) when the team's 기록 공개 is on, otherwise only
+active members (`403 TEAM_RECORDS_HIDDEN`). Before that it was member-only
+(`403 PERMISSION_DENIED`). Players still need public record consent to be listed.
+
+`attendance` is `{ userId, nickname, profileImageUrl, profileHref, count }` sorted
+by count: the number of this team's schedules in the season that have ended, are
+not cancelled or `PRIVATE`, and that the member answered `GOING`. Only current
+active members are counted, and `type` does not apply (schedules have no
+category). Since 2026-12-25 it follows the same rules as `players[]` (before that
+only members received it, as `member.attendance`): a member without public record
+consent is left out for every caller, teammates included, and counted in
+`hiddenAttendeeCount`.
+
+`players[]` rows and `attendance[]` rows carry `profileImageUrl` (2026-12-25):
+`null` for a user with no photo or a deleted account.
+
+`member` is `null` unless the caller is an active member of the team, even when
+기록 공개 is on. Otherwise `{ viewerUserId, viewerRecordHidden,
+viewerAttendanceHidden }`; the two flags say the caller is left out of
+`players[]` or `attendance[]` for lack of consent.
 
 ### Server-enforced visibility (matches the frozen output matrix exactly)
 
@@ -280,8 +314,36 @@ projection, computed only when there is no official revision yet:
   A missing or malformed `lineup` degrades to `'limited'` like the console; `null` (no game or no
   config snapshot) means "do not guess" -- the web draws no line. Present on `getMatch` and
   `getLeagueFixtureRecord` only.
+- `endedPeriods` -- `{ periodNumber, elapsedMs }[] | null`, how long each already-`ENDED`
+  period was **actually played** (pause-aware, `resolveEndedPeriods`, `public-clock.ts` -- the
+  same fold as the console's `elapsedMatchMs`, evaluated at the period's `endedAt`), in period
+  order. The red-card penalty line needs it to carry the remaining time across the period
+  boundary: a first half the operator ended at 5:00 is 5:00 long, not the configured 20:00, so
+  the halftime value (and the second half's count) would be inflated if the web assumed
+  `periodMinutes`. The web falls back to `periodMinutes` when a period is missing from the list
+  (older responses). Gated like `periodBreak` (live mode, not an official result, `status ===
+  'live'`), otherwise `null`. Rows without `startedAt`/`endedAt` are left out. Present on
+  `getMatch` and `getLeagueFixtureRecord` only.
+- `teamFouls` -- `{ periodNumber, threshold, home, away } | null`, the live team-foul tally the
+  spectator page draws as filling bars under the team names. `home`/`away` count the fouls of
+  `periodNumber` only (team fouls restart every period): the `LIVE` period, or during halftime /
+  after regulation the most recent period that has started. The counting rule is the operations
+  console's `deriveFoulCounts` (`apps/v1_web/src/lib/team-foul-counter.ts`) copied verbatim in
+  `public-team-fouls.ts` (the two apps cannot share code): one `FOUL` event = one foul, a card =
+  one foul except the red that follows a second yellow of the same participant and cards recorded
+  with `payload.teamFoul: false` (futsal, 2026-12-24), reversed events are skipped. `threshold` is the competition's **current** `teamFoulThreshold` (blank -> 5), read
+  at request time like the console's `GameDetail.teamFoulThreshold`, so a change made in the
+  tournament/league settings shows on the next poll. Gated like `periodBreak` (live mode, not an
+  official result, `status === 'live'`, a game with a started period), otherwise `null` -- it
+  disappears when the match ends and is **never recorded**. Present on `getMatch` and
+  `getLeagueFixtureRecord` only (friendly team matches and the schedule list do not carry it).
 
-None of these fields is a new privacy tier: all are derived purely from data
+`teamFouls` is the one exception to the next paragraph: it is the only field that exposes
+information `events[]` does not already list (FOUL events are not part of the public event
+timeline). The exposure is deliberately narrow -- a per-team total for the current period, live
+only, no player, no minute, no history; per-player fouls remain absent from every public response.
+
+Apart from `teamFouls`, none of these fields is a new privacy tier: all are derived purely from data
 the `live` mode already exposes elsewhere on the same response (`events[]`
 already lists every GOAL; a running tally of the same GOALs reveals nothing
 new; `periodBreak` reads the same `V1GamePeriod.state` column `clock` already
@@ -330,6 +392,45 @@ live game on, so score changes and period transitions must land while the game
 is still on that play, and a stale summary defeats the feature). Past what
 that supports, the next step is a shared cache (CDN/edge or server-side) or a
 real public broadcast channel -- not a shorter interval.
+
+### Schedule server time and conditional requests (2026-12)
+
+`GET /tournaments/:id/schedule` is the one public-records route with a
+conditional-request contract (`computeScheduleWeakEtag` in
+`public-tournament-records.controller.ts`, `applyConditionalEtag` in
+`apps/v1_api/src/common/http/conditional-etag.ts`). The match, player-records,
+team and user routes are unchanged.
+
+- **`serverNowMs`** (number, epoch ms) is the server clock when the page was
+  built. Every page carries its own value, including the empty unpublished
+  response and the regular-league projection. A running `clock.elapsedMs` is
+  measured at that instant, so a client anchors each entry's clock to the
+  page it came from, not to the first page of a cursor walk.
+- **Weak ETag.** Every 200 response sets `ETag: W/"<24 hex>"`, a SHA-256 of the
+  payload with two normalizations: `serverNowMs` is dropped, and each running
+  clock (`isPaused: false`) is replaced by
+  `{ periodNumber, isPaused, effectiveAnchorMs: serverNowMs - elapsedMs }`.
+  A clock that keeps ticking therefore keeps the same tag; a score, event,
+  status, pause/resume or clock correction changes it. Paused clocks and all
+  other fields are hashed as-is.
+- **304.** A request whose `If-None-Match` lists a matching tag (weak
+  comparison, `*` matches) gets `304 Not Modified` with no body. The browser
+  then reuses its stored body, whose `serverNowMs` and `elapsedMs` are both
+  from the earlier 200. Clients must not re-anchor a clock from that reuse:
+  when `serverNowMs` and the clock fields equal the previous response, keep the
+  previous anchor (`anchorClock` in `apps/v1_web/src/components/scoreboard/scoreboard-clock.ts`).
+- **Cache headers.** `Cache-Control: private, no-cache` and
+  `Vary: Cookie, Authorization` (merged into any existing `Vary`). The
+  response is per viewer because optional authentication changes what is
+  visible, so shared caches must not store it, and the browser must
+  revalidate on every request.
+
+The scoreboard (`apps/v1_web/src/components/scoreboard/**`) is the only
+consumer that polls faster than the 10-second floor above: 2 seconds while an
+entry is `live` (`SCOREBOARD_TIMING.liveMatchPollMs`), relying on 304 to keep
+the steady-state cost to a header exchange. It also offsets each page's
+`fetchedAtMs` by half the request round trip (capped at
+`SCOREBOARD_TIMING.maxRttCompensationMs`).
 
 ### 승부차기(penalties) 표면화 -- 공개 일정/경기 상세 (2026-08)
 
@@ -637,3 +738,21 @@ the response still omits `consentGranted` for non-owners.
 ## 단계·편성별 대회 개인 기록 — 2026-11-16
 
 GET /tournaments/:id/player-records 및 GET /admin/tournaments/:id/player-records는 선택 query stageKey/poolKey(영문·숫자·밑줄·하이픈1~40자)를 받는다. 생략하면 기존 대회 누적 집계이며 둘 다 보내면 교집합이다. 실제 canonical TeamMatch→Details→Group의 stageKey/poolKey로 공식 리비전 집합을 좁힌 뒤 집계하므로 다른 단계의 동일 선수 기록을 중복 합산하지 않는다. 응답 모양은 유지한다. 공개는 대진 공개·Game visibility·공식 결과·개인 공개 자격 게이트를 유지하며, 관리자 추천은 담당 대회 권한 검증 후 기존 비게이팅 집계를 사용한다. query cache key는 대회+단계+편성이고, 운영 시상 추천 화면과 공개 단계별 개인 기록 화면에서 같은 범위를 선택한다.
+
+## 개인 기록의 팀 필터·시즌 목록·팀이 가린 경기 — 2026-12-21
+
+마이페이지 「팀별 내 기록」(내 팀 카드의 `내 기록 N경기 · N골 · N도움` 줄과 활동 기록 필터)을 위해 `GET /users/:id/records`를 넓혔다. 숫자는 이 API의 기존 기준 그대로다(명예의 전당 기준이 아니다).
+
+**필터(메모리에서 겹겹이 적용).** 모집단은 `전체(보이는 행) ⊃ season ⊃ teamId ⊃ type` 순이다.
+- `teamId?` — 그 팀 쪽 side 로 뛴 경기만. `summary`(합계·`byType`·MVP 수)와 `items`를 함께 좁힌다. 없는 팀 id 는 에러가 아니라 빈 결과다. `tournamentAwards`는 수상 당시의 팀 id(`v1_tournament_awards.team_id`)로 걸러서 그 팀이 개명해도 옛 수상이 남는다. 응답 항목에는 `team_id`를 싣지 않는다. 팀 id 가 비어 있는 옛 행(이 컬럼이 생기기 전에 저장된 수상 — 다시 저장하면 채워진다)만 팀의 지금 이름과 같은 `teamName` 스냅샷일 때 남긴다.
+- `summary`는 `type`과 무관하다(`byType`으로 탭을 바꿔 읽는 기존 계약 그대로). `season`·`teamId`는 `summary`에 반영된다.
+
+**가산 필드(기존 필드는 값·모양 그대로).**
+- `summary.byTeam[]` — `{ teamId, teamName, currentMember, appearances, goals, assists, yellowCards, redCards, mvpCount, appearancesByType{league,tournament,friendly}, lastPlayedAt }`. **`season`까지만 반영하고 `teamId`·`type`과 무관**하다(필터의 팀 목록과 내 팀 카드가 읽는다). 계정 없는 팀(게스트 side)은 팀 단위로 묶을 수 없어 뺀다. `currentMember`는 기록 주인이 지금도 그 팀 활동 멤버인지 — 아니면 화면이 「이전 팀」으로 부른다. 팀이 「멤버 공개」를 껐으면 **기록 주인 본인에게만** 실제 값을 주고 남에게는 항상 `false`다(프로필의 팀 목록과 같은 규칙 — 현재 소속이 새지 않게).
+- `availableSeasons[]`·`seasonCounts[]` — `{ season, played, byType }`, 최신 시즌 먼저. **`season`·`type`과 무관하게 항상 전체 기준**(고르는 중에 선택지가 줄지 않게)이고 `teamId`를 주면 그 팀의 경기 수로 센다. **0경기 시즌도 목록에 남는다.** 시즌은 `officialAt`의 **KST 연도**다(1월 1일 0시 KST 가 경계). `season` 필터·`summary`·`byTeam`·수상(`awardedAt`)·팀 전적의 시즌이 모두 같은 기준이다.
+- `items[].hiddenFromOthersByTeam` — **본인 조회에만** 실린다. 팀이 기록 공개를 껐거나 경기 공개 정책이 막아서 남에게는 안 보이는 경기(마이페이지의 「나만 보여요」 표시). 남의 응답에는 필드 자체가 없다.
+
+**팀이 가린 경기(2026-12-21 사용자 확정 A안) — 남에게 보이는 기준이 바뀌었다.** 본인 조회는 그대로 다 보인다. 다른 사람·비로그인 조회에서는 **팀 기록 탭과 같은 규칙**(`team-record-public-sql.ts`)으로 다음 경기를 `items`·`summary`·`byTeam`·`seasonCounts`에서 뺀다.
+- 경기 공개 정책(`V1GameVisibilityPolicy.mode`)이 `LIVE`·`OFFICIAL_ONLY`가 아닌 경기(`STATUS_ONLY`·`HIDDEN`, 정책 row 없음은 fail-closed). 팀 활동 멤버에게도 적용된다.
+- 그 경기의 팀이 기록 공개를 껐을 때(`recordsVisible=false`) — 단 **조회자가 그 팀의 활동 멤버면 보인다**(`GET /teams/:id/records`와 같은 예외).
+- 이전에는 `teams.md`가 「기록 공개를 꺼도 개인 기록에는 그대로 나온다」고 적고 있었다. 이 변경으로 그 문장은 더 이상 사실이 아니다. 선수 카드 능력치(`player-card-stats.ts`)와 프로필 활동 수는 **이번에 바꾸지 않았다** — 같은 사람의 숫자가 화면에 따라(활동 기록 vs 프로필·카드) 다를 수 있다.

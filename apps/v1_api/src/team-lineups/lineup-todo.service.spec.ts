@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { computeGameRoster } from '../games/roster/game-roster-computation';
 import { loadCompetitionRosterBase, loadGameRoster } from '../games/roster/game-roster-loader';
+import { LIVE_COMPETITION_TEAM_MATCH_WHERE } from '../common/competition/competition-visibility';
 import { PrismaService } from '../prisma/prisma.service';
 import { LineupTodoService } from './lineup-todo.service';
 
@@ -563,6 +564,7 @@ describe('LineupTodoService — 시각 미정 대회 경기(includeUntimedTourna
           tournament: { status: { notIn: ['completed', 'cancelled'] } },
           game: { is: { state: 'SCHEDULED' } },
         },
+        LIVE_COMPETITION_TEAM_MATCH_WHERE,
         { tournament: { OR: [{ bracketPublishedAt: { not: null } }, { bracketPublishScheduledAt: { lte: NOW } }] } },
       ]);
       // 상대와 참가 팀이 확정된 매치만 — 자리만 있는 TBD 대진은 후보가 아니다.

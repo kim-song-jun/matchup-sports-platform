@@ -74,8 +74,8 @@ function makePrisma(mirrors: unknown[]) {
  * 스텁하지 않으면 순위 조회 mock 이 없어 터지고, 그 실패가 축 전환 검증을 가린다.
  */
 function withStubbedStandings(service: LeagueMatchPublicService): LeagueMatchPublicService {
-  (service as unknown as { standings: (id: string) => Promise<unknown> }).standings = () =>
-    Promise.resolve({ standings: [], pendingFixtures: [] });
+  (service as unknown as { standingsBatch: (ids: readonly string[]) => Promise<Map<string, unknown>> }).standingsBatch = (ids) =>
+    Promise.resolve(new Map(ids.map((id) => [id, { standings: [], pendingFixtures: [] }])));
   return service;
 }
 

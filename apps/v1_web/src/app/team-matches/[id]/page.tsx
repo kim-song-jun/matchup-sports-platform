@@ -5,7 +5,6 @@ import { TeamMatchDetailPageClient } from '@/components/team-matches/team-matche
 import { fixtureDetailHref } from '@/lib/fixture-detail-route';
 import { maskContactNumbers } from '@/lib/public-text';
 import { buildNoIndexMetadata, buildPublicMetadata, fetchPublicV1, matchDescriptionFallback, metadataDescription } from '@/lib/seo';
-import { sanitizeRedirectPath } from '@/lib/session-storage';
 import { buildTeamMatchEventLd } from '@/lib/structured-data';
 import type { V1TeamMatch } from '@/types/api';
 
@@ -27,10 +26,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   });
 }
 
-export default async function TeamMatchDetailPage({ params, searchParams }: {
-  params: Promise<{ id: string }>;
-  searchParams?: Promise<{ from?: string | string[] }>;
-}) {
+export default async function TeamMatchDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const teamMatch = await fetchPublicV1<V1TeamMatch>(`/team-matches/${encodeURIComponent(id)}`, { cache: 'no-store' });
   if (!teamMatch) notFound();
@@ -40,9 +36,7 @@ export default async function TeamMatchDetailPage({ params, searchParams }: {
   // 지나므로 링크 전수 교체 없이 착지 화면만 바뀐다. 라인업·결과·수정 하위 라우트는
   // 별도 경로라 영향이 없다.
   if (teamMatch.league) {
-    const query = await searchParams;
-    const from = typeof query?.from === 'string' ? sanitizeRedirectPath(query.from) : null;
-    redirect(fixtureDetailHref({ isRegularLeague: true, competitionId: teamMatch.league.leagueId, fixtureId: id, fromHref: from }));
+    redirect(fixtureDetailHref({ isRegularLeague: true, competitionId: teamMatch.league.leagueId, fixtureId: id }));
   }
   // matches/[id] 와 같은 이유 — 리다이렉트 판정을 위해 이미 받은 응답을 첫 표시값으로 넘긴다.
   const eventLd = buildTeamMatchEventLd(teamMatch, id);

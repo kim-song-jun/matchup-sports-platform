@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { waitForOverlayHistory } from '@/lib/overlay-history';
+import { useOverlayScopeClass, withOverlayScope } from './overlay-scope';
 import { useModalA11y } from './use-modal-a11y';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -22,6 +23,8 @@ export interface ConfirmOptions {
   acknowledgement?: string;
   /** 정확히 입력해야 실행할 수 있는 파괴적 작업 확인 문구. */
   confirmationText?: string;
+  /** 본문 아래 따로 한 줄로 둘 요약·경고(ConfirmModal 의 `details`). */
+  details?: ReactNode;
 }
 
 /** `confirmWithReason` 의 사유 입력칸 — 값은 훅이 들고 있으므로 라벨·제한만 넘긴다. */
@@ -95,22 +98,26 @@ export function useConfirm() {
     [],
   );
 
+  // The fragment scopes the key below, so two hosts rendered as siblings never share a key.
   const modal = (
-    <ConfirmModal
-      // A new opening must be blank on its first committed frame, before reset effects run.
-      key={state === null ? 'closed' : 'open'}
-      open={state !== null}
-      title={state?.title ?? ''}
-      message={state?.message ?? ''}
-      confirmLabel={state?.confirmLabel}
-      cancelLabel={state?.cancelLabel}
-      tone={state?.tone}
-      acknowledgement={state?.acknowledgement}
-      confirmationText={state?.confirmationText}
-      reasonField={state?.reason ? { ...state.reason, value: reasonValue, onChange: setReasonValue } : undefined}
-      onConfirm={() => handleResolve(true)}
-      onCancel={() => handleResolve(false)}
-    />
+    <>
+      <ConfirmModal
+        // A new opening must be blank on its first committed frame, before reset effects run.
+        key={state === null ? 'closed' : 'open'}
+        open={state !== null}
+        title={state?.title ?? ''}
+        message={state?.message ?? ''}
+        confirmLabel={state?.confirmLabel}
+        cancelLabel={state?.cancelLabel}
+        tone={state?.tone}
+        acknowledgement={state?.acknowledgement}
+        confirmationText={state?.confirmationText}
+        details={state?.details}
+        reasonField={state?.reason ? { ...state.reason, value: reasonValue, onChange: setReasonValue } : undefined}
+        onConfirm={() => handleResolve(true)}
+        onCancel={() => handleResolve(false)}
+      />
+    </>
   );
 
   return { confirm, confirmWithReason, ConfirmModal: modal } as const;
@@ -142,6 +149,8 @@ interface ConfirmModalProps {
   busy?: boolean;
   /** 창을 연 채로 보여 줄 실패 사유(role=alert). */
   error?: string | null;
+  /** 전체화면 모달(`--z-top`) 위에도 떠야 하는 전역 안내 전용 — 쓰지 않으면 일반 모달 층이다. */
+  topmost?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -176,10 +185,12 @@ export function ConfirmModal({
   reasonField,
   busy = false,
   error = null,
+  topmost = false,
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
   const idPrefix = useId();
+  const scopeClass = useOverlayScopeClass();
   const titleId = `${idPrefix}-confirm-title`;
   const messageId = `${idPrefix}-confirm-message`;
   const detailsId = `${idPrefix}-confirm-details`;
@@ -187,15 +198,22 @@ export function ConfirmModal({
   const reasonHintId = `${idPrefix}-confirm-reason-hint`;
   const [acknowledged, setAcknowledged] = useState(false);
   const [confirmationValue, setConfirmationValue] = useState('');
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [prevConfirmationText, setPrevConfirmationText] = useState(confirmationText);
+  // Reset synchronously on open/phrase change so a post-commit effect never clobbers rapid typing.
+  if (prevOpen !== open || prevConfirmationText !== confirmationText) {
+    setPrevOpen(open);
+    setPrevConfirmationText(confirmationText);
+    if (open) {
+      setAcknowledged(false);
+      setConfirmationValue('');
+    }
+  }
   const acknowledgementReady = acknowledgement === undefined || acknowledged;
   const reasonReady = !reasonField?.required || reasonField.value.trim().length > 0;
   const canConfirm = acknowledgementReady && reasonReady && (confirmationText === undefined || confirmationValue === confirmationText) && !busy;
   // 초기 포커스는 패널의 첫 컨트롤 — 입력칸이 있으면 입력칸, 없으면 취소 버튼(실수로 확인하지 않게).
   const { dialogRef, onBackdropClick } = useModalA11y({ open, onClose: onCancel, pending: busy, exitMs: 0 }); // 닫히면 즉시 렌더를 떼므로 잠금·포커스 복원도 즉시.
-
-  useEffect(() => {
-    if (open) { setAcknowledged(false); setConfirmationValue(''); }
-  }, [open, confirmationText]);
 
   if (!open || typeof document === 'undefined') return null;
 
@@ -206,9 +224,9 @@ export function ConfirmModal({
   return createPortal(
     /* Backdrop */
     <div
-      className="fixed inset-0 flex items-end justify-center sm:items-center p-4"
+      className={withOverlayScope('fixed inset-0 flex items-end justify-center sm:items-center p-4', scopeClass)}
       style={{
-        zIndex: 'var(--z-modal)',
+        zIndex: topmost ? 'var(--z-top)' : 'var(--z-modal)',
         background: 'color-mix(in srgb, var(--static-ink) 45%, transparent)',
         paddingBottom: 'calc(16px + var(--v1-shell-safe-bottom, 0px))',
       }}

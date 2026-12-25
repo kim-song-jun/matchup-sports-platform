@@ -10,10 +10,10 @@ Nginx는 v1 Web을 별도 브라우저 prefix 없이 루트에 제공한다.
 
 | 공개 경로 | 대상 | 용도 |
 |---|---|---|
-| `/` 및 페이지 경로 | `v1_web:3013` | Next.js Web |
+| `/` 및 페이지 경로 | `v1_web:3013` | Next.js Web. `Cache-Control: no-cache, no-store, must-revalidate`. 단 `/robots.txt`·`/sitemap.xml`·`/llms.txt`·`/llms-full.txt` 는 `public, max-age=300`, `/favicon.ico`·`/apple-touch-icon.png` 는 `public, max-age=86400` (`nginx.conf` 의 `$teameet_page_cache_control`) |
 | `/_next/static/*` | `v1_web:3013` | 정적 빌드 자산 |
 | `/_next/image` | `v1_web:3013` | 표시 폭에 맞춘 WebP 변환(Next 의 `Cache-Control` 을 그대로 통과). 변환 결과는 `v1_web_image_cache` 볼륨에 남아 배포 뒤에도 다시 변환하지 않는다(상한 256MB) |
-| `/brand/*`·`/fonts/*`·`/illustrations/*`·`/images/*`·`/map-apps/*`·`/mock/*`·`/apple/*`·`/favicon.png` | `v1_web:3013` | `public/` 고정 파일. `Cache-Control: no-cache` — 보관하되 쓸 때마다 ETag 로 확인(304)하므로 같은 이름으로 바꿔도 바로 반영된다. 단 `/_next/image` 로 변환해 쓰는 그림은 변환본이 최대 7일 남으므로 파일 이름을 바꾼다 |
+| `/brand/*`·`/fonts/*`·`/illustrations/*`·`/images/*`·`/map-apps/*`·`/mock/*`·`/apple/*`·`/favicon.png` | `v1_web:3013` | `public/` 고정 파일. 버전 디렉터리 글꼴(`/fonts/<이름>-<버전>/`)만 200·304 에 `public, max-age=31536000, immutable`(새 버전은 새 디렉터리로), 그 밖은 `Cache-Control: no-cache` — 보관하되 쓸 때마다 ETag 로 확인(304)하므로 같은 이름으로 바꿔도 바로 반영된다. 단 `/_next/image` 로 변환해 쓰는 그림은 변환본이 최대 7일 남으므로 파일 이름을 바꾼다 |
 | `/api/v1/*` | `v1_api:8121` | canonical backend API |
 | `/uploads/*` | `v1_api:8121/uploads/*` | 업로드 자산 |
 
@@ -74,10 +74,13 @@ test "$(curl -sS -o /dev/null -w '%{http_code}' http://localhost:3013/v1/home)" 
 | `KAKAO_REDIRECT_URI` | Kakao OAuth callback, 선택 |
 | `V1_HOST_ADMIN_PASSWORD` | v1 host admin password |
 | `GA_PROD` | production GA4 Measurement ID, 선택 |
+| `GA_USER_ID_SECRET` | GA4 `user_id` 로 보내는 회원 가명 식별값(`GET /auth/me` 의 `analyticsUserId`)을 만드는 HMAC 키, 32자 이상, 선택. 비면 값이 `null` 이다. **production 환경 secret 으로 넣는 것을 권한다**(`qa:production-deploy-security` 가 승인된 `deploy` job 에서만 읽게 강제). `v1_api` 에만 전달한다. 절차: `docs/ops/ga-user-id-setup.md` |
+| `GA_USER_ID_ENABLED` (repository **variable**) | 위 식별값 스위치. 정확히 `true` 일 때만 켜진다. 처리방침에 항목이 게시되기 전에는 켜지 않는다. 끌 때는 비우지 말고 `false` (비우면 동기화가 건너뛰어 서버 값이 남는다) |
 | `NAVER_SITE_VERIFICATION` · `GOOGLE_SITE_VERIFICATION` · `BING_SITE_VERIFICATION` (repository **variable**) | 네이버 서치어드바이저·구글 서치콘솔·빙 웹마스터 소유확인 코드, 각각 선택. Web 이미지 build-arg 로만 들어가므로 값을 바꾼 뒤 **새 커밋의 이미지가 빌드돼야** 반영된다. alpha 에는 넘기지 않는다(다른 호스트) |
 | `VAPID_PUBLIC_KEY` | Web Push VAPID public key, 선택 (미설정 시 `WebPushService`가 graceful disable) |
 | `VAPID_PRIVATE_KEY` | Web Push VAPID private key, 선택 (미설정 시 `WebPushService`가 graceful disable) |
 | `VAPID_SUBJECT` | Web Push VAPID subject (`mailto:` 또는 `https:` URI), 선택 |
+| `INDEXNOW_KEY` (repository **variable**) | IndexNow 키, 선택. 8~128자 영문·숫자·대시. 사이트 루트의 `/<키>.txt` 로 공개되는 값이라 secret 이 아니다. 웹이 이 값으로 키 파일을 열고, game-operations worker 가 하루 한 번 바뀐 공개 주소를 알린다. 비면 키 파일이 열리지 않고 워커는 경고 로그만 남긴다. alpha 는 비워 둔다(워커도 `V1_PUSH_ENVIRONMENT` 가 `production` 일 때만 보낸다). 절차: `docs/ops/indexnow-setup.md` |
 | `V1_PUSH_ENVIRONMENT` | Android 기기 격리 값. Alpha=`alpha`, production=`production` |
 | `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | Android FCM 서버 자격증명. 세 값 전체가 없으면 disabled, 일부만 있으면 fail-fast. `docs/ops/android-fcm-setup.md` 참조 |
 
@@ -178,6 +181,7 @@ gh workflow run rollback-prod.yml -f expected_active_sha=<되돌리기 직전 ac
 | `DEPLOY_SYNC_V1_SEED_DATA` | 검토된 v1 seed sync opt-in; 기본 비활성 |
 | `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URI`, `KAKAO_APP_ID` | Kakao OAuth |
 | `KAKAO_ADMIN_KEY` | 카카오 연결 해제 호출·웹훅 인증(선택, 비면 꺼진다). 4절 "카카오 관리자 키" 참조 |
+| `GA_USER_ID_ENABLED`, `GA_USER_ID_SECRET` | GA4 `user_id` 회원 가명 식별값(`analyticsUserId`). 스위치가 정확히 `true` 이고 키가 32자 이상일 때만 값이 나가고 기본은 꺼짐. 4절 표와 `docs/ops/ga-user-id-setup.md` 참조 |
 | `TOSS_CLIENT_KEY`, `TOSS_SECRET_KEY`, `TOSS_WEBHOOK_SECRET` | 결제 연동 |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push (`WebPushService`); 셋 중 하나라도 비어 있으면 graceful disable. 생성·회전 절차는 `docs/ops/vapid-setup.md` 참조 |
 
@@ -186,14 +190,18 @@ gh workflow run rollback-prod.yml -f expected_active_sha=<되돌리기 직전 ac
 | 값 | 동작 |
 |---|---|
 | 비어 있음 / `1` (운영 기본) | 웹 컨테이너 `v1_web` 하나. 배포 명령·nginx 설정은 개수 도입 전과 같다 |
-| `2` (alpha 기본) | `v1_web`, `v1_web_b` 둘. 배포·롤백이 하나씩 다시 만들고 healthy 를 기다린 뒤 nginx 를 reload 해 다음으로 넘어간다 |
+| `2` (alpha 기본) | `v1_web`, `v1_web_b` 둘. 배포·롤백이 API 를 워커와 따로 먼저 다시 만들고(한 명령이면 compose 가 워커 정지 — 진행 중 일감 정리에 20초까지 — 를 기다린 뒤에야 새 API 를 시작한다) 그 직후 nginx 를 reload 하며(새 API 가 다른 IP 를 받을 수 있다), 웹은 하나씩 다시 만들고 healthy 를 기다린 뒤 reload 해 다음으로 넘어간다 |
 
 - 다른 값과, 메모리가 모자란 호스트(운영 3.5GB 미만 · alpha 1.8GB 미만)의 `2` 는 배포 스크립트가 컨테이너를 건드리기 전에 거절한다.
 - 켜는 방법: 운영은 서버를 4GB 로 올린 뒤 `deploy/.env` 에 `V1_WEB_REPLICAS=2` 를 넣고 다음 배포를 한다. 끄는 방법은 값을 지우거나 `1` 로 바꾸는 것이고, 남은 `teameet_v1_web_b` 는 그 배포가 지운다.
 - nginx 설정은 배포가 `deploy/nginx-web/<개수>/` 의 `upstream.conf`·`failover.conf`·`static-failover.conf` 를 `nginx-live/web` 에 채우고 `nginx.conf`·`nginx.alpha.conf` 가 include 한다. 개수 2 의 재시도(`proxy_next_upstream`)는 연결 실패·타임아웃·502/503/504 를 다른 웹으로 넘긴다. POST 같은 멱등하지 않은 요청은 upstream 에 보낸 뒤에는 nginx 가 넘기지 않는다.
+- 종료·교체 때 요청: 웹 컨테이너는 node 가 PID 1 이라 `docker stop` 의 종료 신호가 그대로 닿고, Next 는 그 신호에서 새 연결을 막은 뒤 진행 중 요청을 끝내고 나간다. `stop_grace_period: 30s` 는 그 기다림의 상한이다. 드레인 뒤 정지는 처리 중 요청 길이로 끝나서(alpha 배포 실측 `compose up -d` 2초) 상한은 비정상적으로 긴 요청에만 쓰인다. 웹이 하나인 운영에서는 기다리는 동안 새 요청이 모두 실패하므로 상한이 곧 최악의 중단 시간이지만, alpha 배포 중 `/landing` 이 부하로 느려진 실측(응답을 받은 요청 중 p99 7초·최대 9.7초, 측정 도구의 10초 제한에 걸려 끝을 못 본 요청 6건)이 있어 더 줄이지 않는다. 서버는 열린 연결이 하나라도 있으면 닫히지 못하므로 Socket.IO(폴링·WebSocket)는 nginx 가 웹을 거치지 않고 API 로 바로 보낸다(`location ^~ /socket.io/`). Node 의 `server.close()` 는 닫는 중에도 다시 쓰이는 keep-alive 연결에 계속 keep-alive 로 답해서, nginx upstream keepalive 나 웹의 fetch 연결 풀처럼 연결을 쉬지 않고 다시 쓰는 쪽이 있으면 웹·API 모두 유예 끝의 SIGKILL 까지 매달린다(Next·Nest 둘 다 운영 모드에서 연결을 강제로 닫지 않는다). 그래서 웹·API 서버 명령은 `deploy/runtime/http-drain-on-shutdown.cjs` 를 먼저 읽는다 — 종료 신호 뒤의 응답에는 `Connection: close` 를 붙이고, 응답을 끝내 쉬게 된 연결은 바로 닫는다. 처리 중 요청은 끝까지 응답한다(`scripts/qa/http-drain-on-shutdown.test.mjs`). 웹이 받는 앱 요청은 GET·HEAD 뿐이라 교체 중의 연결 실패와 502/503/504 는 다른 웹이 이어받는다. 웹으로 POST 를 보내는 경로를 새로 만들면 이 전제가 깨진다 — `non_idempotent` 로 재시도를 켜지 말고 API 경로로 보낸다(`scripts/qa/test-web-pair-config.sh` 가 둘 다 확인한다).
+- nginx 설정은 웹 교체가 끝난 뒤에 적용되고, `stop_grace_period` 는 컨테이너를 만들 때 정해진다. 그래서 `/socket.io/` 를 API 로 보내는 설정이 처음 들어가는 배포는 옛 설정(Socket.IO 가 웹을 지난다)과 옛 컨테이너의 유예 시간(기본 10초)으로 웹을 멈추고, 그 정지는 열린 실시간 연결 때문에 유예 시간 끝까지 걸린다(alpha 배포 로그: `compose up -d` 11초). 웹이 하나인 운영에서는 그동안 요청을 못 받는다. 같은 이유로 드레인이 처음 들어가는 배포도 옛 컨테이너(드레인 없음)를 멈추므로 웹은 옛 유예, API 는 60초까지 걸릴 수 있다. 드레인이 든 컨테이너를 멈추는 그다음 배포부터 정지가 처리 중 요청 길이로 줄어든다.
+- 앱 컨테이너(웹·API·워커) 건강검사는 이미지의 busybox `wget` 으로 본다(node 를 새로 띄우면 한 번에 CPU 0.24~0.30초, 10초 간격일 때 운영 CPU 의 약 3.8점이었다). 판정은 그대로다: 웹은 `/landing` 2xx, API 는 `/api/v1/health` 2xx 이고 `"db":true`, 운영 워커는 2xx 이고 `"deploymentStatus":"healthy"`, alpha 워커는 2xx. 간격은 `interval 30s`·`retries 4`·`timeout 5s` 이고, 시작 뒤 `start_period 30s` 동안은 `start_interval 2s` 마다 봐서 새 컨테이너가 뜨자마자 healthy 가 된다(Docker Engine 25 이상 필요 — 2026-11-29 운영 25.0.6·alpha 25.0.16). 돌던 컨테이너가 unhealthy 로 바뀌는 데는 예전(10초 × 12번)과 같은 약 2분이 걸린다.
+- 배포의 웹·API healthy 대기(`WEB_HEALTH_ATTEMPTS` × `WEB_HEALTH_POLL_SECONDS` = 90 × 2초 = 180초)는 compose healthcheck 가 실패를 확정하는 창(start_period 30초 + interval 30초 × retries 4 = 150초)보다 길어야 한다. 짧으면 늦게 뜨는 정상 컨테이너를 Docker 가 아직 starting 으로 보는 사이에 배포가 먼저 실패한다. 폴링 주기는 `start_interval` 보다 길지 않게 둔다. 정상 배포는 첫 healthy 에서 바로 끝나므로(alpha 배포 로그, 10초 간격·5초 폴링 때: API 11초, 웹 15~16초) 예산은 실패를 알아차리는 시간에만 든다. 배포 로그의 `compose up -d: N초`·`healthy: 대기 N초` 줄이 웹·API 한 개를 올리는 시간이고, healthcheck 값을 바꾸면 위 관계를 `scripts/qa/test-web-pair-config.sh` 가 확인한다.
 - 이미지 캐시 볼륨(`v1_web_image_cache`, `v1_web_b_image_cache`)은 컨테이너마다 따로다. Next 이미지 최적화기가 캐시 파일을 잠금 없이 쓰기 때문이다. 업로드 볼륨은 API 만 쓰므로 웹 둘이 공유할 것이 없다.
 - nginx 는 배포마다 다시 만들지 않고 reload 한다. compose 가 마운트하는 `deploy/nginx-live` 는 릴리스마다 바뀌지 않는 런타임 폴더(`~/.teameet-{prod,alpha}-runtime/nginx`)를 가리키는 링크이고, 배포는 앱 컨테이너를 바꾸기 전에는 비어 있는 폴더만 채우고(웹 교체 중 reload 는 지금 설정을 읽는다), 웹 교체가 끝나면 이번 릴리스의 설정·릴리스 헤더·정적 파일로 맞춘 뒤 `nginx -t` 와 `nginx -s reload` 를 한다(`deploy/web-replicas-common.sh` 의 `sync_nginx_live_config`·`apply_nginx_config`). nginx 이미지·마운트·포트처럼 서비스 정의가 바뀐 배포, 컨테이너가 멈췄거나 이 폴더를 보지 않는 경우에만 다시 만든다. `nginx-live` 링크가 없는 옛 릴리스 소스로 되돌릴 때도 다시 만든다.
-- 남는 끊김: API 는 컨테이너가 하나라 교체 중 몇 초 끊긴다.
+- 남는 끊김: API 는 컨테이너가 하나라 교체 중 새 API 가 뜰 때까지 nginx(오리진)가 `/api` 요청에 502 를 낸다. 사용자는 CloudFront 를 거치므로 503 안내 페이지를 받고, CloudFront 는 그 오류를 10초까지 캐시한다(`docs/ops/edge-cloudfront.md`). alpha 실측(CloudFront 경유 `/api/v1/health` 503 구간): 드레인 전 68초 → 드레인 뒤 9초, 소켓은 11초 뒤 자동 재연결. 웹이 하나인 운영에서는 웹 교체 중 새 웹이 뜰 때까지 페이지도 끊긴다. 웹이 하나일 때는 compose 가 API·웹을 한 명령으로 다시 만들고 nginx 는 그 뒤에 reload 하므로, 새 컨테이너가 다른 IP 를 받으면 reload 까지 그 컨테이너로 가는 요청(API 면 `/api`, 웹이면 페이지)이 더 실패한다.
 - 롤백 대상 릴리스가 `v1_web_b` 를 모르는 옛 소스면 스크립트가 그 소스의 서비스만 올리고 남은 `v1_web_b` 컨테이너를 지운다.
 
 `v1_web`의 브라우저 API URL은 이미지 빌드 시 `/api/v1`로 고정한다. 배포 환경에 별도 Web base path를 설정하지 않는다.
@@ -207,11 +215,14 @@ Internet :80/:443
         |
       nginx
        |  \
-       |   +-- /api/v1/*, /uploads/* --> v1_api:8121 --> v1_postgres:5432
+       |   +-- /api/v1/*, /uploads/*, /socket.io/ --> v1_api:8121 --> RDS(V1_DB_HOST):5432
        +------ /, /_next/static/* ------> v1_web:3013 (V1_WEB_REPLICAS=2 이면 v1_web_b:3013 과 나눠 받는다)
 ```
 
 호스트에는 API `8121`과 Web `3013`이 loopback으로만 노출된다. 외부 요청은 Nginx를 통해서만 받는다.
+운영 DB 는 RDS 이고 `docker-compose.prod.yml` 에는 DB 컨테이너가 없다. `deploy/.env` 의 `V1_DB_HOST` 가 비었거나
+옛 DB 컨테이너 이름이면 `deploy-prod.sh` 가 컨테이너를 건드리기 전에 멈춘다. alpha 의 DB 컨테이너(`v1_postgres`)는
+`docker-compose.alpha.yml` 에 있다.
 
 ## 7. 수동 배포
 
@@ -240,7 +251,7 @@ else
   COMPOSE="sudo docker-compose"
 fi
 
-${COMPOSE} -f docker-compose.prod.yml --env-file .env up -d v1_postgres
+# DB 는 RDS 다 — .env 의 V1_DB_HOST·V1_DB_APP_PASSWORD 가 채워져 있어야 한다.
 ${COMPOSE} -f docker-compose.prod.yml --env-file .env \
   run --rm --no-deps -T v1_api sh -c \
   "cd /app/apps/v1_api && ./node_modules/.bin/prisma migrate deploy"
@@ -269,16 +280,19 @@ sudo docker compose -f docker-compose.prod.yml --env-file .env restart v1_web
 sudo docker compose -f docker-compose.prod.yml --env-file .env restart nginx
 ```
 
-DB backup과 복원은 v1 PostgreSQL container와 v1 DB 이름을 명시한다.
+DB 백업·복원·읽기 전용 조회는 `docs/ops/prod-backup.md` 를 따른다. 일일 백업은 RDS 를 일회용 클라이언트
+컨테이너로 뜬다(`deploy/backup-prod-db.sh`). 운영 DB 를 조회할 때도 같은 스크립트의 `prod_db_client` 를 쓴다 —
+접속 정보를 명령줄에 싣지 않고 세션이 읽기 전용이다.
 
 ```bash
-docker exec teameet_v1_postgres \
-  pg_dump -U "${V1_DB_USER:-teameet_v1}" "${V1_DB_NAME:-teameet_v1}" \
-  > "v1_backup_$(date +%Y%m%d).sql"
-
-cat v1_backup.sql | docker exec -i teameet_v1_postgres \
-  psql -U "${V1_DB_USER:-teameet_v1}" "${V1_DB_NAME:-teameet_v1}"
+sudo bash -c '. /usr/local/bin/teameet-backup-db.sh && prod_db_client psql -X -At -c "select count(*) from v1_users"'
 ```
+
+nginx 로그는 도커 json-file(`docker logs teameet_nginx`)에만 쌓인다. `teameet-nginx-log-archive.timer` 가 매일 00:15 KST 에
+어제 로그를 KST 날짜별 gzip 으로 백업 버킷 `logs/nginx/<env>/` 에 올리고(90일 보관), 올린 것을 확인한 뒤에만 서버 사본을
+지운다. 실패가 없을 때만 `/var/lib/teameet-nginx-logs/last-success` 를 남기고, 26시간 동안 그 값이 새로 생기지 않으면
+서버 수집기 경보 `teameet-<env>-nginx-log-archive` 가 울린다. 설치·첫 실행·읽는 법·실패했을 때는 `docs/ops/nginx-logs.md` 를 따른다.
+접속 로그의 요청 줄·Referer 에서 캘린더 구독 주소·팀 초대 토큰·OAuth 콜백 쿼리는 `[redacted]` 로 가려 적는다(같은 문서 「주소에 든 비밀 가리기」).
 
 ## 9. TLS
 
@@ -309,7 +323,7 @@ test "$(curl -sS --resolve teameet.co.kr:443:127.0.0.1 -o /dev/null -w '%{http_c
 ## 10. 트러블슈팅
 
 - Web health가 실패하면 `teameet_v1_web` 로그와 `http://localhost:3013/landing`을 확인한다.
-- API health가 실패하면 `teameet_v1_api` 로그, `v1_postgres` health, Prisma migration 상태를 확인한다.
+- API health가 실패하면 `teameet_v1_api` 로그, RDS 연결(보안 그룹·`V1_DB_HOST`), Prisma migration 상태를 확인한다.
 - Nginx에서만 실패하면 `nginx -t`, upstream container health, root path proxy 순으로 확인한다.
 - 업로드 쓰기 실패 시 persistent volume의 owner가 v1 API container UID/GID와 일치하는지 확인한다.
 - Web 로그에 `Failed to write image to cache` 가 반복되면 `v1_web_image_cache` 볼륨(`/app/apps/v1_web/.next/cache/images`) 소유자가 UID/GID 1001 인지 확인한다. 쓰기에 실패해도 이미지는 나가고, 요청마다 다시 변환할 뿐이다.

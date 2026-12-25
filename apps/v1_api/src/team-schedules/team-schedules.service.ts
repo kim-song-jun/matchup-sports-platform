@@ -1,4 +1,3 @@
-import { randomUUID, createHash } from 'node:crypto';
 import {
   ConflictException,
   ForbiddenException,
@@ -6,15 +5,18 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { Prisma, V1ScheduleState, V1ScheduleType, V1ScheduleVisibility } from '@prisma/client';
+import { Prisma, V1AttendanceSource, V1GuestRecruitmentState, V1ScheduleState, V1ScheduleType, V1ScheduleVisibility } from '@prisma/client';
 import type { V1AuthUser } from '../auth/v1-auth-user';
+import { ANSWERED_ATTENDANCE } from './answered-attendance';
+import { hiddenTeamMatchIds, operatorTeamIds, privateScheduleHiddenWhere } from './schedule-visibility';
 import { canonicalGameCommandPayloadHash } from '../games/games.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { placeColumnsFromFields, toPlaceView } from '../places/place-snapshot';
 import { MyScheduleQueryDto } from './dto/my-schedule-query.dto';
-import { TriggerReminderDto } from './dto/reminder.dto';
 import { CancelScheduleDto } from './dto/cancel-schedule.dto';
 import { CompleteScheduleDto } from './dto/complete-schedule.dto';
 import { CreateScheduleDto, ScheduleListQueryDto, UpdateScheduleDto } from './dto/team-schedule.dto';
+import { enqueueAutoRsvpReminder } from './schedule-auto-reminders';
 import { MATCH_SCHEDULE_DEFAULT_DURATION_MS } from './team-match-schedule';
 export { createTeamMatchScheduleInTx } from './team-match-schedule';
 
@@ -23,25 +25,68 @@ const IDEMPOTENCY_RETENTION_MS = 30 * 24 * 60 * 60 * 1_000;
 
 type Tx = Prisma.TransactionClient;
 
-// 취소된 팀매치의 일정은 운영 이력으로만 남긴다. 일반 팀 일정의 취소 표시는 유지한다.
-async function visibleTeamMatchScheduleWhere(prisma: PrismaService, teamIds: string[]): Promise<Prisma.V1TeamScheduleWhereInput> {
-  // teamMatchId에는 Prisma relation이 없어 현재 팀의 비공개 매치 ID를 배치 조회해서 제외한다.
-  const hidden = await prisma.v1TeamMatch.findMany({
-    where: { AND: [
-      { OR: [{ status: { in: ['cancelled', 'archived'] } }, { deletedAt: { not: null } }] },
-      { OR: [{ hostTeamId: { in: teamIds } }, { approvedApplicantTeamId: { in: teamIds } }] },
-    ] },
-    select: { id: true },
-  });
-  return hidden.length ? { OR: [{ teamMatchId: null }, { teamMatchId: { notIn: hidden.map((match) => match.id) } }] } : {};
+// 취소된 팀매치와 삭제·보류된 대회·리그 경기의 일정은 운영 이력으로만 남긴다. 일반 팀 일정의 취소 표시는 유지한다.
+export async function visibleTeamMatchScheduleWhere(prisma: PrismaService, teamIds: string[]): Promise<Prisma.V1TeamScheduleWhereInput> {
+  const hidden = await hiddenTeamMatchIds(prisma, teamIds);
+  return hidden.length ? { OR: [{ teamMatchId: null }, { teamMatchId: { notIn: hidden } }] } : {};
 }
 
-/** 일정 생성·취소 알림(H1-schedule-*) outbox 종류 — 워커의 ScheduleReminderService 가 받아 팀원에게 쓴다. */
+/**
+ * 내 일정 정렬 묶음. 「예정」은 둘로 나눈다 — 아직 안 끝난 일정은 가까운 순으로 먼저, 끝났는데 예정으로 남은 일정
+ * (팀 매치·리그·대회 일정은 경기 결과가 상태를 정해 자동 완료되지 않는다)은 뒤로 보내 앞으로 올 일정을 밀어내지 않게 한다.
+ * 완료·취소됨은 최근 순. `ended` 는 `endAt` 이 지났는지(없으면 가르지 않는다).
+ */
+const MY_SCHEDULE_GROUPS: ReadonlyArray<{ key: string; state: V1ScheduleState; order: 'asc' | 'desc'; ended?: boolean }> = [
+  { key: 'SCHEDULED', state: V1ScheduleState.SCHEDULED, order: 'asc', ended: false },
+  { key: 'SCHEDULED_PAST', state: V1ScheduleState.SCHEDULED, order: 'desc', ended: true },
+  { key: 'COMPLETED', state: V1ScheduleState.COMPLETED, order: 'desc' },
+  { key: 'CANCELLED', state: V1ScheduleState.CANCELLED, order: 'desc' },
+];
+
+/** `status` 필터가 읽는 묶음. 없으면 모든 묶음을 차례로 읽는다. `past` 는 끝났는데 아직 예정으로 남은 일정이다(경기는 결과 확정, 팀 직접 일정은 자동 완료를 기다린다). */
+const MY_SCHEDULE_STATUS_GROUP: Record<NonNullable<MyScheduleQueryDto['status']>, string> = {
+  scheduled: 'SCHEDULED',
+  past: 'SCHEDULED_PAST',
+  completed: 'COMPLETED',
+  cancelled: 'CANCELLED',
+};
+
+/** 이 행이 속한 묶음. 쪽 사이에 시각이 흘러 경계의 행이 묶음을 옮기면 한 건이 다시 보일 수 있다(드물고 해가 없다). */
+function myScheduleGroupKey(row: { state: V1ScheduleState; endAt: Date }, now: Date): string {
+  if (row.state !== V1ScheduleState.SCHEDULED) return row.state;
+  return row.endAt.getTime() > now.getTime() ? 'SCHEDULED' : 'SCHEDULED_PAST';
+}
+
+function myScheduleCursor(row: { id: string; state: V1ScheduleState; endAt: Date } | undefined, now: Date): string | null {
+  return row === undefined ? null : `${myScheduleGroupKey(row, now)}:${row.id}`;
+}
+
+/** `<묶음>:<id>` → [묶음 키, id]. 묶음이 없는 옛 커서(`<id>`)는 첫 묶음의 id 로 본다. 모르는 묶음은 처음부터. */
+function parseMyScheduleCursor(
+  cursor: string | undefined,
+  groups: ReadonlyArray<{ key: string }>,
+): [string, string | null] {
+  const first = groups[0]?.key ?? 'SCHEDULED';
+  if (cursor === undefined || cursor === '') return [first, null];
+  const colon = cursor.indexOf(':');
+  if (colon < 0) return [first, cursor];
+  const key = cursor.slice(0, colon);
+  return groups.some((group) => group.key === key) ? [key, cursor.slice(colon + 1)] : [first, null];
+}
+
+/** 일정 생성·취소·시간 변경 알림(H1-schedule-*) outbox 종류 — 워커의 ScheduleReminderService 가 받아 팀원에게 쓴다. */
 export const SCHEDULE_CREATED_NOTIFICATION_TYPE = 'SCHEDULE_CREATED_NOTIFICATION';
 export const SCHEDULE_CANCELLED_NOTIFICATION_TYPE = 'SCHEDULE_CANCELLED_NOTIFICATION';
+export const SCHEDULE_CHANGED_NOTIFICATION_TYPE = 'SCHEDULE_CHANGED_NOTIFICATION';
 
 /** 같은 트랜잭션에 알림 outbox 행을 넣는다 — 일정이 롤백되면 알림도 없고, 커밋되면 워커가 반드시 보낸다. */
-async function enqueueScheduleNotice(tx: Tx, kind: 'created' | 'cancelled', scheduleId: string, actorUserId: string): Promise<void> {
+export async function enqueueScheduleNotice(
+  tx: Tx,
+  kind: 'created' | 'cancelled',
+  scheduleId: string,
+  actorUserId: string,
+  extra: { internalMatchId?: string } = {},
+): Promise<void> {
   await tx.v1OutboxEvent.createMany({
     data: [
       {
@@ -49,12 +94,144 @@ async function enqueueScheduleNotice(tx: Tx, kind: 'created' | 'cancelled', sche
         aggregateType: RESOURCE_TYPE,
         aggregateId: scheduleId,
         type: kind === 'created' ? SCHEDULE_CREATED_NOTIFICATION_TYPE : SCHEDULE_CANCELLED_NOTIFICATION_TYPE,
-        payload: { scheduleId, actorUserId },
+        payload: { scheduleId, actorUserId, ...extra },
       },
     ],
     skipDuplicates: true,
   });
 }
+
+/** 연달아 고치는 동안 알림이 나가지 않게 늦춘다 — 마지막 수정만 알린다(앞선 행은 워커가 건너뛴다). */
+const SCHEDULE_CHANGE_NOTICE_DELAY_MS = 60_000;
+
+/** 장소 칸을 보냈고 이름이나 주소가 실제로 달라졌는지. */
+export const isPlaceChanged = (
+  previous: { placeName: string | null; placeAddress: string | null },
+  next: { placeName: string | null; placeAddress: string | null } | undefined,
+): boolean => next !== undefined && (next.placeName !== previous.placeName || next.placeAddress !== previous.placeAddress);
+
+const sameInstant = (a: Date, b: Date): boolean => a.getTime() === b.getTime();
+
+/** 워커가 이미 집었어도(PROCESSING) 알림이 아직 나갔다고 볼 수 없다 — 그 행을 건너뛰면 알린 적 없는 시각에서 출발하게 된다. */
+export const SCHEDULE_CHANGE_UNSENT_STATUSES: Array<'PENDING' | 'RETRY' | 'PROCESSING'> = ['PENDING', 'RETRY', 'PROCESSING'];
+
+/** 아직 안 나간 시간 변경 알림 행에 실린 「알리기 전 시각」. 형식이 맞지 않으면 null. */
+function announcedPrevious(payload: unknown): { startAt: Date; endAt: Date; rsvpDeadlineAt?: Date | null } | null {
+  const raw = (typeof payload === 'object' && payload !== null ? payload : {}) as Record<string, unknown>;
+  const startAt = typeof raw.previousStartAt === 'string' ? new Date(raw.previousStartAt) : null;
+  const endAt = typeof raw.previousEndAt === 'string' ? new Date(raw.previousEndAt) : null;
+  if (startAt === null || endAt === null || Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime())) return null;
+  // 마감이 바뀐 행만 옛 마감을 싣는다(null = 마감 없음). 키가 없으면 그 행은 마감을 건드리지 않은 것이다.
+  if (!('previousRsvpDeadlineAt' in raw)) return { startAt, endAt };
+  if (raw.previousRsvpDeadlineAt === null) return { startAt, endAt, rsvpDeadlineAt: null };
+  const deadline = typeof raw.previousRsvpDeadlineAt === 'string' ? new Date(raw.previousRsvpDeadlineAt) : null;
+  if (deadline === null || Number.isNaN(deadline.getTime())) return null;
+  return { startAt, endAt, rsvpDeadlineAt: deadline };
+}
+
+const sameNullableInstant = (a: Date | null, b: Date | null): boolean => (a === null || b === null ? a === b : sameInstant(a, b));
+
+/**
+ * 시작·종료 시각이나 응답 마감이 바뀐 수정만 알린다. 이미 끝난 일정으로 바뀌면 헛걸음이 생기지 않으니 보내지 않는다.
+ * 키에 새 버전이 들어가 수정마다 한 건씩이고, 옛 시각은 워커가 일정 행에서 다시 읽을 수 없어 payload 에 싣는다.
+ * 아직 안 나간 알림이 있으면 그 행의 옛 시각을 이어받아(A→B→C 는 A→C 한 건) 알리고, 처음 시각으로 되돌렸으면
+ * 알릴 변화가 없어 행을 만들지 않는다. 앞선 행은 워커가 건너뛴다.
+ */
+export async function enqueueScheduleChangedNotice(
+  tx: Tx,
+  input: {
+    scheduleId: string;
+    actorUserId: string;
+    version: number;
+    previous: { startAt: Date; endAt: Date; rsvpDeadlineAt: Date | null };
+    next: { startAt: Date; endAt: Date; rsvpDeadlineAt: Date | null };
+    placeChanged?: boolean;
+  },
+): Promise<void> {
+  const { previous, next } = input;
+  if (
+    !input.placeChanged &&
+    sameInstant(previous.startAt, next.startAt) &&
+    sameInstant(previous.endAt, next.endAt) &&
+    sameNullableInstant(previous.rsvpDeadlineAt, next.rsvpDeadlineAt)
+  ) {
+    return;
+  }
+  if (next.endAt.getTime() <= Date.now()) return;
+  const unsentRows = await tx.v1OutboxEvent.findMany({
+    where: { aggregateId: input.scheduleId, type: SCHEDULE_CHANGED_NOTIFICATION_TYPE, status: { in: SCHEDULE_CHANGE_UNSENT_STATUSES } },
+    orderBy: { createdAt: 'asc' },
+    select: { payload: true },
+  });
+  const unsent = unsentRows[0] ?? null;
+  // 앞선 행은 워커가 건너뛰니, 그중 하나라도 장소를 바꿨으면 이번 행이 이어받는다.
+  const placeChanged = input.placeChanged === true || unsentRows.some((row) => (row.payload as { placeChanged?: unknown } | null)?.placeChanged === true);
+  const unsentPrevious = unsent === null ? null : announcedPrevious(unsent.payload);
+  // 앞선 행이 마감을 건드리지 않았으면 그 뒤로 마감은 그대로이니 지금 수정 전 마감이 곧 알리기 전 마감이다.
+  const announced = {
+    startAt: unsentPrevious?.startAt ?? previous.startAt,
+    endAt: unsentPrevious?.endAt ?? previous.endAt,
+    rsvpDeadlineAt: unsentPrevious === null || unsentPrevious.rsvpDeadlineAt === undefined ? previous.rsvpDeadlineAt : unsentPrevious.rsvpDeadlineAt,
+  };
+  const deadlineChanged = !sameNullableInstant(announced.rsvpDeadlineAt, next.rsvpDeadlineAt);
+  if (!placeChanged && sameInstant(announced.startAt, next.startAt) && sameInstant(announced.endAt, next.endAt) && !deadlineChanged) return;
+  await tx.v1OutboxEvent.createMany({
+    data: [
+      {
+        businessKey: `schedule:${input.scheduleId}:changed-notification:${input.version}`,
+        aggregateType: RESOURCE_TYPE,
+        aggregateId: input.scheduleId,
+        type: SCHEDULE_CHANGED_NOTIFICATION_TYPE,
+        payload: {
+          scheduleId: input.scheduleId,
+          actorUserId: input.actorUserId,
+          version: input.version,
+          previousStartAt: announced.startAt.toISOString(),
+          previousEndAt: announced.endAt.toISOString(),
+          startAt: next.startAt.toISOString(),
+          endAt: next.endAt.toISOString(),
+          ...(placeChanged ? { placeChanged } : {}),
+          ...(deadlineChanged
+            ? {
+                previousRsvpDeadlineAt: announced.rsvpDeadlineAt === null ? null : announced.rsvpDeadlineAt.toISOString(),
+                rsvpDeadlineAt: next.rsvpDeadlineAt === null ? null : next.rsvpDeadlineAt.toISOString(),
+              }
+            : {}),
+        },
+        availableAt: new Date(Date.now() + SCHEDULE_CHANGE_NOTICE_DELAY_MS),
+      },
+    ],
+    skipDuplicates: true,
+  });
+}
+
+/** 팀 내 경기가 만든 일정은 저장 종류가 EVENT 라, 「이벤트」에서는 빼고 「자체전」으로 고른다. */
+/** 팀 내 경기를 지워 취소한 일정의 고정 사유. 경기 행이 사라진 뒤에도 자체전인지 이 값으로 가린다. */
+export const INTERNAL_MATCH_CANCEL_REASON = '팀 내 경기가 취소됐어요';
+
+// shortcut: 누가 이벤트를 취소하며 같은 문장을 직접 쓰면 자체전으로 본다. 문제가 되면 일정에 출처 컬럼을 둔다.
+const orphanInternalWhere = {
+  type: V1ScheduleType.EVENT,
+  state: V1ScheduleState.CANCELLED,
+  cancelReason: INTERNAL_MATCH_CANCEL_REASON,
+} satisfies Prisma.V1TeamScheduleWhereInput;
+
+function isInternalSchedule(row: { type: string; state: string; cancelReason?: string | null; internalMatch?: { id: string } | null }) {
+  return Boolean(row.internalMatch) || (row.type === orphanInternalWhere.type && row.state === orphanInternalWhere.state && row.cancelReason === orphanInternalWhere.cancelReason);
+}
+
+function scheduleTypeWhere(type: V1ScheduleType | 'INTERNAL' | undefined): Prisma.V1TeamScheduleWhereInput {
+  if (type === undefined) return {};
+  if (type === 'INTERNAL') return { OR: [{ internalMatch: { isNot: null } }, orphanInternalWhere] };
+  if (type !== V1ScheduleType.EVENT) return { type };
+  // NOT 한 번으로 묶으면 cancelReason 이 null 인 취소 일정까지 빠진다(SQL NULL 비교).
+  return {
+    type,
+    internalMatch: { is: null },
+    OR: [{ state: { not: V1ScheduleState.CANCELLED } }, { cancelReason: null }, { cancelReason: { not: INTERNAL_MATCH_CANCEL_REASON } }],
+  };
+}
+
 type LinkedMatch = { teamMatchId: string; tournamentId: string | null; leagueId: string | null };
 type MatchProjection = { linkedMatch: LinkedMatch; confirmed: boolean };
 
@@ -97,6 +274,74 @@ export async function syncTeamMatchScheduleInTx(
 }
 
 /**
+ * syncLeagueFixtureWeekTitles 등 여러 경기의 팀 일정을 한 번에 맞춘다.
+ * SCHEDULED 상태 일정만 일괄 조회한 뒤 `{ title, startAt, endAt }` 가 실제로 바뀐 행만
+ * 동일 페이로드 묶음별로 updateMany 한다(N+1 조회·불필요한 version 증가 방지).
+ */
+export async function syncTeamMatchSchedulesBatchInTx(
+  tx: Tx,
+  entries: ReadonlyArray<{ teamMatchId: string; title: string; startAt: Date; endAt: Date | null }>,
+): Promise<void> {
+  if (entries.length === 0) return;
+  const resolvedByMatchId = new Map(
+    entries.map((entry) => [
+      entry.teamMatchId,
+      {
+        title: entry.title,
+        startAt: entry.startAt,
+        endAt: entry.endAt ?? new Date(entry.startAt.getTime() + MATCH_SCHEDULE_DEFAULT_DURATION_MS),
+      },
+    ]),
+  );
+  const schedules = await tx.v1TeamSchedule.findMany({
+    where: {
+      teamMatchId: { in: [...resolvedByMatchId.keys()] },
+      state: V1ScheduleState.SCHEDULED,
+    },
+    select: { id: true, teamMatchId: true, title: true, startAt: true, endAt: true },
+  });
+  if (schedules.length === 0) return;
+
+  const groups = new Map<string, { title: string; startAt: Date; endAt: Date; scheduleIds: string[] }>();
+  for (const schedule of schedules) {
+    if (schedule.teamMatchId === null) continue;
+    const target = resolvedByMatchId.get(schedule.teamMatchId);
+    if (!target) continue;
+    if (
+      schedule.title === target.title &&
+      schedule.startAt.getTime() === target.startAt.getTime() &&
+      schedule.endAt.getTime() === target.endAt.getTime()
+    ) {
+      continue;
+    }
+    const key = `${target.startAt.getTime()}:${target.endAt.getTime()}:${target.title}`;
+    const existingGroup = groups.get(key);
+    if (existingGroup) {
+      existingGroup.scheduleIds.push(schedule.id);
+    } else {
+      groups.set(key, {
+        title: target.title,
+        startAt: target.startAt,
+        endAt: target.endAt,
+        scheduleIds: [schedule.id],
+      });
+    }
+  }
+
+  for (const group of groups.values()) {
+    await tx.v1TeamSchedule.updateMany({
+      where: { id: { in: group.scheduleIds }, state: V1ScheduleState.SCHEDULED },
+      data: {
+        title: group.title,
+        startAt: group.startAt,
+        endAt: group.endAt,
+        version: { increment: 1 },
+      },
+    });
+  }
+}
+
+/**
  * TeamMatch 취소가 연결된 SCHEDULED 스케줄(호스트/상대 최대 2건)을 CANCELLED로 cascade한다.
  * TeamSchedulesService.cancel()이 하는 3단계(state+cancelReason+version 증가, 연결된 OPEN
  * guest-recruitment를 CLOSED로 닫기)를 그대로 복제한다 — row는 절대 삭제하지 않는다("never
@@ -127,6 +372,32 @@ export async function cascadeCancelTeamMatchSchedulesInTx(
       WHERE schedule_id = ${schedule.id} AND state = 'OPEN'::"V1GuestRecruitmentState"
     `;
   }
+}
+
+/**
+ * 여러 팀매치의 SCHEDULED 팀 일정과 연결된 OPEN 용병 모집을 Prisma 배치로 취소·마감한다.
+ * row 는 절대 삭제하지 않으며, raw SQL 없이 version 증가·updatedAt 갱신을 유지한다.
+ */
+export async function cascadeCancelTeamMatchSchedulesBatchInTx(
+  tx: Tx,
+  teamMatchIds: readonly string[],
+  cancelReason: string,
+): Promise<void> {
+  if (teamMatchIds.length === 0) return;
+  const schedules = await tx.v1TeamSchedule.findMany({
+    where: { teamMatchId: { in: [...teamMatchIds] }, state: V1ScheduleState.SCHEDULED },
+    select: { id: true },
+  });
+  if (schedules.length === 0) return;
+  const scheduleIds = schedules.map((schedule) => schedule.id);
+  await tx.v1TeamSchedule.updateMany({
+    where: { id: { in: scheduleIds }, state: V1ScheduleState.SCHEDULED },
+    data: { state: V1ScheduleState.CANCELLED, cancelReason, version: { increment: 1 } },
+  });
+  await tx.v1ScheduleGuestRecruitment.updateMany({
+    where: { scheduleId: { in: scheduleIds }, state: V1GuestRecruitmentState.OPEN },
+    data: { state: V1GuestRecruitmentState.CLOSED, version: { increment: 1 } },
+  });
 }
 
 /**
@@ -164,9 +435,8 @@ export async function cascadeCompleteTeamMatchSchedulesInTx(tx: Tx, teamMatchId:
  * team-schedules.module.ts for wiring; each lane has its own standalone controller so they never
  * collide on the same file).
  *
- * Mirrors the optimistic-version CAS + idempotency pattern established by Task 9's
- * result-escalation-mutation.service.ts: advisory-lock the idempotency scope, replay-check, then
- * mutate under a row lock inside the same transaction.
+ * Uses an optimistic-version CAS + idempotency pattern: advisory-lock the idempotency scope,
+ * replay-check, then mutate under a row lock inside the same transaction.
  */
 @Injectable()
 export class TeamSchedulesService {
@@ -182,17 +452,21 @@ export class TeamSchedulesService {
       select: { id: true },
     });
     if (!team) {
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Team was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 팀이에요. 목록에서 다시 찾아 주세요.' });
     }
 
     const isMember = user ? await this.isActiveMember(teamId, user.id) : false;
     const limit = Math.min(Math.max(query.limit ?? 20, 1), 100);
 
     const where: Prisma.V1TeamScheduleWhereInput = {
-      AND: [await visibleTeamMatchScheduleWhere(this.prisma, [teamId])],
+      AND: [
+        await visibleTeamMatchScheduleWhere(this.prisma, [teamId]),
+        // 비공개(PRIVATE) 일정은 팀장·매니저에게만 — 팀 밖은 아래에서 PUBLIC 만 남긴다.
+        await privateScheduleHiddenWhere(this.prisma, isMember ? user?.id : null, [teamId]),
+        scheduleTypeWhere(query.type),
+      ],
       teamId,
       visibility: isMember ? undefined : V1ScheduleVisibility.PUBLIC,
-      ...(query.type ? { type: query.type } : {}),
       ...(query.state ? { state: query.state } : {}),
       ...(query.from || query.to
         ? {
@@ -204,21 +478,43 @@ export class TeamSchedulesService {
         : {}),
     };
 
+    // `sections`: 첫 쪽은 안 끝난 예정 전부(가까운 순) 뒤에 지난 일정(최근 순), 커서는 지난 일정만 넘긴다.
+    const sections = query.sort === 'sections';
+    const now = new Date();
+    const include = { attendance: { where: ANSWERED_ATTENDANCE, select: { status: true, userId: true } }, internalMatch: { select: { id: true } } } as const;
+    // shortcut: 안 끝난 예정은 100건까지. 그보다 많이 잡는 팀이 생기면 이 묶음에도 커서를 둔다.
+    const openRows = sections && !query.cursor
+      ? await this.prisma.v1TeamSchedule.findMany({
+          where: { AND: [where, { state: V1ScheduleState.SCHEDULED, endAt: { gt: now } }] },
+          include,
+          orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
+          take: 100,
+        })
+      : [];
+    const order = sections ? 'desc' : 'asc';
     const rows = await this.prisma.v1TeamSchedule.findMany({
-      where,
-      include: { attendance: { select: { status: true, userId: true } } },
-      orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
+      where: sections ? { AND: [where, { OR: [{ state: { not: V1ScheduleState.SCHEDULED } }, { endAt: { lte: now } }] }] } : where,
+      include,
+      orderBy: [{ startAt: order }, { id: order }],
       take: limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
     });
-    const pageItems = rows.slice(0, limit);
+    const pageRows = rows.slice(0, limit);
+    const pageItems = [...openRows, ...pageRows];
     const hasNext = rows.length > limit;
     const matchProjectionByTeamMatchId = await this.loadMatchConfirmationMap(pageItems);
     const activeMemberUserIds = await this.activeMemberUserIds(teamId);
 
+    // 팀 상세 일정 탭이 줄에서 바로 참석/불참을 받으려면 각 일정에 "내 응답"이 필요하다. 출석 행은 위 include 로
+    // 이미 읽었으니 추가 조회 없이 본인 행만 고른다. `/me/schedules` 의 myAttendanceStatus 와 같은 정의이고,
+    // 활성 팀원이 아니면(로그아웃·비회원의 공개 일정 조회) 항상 null 이다.
+    const viewerId = isMember && user ? user.id : null;
     return {
-      items: pageItems.map((row) => this.toSummary(row, matchProjectionByTeamMatchId, activeMemberUserIds)),
-      nextCursor: hasNext ? pageItems.at(-1)?.id ?? null : null,
+      items: pageItems.map((row) => ({
+        ...this.toSummary(row, matchProjectionByTeamMatchId, activeMemberUserIds),
+        myAttendanceStatus: viewerId ? (row.attendance.find((a) => a.userId === viewerId)?.status ?? null) : null,
+      })),
+      nextCursor: hasNext ? pageRows.at(-1)?.id ?? null : null,
     };
   }
 
@@ -233,24 +529,30 @@ export class TeamSchedulesService {
       select: { id: true },
     });
     if (!team) {
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Team was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 팀이에요. 목록에서 다시 찾아 주세요.' });
     }
 
     const schedule = await this.prisma.v1TeamSchedule.findFirst({
       where: { id: scheduleId, teamId, AND: [await visibleTeamMatchScheduleWhere(this.prisma, [teamId])] },
       include: {
-        attendance: true,
+        attendance: { where: ANSWERED_ATTENDANCE, include: { absence: { select: { startsAt: true, endsAt: true } } } },
+        internalMatch: { select: { id: true } },
         guestRecruitment: { include: { applications: { select: { state: true } } } },
       },
     });
     if (!schedule) {
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
     }
 
     const isMember = user ? await this.isActiveMember(teamId, user.id) : false;
     if (schedule.visibility !== V1ScheduleVisibility.PUBLIC && !isMember) {
       // Existence-hiding: never 403 for a private schedule seen by a non-member/anonymous caller.
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
+    }
+    // 비공개(PRIVATE) 일정은 팀장·매니저만 — 일반 팀원에게도 있는지 드러내지 않는다.
+    const isOperator = isMember && (await operatorTeamIds(this.prisma, user?.id, [teamId])).length > 0;
+    if (schedule.visibility === V1ScheduleVisibility.PRIVATE && !isOperator) {
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
     }
 
     const myAttendance = user ? schedule.attendance.find((row) => row.userId === user.id) ?? null : null;
@@ -283,6 +585,10 @@ export class TeamSchedulesService {
               profileImageUrl: membership.user.profile?.profileImageUrl ?? null,
               status: row?.status ?? ('NO_RESPONSE' as const),
               waitlistPosition: row?.waitlistPosition ?? null,
+              // 결장 기간이라 자동으로 불참이 된 사람.
+              absent: row?.source === V1AttendanceSource.ABSENCE,
+              // 팀장·매니저가 대신 정한 응답과 그 버전 — 다시 바꿀 수 있는 사람에게만 알린다.
+              ...(isOperator ? { proxied: row?.source === V1AttendanceSource.MANAGER, version: row?.version ?? 0 } : {}),
             };
           });
         })()
@@ -317,7 +623,13 @@ export class TeamSchedulesService {
             }
           : null,
       myAttendance: myAttendance
-        ? { status: myAttendance.status, version: myAttendance.version, waitlistPosition: myAttendance.waitlistPosition }
+        ? {
+            status: myAttendance.status,
+            version: myAttendance.version,
+            waitlistPosition: myAttendance.waitlistPosition,
+            // 자동 불참이거나, 결장 중인데 이 일정만 참석으로 바꿨을 때만 — 스스로 불참한 응답에는 붙이지 않는다.
+            absence: myAttendance.source === V1AttendanceSource.ABSENCE || myAttendance.status !== 'NOT_GOING' ? myAttendance.absence : null,
+          }
         : null,
       attendees,
     };
@@ -325,15 +637,6 @@ export class TeamSchedulesService {
 
   async mySchedule(user: V1AuthUser, query: MyScheduleQueryDto) {
     const limit = Math.min(Math.max(query.limit ?? 20, 1), 100);
-    const state: V1ScheduleState | undefined =
-      query.status === 'scheduled'
-        ? V1ScheduleState.SCHEDULED
-        : query.status === 'cancelled'
-          ? V1ScheduleState.CANCELLED
-          : query.status === 'completed'
-            ? V1ScheduleState.COMPLETED
-            : undefined;
-
     // P1-7 fix: previously filtered only on the membership row's own status, with no check on
     // the team itself — an archived/soft-deleted team's schedules stayed included in `/me/
     // schedule` for anyone whose (now-stale) membership row was still `active`. Scope to teams
@@ -348,9 +651,11 @@ export class TeamSchedulesService {
     const infoByTeam = new Map(memberships.map((m) => [m.teamId, { role: m.role, teamName: m.team.name }]));
 
     const where: Prisma.V1TeamScheduleWhereInput = {
-      AND: [await visibleTeamMatchScheduleWhere(this.prisma, [...infoByTeam.keys()])],
+      AND: [
+        await visibleTeamMatchScheduleWhere(this.prisma, [...infoByTeam.keys()]),
+        await privateScheduleHiddenWhere(this.prisma, user.id, [...infoByTeam.keys()]),
+      ],
       teamId: { in: [...infoByTeam.keys()] },
-      ...(state ? { state } : {}),
       ...(query.from || query.to
         ? {
             startAt: {
@@ -361,15 +666,30 @@ export class TeamSchedulesService {
         : {}),
     };
 
-    const rows = await this.prisma.v1TeamSchedule.findMany({
-      where,
-      // Full attendance list (not filtered to the caller) — toSummary()'s goingCount/
-      // waitlistedCount must reflect the schedule's real totals, not just the caller's own row.
-      include: { attendance: { select: { userId: true, status: true } } },
-      orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
-      take: limit + 1,
-      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
-    });
+    // 예정(안 끝난 것, 가까운 순) → 예정인데 끝난 것(최근 순) → 완료(최근 순) → 취소됨(최근 순). `status` 는 그중 한 묶음만 읽는다.
+    // 한 줄 orderBy 로는 묶음을 못 만들어, 묶음마다 따로 읽어 limit 까지 채운다.
+    // 커서는 `<묶음>:<id>` — 어느 묶음의 어디까지 읽었는지를 담는다(옛 커서 `<id>` 도 받는다).
+    const now = new Date();
+    const statusGroup = query.status === undefined ? undefined : MY_SCHEDULE_STATUS_GROUP[query.status];
+    const groups = MY_SCHEDULE_GROUPS.filter((group) => statusGroup === undefined || group.key === statusGroup);
+    const [cursorKey, cursorId] = parseMyScheduleCursor(query.cursor, groups);
+    const firstGroup = Math.max(0, groups.findIndex((group) => group.key === cursorKey));
+    const rows: Array<Prisma.V1TeamScheduleGetPayload<{ include: { attendance: { select: { userId: true; status: true } } } }>> = [];
+    for (const group of groups.slice(firstGroup)) {
+      const remaining = limit + 1 - rows.length;
+      if (remaining <= 0) break;
+      rows.push(
+        ...(await this.prisma.v1TeamSchedule.findMany({
+          where: { ...where, state: group.state, ...(group.ended === undefined ? {} : { endAt: group.ended ? { lte: now } : { gt: now } }) },
+          // Full attendance list (not filtered to the caller) — toSummary()'s goingCount/
+          // waitlistedCount must reflect the schedule's real totals, not just the caller's own row.
+          include: { attendance: { where: ANSWERED_ATTENDANCE, select: { userId: true, status: true } }, internalMatch: { select: { id: true } } },
+          orderBy: [{ startAt: group.order }, { id: group.order }],
+          take: remaining,
+          ...(cursorId !== null && group.key === cursorKey ? { cursor: { id: cursorId }, skip: 1 } : {}),
+        })),
+      );
+    }
     const pageItems = rows.slice(0, limit);
     const hasNext = rows.length > limit;
     const matchProjectionByTeamMatchId = await this.loadMatchConfirmationMap(pageItems);
@@ -400,7 +720,7 @@ export class TeamSchedulesService {
           myAttendanceStatus: mine?.status ?? null,
         };
       }),
-      nextCursor: hasNext ? pageItems.at(-1)?.id ?? null : null,
+      nextCursor: hasNext ? myScheduleCursor(pageItems.at(-1), now) : null,
     };
   }
 
@@ -420,7 +740,7 @@ export class TeamSchedulesService {
     if (dto.type === V1ScheduleType.MATCH) {
       throw new UnprocessableEntityException({
         code: 'SCHEDULE_MATCH_TYPE_SYSTEM_ONLY',
-        message: 'MATCH-type schedules are created automatically from team matches and cannot be created directly',
+        message: '경기 일정은 팀매치에서 자동으로 만들어져서 직접 만들 수 없어요.',
       });
     }
 
@@ -473,10 +793,12 @@ export class TeamSchedulesService {
           visibility: dto.visibility ?? V1ScheduleVisibility.TEAM,
           state: V1ScheduleState.SCHEDULED,
           version: 0,
+          ...placeColumnsFromFields(dto),
         },
       });
 
       await enqueueScheduleNotice(tx, 'created', created.id, user.id);
+      await enqueueAutoRsvpReminder(tx, created.id, created.rsvpDeadlineAt);
 
       const response = { ...this.toDetailJson(created), replayed: false };
       // P1-6 fix: resourceId is `teamId` (matching the lock/lookup above), not `created.id` — see
@@ -498,6 +820,7 @@ export class TeamSchedulesService {
 
       await this.assertManageableTeam(tx, user, teamId);
       const schedule = await this.lockSchedule(tx, teamId, scheduleId);
+      await this.assertNotInternalMatchSchedule(tx, scheduleId);
 
       // P1-9 fix: version must be checked BEFORE the terminal-state check. Previously
       // SCHEDULE_TERMINAL was thrown first, so a stale expectedVersion against an
@@ -507,12 +830,12 @@ export class TeamSchedulesService {
       if (schedule.version !== dto.expectedVersion) {
         throw new ConflictException({
           code: 'VERSION_CONFLICT',
-          message: 'Schedule version is stale',
+          message: '다른 곳에서 먼저 일정이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
           details: { expectedVersion: dto.expectedVersion, currentVersion: schedule.version },
         });
       }
       if (schedule.state !== V1ScheduleState.SCHEDULED) {
-        throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: 'Schedule is already terminal' });
+        throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: '이미 종료된 일정이에요. 새로고침한 뒤 확인해 주세요.' });
       }
 
       const nextStartAt = dto.startAt ? new Date(dto.startAt) : schedule.startAt;
@@ -561,7 +884,7 @@ export class TeamSchedulesService {
         if (nextCapacity !== null && nextCapacity < goingCountForCapacityChange) {
           throw new ConflictException({
             code: 'SCHEDULE_CAPACITY_BELOW_GOING_COUNT',
-            message: 'New capacity is lower than the current number of GOING attendees',
+            message: '이미 참석을 확정한 인원보다 정원을 적게 줄일 수 없어요.',
             details: { capacity: nextCapacity, goingCount: goingCountForCapacityChange },
           });
         }
@@ -580,8 +903,20 @@ export class TeamSchedulesService {
         WHERE id = ${scheduleId} AND version = ${dto.expectedVersion}
       `;
       if (updated !== 1) {
-        throw new ConflictException({ code: 'VERSION_CONFLICT', message: 'Schedule version changed during the write' });
+        throw new ConflictException({ code: 'VERSION_CONFLICT', message: '처리하는 사이 일정이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.' });
       }
+      const place = placeColumnsFromFields(dto);
+      // 위 CAS UPDATE 가 행을 잠갔으니 같은 트랜잭션에서 장소 칸만 이어 쓴다.
+      if (place) await tx.v1TeamSchedule.update({ where: { id: scheduleId }, data: place });
+      await enqueueAutoRsvpReminder(tx, scheduleId, nextRsvpDeadlineAt);
+      await enqueueScheduleChangedNotice(tx, {
+        scheduleId,
+        actorUserId: user.id,
+        version: dto.expectedVersion + 1,
+        previous: { startAt: schedule.startAt, endAt: schedule.endAt, rsvpDeadlineAt: schedule.rsvpDeadlineAt },
+        next: { startAt: nextStartAt, endAt: nextEndAt, rsvpDeadlineAt: nextRsvpDeadlineAt },
+        placeChanged: isPlaceChanged(schedule, place),
+      });
 
       // P1-10 fix (continued): capacity genuinely changed and already passed the reject-check
       // above. Two sub-cases actually free slots and require promoting from the front of the
@@ -663,6 +998,7 @@ export class TeamSchedulesService {
 
       await this.assertManageableTeam(tx, user, teamId);
       const schedule = await this.lockSchedule(tx, teamId, scheduleId);
+      await this.assertNotInternalMatchSchedule(tx, scheduleId);
 
       // P1-9 fix: see update()'s identical fix above — version must be checked before terminal
       // state, so a stale expectedVersion against an already-terminal schedule still reports
@@ -670,12 +1006,12 @@ export class TeamSchedulesService {
       if (schedule.version !== dto.expectedVersion) {
         throw new ConflictException({
           code: 'VERSION_CONFLICT',
-          message: 'Schedule version is stale',
+          message: '다른 곳에서 먼저 일정이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
           details: { expectedVersion: dto.expectedVersion, currentVersion: schedule.version },
         });
       }
       if (schedule.state !== V1ScheduleState.SCHEDULED) {
-        throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: 'Schedule is already terminal' });
+        throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: '이미 종료된 일정이에요. 새로고침한 뒤 확인해 주세요.' });
       }
 
       const updated = await tx.$executeRaw`
@@ -687,7 +1023,7 @@ export class TeamSchedulesService {
         WHERE id = ${scheduleId} AND version = ${dto.expectedVersion}
       `;
       if (updated !== 1) {
-        throw new ConflictException({ code: 'VERSION_CONFLICT', message: 'Schedule version changed during the write' });
+        throw new ConflictException({ code: 'VERSION_CONFLICT', message: '처리하는 사이 일정이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.' });
       }
 
       // Same transaction: close any attached OPEN guest-recruitment. Applications are never
@@ -752,17 +1088,17 @@ export class TeamSchedulesService {
       if (schedule.version !== dto.expectedVersion) {
         throw new ConflictException({
           code: 'VERSION_CONFLICT',
-          message: 'Schedule version is stale',
+          message: '다른 곳에서 먼저 일정이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
           details: { expectedVersion: dto.expectedVersion, currentVersion: schedule.version },
         });
       }
       if (schedule.state !== V1ScheduleState.SCHEDULED) {
-        throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: 'Schedule is already terminal' });
+        throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: '이미 종료된 일정이에요. 새로고침한 뒤 확인해 주세요.' });
       }
       if (schedule.endAt.getTime() > Date.now()) {
         throw new ConflictException({
           code: 'SCHEDULE_NOT_YET_ENDED',
-          message: 'Schedule cannot be completed before its end time',
+          message: '종료 시각이 지난 뒤에 일정을 완료 처리할 수 있어요.',
         });
       }
 
@@ -774,7 +1110,7 @@ export class TeamSchedulesService {
         WHERE id = ${scheduleId} AND version = ${dto.expectedVersion}
       `;
       if (updated !== 1) {
-        throw new ConflictException({ code: 'VERSION_CONFLICT', message: 'Schedule version changed during the write' });
+        throw new ConflictException({ code: 'VERSION_CONFLICT', message: '처리하는 사이 일정이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.' });
       }
 
       // P1-3 fix: cancel() (above) closes any attached OPEN guest-recruitment in the same
@@ -803,134 +1139,6 @@ export class TeamSchedulesService {
   }
 
   // ---------------------------------------------------------------------------------------
-  // Reminders
-  // ---------------------------------------------------------------------------------------
-
-  async triggerReminder(
-    user: V1AuthUser,
-    teamId: string,
-    scheduleId: string,
-    dto: TriggerReminderDto,
-    idempotencyKey: string,
-  ) {
-    this.assertActiveAccount(user);
-    const payloadHash = canonicalGameCommandPayloadHash({ dto });
-
-    return this.prisma.$transaction(async (tx) => {
-      await this.lockIdempotencyScope(tx, user.id, 'SCHEDULE_REMINDER_TRIGGER', scheduleId, idempotencyKey);
-      const replay = await this.checkReplay(
-        tx,
-        user.id,
-        'SCHEDULE_REMINDER_TRIGGER',
-        scheduleId,
-        idempotencyKey,
-        payloadHash,
-      );
-      if (replay) return replay;
-
-      await this.assertManageableTeam(tx, user, teamId);
-      // W5 fix: this previously used an unlocked findFirst(), racing against cancel()'s FOR UPDATE
-      // lock on the same row — a concurrent cancel could commit between this read and the outbox
-      // insert below, letting a reminder be scheduled for a schedule that is (or is about to be)
-      // terminal. lockSchedule() takes the same FOR UPDATE lock, in the same lock order, that
-      // cancel()/update()/complete() already take on this row, so this transaction now either
-      // observes the post-cancel state or blocks until the concurrent cancel commits.
-      const schedule = await this.lockSchedule(tx, teamId, scheduleId);
-
-      // W5 fix: this terminal check previously only guarded the rsvp_deadline branch. A cancelled
-      // schedule's attached OPEN guest-recruitment is closed in the same transaction as cancel()
-      // (see cancel() above), but nothing stopped a `guest_recruitment_close` trigger from racing
-      // in and reading the recruitment before that close landed, or from firing right after a
-      // schedule was cancelled without ever checking schedule.state at all. Hoisting this check
-      // above the branch makes both reminder kinds reject once the parent schedule is terminal.
-      if (schedule.state !== V1ScheduleState.SCHEDULED) {
-        throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: 'Schedule is already terminal' });
-      }
-
-      let outboxType: string;
-      let availableAt: Date;
-      // P1-2 fix: `generationKey` is folded into the outbox business key below, and the matching
-      // `expectedState` fields are folded into the outbox payload, so the worker handler
-      // (schedule-reminder.service.ts) can no-op a stale-but-still-pending row. Before this fix,
-      // the business key was permanently `schedule:{id}:reminder:{kind}` regardless of what the
-      // reminder was actually FOR — once any reminder of a given kind had ever been triggered for
-      // this schedule, every later trigger (even after the deadline/recruitment it targets had
-      // since changed) hit `ON CONFLICT (business_key) DO NOTHING` and silently did nothing: a
-      // rescheduled RSVP deadline could never get its own reminder (it would still fire, if at
-      // all, at the OLD deadline time), and a reopened/edited recruitment's close reminder could
-      // not be told apart from a stale one for a since-superseded closesAt. Scoping the key by the
-      // rsvpDeadlineAt value itself (rsvp_deadline) or the recruitment's own version
-      // (guest_recruitment_close, which bumps on every mutation of that row — see
-      // guest-recruitment.service.ts's updateRecruitment) makes each genuinely distinct
-      // deadline/generation get its own outbox row, and lets the handler recognize + skip a row
-      // whose generation the target has since moved past.
-      let generationKey: string;
-      let expectedState: Record<string, unknown>;
-      if (dto.kind === 'rsvp_deadline') {
-        outboxType = 'SCHEDULE_RSVP_DEADLINE_REMINDER';
-        availableAt = schedule.rsvpDeadlineAt ?? new Date();
-        generationKey = schedule.rsvpDeadlineAt ? schedule.rsvpDeadlineAt.toISOString() : 'none';
-        expectedState = { expectedRsvpDeadlineAt: schedule.rsvpDeadlineAt ? schedule.rsvpDeadlineAt.toISOString() : null };
-      } else {
-        const recruitment = await tx.v1ScheduleGuestRecruitment.findUnique({ where: { scheduleId } });
-        if (!recruitment) {
-          throw new NotFoundException({
-            code: 'GUEST_RECRUITMENT_NOT_FOUND',
-            message: 'No guest recruitment is attached to this schedule',
-          });
-        }
-        // W5 fix: the guest_recruitment_close branch previously accepted and enqueued a reminder
-        // regardless of the recruitment's own state, so a CLOSED/FILLED recruitment could still
-        // get a "closing soon" reminder scheduled against it. Mirrors the rsvp_deadline branch's
-        // schedule-terminal guard above, one level down.
-        if (recruitment.state !== 'OPEN') {
-          throw new ConflictException({
-            code: 'GUEST_RECRUITMENT_TERMINAL',
-            message: 'Guest recruitment is already terminal',
-          });
-        }
-        outboxType = 'SCHEDULE_GUEST_RECRUITMENT_CLOSE_REMINDER';
-        availableAt = recruitment.closesAt;
-        generationKey = String(recruitment.version);
-        expectedState = { expectedRecruitmentVersion: recruitment.version };
-      }
-
-      const businessKey = `schedule:${scheduleId}:reminder:${dto.kind}:${generationKey}`;
-      const jobId = createHash('sha256').update(businessKey).digest('hex').slice(0, 32);
-      const outboxPayload = JSON.stringify({ scheduleId, kind: dto.kind, ...expectedState });
-
-      await tx.$executeRaw`
-        INSERT INTO v1_outbox_events (
-          id, business_key, aggregate_type, aggregate_id, type, payload,
-          available_at, status, attempts, retry_generation, version, created_at, updated_at
-        ) VALUES (
-          ${randomUUID()}, ${businessKey}, 'V1_TEAM_SCHEDULE', ${scheduleId}, ${outboxType}, ${outboxPayload}::jsonb,
-          ${availableAt}, 'PENDING'::"V1OutboxStatus", 0, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
-        )
-        ON CONFLICT (business_key) DO NOTHING
-      `;
-
-      const rows = await tx.$queryRaw<Array<{ status: string }>>`
-        SELECT status FROM v1_outbox_events WHERE business_key = ${businessKey}
-      `;
-      const liveStatus = rows[0]?.status ?? 'PENDING';
-
-      const response = { jobId, kind: dto.kind, status: liveStatus, replayed: false };
-      await this.storeIdempotency(
-        tx,
-        user.id,
-        'SCHEDULE_REMINDER_TRIGGER',
-        scheduleId,
-        idempotencyKey,
-        payloadHash,
-        200,
-        response,
-      );
-      return response;
-    });
-  }
-
-  // ---------------------------------------------------------------------------------------
   // Shared helpers
   // ---------------------------------------------------------------------------------------
 
@@ -948,7 +1156,15 @@ export class TeamSchedulesService {
       state: string;
       version: number;
       teamMatchId: string | null;
+      placeName: string | null;
+      placeAddress: string | null;
+      placeLatitude: number | null;
+      placeLongitude: number | null;
+      placeProvider: string | null;
+      placeProviderId: string | null;
       attendance?: Array<{ status: string; userId: string }>;
+      cancelReason?: string | null;
+      internalMatch?: { id: string } | null;
     },
     matchProjectionByTeamMatchId: Map<string, MatchProjection> = new Map(),
     // 정원 산정 일원화 (M-F-team-schedule-attendance-orphan-cleanup fix): 팀을 나가거나
@@ -974,6 +1190,9 @@ export class TeamSchedulesService {
       state: row.state,
       version: row.version,
       teamMatchId: row.teamMatchId,
+      internalMatchId: row.internalMatch?.id ?? null,
+      isInternalMatch: isInternalSchedule(row),
+      place: toPlaceView(row),
       linkedMatch:
         row.type === V1ScheduleType.MATCH && row.teamMatchId
           ? matchProjectionByTeamMatchId.get(row.teamMatchId)?.linkedMatch ?? null
@@ -1006,6 +1225,14 @@ export class TeamSchedulesService {
       state: string;
       version: number;
       teamMatchId: string | null;
+      placeName: string | null;
+      placeAddress: string | null;
+      placeLatitude: number | null;
+      placeLongitude: number | null;
+      placeProvider: string | null;
+      placeProviderId: string | null;
+      cancelReason?: string | null;
+      internalMatch?: { id: string } | null;
     },
     matchConfirmed: boolean | null = null,
   ) {
@@ -1023,6 +1250,9 @@ export class TeamSchedulesService {
       state: row.state,
       version: row.version,
       teamMatchId: row.teamMatchId,
+      internalMatchId: row.internalMatch?.id ?? null,
+      isInternalMatch: isInternalSchedule(row),
+      place: toPlaceView(row),
       matchConfirmed: row.type === V1ScheduleType.MATCH && row.teamMatchId ? matchConfirmed : null,
     };
   }
@@ -1127,7 +1357,7 @@ export class TeamSchedulesService {
       SELECT id FROM v1_teams WHERE id = ${teamId} AND status = 'active' AND deleted_at IS NULL FOR SHARE
     `;
     if (teamRows.length === 0) {
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Team was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 팀이에요. 목록에서 다시 찾아 주세요.' });
     }
     const membershipRows = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT id FROM v1_team_memberships
@@ -1135,7 +1365,21 @@ export class TeamSchedulesService {
       FOR SHARE
     `;
     if (membershipRows.length === 0) {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Only team owners or managers can manage schedules' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '팀장·매니저만 일정을 관리할 수 있어요.' });
+    }
+  }
+
+  /**
+   * 팀 내 경기(자체전) 참석 투표로 만든 일정은 자체전이 주인이다 — 여기서 시간을 바꾸거나 취소하면 자체전과 어긋난다.
+   * 시각·마감은 팀 내 경기 화면에서 고치고, 없애려면 그 화면에서 투표를 지운다(일정은 취소로 바뀌고 알림이 간다).
+   */
+  private async assertNotInternalMatchSchedule(tx: Tx, scheduleId: string): Promise<void> {
+    const linked = await tx.v1TeamInternalMatch.findUnique({ where: { scheduleId }, select: { id: true } });
+    if (linked !== null) {
+      throw new ConflictException({
+        code: 'SCHEDULE_MANAGED_BY_INTERNAL_MATCH',
+        message: '팀 내 경기에서 만든 일정이라 여기서는 바꿀 수 없어요. 팀 내 경기 화면에서 시간·응답 마감을 고치거나 투표를 지워 주세요.',
+      });
     }
   }
 
@@ -1144,7 +1388,7 @@ export class TeamSchedulesService {
       SELECT id FROM v1_team_schedules WHERE id = ${scheduleId} AND team_id = ${teamId} FOR UPDATE
     `;
     if (lock.length === 0) {
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
     }
     return tx.v1TeamSchedule.findUniqueOrThrow({ where: { id: scheduleId } });
   }
@@ -1197,7 +1441,7 @@ export class TeamSchedulesService {
     if (existing.payloadHash !== payloadHash) {
       throw new ConflictException({
         code: 'IDEMPOTENCY_PAYLOAD_CONFLICT',
-        message: 'Idempotency key was already used with a different payload',
+        message: '같은 요청 키로 다른 내용을 이미 보냈어요. 새로고침한 뒤 다시 시도해 주세요.',
       });
     }
     return { ...(existing.responseBody as Prisma.JsonObject), replayed: true };
@@ -1232,14 +1476,14 @@ export class TeamSchedulesService {
     if (!(endAt.getTime() > startAt.getTime())) {
       throw new UnprocessableEntityException({
         code: 'SCHEDULE_INVALID_TIME_RANGE',
-        message: 'Schedule end time must be after start time',
+        message: '종료 시각은 시작 시각보다 늦어야 해요.',
       });
     }
   }
 
   private assertActiveAccount(user: V1AuthUser): void {
     if (user.accountStatus !== 'active') {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Account cannot mutate schedules' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '지금 계정 상태에서는 일정을 바꿀 수 없어요.' });
     }
   }
 }

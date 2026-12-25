@@ -1,6 +1,7 @@
 import { V1GameEventType, V1GameState, V1VisibilityMode } from '@prisma/client';
 import { GamesService } from './games.service';
 import { TournamentStaffAccessService } from '../tournaments/staff/tournament-staff-access.service';
+import { PUBLIC_COMPETITION_GAME_WHERE } from '../common/competition/competition-visibility';
 
 /**
  * `GET /games/:gameId/visibility` 가 저장된 정책 네 값을 전부 해석하는지 고정한다.
@@ -22,11 +23,12 @@ function serviceWith(input: {
   readonly publicLive: 'on' | 'off';
   readonly officialScore: { home: number; away: number } | null;
   readonly officialState?: 'OFFICIAL' | 'VOID';
-  readonly leagueIsPublic?: boolean;
+  /** 대회·리그가 비공개·삭제·보류라 DB 의 공개 판정에서 걸러진다(findFirst 가 null). */
+  readonly competitionHidden?: boolean;
 }) {
   const prisma = {
     v1Game: {
-      findUnique: jest.fn().mockResolvedValue({
+      findFirst: jest.fn().mockResolvedValue(input.competitionHidden ? null : {
         id: 'game-1',
         state: V1GameState.LIVE,
         visibilityPolicy: {
@@ -49,19 +51,18 @@ function serviceWith(input: {
           input.officialScore === null
             ? null
             : { id: 'rev-1', state: input.officialState ?? 'OFFICIAL', score: input.officialScore },
-        teamMatch: { league: input.leagueIsPublic === false ? { isPublic: false } : { isPublic: true } },
       }),
     },
     v1GameOperationFlag: {
       findUnique: jest.fn().mockResolvedValue({ value: input.publicLive }),
     },
   };
-  return new GamesService(prisma as never, {} as never, {} as never, new TournamentStaffAccessService(prisma as never));
+  return { service: new GamesService(prisma as never, {} as never, {} as never, new TournamentStaffAccessService(prisma as never)), prisma };
 }
 
 describe('GET /games/:gameId/visibility resolves every stored policy mode', () => {
   it('never leaks the in-progress score, live events or lineup of an OFFICIAL_ONLY game', async () => {
-    const service = serviceWith({
+    const { service } = serviceWith({
       mode: V1VisibilityMode.OFFICIAL_ONLY,
       publicLive: 'on',
       officialScore: null,
@@ -82,7 +83,7 @@ describe('GET /games/:gameId/visibility resolves every stored policy mode', () =
   });
 
   it('serves the official result of an OFFICIAL_ONLY game once a revision exists', async () => {
-    const service = serviceWith({
+    const { service } = serviceWith({
       mode: V1VisibilityMode.OFFICIAL_ONLY,
       publicLive: 'on',
       officialScore: { home: 2, away: 1 },
@@ -102,7 +103,7 @@ describe('GET /games/:gameId/visibility resolves every stored policy mode', () =
   });
 
   it('does not serve a voided pointer revision as the official score', async () => {
-    const service = serviceWith({
+    const { service } = serviceWith({
       mode: V1VisibilityMode.OFFICIAL_ONLY,
       publicLive: 'on',
       officialScore: { home: 0, away: 1 },
@@ -115,7 +116,7 @@ describe('GET /games/:gameId/visibility resolves every stored policy mode', () =
   });
 
   it('answers a HIDDEN game with the same 404 a missing game gets', async () => {
-    const service = serviceWith({
+    const { service } = serviceWith({
       mode: V1VisibilityMode.HIDDEN,
       publicLive: 'on',
       officialScore: { home: 2, away: 1 },
@@ -127,18 +128,21 @@ describe('GET /games/:gameId/visibility resolves every stored policy mode', () =
     });
   });
 
-  it('answers a game from a private regular league with the same 404 as a missing game', async () => {
-    const service = serviceWith({
+  it('reads only games on a public competition and answers a hidden one with the same 404 as a missing game', async () => {
+    const { service, prisma } = serviceWith({
       mode: V1VisibilityMode.LIVE,
       publicLive: 'on',
       officialScore: { home: 2, away: 1 },
-      leagueIsPublic: false,
+      competitionHidden: true,
     });
 
     await expect(service.getVisibility('game-1')).rejects.toMatchObject({
       status: 404,
       response: expect.objectContaining({ code: 'GAME_NOT_FOUND' }),
     });
+    expect(prisma.v1Game.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'game-1', ...PUBLIC_COMPETITION_GAME_WHERE } }),
+    );
   });
 
   it('keeps STATUS_ONLY status-only and LIVE live when the kill switch is on', async () => {
@@ -146,12 +150,12 @@ describe('GET /games/:gameId/visibility resolves every stored policy mode', () =
       mode: V1VisibilityMode.STATUS_ONLY,
       publicLive: 'on',
       officialScore: null,
-    }).getVisibility('game-1');
+    }).service.getVisibility('game-1');
     const live = await serviceWith({
       mode: V1VisibilityMode.LIVE,
       publicLive: 'on',
       officialScore: null,
-    }).getVisibility('game-1');
+    }).service.getVisibility('game-1');
 
     expect(statusOnly).toEqual(
       expect.objectContaining({
@@ -174,7 +178,7 @@ describe('GET /games/:gameId/visibility resolves every stored policy mode', () =
   });
 
   it('still demotes LIVE to official_only while PUBLIC_LIVE is off, and only once', async () => {
-    const service = serviceWith({
+    const { service } = serviceWith({
       mode: V1VisibilityMode.LIVE,
       publicLive: 'off',
       officialScore: { home: 2, away: 1 },

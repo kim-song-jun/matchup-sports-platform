@@ -1,25 +1,29 @@
 'use client';
 
-import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import {
   AdminDataTable,
+  AdminDetailFilterRow,
   AdminEmpty,
-  AdminFilterBar,
+  AdminLinkButton,
+  AdminListFilterBar,
   AdminPageHeader,
   AdminLeagueStatePill,
+  AdminRowMenu,
+  AdminUnderlineTabs,
   useAdminToast,
   AdminToasts,
+  type AdminToastVariant,
 } from '@/components/admin';
-import { ADMIN_VISIBILITY_OPTIONS, AdminVisibilityFilter } from '@/components/admin/admin-visibility-filter';
-import { AdminVisibilityBadge, LeagueRowVisibilityAction } from '@/components/admin/competition-visibility-row-action';
+import { ADMIN_VISIBILITY_OPTIONS, AdminVisibilityFilter, adminVisibilityTags } from '@/components/admin/admin-visibility-filter';
+import { AdminVisibilityBadge, useLeagueVisibilityMenuAction } from '@/components/admin/competition-visibility-row-action';
 import { pickAllowedParam } from '../pick-allowed-param';
-import { useV1AdminLeagueMatchList } from '@/hooks/use-v1-api';
+import { rememberListUrl } from '../use-admin-url-list-query';
+import { useV1AdminLeagueMatchList } from '@/hooks/admin/use-v1-admin-leagues';
 import type { V1AdminLeagueListItem, V1AdminLeagueStatusFilter } from '@/types/league-match';
 import { leagueLifecycleLabel } from '@/lib/v1-status-labels';
-import { withFromPath } from '@/lib/session-storage';
 import { LeagueSeriesView } from './league-series-view';
 
 type TabKey = 'leagues' | 'series';
@@ -100,6 +104,10 @@ function LeagueHub() {
     setFilters(next);
   }, [pathname, query]);
   useEffect(() => {
+    // 상세의 '목록' 버튼이 이 조건 그대로 돌아오게 지금 주소를 기억한다.
+    rememberListUrl(window.location.pathname, window.location.search);
+  }, [query]);
+  useEffect(() => {
     // Back이 직전에 무시한 snapshot과 같은 query여도 실제 주소에서 선택을 복원한다.
     const restore = () => {
       if (window.location.pathname !== pathname) return;
@@ -113,12 +121,13 @@ function LeagueHub() {
   // 검색어·상태·공개 여부 선택은 탭을 오가도 남아야 하므로 허브가 들고, 목록 쿼리는 정규 리그 패널만 마운트될 때 실행되도록
   // 패널 컴포넌트(LeaguesPanel) 안에 둔다 — 리그 체계 탭에서 리그 목록 API 가
   // 불필요하게 호출되지 않게 한다.
-  const listHref = buildListHref(pathname, query, filters);
   function handleFiltersChange(patch: Partial<HubFilters>) {
     const next = { ...latestFilters.current, ...patch };
     latestFilters.current = next;
     setFilters(next);
     window.history.replaceState(null, '', buildListHref(pathname, query, next));
+    // 상세로 곧바로 넘어가도 Next 의 query 스냅샷보다 먼저 이 주소가 기억돼 있어야 한다.
+    rememberListUrl(window.location.pathname, window.location.search);
   }
 
   return (
@@ -126,55 +135,26 @@ function LeagueHub() {
       <AdminPageHeader
         eyebrow="플랫폼"
         title="리그 관리"
-        description={
-          activeTab === 'series'
-            ? '1부·2부·3부로 나뉜 리그를 개설하고 시즌마다 승격·강등을 확정해요.'
-            : '공식 리그를 개설하고 대진·순위를 관리해요.'
-        }
         action={
-          <Link
+          <AdminLinkButton
             href={activeTab === 'series' ? '/admin/league-series/new' : '/admin/league-matches/new'}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white"
-            style={{ color: 'var(--static-white)' }}
+            variant="primary"
+            icon={<Plus size={15} aria-hidden="true" />}
           >
-            <Plus size={16} aria-hidden="true" />
             {activeTab === 'series' ? '리그 체계 만들기' : '리그 만들기'}
-          </Link>
+          </AdminLinkButton>
         }
       />
 
-      {/* ── Tab segmented control (모니터링 허브와 동일 문법) ─────────── */}
-      <div
-        role="tablist"
-        aria-label="리그 관리 항목"
-        className="tm-on-tint tm-content-enter mb-4 flex w-fit items-center gap-1 rounded-xl bg-[var(--surface-soft)] p-1"
-      >
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              id={`league-tab-${tab.key}`}
-              role="tab"
-              aria-selected={isActive}
-              // 활성 패널만 마운트하므로 비활성 탭이 존재하지 않는 id 를 가리키지 않도록
-              // aria-controls 는 활성 탭에만 단다 (#771 Copilot 지적의 허브 공통 반영).
-              aria-controls={isActive ? `league-panel-${tab.key}` : undefined}
-              type="button"
-              onClick={() => handleFiltersChange({ activeTab: tab.key })}
-              className={[
-                'min-h-[44px] rounded-lg px-4 text-[length:var(--font-size-label)] font-medium transition-colors',
-                'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                isActive
-                  ? 'bg-[var(--card-surface)] text-[var(--text-strong)] shadow-sm'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-body)]',
-              ].join(' ')}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      {/* ── Tab underline bar (Option A 공통 밑줄 탭 바) ─────────── */}
+      <AdminUnderlineTabs<TabKey>
+        ariaLabel="리그 관리 항목"
+        idPrefix="league"
+        items={TABS}
+        activeKey={activeTab}
+        onChange={(key) => handleFiltersChange({ activeTab: key })}
+        className="mb-4"
+      />
 
       <div
         key={activeTab}
@@ -195,7 +175,7 @@ function LeagueHub() {
             onStatusChange={(value) => handleFiltersChange({ status: value })}
             visibility={visibility}
             onVisibilityChange={(value) => handleFiltersChange({ visibility: value })}
-            listHref={listHref}
+            onReset={() => handleFiltersChange({ q: '', status: '', visibility: '' })}
           />
         )}
       </div>
@@ -211,7 +191,7 @@ function LeaguesPanel({
   onStatusChange,
   visibility,
   onVisibilityChange,
-  listHref,
+  onReset,
 }: {
   search: string;
   onSearchChange: (value: string) => void;
@@ -219,7 +199,7 @@ function LeaguesPanel({
   onStatusChange: (value: string) => void;
   visibility: string;
   onVisibilityChange: (value: string) => void;
-  listHref: string;
+  onReset: () => void;
 }) {
   // 입력은 바로 주소에 남기고(상세에 다녀와도 유지), API 검색만 0.3초 늦춘다.
   const [debouncedSearch, setDebouncedSearch] = useState(search.trim());
@@ -243,9 +223,9 @@ function LeaguesPanel({
 
   return (
     <>
-      {/* 대회 목록과 같은 검색창 + 상태 칩 (공용 AdminFilterBar). */}
+      {/* 대회 목록과 같은 검색창 + 상태 칩 + 상세 조건 (공용 AdminListFilterBar). */}
       <div className="mb-4">
-        <AdminFilterBar
+        <AdminListFilterBar
           searchLabel="리그·체계 이름 검색"
           searchPlaceholder="리그·체계 이름 검색"
           searchValue={search}
@@ -253,7 +233,16 @@ function LeaguesPanel({
           statusOptions={statusOptions}
           activeStatus={status}
           onStatusChange={onStatusChange}
-          rightSlot={<AdminVisibilityFilter value={visibility} onChange={onVisibilityChange} />}
+          detailLabel="리그 상세 필터"
+          inline={<AdminVisibilityFilter value={visibility} onChange={onVisibilityChange} />}
+          panel={
+            <AdminDetailFilterRow label="공개 여부">
+              <AdminVisibilityFilter hideLabel fullWidth value={visibility} onChange={onVisibilityChange} />
+            </AdminDetailFilterRow>
+          }
+          tags={adminVisibilityTags(visibility, () => onVisibilityChange(''))}
+          hasAnyFilter={Boolean(search.trim() || status || visibility)}
+          onReset={onReset}
         />
       </div>
       <LeagueListTable
@@ -262,7 +251,6 @@ function LeaguesPanel({
         isError={isError}
         onRetry={() => void refetch()}
         filtered={status !== '' || visibility !== '' || debouncedSearch !== ''}
-        listHref={listHref}
       />
     </>
   );
@@ -274,14 +262,12 @@ function LeagueListTable({
   isError,
   onRetry,
   filtered,
-  listHref,
 }: {
   items: V1AdminLeagueListItem[];
   isPending: boolean;
   isError: boolean;
   onRetry: () => void;
   filtered: boolean;
-  listHref: string;
 }) {
   const router = useRouter();
   const { toasts, showToast } = useAdminToast();
@@ -306,14 +292,15 @@ function LeagueListTable({
       // 그룹 G(alpha 실측): 제목 텍스트를 Link로만 두면 실제 클릭 표면이 글자 높이(15px)뿐이라
       // 44px 터치 기준에 못 미친다. 행/카드 전체를 누르는 onRowClick(AdminDataTable 내장 기능,
       // 44px+ 행 높이를 그대로 가짐)으로 옮기고 제목은 일반 텍스트로 되돌린다.
-      onRowClick={(row) => router.push(withFromPath(`/admin/league-matches/${encodeURIComponent(row.leagueId)}`, listHref))}
+      onRowClick={(row) => router.push(`/admin/league-matches/${encodeURIComponent(row.leagueId)}`)}
       rowClickLabel={(row) => `${row.title} 상세 보기`}
       // alpha 1440 실측: 기본 캡(max-w-[900px])이 카드를 899px 로 묶는데 표는 1041px 라서 대진 수가
       // 잘리고 숨기기·다시 보이기(작업 열)가 가로 스크롤 안으로 밀렸다. 대회 목록처럼 캡을 풀고
       // 표를 카드 폭에 맞춘다.
       tableMaxWidth="max-w-none"
       fitContainer
-      dense
+      stickyActions={false}
+      rowTone={(row) => (row.state === 'active' ? 'active' : undefined)}
       columns={[
         {
           key: 'title',
@@ -325,11 +312,11 @@ function LeagueListTable({
           header: '소속 · 티어',
           render: (row) =>
             row.seriesTitle ? (
-              <span className="inline-flex rounded-md bg-[var(--tint-blue)] px-2 py-0.5 text-2xs font-semibold text-[var(--blue700)]">
+              <span className="inline-flex rounded-md bg-[var(--tint-blue)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--blue700)]">
                 {row.tierLabel ? `${row.seriesTitle} · ${row.tierLabel}` : row.seriesTitle}
               </span>
             ) : (
-              <span className="inline-flex rounded-md bg-[var(--surface-muted)] px-2 py-0.5 text-2xs font-semibold text-[var(--text-muted)]">
+              <span className="inline-flex rounded-md bg-[var(--surface-muted)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
                 독립 리그
               </span>
             ),
@@ -339,16 +326,76 @@ function LeagueListTable({
         { key: 'teamCount', header: '참가 팀', render: (row) => `${row.teamCount}팀` },
         { key: 'fixtureCount', header: '대진 수', render: (row) => `${row.fixtureCount}경기` },
       ]}
-      renderActions={(row) => (
-        <LeagueRowVisibilityAction
-          leagueId={row.leagueId}
-          title={row.title}
-          isPublic={row.isPublic}
-          onToast={showToast}
-        />
+      renderMobileCard={(row) => (
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <AdminLeagueStatePill state={row.state} status={row.lifecycleStatus} />
+              <AdminVisibilityBadge isPublic={row.isPublic} />
+            </div>
+            <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+              {row.teamCount}팀 · {row.fixtureCount}경기
+            </span>
+          </div>
+          <p className="truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
+            {row.title}
+          </p>
+          <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+            {row.seriesTitle ? (row.tierLabel ? `${row.seriesTitle} · ${row.tierLabel}` : row.seriesTitle) : '독립 리그'}
+          </p>
+        </div>
       )}
+      renderActions={(row) => <LeagueRowActions row={row} onToast={showToast} />}
     />
     <AdminToasts toasts={toasts} />
     </>
+  );
+}
+
+function LeagueRowActions({
+  row,
+  onToast,
+}: {
+  row: V1AdminLeagueListItem;
+  onToast: (message: string, variant?: AdminToastVariant) => void;
+}) {
+  const detailHref = `/admin/league-matches/${encodeURIComponent(row.leagueId)}`;
+  const isActive = row.state === 'active';
+  const visibility = useLeagueVisibilityMenuAction({
+    leagueId: row.leagueId,
+    title: row.title,
+    isPublic: row.isPublic,
+    onToast,
+  });
+
+  const menuActions = [
+    ...(isActive ? [{ key: 'detail', label: '상세 보기', href: detailHref }] : []),
+    ...(visibility.action ? [visibility.action] : []),
+  ];
+
+  return (
+    <div className="flex items-center justify-end gap-1">
+      {isActive ? (
+        <AdminLinkButton
+          href={`/admin/live/${encodeURIComponent(row.leagueId)}/operations`}
+          variant="accent"
+          size="sm"
+          aria-label={`${row.title} 운영 보드`}
+        >
+          운영 보드
+        </AdminLinkButton>
+      ) : (
+        <AdminLinkButton
+          href={detailHref}
+          variant="subtle"
+          size="sm"
+          aria-label={`${row.title} 상세`}
+        >
+          상세
+        </AdminLinkButton>
+      )}
+      {menuActions.length > 0 && <AdminRowMenu label={row.title} actions={menuActions} />}
+      {visibility.modal}
+    </div>
   );
 }

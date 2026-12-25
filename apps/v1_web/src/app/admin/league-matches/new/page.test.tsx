@@ -2,12 +2,12 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import {
-  useV1ActivePopup,
-  useV1CreateLeagueMatch,
   useV1MasterRegions,
   useV1MasterSports,
   useV1Teams,
 } from '@/hooks/use-v1-api';
+import { useV1CreateLeagueMatch } from '@/hooks/admin/use-v1-admin-leagues';
+import { useV1ActivePopup } from '@/hooks/use-v1-app-shell';
 import AdminLeagueMatchNewPage from './page';
 
 const { pushMock, savePeriodsMock, v1GetMock } = vi.hoisted(() => ({
@@ -36,11 +36,14 @@ vi.mock('@/components/auth/pending-social-signup-gate', () => ({
 }));
 
 vi.mock('@/hooks/use-v1-api', () => ({
-  useV1ActivePopup: vi.fn(),
-  useV1CreateLeagueMatch: vi.fn(),
   useV1MasterRegions: vi.fn(),
   useV1MasterSports: vi.fn(),
   useV1Teams: vi.fn(),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
+  useV1CreateLeagueMatch: vi.fn(),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   // Sport default periods (futsal 20/20) are what the form prefills.
   useV1LineupSizeOptions: vi.fn(() => ({
     data: {
@@ -57,6 +60,12 @@ vi.mock('@/hooks/use-v1-api', () => ({
       ],
     },
   })),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
+  useV1ActivePopup: vi.fn(),
+  // GlobalPopup in Providers also asks whether the privacy policy change notice is due.
+  useV1AuthMe: vi.fn(() => ({ data: undefined })),
+  useV1PrivacyNotice: vi.fn(() => ({ data: undefined })),
   // Providers 안의 ThemeProvider가 전역으로 호출한다 — 이 테스트가 <Providers>로 렌더하는 한 필요.
   useV1Settings: vi.fn(() => ({ data: undefined, isError: false, refetch: vi.fn() })),
   useV1UpdateSettings: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
@@ -130,6 +139,20 @@ async function toGameSettings() {
 }
 
 describe('AdminLeagueMatchNewPage — 대회처럼 단계로 만든다', () => {
+  it('맨 위에는 만든 뒤 할 일 한 줄과 리그 체계로 가는 링크 한 줄만 둔다', () => {
+    mockData();
+    mockCreate();
+    renderPage();
+
+    expect(screen.getByText('만든 뒤 「접수 시작하기」로 신청을 받아요.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '승격·강등이 있는 리그는 「리그 체계 만들기」로 가요' })).toHaveAttribute(
+      'href',
+      '/admin/league-series/new',
+    );
+    expect(screen.queryByText(/참가 신청으로 모아/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/단발 리그 하나만/)).not.toBeInTheDocument();
+  });
+
   it('기본 정보 → 팀 두 개 → 경기 설정 → 확인 순서로 진행하면 리그 생성 mutation을 호출한다', async () => {
     mockData();
     const mutateAsync = mockCreate({ leagueId: 'league-1', title: '가을 풋살 리그', state: 'draft' });
@@ -148,16 +171,33 @@ describe('AdminLeagueMatchNewPage — 대회처럼 단계로 만든다', () => {
       title: '가을 풋살 리그',
       sportId: 'sport-futsal',
       regionId: 'region-1',
-      startsOn: new Date('2026-09-01T00:00:00').toISOString(),
-      endsOn: new Date('2026-10-20T23:59:59.999').toISOString(),
+      startsOn: '2026-08-31T15:00:00.000Z',
+      endsOn: '2026-10-20T14:59:59.999Z',
       teamIds: ['team-a', 'team-b'],
       genderCategory: 'male',
       // 리그는 팀 전원이 명단에 오르는 게 기본이라 팀 명단 인원은 '제한 없음'으로 시작한다.
       minPlayers: 1,
       maxPlayers: null,
       maxTeams: null,
+      // 관전 화면 팀 파울 표시는 기본 꺼짐이다(2026-11-30).
+      showTeamFouls: false,
     }));
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/admin/league-matches/league-1'));
+  });
+
+  it('관전 화면 팀 파울 스위치를 켜고 만들면 켜짐으로 보낸다', async () => {
+    mockData();
+    const mutateAsync = mockCreate();
+    await toGameSettings();
+    const toggle = screen.getByRole('switch', { name: '관전 화면에 팀 파울 보여주기' });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
+    next();
+    expect(screen.getByText('보여줌', { selector: 'dd' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '리그 만들기' }));
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ showTeamFouls: true })));
   });
 
   // 2026-10-27: 팀을 넣지 않고 참가 신청으로만 모아도 된다.
@@ -255,7 +295,7 @@ describe('AdminLeagueMatchNewPage — 대회처럼 단계로 만든다', () => {
     const mutateAsync = mockCreate();
     await toGameSettings();
 
-    expect(screen.getByText('2팀이 한 번씩 만나면 1경기, 두 번씩이면 2경기예요. 대진을 만들 때 이 수만큼 만들고, 나중에 경기를 더 추가할 수 있어요. 이 수만큼 결과가 확정되면 리그가 자동으로 끝나요.')).toBeInTheDocument();
+    expect(screen.getByText('2팀이 한 번씩 만나면 1경기, 두 번씩이면 2경기예요. 이 수만큼 결과가 확정되면 리그가 자동으로 끝나요.')).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('제한 없음'));
     fireEvent.change(screen.getByLabelText('최소 (명)'), { target: { value: '5' } });
     fireEvent.change(screen.getByLabelText('최대 (명)'), { target: { value: '15' } });
@@ -264,6 +304,49 @@ describe('AdminLeagueMatchNewPage — 대회처럼 단계로 만든다', () => {
     fireEvent.click(screen.getByRole('button', { name: '리그 만들기' }));
 
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ minPlayers: 5, maxPlayers: 15, plannedFixtureCount: 6 })));
+  });
+
+  // 팀 파울 기준 — 대회·리그마다 다른 개수를 쓰므로 생성 때 정할 수 있어야 하고, 비우면 서버 기본값(5개)을 쓴다.
+  it('팀 파울 기준을 입력하면 리그 생성 요청에 함께 보내고, 확인 단계 요약에도 보여 준다', async () => {
+    mockData();
+    const mutateAsync = mockCreate();
+    await toGameSettings();
+
+    fireEvent.change(screen.getByLabelText('팀 파울 기준 (선택)'), { target: { value: '7' } });
+    next();
+    expect(screen.getByText('팀 파울 기준')).toBeInTheDocument();
+    expect(screen.getByText('7개')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '리그 만들기' }));
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ teamFoulThreshold: 7 })));
+  });
+
+  it('팀 파울 기준을 비워 두면 요청에 싣지 않고(기본 5개), 확인 단계는 기본 5개라고 알려 준다', async () => {
+    mockData();
+    const mutateAsync = mockCreate();
+    await toGameSettings();
+
+    expect(screen.getByLabelText('팀 파울 기준 (선택)')).toHaveValue(null);
+    next();
+    expect(screen.getByText('기본 5개')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '리그 만들기' }));
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+    expect(mutateAsync.mock.calls[0][0]).not.toHaveProperty('teamFoulThreshold');
+  });
+
+  it('팀 파울 기준이 1~20 밖이거나 정수가 아니면 다음으로 가지 못하고 이유를 알려 준다', async () => {
+    mockData();
+    mockCreate();
+    await toGameSettings();
+
+    for (const bad of ['0', '21', '3.5']) {
+      fireEvent.change(screen.getByLabelText('팀 파울 기준 (선택)'), { target: { value: bad } });
+      expect(screen.getByRole('button', { name: '다음' })).toBeDisabled();
+      expect(screen.getAllByText(/팀 파울 기준은 1부터 20 사이의 정수/).length).toBeGreaterThan(0);
+    }
+    fireEvent.change(screen.getByLabelText('팀 파울 기준 (선택)'), { target: { value: '20' } });
+    expect(screen.getByRole('button', { name: '다음' })).toBeEnabled();
   });
 
   it('최소 인원이 최대보다 많으면 다음으로 가지 못하고 이유를 알려준다', async () => {
@@ -460,7 +543,7 @@ describe('AdminLeagueMatchNewPage — 대회처럼 단계로 만든다', () => {
     next();
     fireEvent.click(screen.getByRole('button', { name: '리그 만들기' }));
 
-    expect(await screen.findByText(/리그는 만들었지만 경기 시간을 저장하지 못했어요/)).toBeInTheDocument();
+    expect(await screen.findByText('리그는 만들었지만 경기 시간을 저장하지 못했어요. 리그 경기 규칙에서 경기 시간을 다시 저장해 주세요.')).toBeInTheDocument();
     expect(screen.queryByText(/missing period settings version/)).not.toBeInTheDocument();
     expect(savePeriodsMock).not.toHaveBeenCalled();
     expect(pushMock).not.toHaveBeenCalled();

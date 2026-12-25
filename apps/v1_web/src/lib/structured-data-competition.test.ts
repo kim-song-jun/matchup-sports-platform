@@ -37,10 +37,41 @@ describe('buildFixtureEventLd', () => {
     expect(buildFixtureEventLd(fixture(), TOURNAMENT_KIND)?.location).not.toHaveProperty('geo');
   });
 
-  it('확정된 점수만 싣고, 진행 중·확정 전 점수는 싣지 않는다', () => {
-    expect(buildFixtureEventLd(fixture(), TOURNAMENT_KIND)?.description).toBe('최종 스코어 송파 유나이티드 2 : 1 한강 로버스');
-    expect(buildFixtureEventLd(fixture({ scoreStatus: 'pending' }), TOURNAMENT_KIND)).not.toHaveProperty('description');
-    expect(buildFixtureEventLd(fixture({ scoreStatus: 'live' }), TOURNAMENT_KIND)).not.toHaveProperty('description');
+  it('description 은 검색 메타 설명과 같은 문장이고, 확정된 점수만 싣는다', () => {
+    const official = String(buildFixtureEventLd(fixture(), TOURNAMENT_KIND)?.description);
+
+    expect(official).toContain('최종 스코어 송파 유나이티드 2 : 1 한강 로버스');
+    expect(official).toContain('송파 풋살파크 A코트');
+    for (const scoreStatus of ['pending', 'live'] as const) {
+      const unconfirmed = String(buildFixtureEventLd(fixture({ scoreStatus }), TOURNAMENT_KIND)?.description);
+      expect(unconfirmed).toContain('송파 유나이티드 vs 한강 로버스');
+      expect(unconfirmed).not.toContain('최종 스코어');
+      expect(unconfirmed).not.toContain('2 : 1');
+    }
+  });
+
+  it('같은 대회의 다른 경기는 description 이 서로 다르다', () => {
+    const rematch = buildFixtureEventLd(fixture({ round: '조별리그', home: { registrationId: 'r3', teamId: 'team-c', teamName: '잠실 FC' } }), TOURNAMENT_KIND);
+
+    expect(rematch?.description).not.toBe(buildFixtureEventLd(fixture(), TOURNAMENT_KIND)?.description);
+  });
+
+  it('이미지는 og:image 와 같은 기본 이미지를 싣는다', () => {
+    expect(buildFixtureEventLd(fixture(), TOURNAMENT_KIND)?.image).toBe('https://teameet.co.kr/opengraph-image');
+  });
+
+  it('맞붙는 두 팀을 homeTeam·awayTeam 과 같은 @id 로 performer 에도 싣고, 모르는 팀은 지어내지 않는다', () => {
+    const both = buildFixtureEventLd(fixture(), TOURNAMENT_KIND);
+    expect(both?.performer).toEqual([both?.homeTeam, both?.awayTeam]);
+    expect(both?.performer).toEqual([
+      expect.objectContaining({ '@id': 'https://teameet.co.kr/teams/team-a#team' }),
+      expect.objectContaining({ '@id': 'https://teameet.co.kr/teams/team-b#team' }),
+    ]);
+
+    expect(buildFixtureEventLd(fixture({ away: null }), TOURNAMENT_KIND)?.performer).toEqual([
+      expect.objectContaining({ name: '송파 유나이티드' }),
+    ]);
+    expect(buildFixtureEventLd(fixture({ home: null, away: null }), TOURNAMENT_KIND)).not.toHaveProperty('performer');
   });
 
   it('대회 경기는 대회 경기 주소를, 리그 경기는 리그 경기 주소를 url 과 @id 로 쓴다', () => {

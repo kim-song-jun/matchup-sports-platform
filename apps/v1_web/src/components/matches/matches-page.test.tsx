@@ -7,18 +7,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MatchCreatePageView, MatchDetailPageView, MatchListPageView } from './matches-page';
 import { applyLabel, getMatchCreateViewModel, getMatchDetailViewModel, getMatchListViewModel } from './matches.view-model';
 import { getStatus, getViewerState, toMatchCard } from './matches.card-model';
-import { toDetailMode } from './matches.mode';
+import { toDetailMode, toEndedNotice, toRejectedNotice } from './matches.mode';
 import type { V1Match } from '@/types/api';
-
-const navState = vi.hoisted(() => ({ pathname: '/matches/match-4', search: '' }));
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { enterFrom } from '@/test/back-origin';
 
 vi.mock('next/navigation', () => ({
-  usePathname: () => navState.pathname,
+  usePathname: () => '/matches/match-4',
   useRouter: () => ({
     push: vi.fn(),
     replace: vi.fn(),
   }),
-  useSearchParams: () => new URLSearchParams(navState.search),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 function render(ui: ReactElement) {
@@ -158,6 +158,106 @@ describe('MatchDetailPageView — 종료와 모집 마감 안내 분리 (#1587)'
   });
 });
 
+describe('MatchDetailPageView — 호스트가 승인을 취소한 신청자', () => {
+  function removedModel(overrides: Partial<V1Match> = {}, endedReason: string | null = '인원 조정') {
+    const data: V1Match = {
+      id: 'removed-1', title: '승인이 취소된 매치', sportName: '풋살', placeName: '합성 구장',
+      startsAt: '2099-10-02T09:00:00.000Z', endsAt: '2099-10-02T11:00:00.000Z',
+      capacityText: '1/6명', capacity: 6, participantCount: 1,
+      status: 'recruiting', displayState: 'recruiting', viewerState: 'cancelled_by_host',
+      viewer: { state: 'cancelled_by_host', applicationId: 'app-1', participantId: null, canApply: false, endedReason },
+      hostParticipates: true, imageUrl: null, rulesText: null, ...overrides,
+    };
+    const status = getStatus(data);
+    const viewer = getViewerState(data);
+    const fallback = getMatchDetailViewModel(toDetailMode(viewer, status));
+    return {
+      ...fallback,
+      mode: toDetailMode(viewer, status),
+      endedNotice: toEndedNotice(viewer, status, { reason: data.viewer?.endedReason, canReapply: true }),
+      applyLabel: applyLabel(viewer, status, true),
+      statusLabel: '승인 취소',
+      onApply: vi.fn(),
+      match: { ...toMatchCard(data, fallback.match), description: '', isOnline: false, place: null, rules: [], participants: [] },
+    };
+  }
+
+  it('양쪽 본문에 취소 사실·사유를 말하고, 재신청 버튼은 그대로 둔다', () => {
+    const { container } = render(<MatchDetailPageView model={removedModel()} />);
+    for (const selector of ['.tm-match-detail-desktop-layout .tm-match-detail-body', '.tm-match-detail-body.tm-hide-desktop']) {
+      const body = within(container.querySelector<HTMLElement>(selector)!);
+      expect(body.getByText('호스트가 참가 승인을 취소했어요')).toBeInTheDocument();
+      expect(body.getByText(/사유: 인원 조정/)).toBeInTheDocument();
+      // 확정을 뜻하는 초록 안내는 남지 않는다.
+      expect(body.queryByText('승인 완료')).not.toBeInTheDocument();
+    }
+    expect(screen.getAllByText('승인 취소').length).toBeGreaterThan(0);
+    for (const button of screen.getAllByRole('button', { name: '참가 신청' })) expect(button).toBeEnabled();
+  });
+
+  it('사유가 없으면 사유 문장을 만들지 않는다', () => {
+    render(<MatchDetailPageView model={removedModel({}, null)} />);
+    expect(screen.queryByText(/사유:/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/이제 이 경기의 참가자가 아니에요/).length).toBeGreaterThan(0);
+  });
+});
+
+describe('MatchDetailPageView — 호스트가 신청을 거절한 신청자', () => {
+  function rejectedModel(canReapply: boolean | undefined = true) {
+    const data: V1Match = {
+      id: 'rejected-1', title: '신청이 거절된 매치', sportName: '풋살', placeName: '합성 구장',
+      startsAt: '2099-10-02T09:00:00.000Z', endsAt: '2099-10-02T11:00:00.000Z',
+      capacityText: '1/6명', capacity: 6, participantCount: 1,
+      status: 'recruiting', displayState: 'recruiting', viewerState: 'rejected',
+      viewer: { state: 'rejected', applicationId: 'app-1', participantId: null, canApply: false, rejectedAt: '2026-12-20T03:00:00.000Z' },
+      hostParticipates: true, imageUrl: null, rulesText: null,
+    };
+    const status = getStatus(data);
+    const viewer = getViewerState(data);
+    const fallback = getMatchDetailViewModel(toDetailMode(viewer, status));
+    return {
+      ...fallback,
+      mode: toDetailMode(viewer, status),
+      rejectedNotice: toRejectedNotice(viewer, status, { rejectedAt: data.viewer?.rejectedAt, canReapply }),
+      applyLabel: applyLabel(viewer, status, canReapply),
+      statusLabel: '신청 가능',
+      onApply: vi.fn(),
+      match: { ...toMatchCard(data, fallback.match), description: '', isOnline: false, place: null, rules: [], participants: [] },
+    };
+  }
+
+  it('모바일 하단 바와 데스크톱 신청 카드 모두 신청 버튼 바로 위에서 거절 사실을 말하고, 본문에는 되풀이하지 않는다', () => {
+    const { container } = render(<MatchDetailPageView model={rejectedModel()} />);
+    for (const selector of ['.tm-match-detail-fixed-cta', '.tm-match-detail-desktop-cta']) {
+      const bar = container.querySelector<HTMLElement>(selector)!;
+      const barView = within(bar);
+      const notice = barView.getByText('12월 20일 신청이 거절됐어요');
+      const button = barView.getByRole('button', { name: '다시 신청하기' });
+      expect(button).toBeEnabled();
+      expect(notice.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(barView.getByText('다시 신청할 수 있어요. 호스트가 한 번 더 확인해요.')).toBeInTheDocument();
+      expect(barView.getByText('신청 가능')).toBeInTheDocument();
+    }
+    for (const selector of ['.tm-match-detail-desktop-layout .tm-match-detail-body', '.tm-match-detail-body.tm-hide-desktop']) {
+      expect(within(container.querySelector<HTMLElement>(selector)!).queryByText(/신청이 거절됐어요/)).not.toBeInTheDocument();
+    }
+  });
+
+  it('신청할 수 없는 매치면 거절 사실만 말하고 버튼은 막힌 이유를 그대로 보여 준다', () => {
+    const model = { ...rejectedModel(false), onApply: undefined, applyLabel: '정원이 가득 찼어요.' };
+    render(<MatchDetailPageView model={model} />);
+    expect(screen.getAllByText('12월 20일 신청이 거절됐어요').length).toBe(2);
+    expect(screen.queryByText(/다시 신청할 수 있어요/)).not.toBeInTheDocument();
+    expect(screen.getAllByText('지금은 이 매치에 다시 신청할 수 없어요.').length).toBe(2);
+    for (const button of screen.getAllByRole('button', { name: '정원이 가득 찼어요.' })) expect(button).toBeDisabled();
+  });
+
+  it('거절되지 않은 신청자에게는 거절 안내가 없다', () => {
+    render(<MatchDetailPageView model={{ ...rejectedModel(), rejectedNotice: null }} />);
+    expect(screen.queryByText(/신청이 거절됐어요/)).not.toBeInTheDocument();
+  });
+});
+
 describe('MatchDetailPageView — closed mode (참가한 적 없는 뷰어가 마감류 매치를 볼 때)', () => {
   it('참가 확정 배너/문구를 보여주지 않는다', () => {
     const model = getMatchDetailViewModel('closed');
@@ -244,11 +344,7 @@ describe('MatchDetailPageView — approved mode (실제 참가 확정자)', () =
 });
 
 describe('MatchListPageView — 참가비 자유 입력의 의미와 원문 (#1586)', () => {
-  afterEach(() => { navState.pathname = '/matches/match-4'; navState.search = ''; });
-
   function list(costNote: string | null) {
-    navState.pathname = '/matches';
-    navState.search = 'q=qa&sportId=futsal';
     const base = getMatchListViewModel();
     const data: V1Match = {
       id: 'qa-cost-main', title: '비용 설명 합성 매치', sportName: '풋살', placeName: '합성 구장',
@@ -270,9 +366,8 @@ describe('MatchListPageView — 참가비 자유 입력의 의미와 원문 (#15
     expect(rails).toHaveLength(2);
     for (const rail of rails) expect(within(rail).getByText([card.level, card.gender, note].filter(Boolean).join(' · '))).toBeInTheDocument();
     expect(container.textContent?.match(/참가비 설명:/g)?.length ?? 0).toBe(raw ? 3 : 0);
-    const from = '/matches?q=qa&sportId=futsal';
     for (const link of container.querySelectorAll<HTMLAnchorElement>('.tm-match-row, .tm-match-list-card')) {
-      expect(link.getAttribute('href')).toContain(`from=${encodeURIComponent(from)}`);
+      expect(link.getAttribute('href')).toMatch(/^\/matches\/[^?#]+$/);
     }
   }
 
@@ -291,7 +386,7 @@ describe('MatchListPageView — 참가비 자유 입력의 의미와 원문 (#15
     expect(container.textContent).not.toContain('무료');
   });
 
-  it('연속 데이터 갱신에서도 최신 원문과 필터 출처 링크를 유지한다', () => {
+  it('연속 데이터 갱신에서도 최신 원문과 꼬리 없는 상세 링크를 유지한다', () => {
     const first = list('10000');
     const { container, rerender } = render(<MatchListPageView model={first} />);
     for (const raw of ['10,000원/1인', '구장비 현장 정산', null]) {
@@ -503,6 +598,9 @@ describe('MatchListPageView — 로딩 중 EmptyState 오표시 방지', () => {
     render(<MatchListPageView model={model} />);
 
     expect(screen.getByText('조건에 맞는 매치가 없어요')).toBeInTheDocument();
+    // 「전체」가 이미 골라진 빈 화면에서 「전체 매치로 돌아가면」이라고 말하지 않는다.
+    expect(screen.getByText('다른 종목이나 지역을 골라 보세요.')).toBeInTheDocument();
+    expect(screen.queryByText(/전체 매치로 돌아가면/)).not.toBeInTheDocument();
   });
 });
 
@@ -592,6 +690,104 @@ describe('MatchCreatePageView — 장소와 시간 단계', () => {
     expect(screen.getByLabelText('종료 시간')).toHaveAttribute('type', 'time');
     expect(screen.getByLabelText('신청 마감일')).toHaveAttribute('type', 'date');
     expect(screen.getByLabelText('신청 마감시간')).toHaveAttribute('type', 'time');
+  });
+});
+
+describe('MatchCreatePageView — 정보 단계 글자 수 한도', () => {
+  function infoModel(fieldErrors: Record<string, string> = {}) {
+    const model = getMatchCreateViewModel('info');
+    model.draft = { ...model.draft, title: '주말 풋살', description: '', costNote: '', rules: '' };
+    model.form = {
+      selectedSportId: 'sport-futsal',
+      regionId: 'region-gangnam',
+      regions: [],
+      fieldErrors,
+      onSelectSport: vi.fn(),
+      onFieldChange: vi.fn(),
+      onRegionChange: vi.fn(),
+      onBack: vi.fn(),
+      onNext: vi.fn(),
+      onSubmit: vi.fn(),
+    };
+    return model;
+  }
+
+  it('제목·설명·참가비·규칙 칸이 서버 DTO 한도를 기준으로 글자 수를 센다', () => {
+    const model = infoModel();
+    model.draft = { ...model.draft, title: '😀'.repeat(81), description: '가'.repeat(2001), costNote: '', rules: '' };
+    render(<MatchCreatePageView model={model} />);
+
+    expect(screen.getByLabelText('제목')).toHaveAccessibleDescription('81/80');
+    expect(screen.getByLabelText('제목')).toBeInvalid();
+    expect(screen.getByLabelText('설명')).toHaveAccessibleDescription('2001/2000');
+    expect(screen.getByLabelText('참가비')).toHaveAccessibleDescription('0/200');
+    expect(screen.getByLabelText('규칙')).toHaveAccessibleDescription('0/2000');
+  });
+
+  it('한도를 넘었다는 단계 오류는 설명·참가비·규칙 칸 아래에 이유로 붙는다', () => {
+    render(<MatchCreatePageView model={infoModel({
+      description: '설명은 2000자 이내로 적어 주세요',
+      costNote: '참가비는 200자 이내로 적어 주세요',
+      rules: '규칙은 2000자 이내로 적어 주세요',
+    })} />);
+
+    expect(screen.getByLabelText('설명')).toHaveAccessibleDescription(expect.stringContaining('설명은 2000자 이내로 적어 주세요'));
+    expect(screen.getByLabelText('참가비')).toHaveAccessibleDescription(expect.stringContaining('참가비는 200자 이내로 적어 주세요'));
+    expect(screen.getByLabelText('규칙')).toHaveAccessibleDescription(expect.stringContaining('규칙은 2000자 이내로 적어 주세요'));
+  });
+});
+
+describe('MatchCreatePageView — 필수·선택 표시', () => {
+  const formOf = (model: ReturnType<typeof getMatchCreateViewModel>) => {
+    model.form = {
+      selectedSportId: 'sport-futsal',
+      regionId: '',
+      regions: [{ id: 'region-gangnam', name: '강남구' }],
+      onSelectSport: vi.fn(),
+      onFieldChange: vi.fn(),
+      onRegionChange: vi.fn(),
+      onBack: vi.fn(),
+      onNext: vi.fn(),
+      onSubmit: vi.fn(),
+    };
+    return model;
+  };
+
+  it('정보 단계: 제목만 필수(별표), 설명·참가비·규칙·대표 이미지는 (선택), 기본값이 있는 칸은 표시가 없다', () => {
+    render(<MatchCreatePageView model={formOf(getMatchCreateViewModel('info'))} />);
+
+    expect(screen.getByText(/표시는 필수 입력이에요\./)).toBeInTheDocument();
+    expect(screen.getByLabelText('제목')).toHaveAttribute('aria-required', 'true');
+    for (const name of ['설명', '참가비', '규칙']) {
+      expect(screen.getByLabelText(name)).not.toHaveAttribute('aria-required');
+    }
+    // 제목 1개는 필수 표시, 선택 표시는 설명·참가비·규칙 3개 + 대표 이미지 배지 1개.
+    expect(screen.getAllByText('(필수)')).toHaveLength(1);
+    expect(screen.getAllByText('(선택)')).toHaveLength(3);
+    expect(screen.getByText('대표 이미지 (선택)')).toBeInTheDocument();
+    expect(screen.getByLabelText('최대 인원 선택').closest('.tm-create-field')).not.toHaveTextContent(/필수|선택됨|\(선택\)/);
+  });
+
+  it('장소와 시간 단계: 지역·장소·날짜·시작 시간이 필수, 종료·마감 칸은 (선택)', () => {
+    render(<MatchCreatePageView model={formOf(getMatchCreateViewModel('place-time'))} />);
+
+    expect(screen.getAllByText('(필수)')).toHaveLength(4);
+    expect(screen.getByLabelText('지역')).toHaveAttribute('aria-required', 'true');
+    expect(screen.getByRole('combobox', { name: /장소/ })).toHaveAttribute('aria-required', 'true');
+    expect(screen.getByLabelText('날짜')).toHaveAttribute('aria-required', 'true');
+    expect(screen.getByLabelText('시작 시간')).toHaveAttribute('aria-required', 'true');
+    for (const name of ['종료 시간', '종료 날짜', '신청 마감일', '신청 마감시간']) {
+      expect(screen.getByLabelText(name)).not.toHaveAttribute('aria-required');
+    }
+    expect(screen.getAllByText('(선택)')).toHaveLength(4);
+  });
+
+  it('종목 단계와 확인 단계에는 별표 안내를 두지 않는다', () => {
+    const { unmount } = render(<MatchCreatePageView model={formOf(getMatchCreateViewModel('sport'))} />);
+    expect(screen.queryByText(/표시는 필수 입력이에요\./)).not.toBeInTheDocument();
+    unmount();
+    render(<MatchCreatePageView model={formOf(getMatchCreateViewModel('confirm'))} />);
+    expect(screen.queryByText(/표시는 필수 입력이에요\./)).not.toBeInTheDocument();
   });
 });
 
@@ -998,7 +1194,7 @@ describe('MatchListPageView — 필터 시트 버튼 줄', () => {
   });
 });
 
-describe('MatchListPageView — 상세로 가는 카드는 지금 목록(검색어·필터)을 출처로 싣는다', () => {
+describe('MatchListPageView — 상세로 가는 카드 링크는 꼬리 없는 상세 주소다', () => {
   function listWithNearby() {
     const base = getMatchListViewModel();
     const card = base.matches[0];
@@ -1017,24 +1213,7 @@ describe('MatchListPageView — 상세로 가는 카드는 지금 목록(검색�
       .map((a) => a.getAttribute('href'))
       .sort();
 
-  afterEach(() => {
-    navState.pathname = '/matches/match-4';
-    navState.search = '';
-  });
-
-  it('q·필터가 걸린 목록의 행·사진 레일·인접 레일 카드 href 에 그 URL 이 from 으로 들어간다', () => {
-    navState.pathname = '/matches';
-    navState.search = 'q=QA&sport=futsal';
-    const { container } = render(<MatchListPageView model={listWithNearby()} />);
-
-    const from = encodeURIComponent('/matches?q=QA&sport=futsal');
-    expect(matchHrefs(container)).toEqual(
-      ['m-a', 'm-b', 'm-b', 'm-n'].map((id) => `/matches/${id}?from=${from}`),
-    );
-  });
-
-  it('대조군: 쿼리 없는 목록은 from 을 싣지 않는다(fallback 이 같은 목록)', () => {
-    navState.pathname = '/matches';
+  it('행·사진 레일·인접 레일 카드 href 는 ?from= 없이 상세 주소 하나다(돌아올 곳은 들어온 화면 기록이 맡는다)', () => {
     const { container } = render(<MatchListPageView model={listWithNearby()} />);
 
     expect(matchHrefs(container)).toEqual(['/matches/m-a', '/matches/m-b', '/matches/m-b', '/matches/m-n']);
@@ -1050,10 +1229,7 @@ describe('MatchDetailPageView — desktop 제목 중복 정리 (#1588 A)', () =>
     return { ...base, match: { ...base.match, id: 'title-fixture', title, host: '합성 호스트', image } };
   }
 
-  afterEach(() => {
-    navState.pathname = '/matches/match-4';
-    navState.search = '';
-  });
+  afterEach(() => __resetNavigationHistoryForTests());
 
   it.each([null, '/uploads/title-fixture.webp'])('사진 %s: entity H1을 유지하고 hero H2만 desktop utility에 연결한다', (image) => {
     const { container } = render(<MatchDetailPageView model={detail(image)} />);
@@ -1103,10 +1279,9 @@ describe('MatchDetailPageView — desktop 제목 중복 정리 (#1588 A)', () =>
     expect(globals).toMatch(/@media\s*\(min-width:\s*1024px\)\s*\{\s*\.tm-match-detail-overlay\s+\.tm-match-detail-meta\s*\{[^}]*margin-top:\s*0(?:px)?;/);
   });
 
-  it('Back/from·공유·배지·CTA를 실제 상세 view에 보존한다', async () => {
+  it('Back·공유·배지·CTA를 실제 상세 view에 보존한다', async () => {
     const from = '/matches?q=QA&sport=futsal';
-    navState.pathname = '/matches/title-fixture';
-    navState.search = `from=${encodeURIComponent(from)}`;
+    enterFrom(from, '/matches/title-fixture');
     const onShare = vi.fn().mockResolvedValue(null);
     const { container } = render(<MatchDetailPageView model={{ ...detail(), backHref: from, onShare }} />);
     const desktopBack = container.querySelector('.tm-desktop-page-head .tm-desktop-back');
@@ -1128,9 +1303,7 @@ describe('MatchDetailPageView — desktop 제목 중복 정리 (#1588 A)', () =>
     expect(screen.getByRole('heading', { level: 2, name: title })).toBeInTheDocument();
   });
 
-  it('목록의 scope H2·카드 제목·from 링크에는 상세 제목 숨김을 적용하지 않는다', () => {
-    navState.pathname = '/matches';
-    navState.search = 'q=QA&sport=futsal';
+  it('목록의 scope H2·카드 제목·상세 링크에는 상세 제목 숨김을 적용하지 않는다', () => {
     const base = getMatchListViewModel();
     const model = { ...base, matches: [{ ...base.matches[0], id: 'title-fixture', title }], nearbyMatches: [] };
     const { container } = render(<MatchListPageView model={model} />);
@@ -1140,7 +1313,7 @@ describe('MatchDetailPageView — desktop 제목 중복 정리 (#1588 A)', () =>
     expect(scopeHeading).not.toHaveClass('tm-hide-desktop');
     expect(rowTitle).toHaveTextContent(title);
     expect(rowTitle).not.toHaveClass('tm-hide-desktop');
-    expect(rowTitle?.closest('a')).toHaveAttribute('href', `/matches/title-fixture?from=${encodeURIComponent('/matches?q=QA&sport=futsal')}`);
+    expect(rowTitle?.closest('a')).toHaveAttribute('href', '/matches/title-fixture');
   });
 });
 
@@ -1165,7 +1338,7 @@ describe('MatchDetailPageView — 일정·장소의 장소 카드', () => {
     expect(sheet.getByRole('link', { name: /^카카오맵/ }).getAttribute('href')).toContain('37.5558,126.8985');
     expect(sheet.getByRole('link', { name: /^네이버 지도/ })).toBeInTheDocument();
     expect(body.getByRole('button', { name: /주소 복사/ })).toBeInTheDocument();
-    expect(body.queryByText(/정확한 위치가 등록되지 않았어요/)).not.toBeInTheDocument();
+    expect(body.queryByText(/정확한 위치가 없어요/)).not.toBeInTheDocument();
   });
 
   it('온라인 매치는 실제 장소명과 주소를 보여 주고 지도 동작을 제공하지 않는다', () => {
@@ -1189,7 +1362,7 @@ describe('MatchDetailPageView — 일정·장소의 장소 카드', () => {
       <MatchDetailPageView model={withPlace({ name: '동네 운동장', address: null, latitude: null, longitude: null, provider: null, providerPlaceId: null })} />,
     );
     const body = mobileBody(container);
-    expect(body.getByText(/정확한 위치가 등록되지 않았어요/)).toBeInTheDocument();
+    expect(body.getByText(/정확한 위치가 없어요/)).toBeInTheDocument();
     expect(body.queryByRole('button', { name: '길찾기' })).not.toBeInTheDocument();
     fireEvent.click(body.getByRole('button', { name: '지도 앱에서 찾기' }));
     const sheet = within(screen.getByRole('dialog', { name: '지도 앱에서 찾기' }));

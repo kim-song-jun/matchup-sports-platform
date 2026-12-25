@@ -1,3 +1,5 @@
+import { findWebAddresses, parseWebAddress, type WebAddress } from '@/lib/web-address';
+
 declare global {
   interface Window {
     gtag?: (...args: unknown[]) => void;
@@ -15,6 +17,7 @@ const INTERNAL_PATH = /^\/(admin|tournament-ops)(\/|$)/;
 
 let initializedId: string | undefined;
 let internalMarked = false;
+let currentUserId: string | null = null;
 
 const IN_APP_BROWSERS: ReadonlyArray<[RegExp, string]> = [
   [/Instagram/i, 'instagram'],
@@ -45,8 +48,50 @@ export function redactInviteTokens(text: string): string {
   return text.replace(INVITE_TOKEN, '$1invite$2:token');
 }
 
+// Enhanced measurement reports an outbound click with the clicked address (`link_url`) and the link's text
+// (`link_text`, which for an address typed in a chat is the address itself). A third-party address in a private chat
+// can carry a credential or share key in its userinfo, path, query or hash, so only its origin leaves; an address on
+// our own exact origin passes. An address that is not a parsable http(s) URL is dropped rather than forwarded raw.
+// The addresses inside a link text are found by the chat linkifier's finder, so both always agree on what one is.
+const OUTBOUND_LINK_PARAM = /(^|[?&\n])(ep\.link_url|ep\.link_text)=([^&\n]*)/g;
+
+function externalOriginOnly(address: Pick<WebAddress, 'text' | 'bare'>): string | null {
+  const url = parseWebAddress(address);
+  if (url === null || (url.protocol !== 'http:' && url.protocol !== 'https:')) return null;
+  const ours = url.origin === window.location.origin && !url.username && !url.password;
+  if (ours) return address.text;
+  // A scheme-less address stays scheme-less: only its form is read as https, the text keeps what was typed.
+  return address.bare ? url.host : url.origin;
+}
+
+function redactLinkText(text: string): string {
+  let redacted = '';
+  let cursor = 0;
+  for (const address of findWebAddresses(text)) {
+    redacted += text.slice(cursor, address.start) + (externalOriginOnly(address) ?? '');
+    cursor = address.start + address.text.length;
+  }
+  return redacted + text.slice(cursor);
+}
+
+export function redactOutboundLinks(text: string): string {
+  return text.replace(OUTBOUND_LINK_PARAM, (_all, lead: string, name: string, encoded: string) => {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(encoded);
+    } catch {
+      // A value that cannot be decoded cannot be inspected, so it is not sent.
+      return `${lead}${name}=`;
+    }
+    const next = name === 'ep.link_url' ? externalOriginOnly({ text: decoded, bare: false }) ?? '' : redactLinkText(decoded);
+    return `${lead}${name}=${next === decoded ? encoded : encodeURIComponent(next)}`;
+  });
+}
+
+const redactHit = (text: string): string => redactOutboundLinks(redactInviteTokens(text));
+
 function redactCollectBody<T extends BodyInit | null | undefined>(body: T): T | string {
-  return typeof body === 'string' ? redactInviteTokens(body) : body;
+  return typeof body === 'string' ? redactHit(body) : body;
 }
 
 // gtag.js sends hits with fetch (keepalive) and falls back to sendBeacon, always with string
@@ -56,7 +101,7 @@ function redactOutgoingHits(): void {
   window.fetch = function patchedFetch(input, init) {
     const url = input instanceof URL ? input.href : input;
     if (typeof url === 'string' && GA_COLLECT_URL.test(url)) {
-      return nativeFetch.call(this, redactInviteTokens(url), init && { ...init, body: redactCollectBody(init.body) });
+      return nativeFetch.call(this, redactHit(url), init && { ...init, body: redactCollectBody(init.body) });
     }
     return nativeFetch.call(this, input, init);
   };
@@ -64,7 +109,7 @@ function redactOutgoingHits(): void {
   if (typeof nativeBeacon === 'function') {
     window.navigator.sendBeacon = function patchedBeacon(url, data) {
       return GA_COLLECT_URL.test(String(url))
-        ? nativeBeacon.call(this, redactInviteTokens(String(url)), redactCollectBody(data))
+        ? nativeBeacon.call(this, redactHit(String(url)), redactCollectBody(data))
         : nativeBeacon.call(this, url, data);
     };
   }
@@ -125,4 +170,30 @@ export function trackRoute(path: string): void {
   if (typeof window === 'undefined' || !measurementId) return;
   ensureGtag(measurementId);
   markInternalIfConsole(path);
+}
+
+/**
+ * Silences every hit of this page session, including the page_views gtag.js sends by itself.
+ * gtag.js reads `window['ga-disable-<id>']` when a hit goes out, so it can be set after config.
+ * One-way: a session that browsed as a member never counts, and leaving member access reloads the page.
+ */
+export function suppressAnalytics(): void {
+  const measurementId = getGaMeasurementId();
+  if (typeof window === 'undefined' || !measurementId) return;
+  (window as unknown as Record<string, unknown>)[`ga-disable-${measurementId}`] = true;
+}
+
+/**
+ * Ties hits to the signed-in member through GA4 `user_id`; `null` clears it so the next visitor in this
+ * browser is not attributed to the previous member. The value is the server's pseudonymous
+ * `analyticsUserId`, never the member id or contact details. It goes through `set`: a repeated `config`
+ * for the same id sends another page_view.
+ */
+export function setAnalyticsUserId(userId: string | null): void {
+  const measurementId = getGaMeasurementId();
+  if (typeof window === 'undefined' || !measurementId || userId === currentUserId) return;
+  ensureGtag(measurementId);
+  // An undefined value is how the data layer drops a key; null would be kept as a value.
+  window.gtag!('set', { user_id: userId ?? undefined });
+  currentUserId = userId;
 }

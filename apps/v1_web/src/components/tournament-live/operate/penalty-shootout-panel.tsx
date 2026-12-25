@@ -324,7 +324,7 @@ export function PenaltyShootoutPanel({
             <AdminButton
               size="md"
               variant="danger"
-              className="h-[44px] bg-[var(--static-red)] text-[var(--static-white)] hover:bg-[var(--static-red)] hover:brightness-95"
+              className="h-[44px]"
               disabled={nextSideId === null || decisive}
               onClick={() => nextSideId !== null && onRecordKick(nextSideId, 'MISSED')}
               icon={<X size={16} aria-hidden="true" />}

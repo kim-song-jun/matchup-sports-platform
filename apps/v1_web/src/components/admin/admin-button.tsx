@@ -16,7 +16,7 @@ const VARIANT_CLASSES: Record<AdminButtonVariant, string> = {
   ghost:
     'text-[var(--text-body)] hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)]',
   danger:
-    'bg-[var(--red600)] text-white hover:bg-[var(--red700)]',
+    'bg-[var(--static-red)] text-white hover:brightness-95',
 };
 
 // md follows the admin density variable (36px inside the admin shell); the 40px fallback keeps

@@ -111,7 +111,7 @@ function LeagueFixtureVideoCard({
                       href={video.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-[var(--blue700)] underline underline-offset-2 hover:text-[var(--blue800)]"
+                      className="text-[var(--blue700)] underline underline-offset-2"
                     >
                       {video.url}
                     </a>

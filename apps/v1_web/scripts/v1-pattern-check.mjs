@@ -7,7 +7,7 @@
  *
  * 검사:
  *  1) 합니다체(입니다/습니다/됩니다/합니다 등) — 사용자 노출 UI 문자열은 해요체 단일 어조.
- *  2) 미정의 CSS 토큰 — globals.css가 var(--x)로 참조하지만 정의도 fallback도 없는 토큰
+ *  2) 미정의 CSS 토큰 — CSS·TS·TSX가 var(--x)로 참조하지만 정의도 fallback도 없는 토큰
  *     (런타임 silent fail 방지, WS1 사고 재발 차단).
  *  3) 무효한 폰트 크기 토큰 클래스. Tailwind v4 는
  *     `text-[...]` 안의 맨 var() 를 **색상**으로 해석해 `color: var(--font-size-x)` 를
@@ -30,6 +30,7 @@ import { execSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { findGluedClassInterpolations } from './glued-class-interpolation.mjs';
 import { findNextHeadersImports } from './next-headers-import.mjs';
+import { collectSourceTokens, findUndefinedTokenRefs } from './undefined-token.mjs';
 import { blankCssComments, collectTokenValues, findSmallPhoneTextFields } from './mobile-input-font-size.mjs';
 
 const violations = [];
@@ -106,6 +107,16 @@ function checkUndefinedTokens() {
       if (!defined.has(token) && !hasFallback) {
         violations.push(`[미정의 CSS 토큰] ${f}: var(${token}) — :root 정의 또는 fallback 필요`);
       }
+    }
+  }
+  const sources = execSync('find src \\( -name "*.ts" -o -name "*.tsx" \\) ! -name "*.test.*"', { encoding: 'utf8' })
+    .split('\n').filter(Boolean).map((file) => ({ file, text: readFileSync(file, 'utf8') }));
+  // admin-density.css 처럼 화면이 직접 import 하는 CSS 는 globals.css 의 import 그래프 밖이라 따로 모은다.
+  for (const f of cssFiles.split('\n').filter(Boolean)) for (const token of collectDefinedTokens(f)) defined.add(token);
+  for (const { text } of sources) for (const token of collectSourceTokens(text)) defined.add(token);
+  for (const { file, text } of sources) {
+    for (const { token, line } of findUndefinedTokenRefs(text, defined)) {
+      violations.push(`[미정의 CSS 토큰] ${file}:${line}: var(${token}) — 정의된 토큰을 쓰거나 fallback 필요`);
     }
   }
 }

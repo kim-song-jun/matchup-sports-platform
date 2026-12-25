@@ -232,7 +232,7 @@ export function LeagueNextSeasonLinked({
           다음 시즌 관리로 가기
         </AdminLinkButton>
         {canWrite ? (
-          <AdminButton variant="secondary" className="text-[var(--red600)]" onClick={() => { setError(null); setConfirming(true); }}>
+          <AdminButton variant="secondary" style={{ color: 'var(--red700)' }} onClick={() => { setError(null); setConfirming(true); }}>
             연결 해제
           </AdminButton>
         ) : null}

@@ -172,7 +172,7 @@ export function StagePlanVisualFlow({
                                 <span
                                   className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-semibold ${
                                     isLeague
-                                      ? 'bg-[var(--tint-emerald)] text-[var(--emerald700)]'
+                                      ? 'bg-[var(--green50)] text-[var(--green700)]'
                                       : 'bg-[var(--tint-blue)] text-[var(--blue700)]'
                                   }`}
                                 >

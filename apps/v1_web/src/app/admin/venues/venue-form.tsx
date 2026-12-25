@@ -123,7 +123,7 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
                 </Field>
                 <div className="flex items-end gap-3 pb-2 text-[length:var(--font-size-label)]">
                   <label className="flex items-center gap-1.5"><input type="checkbox" checked={court.indoor} onChange={(e) => patchCourt(i, { indoor: e.target.checked })} />실내</label>
-                  {courts.length > 1 && <button type="button" className="text-[var(--red600)]" onClick={() => setCourts((cs) => cs.filter((_, j) => j !== i))}>삭제</button>}
+                  {courts.length > 1 && <button type="button" className="text-[var(--red700)]" onClick={() => setCourts((cs) => cs.filter((_, j) => j !== i))}>삭제</button>}
                 </div>
               </div>
             ))}

@@ -54,14 +54,16 @@ final class WidgetUpdater {
         });
     }
 
-    /** 웹 화면이 한 장 열릴 때마다 — 로그인돼 있으면 토큰을 받아 두고, 로그아웃했으면 토큰을 폐기한다. */
-    static void onWebPageFinished(Context context, String cookie) {
+    /** 웹 화면이 바뀔 때마다 — 로그인돼 있으면 토큰을 받아 두고, 로그아웃했으면 토큰을 폐기한다. */
+    static void onWebScreenChanged(Context context, String cookie) {
         Context app = context.getApplicationContext();
         boolean loggedIn = cookie != null && cookie.contains("teameet_v1_session=");
         EXECUTOR.execute(() -> {
             long now = System.currentTimeMillis();
             String token = WidgetTokenStore.token(app);
             if (!loggedIn) {
+                // 다음 로그인은 다른 계정일 수 있어 재시도 제한을 이어받지 않는다.
+                WidgetTokenStore.clearIssueAttempt(app);
                 if (token != null) {
                     WidgetApi.revoke(token);
                     WidgetTokenStore.clear(app);

@@ -276,13 +276,18 @@ public final class MainActivity extends AppCompatActivity {
                     publishNativeCapabilities();
                     publishKakaoCapability();
                     publishSystemInsets();
-                    WidgetUpdater.onWebPageFinished(MainActivity.this, CookieManager.getInstance().getCookie(BuildConfig.WEB_ORIGIN));
+                    syncWidgetSession();
                     if (canRegisterPush()) {
                         PushRegistrationClient.register(MainActivity.this);
                     } else if (InstallationIdentity.isRegistered(MainActivity.this)) {
                         revokePushAndDeleteToken(ignored -> {});
                     }
                 }
+            }
+            /** 로그인·로그아웃 뒤 이동은 문서를 새로 열지 않아(pushState·replaceState) onPageFinished 가 오지 않는다. */
+            @Override public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                super.doUpdateVisitedHistory(view, url, isReload);
+                if (AllowedNavigation.isInternal(Uri.parse(url))) syncWidgetSession();
             }
             @Override public void onReceivedError(
                 WebView view, WebResourceRequest request, WebResourceError error
@@ -423,6 +428,10 @@ public final class MainActivity extends AppCompatActivity {
         pendingLocationCallback = null;
         pendingLocationOrigin = null;
         if (callback != null) callback.invoke(origin, granted, false);
+    }
+
+    private void syncWidgetSession() {
+        WidgetUpdater.onWebScreenChanged(this, CookieManager.getInstance().getCookie(BuildConfig.WEB_ORIGIN));
     }
 
     private void publishSystemInsets() {
@@ -863,6 +872,12 @@ public final class MainActivity extends AppCompatActivity {
                 }
             }
         });
+    }
+
+    /** WebView 는 쿠키를 늦게 디스크에 쓴다 — 로그인 직후 앱이 종료돼도 세션이 남게 화면을 떠날 때 바로 저장한다. */
+    @Override protected void onPause() {
+        super.onPause();
+        CookieManager.getInstance().flush();
     }
 
     @Override protected void onNewIntent(Intent intent) {

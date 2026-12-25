@@ -114,6 +114,10 @@ final class WidgetTokenStore {
         prefs(context).edit().putLong(LAST_ISSUE_ATTEMPT, nowMs).apply();
     }
 
+    static void clearIssueAttempt(Context context) {
+        prefs(context).edit().remove(LAST_ISSUE_ATTEMPT).apply();
+    }
+
     static boolean refreshedWithin(Context context, long nowMs, long windowMs) {
         return nowMs - prefs(context).getLong(LAST_REFRESH, 0) < windowMs;
     }

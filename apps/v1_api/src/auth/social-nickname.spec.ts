@@ -5,7 +5,7 @@ const never = async () => false;
 const SHAPE = /^[가-힣]+\d{1,4}$/;
 
 describe('generateSocialNickname', () => {
-  it('makes an adjective+animal+number nickname within 20 characters', async () => {
+  it('makes an adjective+sports+number nickname within 20 characters', async () => {
     for (let i = 0; i < 200; i += 1) {
       const nickname = await generateSocialNickname(never);
       expect(nickname).toMatch(SHAPE);
@@ -14,7 +14,17 @@ describe('generateSocialNickname', () => {
   });
 
   it('is deterministic for a fixed random source', async () => {
-    await expect(generateSocialNickname(never, () => 0)).resolves.toBe('씩씩한오리너구리1');
+    await expect(generateSocialNickname(never, () => 0)).resolves.toBe('씩씩한스트라이커1');
+  });
+
+  it('uses sports nouns instead of legacy animal words', async () => {
+    const legacyAnimals = ['오리너구리', '고라니', '수달', '다람쥐', '고양이', '강아지', '펭귄', '여우', '토끼', '판다'];
+    for (let i = 0; i < 100; i += 1) {
+      const nickname = await generateSocialNickname(never);
+      for (const animal of legacyAnimals) {
+        expect(nickname).not.toContain(animal);
+      }
+    }
   });
 
   it('retries with a new candidate when the first one is taken', async () => {

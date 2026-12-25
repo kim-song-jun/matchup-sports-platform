@@ -178,7 +178,7 @@ afterAll(() => {
   else process.env.V1_SESSION_SECRET = savedSessionSecret;
 });
 
-/** adjective + animal + number, e.g. 씩씩한오리너구리4 */
+/** adjective + sports noun + number, e.g. 씩씩한스트라이커4 */
 const NICKNAME_SHAPE = /^[가-힣]+\d{1,4}$/;
 
 describe('AuthService', () => {

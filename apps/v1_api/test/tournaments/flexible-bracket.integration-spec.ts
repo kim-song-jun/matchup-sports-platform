@@ -30,6 +30,21 @@ async function publicDetail(tournamentId: string) {
   return presentTournamentDetail(row, true, new Date(), false, [], new Map(), await loadGroupStandingSummaries(prisma, tournamentId));
 }
 
+/** 조별 경기를 모두 확정한다 — 등록 순서가 빠른 팀이 1:0 으로 이긴다. */
+async function settleGroupStage({ tournamentId, registrationIds }: { tournamentId: string; registrationIds: string[] }) {
+  const groupFixtures = await prisma.v1TournamentMatchDetails.findMany({ where: { tournamentId: tournamentId, group: { phase: 'group' } }, include: { teamMatch: { include: { game: true } } } });
+  for (const fixture of groupFixtures) {
+    const game = fixture.teamMatch.game!;
+    const homeWins = registrationIds.indexOf(fixture.homeRegistrationId!) < registrationIds.indexOf(fixture.awayRegistrationId!);
+    const revision = await prisma.v1GameResultRevision.create({ data: { gameId: game.id, revision: 1, state: 'DRAFT',
+      score: { home: homeWins ? 1 : 0, away: homeWins ? 0 : 1 }, eventsHash: `flexible-${game.id}`, createdByActorType: 'SYSTEM', createdBySystemActor: 'TEST_FIXTURE' } });
+    await prisma.v1GameResultRevision.update({ where: { id: revision.id }, data: { state: 'OFFICIAL', officialAt: new Date('2026-01-01T00:00:00Z') } });
+    await prisma.v1Game.update({ where: { id: game.id }, data: { state: 'ENDED', currentOfficialRevisionId: revision.id } });
+    await prisma.v1TeamMatch.update({ where: { id: fixture.teamMatchId }, data: { status: 'completed' } });
+  }
+  expect((await runTournamentStandingsRecalculation(prisma)).quarantine).toEqual([]);
+}
+
 describe('짝수 대진 실제 저장과 조별 진출', () => {
   beforeAll(async () => { process.env.V1_FLEXIBLE_BRACKETS_ENABLED = 'true'; await prisma.$connect(); await seedCompetitionConfigFixture(prisma, user); });
   afterAll(async () => { await prisma.$disconnect(); if (oldFlag === undefined) delete process.env.V1_FLEXIBLE_BRACKETS_ENABLED; else process.env.V1_FLEXIBLE_BRACKETS_ENABLED = oldFlag; });
@@ -95,17 +110,7 @@ describe('짝수 대진 실제 저장과 조별 진출', () => {
     const byes = empty.groups.flatMap(group => group.groupTeams.filter(team => team.isBye));
     expect(byes).toHaveLength(3); expect(byes.every(bye => bye.byeTarget !== null)).toBe(true);
     expect(byes.find(bye => bye.byeTarget?.fixtureId === byeTarget.id)?.displayLabel).toBe('조 1위 직행');
-    const groupFixtures = await prisma.v1TournamentMatchDetails.findMany({ where: { tournamentId: seeded.tournamentId, group: { phase: 'group' } }, include: { teamMatch: { include: { game: true } } } });
-    for (const fixture of groupFixtures) {
-      const game = fixture.teamMatch.game!;
-      const homeWins = seeded.registrationIds.indexOf(fixture.homeRegistrationId!) < seeded.registrationIds.indexOf(fixture.awayRegistrationId!);
-      const revision = await prisma.v1GameResultRevision.create({ data: { gameId: game.id, revision: 1, state: 'DRAFT',
-        score: { home: homeWins ? 1 : 0, away: homeWins ? 0 : 1 }, eventsHash: `flexible-${game.id}`, createdByActorType: 'SYSTEM', createdBySystemActor: 'TEST_FIXTURE' } });
-      await prisma.v1GameResultRevision.update({ where: { id: revision.id }, data: { state: 'OFFICIAL', officialAt: new Date('2026-01-01T00:00:00Z') } });
-      await prisma.v1Game.update({ where: { id: game.id }, data: { state: 'ENDED', currentOfficialRevisionId: revision.id } });
-      await prisma.v1TeamMatch.update({ where: { id: fixture.teamMatchId }, data: { status: 'completed' } });
-    }
-    expect((await runTournamentStandingsRecalculation(prisma)).quarantine).toEqual([]);
+    await settleGroupStage(seeded);
     const finalists = await slots.finalistPreview(user, seeded.tournamentId);
     expect(finalists.blockedReason).toBeNull(); expect(finalists.targets).toHaveLength(5);
     const assignments = finalists.targets.map(target => {
@@ -123,6 +128,30 @@ describe('짝수 대진 실제 저장과 조별 진출', () => {
     await prisma.v1TournamentGroup.updateMany({ where: { tournamentId: seeded.tournamentId, phase: 'group' }, data: { advanceCount: null } });
     const manual = await publicDetail(seeded.tournamentId);
     expect(manual.groups.flatMap(group => group.qualification?.advancingRegistrationIds ?? []).sort()).toEqual(assignments.map(row => row.registrationId).sort());
+  });
+
+  it('6팀 2개 조: 5·6위전에 배정된 각 조 3위는 진출 팀이 아니고 4강에 배정된 1·2위만 진출 팀이다', async () => {
+    const seeded = await seedBracketTournament(prisma, { label: 'fifth-place', format: 'group_knockout', teamCount: 6 });
+    const input: ApplyBracketTemplateDto = { schemaVersion: 2, kind: 'group_knockout', participantCount: 6, legs: 1, drawSeed: 3, thirdPlace: true, fifthPlace: true,
+      groups: ['A조', 'B조'].map(name => ({ name, capacity: 3, advanceCount: 2 })), registrationIds: seeded.registrationIds };
+    const preview = await templates.preview(user, seeded.tournamentId, input);
+    await templates.apply(user, seeded.tournamentId, { ...input, previewHash: preview.previewHash, requestId: 'fifth-place-request', acknowledgeRematches: true });
+    await prisma.v1Tournament.update({ where: { id: seeded.tournamentId }, data: { bracketPublishedAt: new Date() } });
+    await settleGroupStage(seeded);
+    const finalists = await slots.finalistPreview(user, seeded.tournamentId);
+    const assignments = finalists.targets.map(target => {
+      const rank = finalists.groups.find(group => group.id === target.sourceGroupId)!.ranks.find(row => row.rank === target.sourceRank)!;
+      if (rank.state !== 'ready') throw new Error('Expected settled source rank');
+      return { fixtureId: target.fixtureId, side: target.side, registrationId: rank.registrationId, rank: target.sourceRank };
+    });
+    await slots.finalistApply(user, seeded.tournamentId, { version: finalists.version, reason: '조별 공식 순위로 배정',
+      assignments: assignments.map(({ fixtureId, side, registrationId }) => ({ fixtureId, side, registrationId })) });
+    const thirds = assignments.filter(row => row.rank === 3).map(row => row.registrationId);
+    const fifthPlace = await prisma.v1TournamentMatchDetails.findFirstOrThrow({ where: { tournamentId: seeded.tournamentId, group: { phase: 'fifth_place' } } });
+    expect(thirds).toHaveLength(2);
+    expect([fifthPlace.homeRegistrationId, fifthPlace.awayRegistrationId].sort()).toEqual([...thirds].sort());
+    const advancing = (await publicDetail(seeded.tournamentId)).groups.flatMap(group => group.qualification?.advancingRegistrationIds ?? []);
+    expect(advancing.sort()).toEqual(assignments.filter(row => row.rank !== 3).map(row => row.registrationId).sort());
   });
 
   it('오래된 미리보기와 초안은 저장하지 않는다', async () => {

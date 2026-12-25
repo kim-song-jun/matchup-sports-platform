@@ -570,6 +570,25 @@ it.each(['upper', '챔피언 토너먼트'])('공식 3·4위와 승부차기 승
   expect(ranking.getByText('4위')).toBeInTheDocument();
 });
 
+it.each(['overall', '챔피언 토너먼트'])('5·6위전 승패를 %s 최종 순위의 5위·6위로 올린다', track => {
+  const names = { final: ['우승팀', '준우승팀'], third_place: ['3위팀', '4위팀'], fifth_place: ['5위팀', '6위팀'] };
+  const groups = Object.keys(names).map((phase, i) => ({
+    id: `fifth-${phase}`, name: phase, phase, sortOrder: i, advanceCount: null, groupTeams: [], standings: [], qualification: null, bracketTrack: track,
+  } as V1TournamentGroup));
+  const fixtures = Object.entries(names).map(([phase, [won, lost]]) => ({
+    ...leagueFixtureWithVideo(), id: `fifth-match-${phase}`, groupId: `fifth-${phase}`, round: phase, homeTeamName: lost, awayTeamName: won,
+    result: { ...leagueFixtureWithVideo().result!, homeScore: 0, awayScore: 1, hasPenalty: false, homePenaltyScore: null, awayPenaltyScore: null }, videos: [],
+  }));
+  render(<ResultsPageContent tournament={baseTournament({ format: track === 'overall' ? 'group_knockout' : 'league_knockouts', groups, fixtures })} />);
+  const ranking = within(track === 'overall'
+    ? screen.getByRole('heading', { name: '최종 순위' }).parentElement!
+    : screen.getByRole('region', { name: `${track} 순위` }));
+  for (const [rank, name] of [['3위', '3위팀'], ['4위', '4위팀'], ['5위', '5위팀'], ['6위', '6위팀']]) {
+    expect(ranking.getByText(rank)).toBeInTheDocument();
+    expect(ranking.getByText(name)).toBeInTheDocument();
+  }
+});
+
 it('3팀 토너먼트는 3·4위전이 없어도 준결승에서 진 팀을 3위로 최종 순위에 올린다', () => {
   const groups = ['semi', 'final'].map((phase, i) => ({
     id: `three-${phase}`, name: `토너먼트 · ${phase}`, phase, sortOrder: i, advanceCount: null, groupTeams: [], standings: [], qualification: null, bracketTrack: '토너먼트',

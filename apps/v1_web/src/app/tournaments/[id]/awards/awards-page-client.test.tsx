@@ -986,6 +986,32 @@ describe('AwardsPageClient — N개 토너먼트의 구역별 순서', () => {
     for (const name of ['우승팀', '준우승팀', '준결승패배팀']) expect(podium.getAllByText(name).length).toBeGreaterThan(0);
   });
 
+  it.each([
+    { track: 'overall', region: null, limit: 6, shown: ['4위팀', '5위팀', '6위팀'] },
+    { track: '토너먼트', region: '토너먼트 시상 결과', limit: 6, shown: ['4위팀', '5위팀', '6위팀'] },
+    { track: '토너먼트', region: '토너먼트 시상 결과', limit: 5, shown: ['4위팀', '5위팀'] },
+  ])('$track 시상대는 5·6위전 결과를 표시 순위 $limit위까지 보여준다', ({ track, region, limit, shown }) => {
+    const names = { final: ['우승팀', '준우승팀'], third_place: ['3위팀', '4위팀'], fifth_place: ['5위팀', '6위팀'] };
+    awardsApiMocks.useV1Tournament.mockReturnValue({
+      data: makeCompletedTournament({
+        format: 'group_knockout',
+        finalRankingLimit: limit,
+        groups: Object.keys(names).map((phase, index) => ({
+          id: `fifth-${phase}`, name: phase, phase, sortOrder: index, advanceCount: null, groupTeams: [], standings: [], qualification: null, bracketTrack: track,
+        })),
+        fixtures: Object.entries(names).map(([phase, [won, lost]]) => ({
+          ...finalFixture(track, lost, won), id: `fifth-match-${phase}`, groupId: `fifth-${phase}`, round: phase,
+          result: { homeScore: 0, awayScore: 1, hasPenalty: false, homePenaltyScore: null, awayPenaltyScore: null, note: null, recordedAt: '2026-11-13T00:00:00Z', goals: [] },
+        })),
+      }),
+      isLoading: false, isError: false, error: null, refetch: vi.fn(),
+    });
+    render(<AwardsPageClient tournamentId="tournament-1" />);
+    const scope = region ? within(screen.getByRole('region', { name: region })) : screen;
+    const lowerRanks = within(scope.getByRole('list', { name: '4위 이하 최종 순위' }));
+    expect(lowerRanks.getAllByRole('listitem').map((item) => item.textContent?.trim())).toEqual(shown.map((name) => `${name.slice(0, 2)} ${name}`));
+  });
+
   it('시상 결과·상금 안내·개인 어워드가 모두 같은 순서(프리미어 → 챌린지)로 나온다', () => {
     expect(showAwardsOf([{ name: '프리미어', teams: 12 }, { name: '챌린지', teams: 12 }])).toEqual([
       '프리미어 시상 결과', '챌린지 시상 결과',

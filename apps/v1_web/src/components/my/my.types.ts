@@ -56,7 +56,7 @@ export type MyMatch = {
   kindLabel: string;
   contextLabel?: string;
   /** 개인·팀 소스를 한 목록에서 안정적으로 정렬하기 위한 원본 ISO 시각. */
-  startsAt: string;
+  startsAt: string | null;
   title: string;
   meta: string;
   status: MyMatchStatus;

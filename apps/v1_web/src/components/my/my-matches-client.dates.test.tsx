@@ -120,6 +120,23 @@ describe('내 매치 일시 — 실제 조회 훅·카드·상세 KST 계약 (MD
     expect(screen.getAllByRole('link', { name: '상세' }).map((link) => link.getAttribute('href'))).toContain('/team-matches/team-utc');
   });
 
+  it('시간을 정하지 않은 리그 경기는 일정 미정으로 적고 날짜가 있는 경기 뒤에 둔다', async () => {
+    mode = 'created';
+    teamItems = [null, '2026-10-12T01:48:00+09:00', '2026-10-08T11:48:00.000Z'].map((startsAt, index) => ({
+      teamMatchId: `team-${index}`, title: `팀 ${index}`, startsAt, sportName: '풋살',
+      status: 'matched', relation: 'created_by_me', teamId: 'team-a', teamName: '테스트 팀',
+      detailRoute: `/team-matches/team-${index}`, manageRoute: null,
+    }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    clients.push(client);
+
+    render(<QueryClientProvider client={client}><MyMatchesPageClient mode={mode} /></QueryClientProvider>);
+
+    await waitFor(() => expect(screen.getAllByRole('link', { name: '상세' }).map((link) => link.getAttribute('href')))
+      .toEqual(['/team-matches/team-2', '/team-matches/team-1', '/team-matches/team-0']));
+    expect(screen.getByText('팀 0').closest('.tm-my-card-head')?.querySelector('.tm-my-card-meta')?.textContent).toBe('일정 미정 · 풋살');
+  });
+
   it('실제 UTC·KST·LA 호스트에서도 상세 공용 함수의 날짜·시각은 같다', () => {
     // worker의 TZ 값만 바꾸면 V8 시간대가 그대로일 수 있어 새 Node 프로세스로 확인한다.
     const { outputText } = transpileModule(readFileSync(resolve('src/lib/date-utils.ts'), 'utf8'), {

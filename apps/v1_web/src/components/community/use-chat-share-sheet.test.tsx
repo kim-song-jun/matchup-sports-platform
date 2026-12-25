@@ -42,6 +42,7 @@ function serveTeamMatches(rows: V1MyTeamMatch[], requests: URLSearchParams[]) {
         .filter((row) => (scope === 'hosted' ? row.relation === 'host_team' : scope === 'applied' ? row.relation !== 'host_team' : true))
         .filter((row) => !status || row.relation === status)
         .filter((row) => params.get('kind') !== 'friendly' || !row.league)
+        .filter((row): row is typeof row & { startsAt: string } => row.startsAt !== null)
         .filter((row) => !from || Date.parse(row.startsAt) >= Date.parse(from))
         .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
         .slice(0, 50);

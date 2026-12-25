@@ -217,6 +217,7 @@ function sortMatches(matches: MyMatch[]) {
     const aEnded = a.status === 'ended';
     const bEnded = b.status === 'ended';
     if (aEnded !== bEnded) return aEnded ? 1 : -1;
+    if (a.startsAt === null || b.startsAt === null) return Number(a.startsAt === null) - Number(b.startsAt === null);
     const aTime = new Date(a.startsAt).getTime();
     const bTime = new Date(b.startsAt).getTime();
     const safeATime = Number.isFinite(aTime) ? aTime : 0;

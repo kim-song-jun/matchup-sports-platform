@@ -393,9 +393,10 @@ export function formatAdminDate(dateStr: string | null | undefined): string {
  *
  * 매치·팀매치 카드가 함께 쓴다. 서버 렌더에서도 호출되므로 타임존을 고정하지 않으면
  * 서버(대개 UTC)와 브라우저(KST)가 하루 어긋난다. invalid 입력에는 원문을 그대로 돌려주는데,
- * 이는 이 포맷터를 쓰던 카드의 기존 동작이다(빈 칸보다 원문이 디버깅에 낫다).
+ * 이는 이 포맷터를 쓰던 카드의 기존 동작이다(빈 칸보다 원문이 디버깅에 낫다). 시간을 정하지 않은 경기(null)는 '일정 미정'.
  */
-export function formatCardDate(dateStr: string): string {
+export function formatCardDate(dateStr: string | null): string {
+  if (dateStr === null) return '일정 미정';
   const d = new Date(dateStr);
   if (Number.isNaN(d.getTime())) return dateStr;
   return d.toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'short' });
@@ -405,7 +406,8 @@ export function formatCardDate(dateStr: string): string {
  * 목록 카드용 시각 'HH:mm' — KST 고정. invalid 입력에는 빈 문자열을 돌려준다(기존 카드 동작:
  * 시각 슬롯은 비워 두는 편이 원문 노출보다 낫다 — 종료 시각처럼 없을 수 있는 값에 쓰인다).
  */
-export function formatCardTime(dateStr: string): string {
+export function formatCardTime(dateStr: string | null): string {
+  if (dateStr === null) return '';
   const d = new Date(dateStr);
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false });

@@ -34,11 +34,12 @@ function scheduleBlockedReason(item: Pick<V1MyScheduleItem, 'visibility' | 'team
 
 /**
  * Friendly team matches my team hosts or was approved into, whatever their recruitment state (a closed one is sent as a
- * one-line card). The two requests are filtered by the server, so every row is shareable and upcoming; this only merges them.
+ * one-line card). The two requests are filtered by the server, so every row is shareable and upcoming (hence dated); this only merges them.
  */
 function mergeTeamMatches(items: V1MyTeamMatch[]): ChatShareCandidate[] {
   const seen = new Set<string>();
   return items
+    .filter((match): match is V1MyTeamMatch & { startsAt: string } => match.startsAt !== null)
     .filter((match) => !seen.has(match.teamMatchId) && seen.add(match.teamMatchId))
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
     .map((match) => ({

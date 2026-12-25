@@ -2525,10 +2525,9 @@ function assertTeamMatchHasHostRelation<T extends TeamMatchHostFields>(
   }
 }
 
-function assertTeamMatchReadInvariant<T extends TeamMatchReadFields>(
-  teamMatch: T,
-): asserts teamMatch is T & { startAt: Date } {
-  if (teamMatch.startAt === null) {
+/** 리그·대회 대진은 시간을 정하기 전에도 공개된다(목록의 '일정 미정' 묶음). 시작 시각이 꼭 있어야 하는 건 친선 매치뿐이다. */
+function assertTeamMatchReadInvariant(teamMatch: TeamMatchReadFields): void {
+  if (teamMatch.startAt === null && teamMatch.leagueId === null && teamMatch.tournamentId === null) {
     throw new ConflictException({
       code: 'TEAM_MATCH_OPERATIONAL_DATA_INVALID',
       message: '팀 매치의 경기 시작 시간이 없습니다.',
@@ -2550,7 +2549,7 @@ function assertTeamMatchReadInvariant<T extends TeamMatchReadFields>(
 
 function assertTeamMatchPublicInvariant<T extends TeamMatchPublicFields>(
   teamMatch: T,
-): asserts teamMatch is T & { startAt: Date; region: NonNullable<T['region']> } {
+): asserts teamMatch is T & { region: NonNullable<T['region']> } {
   assertTeamMatchReadInvariant(teamMatch);
   if (teamMatch.region === null) {
     throw new ConflictException({

@@ -1725,7 +1725,9 @@ export type V1MySchedulePage = {
 /** 공개 목록이 행을 담는 상태 묶음(서버 순서: 진행 중 → 신청 가능 → 경기 예정 → 신청 마감 → 끝난 경기 → 일정 미정). */
 export type V1TeamMatchListGroup = 'live' | 'open' | 'scheduled' | 'closed' | 'ended' | 'unscheduled';
 
-export type V1TeamMatch = Omit<V1Match, 'status' | 'displayState'> & {
+export type V1TeamMatch = Omit<V1Match, 'status' | 'displayState' | 'startsAt'> & {
+  /** 시간을 정하지 않은 리그·대회 경기는 null 이다. */
+  startsAt: string | null;
   status: V1TeamMatchApiStatus;
   listImageUrl?: string | null;
   /** `GET /team-matches` 항목에만 실린다. 이 행이 든 상태 묶음과, 활동 지역 우선에서 그 안의 "내 지역" 하위 묶음 여부. */
@@ -1833,7 +1835,8 @@ export type V1MyTeamMatch = {
   teamMatchId: string;
   title: string;
   sportName: string;
-  startsAt: string;
+  /** 시간을 정하지 않은 리그·대회 경기는 null 이다. */
+  startsAt: string | null;
   deadlineAt?: string | null;
   status: V1TeamMatchApiStatus;
   displayState?: V1TeamMatchApiStatus;

@@ -502,7 +502,7 @@ function pageWithCounts<T extends { sport?: { sportId: string }; sportName?: str
   };
 }
 
-type ToggleRow = { startsAt: string; status: string; deadlineAt?: string | null; capacityText?: string };
+type ToggleRow = { startsAt: string | null; status: string; deadlineAt?: string | null; capacityText?: string };
 type ToggleFlags = { today: boolean; recruitingOnly: boolean };
 
 function readToggles(request: Request): ToggleFlags {
@@ -516,10 +516,10 @@ function readToggles(request: Request): ToggleFlags {
  */
 function applyToggles<T extends ToggleRow>(items: T[], flags: ToggleFlags, excludeFull: boolean, now = new Date()): T[] {
   return items.filter((item) => {
-    if (flags.today && toKstDateString(new Date(item.startsAt)) !== toKstDateString(now)) return false;
+    if (flags.today && (item.startsAt === null || toKstDateString(new Date(item.startsAt)) !== toKstDateString(now))) return false;
     if (!flags.recruitingOnly) return true;
     if (item.status !== 'open' && item.status !== 'recruiting') return false;
-    if (new Date(item.startsAt) < now) return false;
+    if (item.startsAt === null || new Date(item.startsAt) < now) return false;
     if (item.deadlineAt && new Date(item.deadlineAt) < now) return false;
     if (excludeFull) {
       const fill = /(\d+)\s*\/\s*(\d+)/.exec(item.capacityText ?? '');

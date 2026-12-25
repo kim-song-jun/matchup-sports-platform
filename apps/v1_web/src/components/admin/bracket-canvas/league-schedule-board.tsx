@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useState, type DragEvent } from 'react';
 import { AlertTriangle, EyeOff } from 'lucide-react';
 import { AdminButton } from '@/components/admin';
+import { STICKY_BELOW_ADMIN_TABS } from '@/components/admin/admin-tab-nav';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { EmptyState } from '@/components/v1-ui/primitives';
 import {
@@ -516,7 +517,7 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
         </ol>
         </div>
         {panel !== null && sidePanel ? (
-          <div className="sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain">
+          <div className={`${STICKY_BELOW_ADMIN_TABS} overflow-y-auto overscroll-contain`}>
             {panel}
           </div>
         ) : null}

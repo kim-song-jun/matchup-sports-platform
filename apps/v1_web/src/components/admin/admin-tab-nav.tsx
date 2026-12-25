@@ -62,6 +62,13 @@ function isActive(pathname: string, basePath: string, item: AdminTabNavItem): bo
 }
 
 /**
+ * 탭 줄이 있는 어드민 상세에서 본문 옆에 붙는 패널의 위치·최대 높이. 앱바와 탭 줄이 같은 자리에 위로 겹쳐 붙으므로
+ * 그 높이만큼 내려야 패널 머리글과 닫기 버튼이 가려지지 않는다.
+ */
+export const STICKY_BELOW_ADMIN_TABS =
+  'sticky top-[calc(var(--admin-sticky-top,0px)+var(--admin-tab-nav-h,0px)+1rem)] max-h-[calc(100dvh-var(--admin-sticky-top,0px)-var(--admin-tab-nav-h,0px)-2rem)]';
+
+/**
  * 어드민 상세(대회·리그)의 가로 탭 줄 — 자주 쓰는 탭 몇 개와 오른쪽 「더보기」 메뉴.
  * 폰에서는 화면 위쪽에 붙고, 현재 탭은 화면 안으로 스크롤한다.
  * 붙는 위치(`--admin-sticky-top`: 앱바 높이)와 본문 좌우 패딩(`--admin-gutter`)은 호스트가 정한다 — 변수가 없으면 0 이다.

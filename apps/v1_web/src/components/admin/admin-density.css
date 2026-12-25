@@ -42,6 +42,7 @@
 
 .tm-admin-shell {
   --admin-topbar-h: 48px;
+  --admin-tab-nav-h: 45px;
 }
 
 /* Grows the pointer target of a short control to 44px without changing its layout box. */

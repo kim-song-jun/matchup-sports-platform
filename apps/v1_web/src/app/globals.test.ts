@@ -192,6 +192,11 @@ describe('shell bottom safe-area source', () => {
   it('resolves the shell variable from the native shell value', () => {
     expect(globalsCss).toMatch(/--v1-shell-safe-bottom:\s*var\(--teameet-native-safe-bottom\);/);
   });
+
+  it('uses --v1-shell-safe-bottom instead of env(safe-area-inset-bottom) across globals.css rules', () => {
+    const rulesOnly = globalsCss.replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(rulesOnly).not.toMatch(/env\(\s*safe-area-inset-bottom\b/);
+  });
 });
 
 describe('keyboard viewport behavior', () => {

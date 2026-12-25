@@ -147,12 +147,12 @@ describe('SocialSignupClient required profile contract', () => {
 
   it('카카오 제공 정보는 닉네임 입력 없이 곧바로 확인 화면에 모이고, 자동 닉네임이 한 줄로 보인다', async () => {
     hooks.authMe.socialSignupPrefill = { name: '김러너', phone: '01012345678', gender: 'female', birthDate: '20000229' };
-    hooks.authMe.socialSignupNickname = '씩씩한오리너구리4';
+    hooks.authMe.socialSignupNickname = '씩씩한스트라이커4';
     render(<SocialSignupClient />);
     expect(screen.queryByLabelText(/^닉네임/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '중복 확인' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/^휴대폰 번호/)).not.toBeInTheDocument();
-    expect(screen.getByText('씩씩한오리너구리4')).toBeVisible();
+    expect(screen.getByText('씩씩한스트라이커4')).toBeVisible();
     expect(screen.getByText('자동으로 만들었어요 · 프로필에서 바꿀 수 있어요')).toBeVisible();
     expect(await screen.findByText('카카오에서 받은 정보를 확인해 주세요')).toBeVisible();
     expect(screen.getByText('김러너')).toBeVisible();

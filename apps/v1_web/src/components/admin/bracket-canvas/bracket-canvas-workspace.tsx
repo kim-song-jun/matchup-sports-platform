@@ -5,6 +5,7 @@ import { stageBracketView } from '@/lib/stage-bracket-view';
 import type { StagePool } from '@/types/stage-plan';
 import { AdminListSkeleton } from '@/components/admin/admin-skeleton';
 import { AdminButton } from '@/components/admin';
+import { STICKY_BELOW_ADMIN_TABS } from '@/components/admin/admin-tab-nav';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useV1AdminBracket } from '@/hooks/admin/use-v1-admin-tournaments';
@@ -292,7 +293,7 @@ export function BracketCanvasWorkspace({
           )}
         </div>
         {showPanelColumn || standingsColumn ? (
-          <div className={`sticky top-4 flex max-h-[calc(100dvh-2rem)] shrink-0 flex-col gap-4 ${showPanelColumn ? 'w-[360px]' : 'w-[320px]'} ${scrollDetails ? '' : 'overflow-y-auto overscroll-contain'}`}>
+          <div className={`${STICKY_BELOW_ADMIN_TABS} flex shrink-0 flex-col gap-4 ${showPanelColumn ? 'w-[360px]' : 'w-[320px]'} ${scrollDetails ? '' : 'overflow-y-auto overscroll-contain'}`}>
             {showPanelColumn ? panel : null}
             {scrollDetails ? null : standingsColumn}
           </div>

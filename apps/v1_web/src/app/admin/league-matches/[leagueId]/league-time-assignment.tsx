@@ -2,6 +2,7 @@
 
 import { useId, useState, type ReactNode, type FormEvent } from 'react';
 import { useAdminPageActionItems } from '@/components/admin';
+import { STICKY_BELOW_ADMIN_TABS } from '@/components/admin/admin-tab-nav';
 import { CompetitionFieldPicker } from '@/components/admin/competition-field-picker';
 import { Clock3 } from 'lucide-react';
 import { BracketInspectorDrawer } from '@/components/admin/bracket-canvas/bracket-inspector-drawer';
@@ -152,7 +153,7 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
     finally { setSaving(false); }
   }
   const panel = <section className="flex flex-col gap-4 p-4" aria-label="시간 배정">
-    <div className="flex items-center justify-between gap-3">
+    <div className="sticky top-0 z-10 -mx-4 -mt-4 flex items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--card-surface)] p-4">
       <h2 className="tm-text-body-lg font-bold">시간 배정</h2>
       <Button variant="ghost" onClick={close} disabled={busy} aria-label="시간 배정 닫기">닫기</Button>
     </div>
@@ -283,7 +284,7 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
     </section>}
     <div className={open && wide ? 'grid min-w-0 grid-cols-[minmax(0,1fr)_360px] items-start gap-4' : 'min-w-0'}>
       <div className="min-w-0">{children}</div>
-      {wide && open ? <aside id={id + '-panel'} className="sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">{panel}</aside> : null}
+      {wide && open ? <aside id={id + '-panel'} className={`${STICKY_BELOW_ADMIN_TABS} overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]`}>{panel}</aside> : null}
     </div>
     {!wide && open ? (
       <BracketInspectorDrawer open={open} onClose={close} ariaLabel="시간 배정">

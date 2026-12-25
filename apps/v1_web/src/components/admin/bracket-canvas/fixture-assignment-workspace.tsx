@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { AdminButton } from '@/components/admin';
+import { STICKY_BELOW_ADMIN_TABS } from '@/components/admin/admin-tab-nav';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useMediaQuery } from '@/hooks/use-media-query';
@@ -320,7 +321,7 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
       }} save={edit => edit.sources ? setSources.mutateAsync({ fixtureId: edit.fixtureId, ...edit.sources }) : update.mutateAsync({ fixtureId: edit.fixtureId, ...edit.patch })} />}
     <div className={mode && wide ? 'grid min-w-0 grid-cols-[minmax(0,1fr)_360px] items-start gap-4' : 'min-w-0'}>
       <div className="flex min-w-0 flex-col gap-4">{children}</div>
-      {mode && wide ? <aside id={`${id}-panel`} className="sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">{panel}</aside> : null}
+      {mode && wide ? <aside id={`${id}-panel`} className={`${STICKY_BELOW_ADMIN_TABS} flex flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]`}>{panel}</aside> : null}
     </div>
     {!wide ? (
       <BracketInspectorDrawer open={mode !== null} onClose={close} ariaLabel={`${label} 배정`}>

@@ -203,8 +203,6 @@ targets:
       - path: Teameet/Navigation
       - path: Teameet/Support/AppConfig.swift
       - path: Teameet/WebShell/WebShellFailurePolicy.swift
-      - path: Teameet/WebShell/WebShellSession.swift
-      - path: Teameet/WebShell/WebShellSessionStore.swift
       - path: Teameet/WebShell/SafeAreaBridge.swift
       - path: Teameet/WebShell/ShellMotionPolicy.swift
       - path: Teameet/WebShell/ViewportLock.swift

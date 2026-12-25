@@ -1,4 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import postcss, { type AtRule, type Node } from 'postcss';
+import { compile } from 'tailwindcss';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installViewport, resizeViewport } from '@/test/viewport';
 import { makeGame, makeRegistration, makeSlot } from '@/test/bracket-canvas-fixtures';
@@ -558,5 +562,50 @@ describe('LeagueScheduleBoard — 자리 교환 및 일정 초기화', () => {
   it('시작했거나 결과가 있는 경기가 있으면 일정 초기화 버튼이 보이지 않는다', () => {
     renderBoard(); // FIXTURES 에 OFFICIAL_QUICK 포함
     expect(screen.queryByRole('button', { name: '일정 초기화' })).toBeNull();
+  });
+});
+
+/**
+ * 클래스 목록을 Tailwind 로 컴파일해, 그 폭에서 실제로 이기는 grid-template-columns 를 돌려준다.
+ * jsdom 은 미디어 쿼리를 계산하지 않고, 이기는 규칙은 클래스 순서가 아니라 생성된 CSS 순서가 정한다.
+ */
+async function columnsAt(width: number, className: string): Promise<string | null> {
+  const require = createRequire(import.meta.url);
+  const compiler = await compile('@import "tailwindcss/theme.css"; @import "tailwindcss/utilities.css";', {
+    loadStylesheet: async (id, base) => {
+      const path = require.resolve(id);
+      return { path, base, content: readFileSync(path, 'utf8') };
+    },
+  });
+  let winner: string | null = null;
+  postcss.parse(compiler.build(className.split(/\s+/))).walkDecls('grid-template-columns', (decl) => {
+    for (let node: Node | undefined = decl.parent; node && node.type !== 'root'; node = node.parent) {
+      if (node.type !== 'atrule' || (node as AtRule).name !== 'media') continue;
+      const [, value, unit] = /width >= ([\d.]+)(px|rem)/.exec((node as AtRule).params) ?? [];
+      if (value === undefined || width < Number(value) * (unit === 'rem' ? 16 : 1)) return;
+    }
+    winner = decl.value;
+  });
+  return winner;
+}
+
+describe('LeagueScheduleBoard — 참가팀 칸과 상세 패널의 열 배치', () => {
+  const openDetail = () =>
+    fireEvent.click(within(cardOf('1번 자리 대 2번 자리 경기')).getByRole('button', { name: /경기 상세 열기/ }));
+  const gridClass = () => screen.getByTestId('league-board-grid').className;
+
+  it('1440: 참가팀 칸이 열린 채 경기를 열면 상세 패널이 오른쪽 셋째 열을 갖는다', async () => {
+    resizeViewport(1440);
+    renderBoard();
+    openDetail();
+
+    expect(await columnsAt(1440, gridClass())).toBe('16rem minmax(0,1fr) 340px');
+  });
+
+  it('1280: 상세는 옆 시트로 열리고 본문은 참가팀·일정 2열 그대로다', async () => {
+    renderBoard();
+    openDetail();
+
+    expect(await columnsAt(1280, gridClass())).toBe('16rem minmax(0,1fr)');
   });
 });

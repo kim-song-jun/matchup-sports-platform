@@ -76,8 +76,14 @@ export const v1Keys = {
   teamGameRosterAll: (teamId: string) => [...v1Keys.team(teamId), 'games'] as const,
   teamGameRoster: (teamId: string, gameId: string) => [...v1Keys.teamGameRosterAll(teamId), gameId, 'roster'] as const,
   teamGameRosters: (teamId: string) => [...v1Keys.team(teamId), 'game-rosters'] as const,
+  /** 팀원 접두사 — 팀원을 바꾸는 쓰기는 이 값으로 아래 두 목록을 함께 무효화한다. */
+  teamMembersAll: (teamId: string) => [...v1Keys.team(teamId), 'members'] as const,
+  teamMembers: (teamId: string, filters?: Record<string, unknown>) => [...v1Keys.teamMembersAll(teamId), filters ?? {}] as const,
+  /** 「더 보기」 목록은 캐시 모양(pages)이 한 번 읽기와 달라 키를 나눈다 — 같은 키면 먼저 연 화면의 값이 다른 화면을 깨뜨린다. */
+  teamMembersInfinite: (teamId: string, filters?: Record<string, unknown>) =>
+    [...v1Keys.teamMembersAll(teamId), 'infinite', filters ?? {}] as const,
   teamMemberUnavailability: (teamId: string, userId: string) =>
-    [...v1Keys.team(teamId), 'members', userId, 'unavailability'] as const,
+    [...v1Keys.teamMembersAll(teamId), userId, 'unavailability'] as const,
   teamUnavailabilityAll: (teamId: string) => [...v1Keys.team(teamId), 'unavailability'] as const,
   teamUpcomingUnavailability: (teamId: string) => [...v1Keys.teamUnavailabilityAll(teamId), 'upcoming'] as const,
   teamUnavailability: (teamId: string, activeAt: string) => [...v1Keys.teamUnavailabilityAll(teamId), activeAt] as const,

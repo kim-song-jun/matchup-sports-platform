@@ -1221,7 +1221,7 @@ export function useV1MyTeams(filters?: ListFilters, options?: QueryOptions) {
 
 export function useV1TeamMembers(teamId: string | null, filters?: ListFilters, options?: { enabled?: boolean }) {
   return useQuery({
-    queryKey: [...v1Keys.team(teamId ?? ''), 'members', filters ?? {}] as const,
+    queryKey: v1Keys.teamMembers(teamId ?? '', filters),
     queryFn: () => v1Get<V1TeamMembersPage>(`/teams/${teamId}/members`, filters),
     enabled: Boolean(teamId) && (options?.enabled ?? true),
   });
@@ -1322,7 +1322,7 @@ export function useV1ApproveTeamJoinApplication(teamId: string) {
       v1Post<V1TeamJoinApplicationResult>(`/team-join-applications/${applicationId}/approve`, { note: note ?? null }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: v1Keys.team(teamId) });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.team(teamId), 'members'] });
+      queryClient.invalidateQueries({ queryKey: v1Keys.teamMembersAll(teamId) });
       queryClient.invalidateQueries({ queryKey: [...v1Keys.team(teamId), 'join-applications'] });
       // 홈 응답이 대기 가입 신청 수(배너)를 싣는다.
       queryClient.invalidateQueries({ queryKey: v1Keys.home() });
@@ -1350,7 +1350,7 @@ export function useV1ChangeTeamMembershipRole(teamId: string) {
       v1Patch<V1TeamMembershipMutationResult>(`/team-memberships/${membershipId}/role`, { role }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: v1Keys.team(teamId) });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.team(teamId), 'members'] });
+      queryClient.invalidateQueries({ queryKey: v1Keys.teamMembersAll(teamId) });
     },
   });
 }
@@ -1362,7 +1362,7 @@ export function useV1RemoveTeamMembership(teamId: string) {
       v1Post<V1TeamMembershipMutationResult>(`/team-memberships/${membershipId}/remove`, { reason: reason ?? null }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: v1Keys.team(teamId) });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.team(teamId), 'members'] });
+      queryClient.invalidateQueries({ queryKey: v1Keys.teamMembersAll(teamId) });
     },
   });
 }
@@ -1383,7 +1383,7 @@ export function useV1LeaveTeam(teamId: string) {
         queryClient.resetQueries({ queryKey: v1Keys.myLeagues() }),
       ]);
       queryClient.invalidateQueries({ queryKey: v1Keys.team(teamId) });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.team(teamId), 'members'] });
+      queryClient.invalidateQueries({ queryKey: v1Keys.teamMembersAll(teamId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.teams() });
       queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'me', 'teams'] });
       queryClient.invalidateQueries({ queryKey: v1Keys.home() });

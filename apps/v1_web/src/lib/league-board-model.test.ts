@@ -173,7 +173,7 @@ describe('buildLeagueBoard', () => {
       id: 'g1',
       state: 'ENDED',
       version: 3,
-      hasLiveRecords: false,
+      hasLiveRecords: false, hasOnlyCancelledRecords: false,
       hasOfficialResult: true,
       latestRevision: { id: 'rev1', state: 'OFFICIAL', score: { home: 2, away: 1 }, entryMethod: 'quick' },
     };

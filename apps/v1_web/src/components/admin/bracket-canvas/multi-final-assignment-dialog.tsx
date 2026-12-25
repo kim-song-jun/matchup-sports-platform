@@ -63,7 +63,7 @@ export function MultiFinalAssignmentDialog({ initialFinal, tournamentId, open, o
   const groupIds = new Set(groups.map(group => group.id));
   const slots = bracket.data?.slots.filter(slot => slot.kind === 'GROUP_RANK' && slot.groupId !== null && groupIds.has(slot.groupId)).sort((a, b) => a.position - b.position) ?? [];
   const fixtures = bracket.data?.fixtures.filter(fixture => fixture.groupId !== null && groupIds.has(fixture.groupId)).sort((a, b) => a.fixtureNumber - b.fixtureNumber) ?? [];
-  const started = fixtures.some(fixture => fixture.status !== 'scheduled' || fixture.game === null || fixture.game.state !== 'SCHEDULED' || fixture.game.hasLiveRecords || fixture.game.hasOfficialResult);
+  const started = fixtures.some(fixture => fixture.status !== 'scheduled' || fixture.game === null || fixture.game.state !== 'SCHEDULED' || fixture.game.hasLiveRecords || fixture.game.hasOnlyCancelledRecords || fixture.game.hasOfficialResult);
   const rulesConfigured = slots.length > 0 && (final?.rules.length === slots.length || final?.registrationIds?.length === slots.length);
   const ready = rulesConfigured && complete && Boolean(view?.generated) && slots.length > 0 && fixtures.length > 0 && !started && !api.view.isError && !bracket.isError;
   const teamName = (id: string) => registrations.find(row => row.id === id)?.team.name ?? '확정 명단에 없는 팀';

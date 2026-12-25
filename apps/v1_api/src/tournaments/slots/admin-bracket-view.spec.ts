@@ -27,6 +27,7 @@ describe('serializeAdminBracketSlot', () => {
 });
 
 describe('serializeAdminBracketGame', () => {
+  const NONE_LIVE = new Set<string>();
   const game = (overrides: Record<string, unknown> = {}) => ({
     id: 'game-1', state: 'SCHEDULED', version: 3, _count: { events: 0 }, currentOfficialRevision: null, resultRevisions: [], ...overrides,
   }) as never;
@@ -35,11 +36,13 @@ describe('serializeAdminBracketGame', () => {
   });
 
   it('리비전이 없으면 latestRevision 이 null 이고 이벤트가 없으면 hasLiveRecords 는 false', () => {
-    expect(serializeAdminBracketGame(game())).toEqual({ id: 'game-1', state: 'SCHEDULED', version: 3, hasLiveRecords: false, hasOfficialResult: false, latestRevision: null });
+    expect(serializeAdminBracketGame(game(), NONE_LIVE)).toEqual({ id: 'game-1', state: 'SCHEDULED', version: 3, hasLiveRecords: false, hasOnlyCancelledRecords: false, hasOfficialResult: false, latestRevision: null });
   });
 
-  it('게임 이벤트가 하나라도 있으면 hasLiveRecords (빠른 결과가 막히는 조건과 같은 기준)', () => {
-    expect(serializeAdminBracketGame(game({ _count: { events: 1 } })).hasLiveRecords).toBe(true);
+  it('살아 있는 기록이 있으면 hasLiveRecords, 되돌린 기록만 남았으면 hasOnlyCancelledRecords', () => {
+    const recorded = game({ _count: { events: 2 } });
+    expect(serializeAdminBracketGame(recorded, new Set(['game-1']))).toMatchObject({ hasLiveRecords: true, hasOnlyCancelledRecords: false });
+    expect(serializeAdminBracketGame(recorded, NONE_LIVE)).toMatchObject({ hasLiveRecords: false, hasOnlyCancelledRecords: true });
   });
 
   it.each([
@@ -50,26 +53,26 @@ describe('serializeAdminBracketGame', () => {
     const result = serializeAdminBracketGame(game({
       currentOfficialRevision: pointer === null ? null : { state: pointer },
       resultRevisions: [revision({ state: 'SUBMITTED' })],
-    }));
+    }), NONE_LIVE);
     expect(result.hasOfficialResult).toBe(expected);
     expect(result.latestRevision?.state).toBe('SUBMITTED');
   });
 
   it('입력 방식: quick 마커 / 대체한 리비전 / 콘솔 첫 초안', () => {
-    const entry = (rev: Record<string, unknown>) => serializeAdminBracketGame(game({ resultRevisions: [revision(rev)] })).latestRevision?.entryMethod;
+    const entry = (rev: Record<string, unknown>) => serializeAdminBracketGame(game({ resultRevisions: [revision(rev)] }), NONE_LIVE).latestRevision?.entryMethod;
     expect(entry({ reason: '[quick-result]' })).toBe('quick');
     expect(entry({ reason: '운영자 결과 정정', supersedesId: 'rev-0' })).toBe('correction');
     expect(entry({})).toBe('console');
   });
 
   it('승부차기 점수를 penalties 로 내고, 읽을 수 없는 score 는 null 로 둔다', () => {
-    const score = (value: unknown) => serializeAdminBracketGame(game({ resultRevisions: [revision({ state: 'DRAFT', score: value })] })).latestRevision?.score;
+    const score = (value: unknown) => serializeAdminBracketGame(game({ resultRevisions: [revision({ state: 'DRAFT', score: value })] }), NONE_LIVE).latestRevision?.score;
     expect(score({ home: 1, away: 1, penalties: { home: 4, away: 3 } })).toEqual({ home: 1, away: 1, penalties: { home: 4, away: 3 } });
     expect(score({ home: 2, away: 0 })).toEqual({ home: 2, away: 0 });
     expect(score({ garbage: true })).toBeNull();
   });
 
   it('최신 리비전(첫 원소)의 상태를 그대로 싣는다 — 무효된 결과는 VOID 로 보인다', () => {
-    expect(serializeAdminBracketGame(game({ state: 'ENDED', resultRevisions: [revision({ state: 'VOID' })] })).latestRevision).toMatchObject({ id: 'rev-1', state: 'VOID' });
+    expect(serializeAdminBracketGame(game({ state: 'ENDED', resultRevisions: [revision({ state: 'VOID' })] }), NONE_LIVE).latestRevision).toMatchObject({ id: 'rev-1', state: 'VOID' });
   });
 });

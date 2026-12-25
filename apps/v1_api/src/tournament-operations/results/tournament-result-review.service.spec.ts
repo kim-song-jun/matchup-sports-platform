@@ -117,8 +117,8 @@ type HarnessOptions = {
   /** The home side's team was swapped: the old team's lineup is invalidated but its participant row remains. */
   readonly homeTeamSwapped?: boolean;
   /**
-   * 이 경기의 `v1_game_events` 행 수. 기본은 하네스가 실제로 돌려주는 GOAL 이벤트 수(1, `awayGoalEvent` 면 2)와
-   * 같다. `0` 이면 어드민 빠른 입력처럼 득점 기록이 전혀 없는 경기다.
+   * `0` 이면 어드민 빠른 입력처럼 득점 기록이 전혀 없는 경기다. 아니면 하네스의 GOAL 이벤트
+   * (1개, `awayGoalEvent` 면 2개)를 돌려준다.
    */
   readonly eventCount?: number;
   /** Use the canonical TEAM_MATCH source and Details bracket metadata. */
@@ -303,10 +303,10 @@ function createHarness(options: HarnessOptions = {}): Harness {
         ].filter((row) => !(args.where.lineupId?.notIn ?? []).includes(row.lineupId)),
     },
     v1GameEvent: {
-      count: async () => options.eventCount ?? (options.awayGoalEvent === true ? 2 : 1),
-      findMany: async () => [
+      findMany: async () => options.eventCount === 0 ? [] : [
         {
           id: 'event-goal-1',
+          gameId: ids.game,
           type: V1GameEventType.GOAL,
           sideId: ids.homeSide,
           participantId: goalHasScorer ? ids.homePlayer : null,
@@ -320,6 +320,7 @@ function createHarness(options: HarnessOptions = {}): Harness {
           ? [
               {
                 id: 'event-goal-2',
+                gameId: ids.game,
                 type: V1GameEventType.GOAL,
                 sideId: ids.awaySide,
                 participantId: goalHasScorer ? ids.awayPlayer : null,

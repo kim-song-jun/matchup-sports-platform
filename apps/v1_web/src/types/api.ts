@@ -5235,6 +5235,8 @@ export type V1AdminBracketFixtureGame = {
   state: 'SCHEDULED' | 'LIVE' | 'PAUSED' | 'ENDED' | 'CANCELLED';
   version: number;
   hasLiveRecords: boolean;
+  /** 「경기 시작 취소」로 되돌린 기록만 남았다 — 서버는 점수 입력·홈↔원정은 받고, 다른 팀을 넣는 교환 등은 막는다. */
+  hasOnlyCancelledRecords: boolean;
   hasOfficialResult: boolean;
   latestRevision: V1AdminBracketRevisionSummary | null;
 };

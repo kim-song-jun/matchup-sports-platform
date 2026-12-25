@@ -17,7 +17,7 @@ const groups = [
   makeGroup({ id: 'g-final-b', name: '하위 결승', phase: 'final' }),
   makeGroup({ id: 'g-third', name: '3·4위전', phase: 'third_place' }),
 ];
-const game = { id: 'game', state: 'SCHEDULED', version: 1, hasLiveRecords: false, hasOfficialResult: false, latestRevision: null } as const;
+const game = { id: 'game', state: 'SCHEDULED', version: 1, hasLiveRecords: false, hasOnlyCancelledRecords: false, hasOfficialResult: false, latestRevision: null } as const;
 const fx = (id: string, groupId: string, fixtureNumber: number, bracketSources: V1BracketSource[] = []) =>
   makeFixture({ id, groupId, fixtureNumber, bracketSources, game });
 

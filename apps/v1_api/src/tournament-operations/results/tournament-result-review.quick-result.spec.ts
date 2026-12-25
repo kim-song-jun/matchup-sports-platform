@@ -41,7 +41,7 @@ type HarnessOptions = {
   readonly revisions?: readonly StoredRevision[];
   readonly pointerId?: string | null;
   readonly teamMatchStatus?: string;
-  readonly eventCount?: number;
+  readonly events?: ReadonlyArray<{ id: string; gameId: string; type: string; reversesEventId: string | null }>;
   readonly sideTeamIds?: readonly [string | null, string | null];
   /** 참가자 행. 기본은 홈의 옛 명단(리비전 1) + 새 명단(리비전 2) + 무효화된 더 새 명단(리비전 3) + 원정 명단이다. */
   readonly participants?: ReadonlyArray<{ id: string; sideId: string; lineupId: string; position: string | null }>;
@@ -149,7 +149,7 @@ function createHarness(options: HarnessOptions = {}) {
         ].filter((row) => args.where.invalidatedAt !== null || row.invalidatedAt === null),
     },
     v1GameParticipant: { findMany: async () => options.participants ?? defaultParticipants },
-    v1GameEvent: { count: async () => options.eventCount ?? 0 },
+    v1GameEvent: { findMany: async () => options.events ?? [] },
     v1OutboxEvent: {
       count: async () => options.pendingResync ?? 0,
       create: async (args: { data: Record<string, unknown> }) => {
@@ -402,8 +402,11 @@ describe('quickResult — 입장 조건 거부(거부된 요청은 아무 행도
     await reject({ teamMatchStatus: 'cancelled' }, 409, 'QUICK_RESULT_FIXTURE_CANCELLED');
   });
 
-  it('득점 기록이 하나라도 있으면 QUICK_RESULT_HAS_LIVE_RECORDS', async () => {
-    await reject({ eventCount: 1 }, 409, 'QUICK_RESULT_HAS_LIVE_RECORDS');
+  it('취소 안 된 득점 기록이 하나라도 있으면 QUICK_RESULT_HAS_LIVE_RECORDS', async () => {
+    const cancelled = { id: 'goal-1', gameId: ids.game, type: 'GOAL', reversesEventId: null };
+    const undo = { id: 'undo-1', gameId: ids.game, type: 'CORRECTION', reversesEventId: 'goal-1' };
+    const alive = { id: 'goal-2', gameId: ids.game, type: 'GOAL', reversesEventId: null };
+    await reject({ events: [cancelled, undo, alive] }, 409, 'QUICK_RESULT_HAS_LIVE_RECORDS');
   });
 
   it('한쪽 팀이라도 미정이면 QUICK_RESULT_TEAMS_REQUIRED', async () => {

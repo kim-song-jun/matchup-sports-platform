@@ -28,6 +28,9 @@ export function LeagueFixtureSwapControls({
   layout,
 }: LeagueFixtureSwapControlsProps) {
   const first = eligible.find((row) => row.teamMatchId === firstId);
+  // 경기 시작을 취소한 경기는 홈·원정만 바꿀 수 있다 — 다른 경기와의 팀 교환은 서버가 막는다.
+  const sidesOnly = first?.game?.hasOnlyCancelledRecords === true;
+  const partners = sidesOnly ? [] : eligible.filter((row) => row !== first && !row.game?.hasOnlyCancelledRecords);
   return (
     <>
       <p className="mb-3 text-[length:var(--font-size-body-sm)]">전체 일정에서 시작 전이고 결과가 없는 경기를 골라 주세요.</p>
@@ -42,19 +45,24 @@ export function LeagueFixtureSwapControls({
         <select
           aria-label="팀 조합을 맞바꿀 경기"
           className="tm-input min-w-0"
-          disabled={!first || busy}
+          disabled={!first || busy || sidesOnly}
           value=""
           onChange={(event) => {
-            const other = eligible.find((row) => row.teamMatchId === event.target.value);
+            const other = partners.find((row) => row.teamMatchId === event.target.value);
             if (other) onSwapWith(other);
           }}
         >
           <option value="">팀 조합을 맞바꿀 경기 선택</option>
-          {eligible.filter((row) => row !== first).map((row) => (
+          {partners.map((row) => (
             <option key={row.teamMatchId} value={row.teamMatchId}>{row.title} · {describeFixture(row)}</option>
           ))}
         </select>
       </div>
+      {sidesOnly ? (
+        <p role="status" className="mt-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+          시작을 취소한 경기라 홈·원정만 바꿀 수 있어요.
+        </p>
+      ) : null}
     </>
   );
 }

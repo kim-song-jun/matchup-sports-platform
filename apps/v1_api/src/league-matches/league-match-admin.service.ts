@@ -118,6 +118,8 @@ import { LeagueStateValue } from './league-state';
 import { LEAGUE_LIST_STATUS_FILTERS, leagueListStatusKey, type LeagueListStatusFilter } from './league-list-status';
 import { isRegistrationWindowOpen } from '../tournaments/registration-window';
 import { competitionTeamTargets, enqueueRosterResync } from '../games/roster/roster-resync-events';
+import { loadLiveRecordGameIdsOf } from '../games/core/live-game-records';
+import { swapGameSidesInTx } from '../games/roster/swap-game-sides';
 import { adminBracketSlotInclude, serializeAdminBracketGame, serializeAdminBracketSlot } from '../tournaments/slots/admin-bracket-view';
 
 // 그룹 B 감사 결함 1: 팀 제외로 인한 대진 취소는 운영자 개별 사유가 아니라 시스템이
@@ -565,6 +567,7 @@ export class LeagueMatchAdminService {
     ]);
     const { fixtures, facts, recentVenues } = fixtureBundle;
     const factByGameId = new Map(facts.map((fact) => [fact.gameId, fact]));
+    const liveRecordGameIds = await loadLiveRecordGameIdsOf(this.prisma, fixtures.map((fixture) => fixture.game));
     return {
       leagueId: league.id,
       title: league.title,
@@ -626,7 +629,7 @@ export class LeagueMatchAdminService {
           awayTeamId: fixture.approvedApplicantTeamId,
           homeSlotId: fixture.homeSlotId,
           awaySlotId: fixture.awaySlotId,
-          game: fixture.game === null ? null : serializeAdminBracketGame(fixture.game),
+          game: fixture.game === null ? null : serializeAdminBracketGame(fixture.game, liveRecordGameIds),
           startAt: fixture.startAt,
           placeName: fixture.field?.name ?? fixture.placeName,
           fieldId: fixture.fieldId,
@@ -2070,12 +2073,13 @@ export class LeagueMatchAdminService {
         select: {
           id: true, leagueId: true, status: true, hostTeamId: true, approvedApplicantTeamId: true,
           homeSlotId: true, awaySlotId: true,
-          game: { select: { state: true, currentOfficialRevisionId: true, resultRevisions: { take: 1, select: { id: true } } } },
+          game: { select: { state: true, currentOfficialRevisionId: true, resultRevisions: { take: 1, select: { id: true } }, _count: { select: { events: true } } } },
         },
       });
       if (rows.length !== 2 || rows.some(row => row.status !== 'matched' || row.game?.state !== 'SCHEDULED' ||
-        row.game.currentOfficialRevisionId || row.game.resultRevisions.length)) {
-        throw new ConflictException({ code: 'FIXTURE_NOT_SWAPPABLE', message: '같은 리그에서 시작 전이고 결과가 없는 두 경기만 교환할 수 있어요.' });
+        row.game.currentOfficialRevisionId || row.game.resultRevisions.length || row.game._count.events)) {
+        // 「경기 시작 취소」로 되돌린 기록도 막는다 — 팀이 경기를 옮기면 남은 이력이 다른 팀의 것이 된다.
+        throw new ConflictException({ code: 'FIXTURE_NOT_SWAPPABLE', message: '같은 리그에서 시작 전이고 결과·기록이 없는 두 경기만 교환할 수 있어요.' });
       }
       for (const [index, row] of rows.entries()) {
         const other = rows[1 - index];
@@ -2184,7 +2188,7 @@ export class LeagueMatchAdminService {
         });
       }
 
-      await this.swapGameSidesInTx(tx, game.id);
+      await swapGameSidesInTx(tx, game.id);
 
       // 승인 신청서는 원정(`approvedApplicantTeamId`)에 연결된다 — 이전 원정을 철회하고 새 원정을 승인 상태로 맞춘다.
       if (teamMatch.approvedApplicantTeamId !== null) {
@@ -2242,101 +2246,6 @@ export class LeagueMatchAdminService {
         awaySlotId: nextAwaySlotId,
       };
     }, { timeout: 45_000, maxWait: 5_000 });
-  }
-
-  /**
-   * `v1_game_sides` 는 `(game_id, side_key)` 가 non-deferrable 유니크 인덱스라 `side_key` 를 직접 맞바꾸면
-   * 23505 가 난다. 두 사이드 행의 `teamId`·표시명과 `sideId` 에 매달린 라인업·참가자·조정·GK·전술보드를 함께 맞바꾼다.
-   */
-  private async swapGameSidesInTx(tx: Prisma.TransactionClient, gameId: string): Promise<void> {
-    const sides = await tx.v1GameSide.findMany({
-      where: { gameId },
-      select: { id: true, sideKey: true, teamId: true, displayNameSnapshot: true },
-    });
-    const homeSide = sides.find((side) => side.sideKey === V1GameSideKey.HOME);
-    const awaySide = sides.find((side) => side.sideKey === V1GameSideKey.AWAY);
-    if (homeSide === undefined || awaySide === undefined) {
-      throw new ConflictException({ code: 'TOURNAMENT_MATCH_GAME_SIDE_MISSING', message: '경기의 게임 사이드를 찾을 수 없어요.' });
-    }
-
-    const prevHomeTeamId = homeSide.teamId;
-    const prevAwayTeamId = awaySide.teamId;
-    const nextHomeDisplay = prevAwayTeamId === null ? '홈 팀 미정' : awaySide.displayNameSnapshot;
-    const nextAwayDisplay = prevHomeTeamId === null ? '어웨이 팀 미정' : homeSide.displayNameSnapshot;
-
-    await tx.v1GameSide.update({
-      where: { id: homeSide.id },
-      data: { teamId: prevAwayTeamId, displayNameSnapshot: nextHomeDisplay },
-    });
-    await tx.v1GameSide.update({
-      where: { id: awaySide.id },
-      data: { teamId: prevHomeTeamId, displayNameSnapshot: nextAwayDisplay },
-    });
-
-    const tempSideId = `swap:${randomUUID()}`;
-    await tx.v1GameLineup.updateMany({ where: { gameId, sideId: homeSide.id }, data: { sideId: tempSideId } });
-    await tx.v1GameLineup.updateMany({ where: { gameId, sideId: awaySide.id }, data: { sideId: homeSide.id } });
-    await tx.v1GameLineup.updateMany({ where: { gameId, sideId: tempSideId }, data: { sideId: awaySide.id } });
-
-    await tx.v1GameParticipant.updateMany({ where: { gameId, sideId: homeSide.id }, data: { sideId: tempSideId } });
-    await tx.v1GameParticipant.updateMany({ where: { gameId, sideId: awaySide.id }, data: { sideId: homeSide.id } });
-    await tx.v1GameParticipant.updateMany({ where: { gameId, sideId: tempSideId }, data: { sideId: awaySide.id } });
-
-    const adjustments = await tx.v1GameRosterAdjustment.findMany({
-      where: { gameId, sideId: { in: [homeSide.id, awaySide.id] } },
-      select: { id: true, sideId: true },
-    });
-    for (const adjustment of adjustments) {
-      await tx.v1GameRosterAdjustment.update({
-        where: { id: adjustment.id },
-        data: { sideId: adjustment.sideId === homeSide.id ? awaySide.id : homeSide.id },
-      });
-    }
-
-    const roles = await tx.v1GameRosterRole.findMany({
-      where: { gameId, sideId: { in: [homeSide.id, awaySide.id] } },
-      select: { sideId: true, teamId: true, userId: true },
-    });
-    for (const role of roles) {
-      await tx.v1GameRosterRole.update({
-        where: { gameId_sideId_teamId_userId: { gameId, sideId: role.sideId, teamId: role.teamId, userId: role.userId } },
-        data: { sideId: role.sideId === homeSide.id ? awaySide.id : homeSide.id },
-      });
-    }
-
-    const boards = await tx.v1TeamTacticsBoard.findMany({
-      where: { gameId, sideId: { in: [homeSide.id, awaySide.id] } },
-      select: { id: true, sideId: true, teamId: true, formation: true, updatedByUserId: true },
-    });
-    if (boards.length === 1) {
-      const board = boards[0];
-      await tx.v1TeamTacticsBoard.update({
-        where: { id: board.id },
-        data: { sideId: board.sideId === homeSide.id ? awaySide.id : homeSide.id },
-      });
-    } else if (boards.length === 2) {
-      const [first, second] = boards;
-      const [firstEntries, secondEntries] = await Promise.all([
-        tx.v1TeamTacticsBoardEntry.findMany({ where: { boardId: first.id }, select: { id: true } }),
-        tx.v1TeamTacticsBoardEntry.findMany({ where: { boardId: second.id }, select: { id: true } }),
-      ]);
-      await tx.v1TeamTacticsBoard.update({
-        where: { id: first.id },
-        data: { teamId: second.teamId, formation: second.formation, updatedByUserId: second.updatedByUserId, version: { increment: 1 } },
-      });
-      await tx.v1TeamTacticsBoard.update({
-        where: { id: second.id },
-        data: { teamId: first.teamId, formation: first.formation, updatedByUserId: first.updatedByUserId, version: { increment: 1 } },
-      });
-      if (firstEntries.length > 0) {
-        await tx.v1TeamTacticsBoardEntry.updateMany({ where: { id: { in: firstEntries.map((entry) => entry.id) } }, data: { boardId: second.id } });
-      }
-      if (secondEntries.length > 0) {
-        await tx.v1TeamTacticsBoardEntry.updateMany({ where: { id: { in: secondEntries.map((entry) => entry.id) } }, data: { boardId: first.id } });
-      }
-    }
-
-    await tx.v1Game.update({ where: { id: gameId }, data: { version: { increment: 1 } } });
   }
 
   /**

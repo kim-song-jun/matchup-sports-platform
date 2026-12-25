@@ -26,7 +26,7 @@ export function ByeSideControl(props: Props) {
 function ConnectedByeSideControl({ tournamentId, fixture, slot, fixtures, slots, canWrite, showToast, onSaved }: Props & { slot: V1AdminBracketSlot }) {
   const mutation = useV1SetByeSide(tournamentId);
   const current = fixture.homeSlotId === slot.id ? 'HOME' : 'AWAY';
-  const locked = isFixtureLocked(fixture) || fixture.game?.hasLiveRecords ||
+  const locked = isFixtureLocked(fixture) || fixture.game?.hasLiveRecords || fixture.game?.hasOnlyCancelledRecords ||
     (fixture.game?.latestRevision != null && fixture.game.latestRevision.state !== 'VOID');
   const destinations = (fixtures ?? []).filter(row => (row.id !== fixture.id || fixture.bracketSources?.length !== 1) && row.groupId === fixture.groupId && !isFixtureLocked(row))
     .flatMap(row => (['HOME', 'AWAY'] as const).flatMap(side => {

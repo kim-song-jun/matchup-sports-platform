@@ -30,7 +30,7 @@ export const tournamentTeamMatchBracketInclude = {
         select: {
           id: true,
           version: true,
-          // Counts all game events; drives the "live records exist" flag without joining event rows.
+          // 취소분까지 센다. 살아 있는지는 `loadLiveRecordGameIds` 가 가른다 — 여기에 `events` 를 실으면 hydrate 가 건너뛴다.
           _count: { select: { events: true } },
           resultRevisions: {
             orderBy: { revision: 'desc' },
@@ -55,7 +55,7 @@ export type TournamentTeamMatchBracketRow = Prisma.V1TournamentMatchDetailsGetPa
   include: typeof tournamentTeamMatchBracketInclude;
 }>;
 
-export function serializeTournamentTeamMatchBracket(row: TournamentTeamMatchBracketRow) {
+export function serializeTournamentTeamMatchBracket(row: TournamentTeamMatchBracketRow, liveRecordGameIds: ReadonlySet<string>) {
   const match = row.teamMatch;
   const state = match.game?.state;
   const status: PublicFixtureStatus = match.status === 'cancelled' || state === 'CANCELLED'
@@ -90,6 +90,6 @@ export function serializeTournamentTeamMatchBracket(row: TournamentTeamMatchBrac
     updatedAt: new Date(Math.max(row.updatedAt.getTime(), match.updatedAt.getTime())).toISOString(),
     homeTeamName: row.homeRegistration?.team.name ?? 'TBD',
     awayTeamName: row.awayRegistration?.team.name ?? 'TBD',
-    game: match.game === null ? null : serializeAdminBracketGame(match.game),
+    game: match.game === null ? null : serializeAdminBracketGame(match.game, liveRecordGameIds),
   };
 }

@@ -13,7 +13,7 @@ import type { V1AdminBracketFixture, V1AdminBracketGroup } from '@/types/api';
 type Fixture = V1AdminBracketFixture;
 
 function available(f: Fixture) {
-  return f.game?.state === 'SCHEDULED' && !f.game.latestRevision && !f.game.hasLiveRecords && !f.game.hasOfficialResult && !f.result &&
+  return f.game?.state === 'SCHEDULED' && !f.game.latestRevision && !f.game.hasLiveRecords && !f.game.hasOnlyCancelledRecords && !f.game.hasOfficialResult && !f.result &&
     !['completed', 'archived', 'cancelled'].includes(f.status);
 }
 

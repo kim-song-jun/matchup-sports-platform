@@ -148,6 +148,7 @@ import { changeEventPlayer } from './event-player-change';
 import { assertCardTeamFoulPayload, changeCardTeamFoul } from './event-team-foul-change';
 import { appendEventTimeCorrection, syncRevisionEventTimes } from './event-time-correction';
 import { assertCardBeforeSendOff } from './card-after-send-off';
+import { liveGameEvents } from './core/live-game-records';
 import { withSendOff } from './core/second-yellow';
 import type {
   CreateGameResultRevisionDto,
@@ -2016,8 +2017,7 @@ export class GamesService {
         !(await this.resolveTeamMatchCompetitionContext(tx, game.teamMatchId))) throw this.forbidden();
     const events = await tx.v1GameEvent.findMany({ where: { gameId }, orderBy: { sequence: 'asc' },
       select: { id: true, type: true, payload: true, reversesEventId: true, period: true, clockMs: true, sideId: true, participantId: true } });
-    const reversed = new Set(events.map(event => event.reversesEventId));
-    const active = events.filter(event => event.type !== 'CORRECTION' && event.type !== 'TIME_CORRECTION' && !reversed.has(event.id));
+    const active = liveGameEvents(events);
     if (active.length) await tx.v1GameEvent.createMany({ data: active.map((event, index) => ({
       gameId, sequence: game.lastSequence + index + 1, clientEventId: randomUUID(), payloadHash: context.payloadHash,
       type: V1GameEventType.CORRECTION, sideId: event.sideId, participantId: event.participantId, period: event.period,

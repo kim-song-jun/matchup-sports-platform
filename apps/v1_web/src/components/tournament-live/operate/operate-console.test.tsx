@@ -179,7 +179,7 @@ describe('findCachedGameIdForFixture', () => {
             id: 'g-from-bracket',
             state: 'SCHEDULED',
             version: 1,
-            hasLiveRecords: false,
+            hasLiveRecords: false, hasOnlyCancelledRecords: false,
             hasOfficialResult: false,
             latestRevision: null,
           },

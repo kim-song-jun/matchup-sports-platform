@@ -26,7 +26,7 @@ describe('대진표 엑셀', () => {
 });
 
 it('선행 경기 승자를 배정하고 순환 연결을 차단한다', () => {
-  const game = { id: 'game', state: 'SCHEDULED' as const, version: 1, hasLiveRecords: false, hasOfficialResult: false, latestRevision: null };
+  const game = { id: 'game', state: 'SCHEDULED' as const, version: 1, hasLiveRecords: false, hasOnlyCancelledRecords: false, hasOfficialResult: false, latestRevision: null };
   const b = makeBracket({ fixtures: [{ ...fixture, game }, { ...fixture, id: 'final', fixtureNumber: 2, game: { ...game, id: 'final-game' } }] });
   const book = createBracketWorkbook('cup', b, []);
   const rules = book.getWorksheet('진출 규칙')!;

@@ -5,6 +5,7 @@ import request = require('supertest');
 import { canonicalGameCommandPayloadHash, GamesService } from '../../src/games/games.service';
 import type { GameCommandContext, GameSourceCreationInput } from '../../src/games/games.types';
 import { PrismaService } from '../../src/prisma/prisma.service';
+import { TournamentBracketService } from '../../src/tournaments/tournament-bracket.service';
 import { ManagedTermsRuntimeService } from '../../src/terms/managed-terms-runtime.service';
 import { TournamentResultReviewService } from '../../src/tournament-operations/results/tournament-result-review.service';
 import { seedLeagueOnTournamentAxis } from '../fixtures/league-on-tournament-axis.fixture';
@@ -747,6 +748,42 @@ describe('빠른 결과 — 입장 조건 거부(대회)', () => {
     expect(response.status).toBe(409);
     expect(response.body.code).toBe('QUICK_RESULT_HAS_LIVE_RECORDS');
     expect(await revisionCount(gameId)).toBe(0);
+  });
+
+  it('시작 → 골 → 시작 취소한 경기는 홈·원정을 바꾸면 남은 기록이 팀을 따라가고, 점수를 바로 확정해도 취소한 골이 섞이지 않는다', async () => {
+    const bracket = await createBracket();
+    const { gameId, teamMatchId } = bracket.semi1;
+    const user = authUser(users.ops);
+    const lease = await games.requestTakeover(user, gameId, { clientInstanceId: randomUUID(), lastSequence: 0 });
+    const command = async (name: 'start' | 'revert-start', payload: Record<string, unknown> = {}) => {
+      const clientCommandId = randomUUID();
+      return games.executeCommand(user, gameId, name, clientCommandId, { expectedVersion: await gameVersion(gameId),
+        clientCommandId, takeoverToken: lease.takeoverToken, occurredAt: new Date().toISOString(), payload });
+    };
+    await command('start');
+    const side = await prisma.v1GameSide.findFirstOrThrow({ where: { gameId, sideKey: V1GameSideKey.HOME } });
+    const clientEventId = randomUUID();
+    await games.appendEvent(user, gameId, clientEventId, { expectedVersion: await gameVersion(gameId),
+      clientEventId, takeoverToken: lease.takeoverToken, type: 'GOAL' as never, sideId: side.id,
+      period: 1, clockMs: 100, occurredAt: new Date().toISOString(), payload: { anonymous: true } });
+    await command('revert-start', { confirmation: '취소한다' });
+
+    await app.get(TournamentBracketService).swapFixtureSides(user, teamMatchId);
+    const movedSide = await prisma.v1GameSide.findFirstOrThrow({ where: { gameId, teamId: side.teamId } });
+    expect(movedSide.sideKey).toBe(V1GameSideKey.AWAY);
+    const events = await prisma.v1GameEvent.findMany({ where: { gameId } });
+    expect(events).toHaveLength(2);
+    expect(events.map((event) => event.sideId)).toEqual([movedSide.id, movedSide.id]);
+
+    const response = await quickResult(gameId, users.ops, { home: 0, away: 2 });
+
+    expect(response.status).toBe(201);
+    const revision = await prisma.v1GameResultRevision.findUniqueOrThrow({
+      where: { id: response.body.data.revisionId as string },
+    });
+    expect(revision).toMatchObject({ state: 'OFFICIAL', score: { home: 0, away: 2 }, goalEvents: [] });
+    const participants = await prisma.v1GameResultParticipant.findMany({ where: { resultRevisionId: revision.id } });
+    expect(participants.map((participant) => participant.goals)).toEqual([0, 0]);
   });
 
   it('팀이 정해지지 않은 결승은 QUICK_RESULT_TEAMS_REQUIRED', async () => {

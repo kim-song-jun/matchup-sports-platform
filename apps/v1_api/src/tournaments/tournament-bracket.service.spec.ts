@@ -315,12 +315,13 @@ describe('TournamentBracketService', () => {
     v1IdempotencyRecord: { findFirst: jest.Mock; findMany: jest.Mock; create: jest.Mock; upsert: jest.Mock };
     v1Game: { update: jest.Mock; findMany: jest.Mock };
     v1GameVisibilityPolicy: { update: jest.Mock };
-    v1GameParticipant: { findMany: jest.Mock };
-    v1GameEvent: { findMany: jest.Mock };
+    v1GameParticipant: { findMany: jest.Mock; updateMany: jest.Mock };
+    v1GameEvent: { findMany: jest.Mock; updateMany: jest.Mock };
     v1GameLineup: { findFirst: jest.Mock; updateMany: jest.Mock; create: jest.Mock };
-    v1GameSide: { update: jest.Mock };
-    v1GameRosterAdjustment: { updateMany: jest.Mock };
-    v1TeamTacticsBoard: { deleteMany: jest.Mock };
+    v1GameSide: { findMany: jest.Mock; update: jest.Mock };
+    v1GameRosterAdjustment: { findMany: jest.Mock; updateMany: jest.Mock };
+    v1GameRosterRole: { findMany: jest.Mock };
+    v1TeamTacticsBoard: { findMany: jest.Mock; deleteMany: jest.Mock };
     v1TournamentPlayer: { findMany: jest.Mock };
     v1TournamentStanding: { deleteMany: jest.Mock; createMany: jest.Mock; upsert: jest.Mock; findMany: jest.Mock; count: jest.Mock };
     v1User: { findMany: jest.Mock };
@@ -386,17 +387,18 @@ describe('TournamentBracketService', () => {
       v1GameResultRevision: { findUnique: jest.fn().mockResolvedValue({ state: 'VOID' }), findFirst: jest.fn().mockResolvedValue(null) },
       v1IdempotencyRecord: { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]), create: jest.fn().mockResolvedValue({}), upsert: jest.fn().mockResolvedValue({}) },
       v1GameVisibilityPolicy: { update: jest.fn().mockResolvedValue({}) },
-      v1GameParticipant: { findMany: jest.fn().mockResolvedValue([]) },
-      v1GameEvent: { findMany: jest.fn().mockResolvedValue([]) },
+      v1GameParticipant: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      v1GameEvent: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       v1Game: { update: jest.fn().mockResolvedValue({}), findMany: jest.fn().mockResolvedValue([]) },
       v1GameLineup: {
         findFirst: jest.fn().mockResolvedValue(null),
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
         create: jest.fn().mockResolvedValue({}),
       },
-      v1GameSide: { update: jest.fn().mockResolvedValue({}) },
-      v1GameRosterAdjustment: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
-      v1TeamTacticsBoard: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      v1GameSide: { findMany: jest.fn().mockResolvedValue([]), update: jest.fn().mockResolvedValue({}) },
+      v1GameRosterAdjustment: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      v1GameRosterRole: { findMany: jest.fn().mockResolvedValue([]) },
+      v1TeamTacticsBoard: { findMany: jest.fn().mockResolvedValue([]), deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       v1TournamentPlayer: { findMany: jest.fn().mockResolvedValue([]) },
       v1TournamentStanding: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn().mockResolvedValue({ count: 0 }), upsert: jest.fn(), findMany: jest.fn(), count: jest.fn().mockResolvedValue(0) },
       v1User: { findMany: jest.fn().mockResolvedValue([]) },
@@ -599,6 +601,7 @@ describe('TournamentBracketService', () => {
         },
       },
     });
+    prisma.v1GameSide.findMany.mockResolvedValue(row.teamMatch.game.sides);
     prisma.v1TournamentMatchDetails.findFirst.mockResolvedValueOnce(row);
     prisma.v1TournamentMatchAdvancementEdge.findMany.mockResolvedValueOnce([
       { id: 'edge-in', tournamentId: 'tournament-1', sourceTeamMatchId: 'src-1', sourceOutcome: 'WINNER', targetTeamMatchId: 'fixture-1', targetSide: 'HOME' },
@@ -625,6 +628,10 @@ describe('TournamentBracketService', () => {
       where: { id: 'side-away' },
       data: { teamId: 'team-home', displayNameSnapshot: '서울 FC' },
     });
+    // 「경기 시작 취소」로 남은 기록도 팀을 따라 옮긴다 — 임시 키를 거쳐 홈 ↔ 원정.
+    const eventMoves = prisma.v1GameEvent.updateMany.mock.calls.map(([args]) => [args.where.sideId, args.data.sideId]);
+    const tempSideId = eventMoves[0][1];
+    expect(eventMoves).toEqual([['side-home', tempSideId], ['side-away', 'side-home'], [tempSideId, 'side-away']]);
     expect(res).toMatchObject({ homeRegistrationId: 'reg-away', awayRegistrationId: 'reg-home', homeSlotId: 'slot-away', awaySlotId: 'slot-home' });
 
     // 진행 중(LIVE) 경기는 FIXTURE_ALREADY_STARTED 로 차단
@@ -2659,8 +2666,9 @@ describe('TournamentBracketService', () => {
         where: { gameId: { in: ['game-snap', 'game-leg'] } },
       }),
     );
-    expect(prisma.v1GameEvent.findMany).toHaveBeenCalledTimes(1);
-    expect(prisma.v1GameEvent.findMany).toHaveBeenCalledWith(
+    // 골 복원용 1번 + 기록 있는 경기의 살아 있는 기록 판정 1번.
+    expect(prisma.v1GameEvent.findMany).toHaveBeenCalledTimes(2);
+    expect(prisma.v1GameEvent.findMany).toHaveBeenNthCalledWith(1,
       expect.objectContaining({
         where: expect.objectContaining({ gameId: { in: ['game-leg'] } }),
       }),
@@ -4133,6 +4141,7 @@ describe('TournamentBracketService', () => {
           },
         },
       }]);
+      prisma.v1GameEvent.findMany.mockResolvedValue([{ id: 'goal', gameId: 'game-1', type: 'GOAL', reversesEventId: null }]);
 
       const result = await service.getBracket(ownerUser, 'tournament-1');
 

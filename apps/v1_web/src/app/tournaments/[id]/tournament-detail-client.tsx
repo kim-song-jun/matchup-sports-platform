@@ -781,6 +781,9 @@ export function TournamentDetailView({
   const reservedTeamCount = capacity.reservedCount;
   // kind에 따라 리그 maxTeams와 대회 teamCount를 고르며, 무제한 리그에 거울 정원을 노출하지 않아요.
   const isLeagueMirror = tournament.kind === 'regular_league';
+  /* 단계형 대회(stagePlan)는 순위가 단계·편성마다 따로라 통합 순위표가 없다 — 진행 방식이 league 여도 순위·일정은
+     대진표 화면이 보여준다. */
+  const showsLeagueSections = isLeagueCompetition(tournament) && !tournament.stagePlan;
   const today = useKstToday();
   const isEntryLive = isTournamentEntryLive(tournament, today);
   const showsCapacity = teamCapacity !== null;
@@ -1126,7 +1129,7 @@ export function TournamentDetailView({
         </Card>
       </section>
 
-      {isOpen && !isLeagueCompetition(tournament) && tournament.fixtures.length > 0 ? (
+      {isOpen && !showsLeagueSections && tournament.fixtures.length > 0 ? (
         <Link href={`/tournaments/${tournament.id}/bracket`} className="tm-text-label tm-pressable" {...gaClick('detail_bracket')}>
           대진표 보기
         </Link>
@@ -1178,13 +1181,13 @@ export function TournamentDetailView({
         tournamentId={tournament.id}
         status={tournament.status}
         fixtures={tournament.fixtures}
-        showFixtureResults={isLeagueCompetition(tournament)}
+        showFixtureResults={showsLeagueSections}
         hasAnnouncements={hasAnnouncements}
         sponsorCount={tournament.sponsors.length}
         announcements={allAnnouncements}
       />
 
-      {isLeagueCompetition(tournament) && (
+      {showsLeagueSections && (
         <div id="tournament-results">
           <LeagueSections tournament={tournament} />
         </div>

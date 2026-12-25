@@ -78,6 +78,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
   const teamMatches = useV1TeamMatches({ status: 'recruiting', kind: 'friendly', sort: 'recommended', limit: 1 });
   const featuredTeamMatchItem = teamMatches.data?.items[0];
   const featuredTeamMatch = featuredTeamMatchItem
+    && featuredTeamMatchItem.startsAt !== null
     && Date.parse(featuredTeamMatchItem.startsAt) > now
     && (!featuredTeamMatchItem.deadlineAt || Date.parse(featuredTeamMatchItem.deadlineAt) > now)
     ? toFeaturedTeamMatch(featuredTeamMatchItem) : null;

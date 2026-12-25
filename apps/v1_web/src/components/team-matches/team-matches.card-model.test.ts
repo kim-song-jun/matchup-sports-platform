@@ -223,8 +223,8 @@ describe('friendly match live card', () => {
 describe('summarizeTeamMatches — 목록 상단 요약', () => {
   // 2026-10-01 14:00 KST
   const NOW = new Date('2026-10-01T05:00:00.000Z');
-  const item = (startsAt: string, status: V1TeamMatchApiStatus = 'recruiting') =>
-    ({ id: startsAt + status, startsAt, status, deadlineAt: null }) as unknown as V1TeamMatch;
+  const item = (startsAt: string | null, status: V1TeamMatchApiStatus = 'recruiting') =>
+    ({ id: `${startsAt}${status}`, startsAt, status, deadlineAt: null }) as unknown as V1TeamMatch;
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -242,6 +242,12 @@ describe('summarizeTeamMatches — 목록 상단 요약', () => {
 
     expect(summary.count).toBe(4);
     expect(summary.today).toBe(2);
+  });
+
+  it('시간을 정하지 않은 경기는 전체에는 들어가고 오늘에는 안 들어간다', () => {
+    const summary = summarizeTeamMatches([item(null, 'matched'), item('2026-10-01T10:00:00.000Z', 'matched')]);
+
+    expect(summary).toMatchObject({ count: 2, today: 1 });
   });
 
   it('KST 자정 경계 — 14:59:59Z(23:59:59 KST)는 오늘, 15:00:00Z(익일 00:00 KST)는 내일이다', () => {

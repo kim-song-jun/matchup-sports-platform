@@ -56,7 +56,7 @@ export function toTeamMatch(match: V1TeamMatch, fallback: TeamMatchModel): TeamM
     region: match.region?.name ?? match.regionName ?? '지역 미정',
     date: formatDate(match.startsAt),
     time: formatTime(match.startsAt),
-    startsAt: match.startsAt ?? null,
+    startsAt: match.startsAt,
     listGroup: match.listGroup,
     listPreferredRegion: match.listPreferredRegion,
     endTime: match.endsAt ? formatTime(match.endsAt) : undefined,
@@ -235,6 +235,7 @@ export function summarizeTeamMatches(items: V1TeamMatch[]): TeamMatchListViewMod
   return {
     count: items.length,
     today: items.filter((item) => {
+      if (item.startsAt === null) return false;
       const startsAt = new Date(item.startsAt);
       return !Number.isNaN(startsAt.getTime()) && toKstDateString(startsAt) === today;
     }).length,

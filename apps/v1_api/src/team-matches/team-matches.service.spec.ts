@@ -1111,6 +1111,39 @@ describe('TeamMatchesService', () => {
     });
   });
 
+  describe('시간을 정하지 않은 경기', () => {
+    const host = { id: 'team-host', name: '홈 팀', ownerUserId: 'u', status: 'active', sport: { id: 'sport-1', name: '풋살' }, profile: null, trustScore: null, memberships: [] };
+    const leagueRow = (id: string, overrides: Record<string, unknown> = {}) => platformRow(id, {
+      hostTeamId: host.id, platformManaged: false, status: 'matched', leagueId: 'league-1', approvedApplicantTeamId: 'team-away', ...overrides,
+    });
+    const withHost = (row: Record<string, unknown>) => ({ ...row, hostTeam: host, league: { id: 'league-1', title: '주말 리그' } });
+
+    it('list: 리그 대진은 일정 미정 묶음으로 목록 끝에 서고 나머지 경기도 그대로 나온다', async () => {
+      serveList([withHost(leagueRow('tbd-a', { startAt: null })), withHost(leagueRow('timed')), platformRow('open'), withHost(leagueRow('tbd-b', { startAt: null }))]);
+
+      const result = await service.list(null, {});
+
+      expect(result.items.map((item: any) => [item.teamMatchId, item.listGroup, item.startsAt])).toEqual([
+        ['open', 'open', FUTURE], ['timed', 'scheduled', FUTURE], ['tbd-a', 'unscheduled', null], ['tbd-b', 'unscheduled', null],
+      ]);
+    });
+
+    it('list: 친선 매치에 시작 시각이 없으면 잘못된 데이터로 알린다', async () => {
+      serveList([platformRow('broken', { startAt: null }), platformRow('open')]);
+
+      await expect(service.list(null, {})).rejects.toMatchObject({ response: { code: 'TEAM_MATCH_OPERATIONAL_DATA_INVALID' }, status: 409 });
+    });
+
+    it('myTeamMatches: 리그 대진은 시간 없이 내려보낸다', async () => {
+      prisma.v1TeamMembership.findMany.mockResolvedValue([{ teamId: 'team-host', role: 'owner' }]);
+      prisma.v1TeamMatch.findMany.mockResolvedValue([withHost(leagueRow('timed')), withHost(leagueRow('tbd', { startAt: null }))]);
+
+      const result = await service.myTeamMatches(manager, { scope: 'hosted' });
+
+      expect(result.items.map((item: any) => [item.teamMatchId, item.startsAt, item.isLive])).toEqual([['timed', FUTURE, false], ['tbd', null, false]]);
+    });
+  });
+
   describe('list: 사이트맵 갱신 시각', () => {
     it('완료된 경기는 completedAt 과 updatedAt 을 각각 내고, 완료 전이면 completedAt 은 null 이다', async () => {
       serveList([

@@ -871,7 +871,10 @@ export default function LeagueMatchFixturesClient({
     <div className="mb-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
       <p className="mb-1 tm-text-label font-semibold text-[var(--text-strong)]">참가팀 관리</p>
       <p className="mb-3 tm-text-caption text-[var(--text-muted)]">
-        팀을 추가하거나 뺄 수 있어요. 대진이 이미 있으면 표 아래 "대진 관리"에서 재생성해야 새 구성이 반영돼요.
+        팀을 추가하거나 뺄 수 있어요.{' '}
+        {hasSlotFixtures
+          ? '추가한 팀은 일정의 빈 자리에 넣어야 경기가 생겨요.'
+          : '대진이 이미 있으면 표 아래 "대진 관리"에서 재생성해야 새 구성이 반영돼요.'}
       </p>
       {!canWrite ? (
         <p role="status" className="mb-3 tm-text-caption text-[var(--text-muted)]">

@@ -2861,6 +2861,7 @@ describe('LeagueMatchFixturesClient — 팀을 넣은 뒤 알림', () => {
     await addTeamToLeague('not_entered');
 
     expect(screen.getByText(/서초 FC를 추가했어요\. 대진에 반영하려면/)).toBeInTheDocument();
+    expect(screen.getByText(/재생성해야 새 구성이 반영돼요/)).toBeInTheDocument();
     expect(screen.queryByText(/순위표에만 보여요/)).not.toBeInTheDocument();
   });
 
@@ -2875,6 +2876,8 @@ describe('LeagueMatchFixturesClient — 팀을 넣은 뒤 알림', () => {
     await addTeamToLeague(resultStage, slots);
 
     expect(screen.getByText(`서초 FC를 추가했어요. ${nextStep}`)).toBeInTheDocument();
+    expect(screen.getByText(/추가한 팀은 일정의 빈 자리에 넣어야 경기가 생겨요/)).toBeInTheDocument();
+    expect(screen.queryByText(/재생성해야 새 구성이 반영돼요/)).not.toBeInTheDocument();
   });
 });
 

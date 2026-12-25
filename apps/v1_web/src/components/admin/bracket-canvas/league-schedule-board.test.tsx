@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import postcss, { type AtRule, type Node } from 'postcss';
 import { compile } from 'tailwindcss';
@@ -570,7 +571,7 @@ describe('LeagueScheduleBoard — 자리 교환 및 일정 초기화', () => {
  * jsdom 은 미디어 쿼리를 계산하지 않고, 이기는 규칙은 클래스 순서가 아니라 생성된 CSS 순서가 정한다.
  */
 async function columnsAt(width: number, className: string): Promise<string | null> {
-  const require = createRequire(import.meta.url);
+  const require = createRequire(resolve(process.cwd(), 'package.json'));
   const compiler = await compile('@import "tailwindcss/theme.css"; @import "tailwindcss/utilities.css";', {
     loadStylesheet: async (id, base) => {
       const path = require.resolve(id);

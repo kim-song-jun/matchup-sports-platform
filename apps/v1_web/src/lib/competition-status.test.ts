@@ -48,6 +48,7 @@ describe('leagueFixturePhase — 리그 대진 한 경기의 단계', () => {
     ['예정 시각 전에 끝난 경기(결과 미확정)', fixture({ gameState: 'ENDED' }), 'awaiting_result'],
     ['게임이 취소된 경기', fixture({ gameState: 'CANCELLED' }), 'cancelled'],
     ['게임이 시작 전이면 시각대로', fixture({ gameState: 'SCHEDULED' }), 'scheduled'],
+    ['시간 미정(null)은 지난 경기가 아니다', fixture({ startAt: null as unknown as string }), 'scheduled'],
   ] as const)('%s → %s', (_, input, expected) => {
     expect(leagueFixturePhase(input, NOW)).toBe(expected);
   });

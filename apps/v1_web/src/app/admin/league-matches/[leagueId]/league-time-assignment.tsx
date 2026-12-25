@@ -141,7 +141,7 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
     const target = fixtures.find(f => f.teamMatchId === teamMatchId);
     if (!canWrite || busy || !courtId || !target || target.status === 'cancelled') return;
     const conflict = fixtures.find(f => f.teamMatchId !== teamMatchId && f.status !== 'cancelled' &&
-      f.fieldId === courtId && instant(f.startAt) === instant(target.startAt));
+      f.fieldId === courtId && Date.parse(f.startAt) === Date.parse(target.startAt));
     if (conflict && !await confirmOverlap(conflict)) return;
     setSaving(true); setError(null);
     try {

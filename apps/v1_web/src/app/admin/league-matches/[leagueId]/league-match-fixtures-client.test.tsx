@@ -270,7 +270,8 @@ describe('LeagueMatchFixturesClient', () => {
     toggleFilter();
     expect(screen.getByText('시간 미정 경기만 보는 중이에요.')).toBeInTheDocument();
     expect(screen.queryByText('3 : 1')).not.toBeInTheDocument();
-    expect(screen.getAllByText('결과 미입력').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('예정').length).toBeGreaterThan(0);
+    expect(screen.queryByText('결과 미입력')).not.toBeInTheDocument();
     toggleFilter();
     expect(screen.queryByText('시간 미정 경기만 보는 중이에요.')).not.toBeInTheDocument();
     fireEvent.click(within(openRowMenu()).getByRole('button', { name: /^결과 무효/ }));
@@ -2486,6 +2487,8 @@ describe('LeagueMatchFixturesClient — 지금 할 일 카드와 콘솔 열기',
     { teamId: 't1', name: '마포 FC', status: 'active', memberCount: 5, logoUrl: null, registrationId: 'r-t1' },
     { teamId: 't2', name: '합정 유나이티드', status: 'active', memberCount: 5, logoUrl: null, registrationId: 'r-t2' },
   ];
+  // 팀이 둘뿐이면 「제외」가 꺼진다 — 제외를 다루는 시험은 셋으로 연다.
+  const THREE_TEAMS = [...TEAMS, { teamId: 't3', name: '성수 FC', status: 'active', memberCount: 5, logoUrl: null, registrationId: 'r-t3' }];
 
   function renderLeague(fixtures: Fixture[], teams = TEAMS) {
     useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
@@ -2517,7 +2520,7 @@ describe('LeagueMatchFixturesClient — 지금 할 일 카드와 콘솔 열기',
     useV1RegenerateLeagueFixturesMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
     useV1RemoveLeagueTeamMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
     periodSettingsMock.mockReturnValue(periodSettingsOf([25, 25]));
-    renderLeague(fixtures);
+    renderLeague(fixtures, THREE_TEAMS);
     openFixtureManage();
     fireEvent.click(screen.getByRole('button', { name: '마포 FC 제외' }));
     return screen.findByRole('alertdialog');
@@ -2746,7 +2749,6 @@ describe('LeagueMatchFixturesClient — 지금 할 일 카드와 콘솔 열기',
   });
 
   // 팀 제외·재생성도 대진을 취소한다 — 서버가 같은 409 로 막는 조건에서 버튼을 미리 막는다.
-  const THREE_TEAMS = [...TEAMS, { teamId: 't3', name: '성수 FC', status: 'active', memberCount: 5, logoUrl: null, registrationId: 'r-t3' }];
   const regenerateButton = () => screen.getAllByRole('button', { name: '대진 재생성' })[0];
 
   it('경기가 진행 중이면 그 두 팀의 제외와 대진 재생성이 막히고 이유를 적는다', () => {

@@ -270,7 +270,8 @@ describe('LeagueMatchFixturesClient', () => {
     toggleFilter();
     expect(screen.getByText('시간 미정 경기만 보는 중이에요.')).toBeInTheDocument();
     expect(screen.queryByText('3 : 1')).not.toBeInTheDocument();
-    expect(screen.getAllByText('결과 미입력').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('예정').length).toBeGreaterThan(0);
+    expect(screen.queryByText('결과 미입력')).not.toBeInTheDocument();
     toggleFilter();
     expect(screen.queryByText('시간 미정 경기만 보는 중이에요.')).not.toBeInTheDocument();
     fireEvent.click(within(openRowMenu()).getByRole('button', { name: /^결과 무효/ }));
@@ -2486,6 +2487,8 @@ describe('LeagueMatchFixturesClient — 지금 할 일 카드와 콘솔 열기',
     { teamId: 't1', name: '마포 FC', status: 'active', memberCount: 5, logoUrl: null, registrationId: 'r-t1' },
     { teamId: 't2', name: '합정 유나이티드', status: 'active', memberCount: 5, logoUrl: null, registrationId: 'r-t2' },
   ];
+  // 팀이 둘뿐이면 「제외」가 꺼진다 — 제외를 다루는 시험은 셋으로 연다.
+  const THREE_TEAMS = [...TEAMS, { teamId: 't3', name: '성수 FC', status: 'active', memberCount: 5, logoUrl: null, registrationId: 'r-t3' }];
 
   function renderLeague(fixtures: Fixture[], teams = TEAMS) {
     useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
@@ -2507,6 +2510,55 @@ describe('LeagueMatchFixturesClient — 지금 할 일 카드와 콘솔 열기',
     );
     return screen.queryByRole('region', { name: '지금 할 일' });
   }
+
+  // 자리 경기와 자리 없는 경기를 함께 둔다 — 서버는 앞은 자리만 비우고 뒤는 취소한다.
+  const SLOT_FIXTURE = { ...base, teamMatchId: 'tm-slot', title: '1주차', startAt: W1, homeSlotId: 's1', awaySlotId: 's2' };
+  const LEGACY_FIXTURE = { ...base, teamMatchId: 'tm-legacy', title: '2주차', startAt: W2 };
+
+  async function openRemoveDialog(fixtures: Fixture[]) {
+    useV1CancelLeagueFixtureMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
+    useV1RegenerateLeagueFixturesMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
+    useV1RemoveLeagueTeamMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
+    periodSettingsMock.mockReturnValue(periodSettingsOf([25, 25]));
+    renderLeague(fixtures, THREE_TEAMS);
+    openFixtureManage();
+    fireEvent.click(screen.getByRole('button', { name: '마포 FC 제외' }));
+    return screen.findByRole('alertdialog');
+  }
+
+  it('팀 제외 창은 자리 경기는 자리만 비우고 자리 없는 경기는 취소한다고 나눠 알린다', async () => {
+    const dialog = await openRemoveDialog([SLOT_FIXTURE, LEGACY_FIXTURE]);
+
+    expect(dialog).toHaveTextContent('자리로 만든 경기 1경기는 취소하지 않고 이 팀의 자리만 비워요.');
+    expect(dialog).toHaveTextContent('나머지 대진 1경기는 취소돼요.');
+    expect(within(dialog).getByRole('button', { name: '제외' })).toBeDisabled();
+  });
+
+  it('자리 경기뿐이면 팀 제외 창이 취소와 대진 재생성을 말하지 않는다', async () => {
+    const dialog = await openRemoveDialog([SLOT_FIXTURE]);
+
+    expect(dialog).toHaveTextContent('자리만 비워요');
+    expect(dialog).not.toHaveTextContent('취소돼요');
+    expect(dialog).not.toHaveTextContent('재생성');
+  });
+
+  it('자리 없는 경기뿐이면 취소와 되돌리는 방법을 알린다', async () => {
+    const dialog = await openRemoveDialog([LEGACY_FIXTURE]);
+
+    expect(dialog).toHaveTextContent('이 팀이 낀 대진 1경기는 취소돼요.');
+    expect(dialog).toHaveTextContent('대진을 재생성해야 해요.');
+    expect(dialog).not.toHaveTextContent('자리만 비워요');
+  });
+
+  it('확정된 결과가 있어 재생성할 수 없으면 재생성을 안내하지 않는다', async () => {
+    const dialog = await openRemoveDialog([
+      LEGACY_FIXTURE,
+      { ...base, teamMatchId: 'tm-official', title: '3주차', startAt: W1, homeTeamId: 't2', awayTeamId: 't3', resultStage: 'official', gameState: 'ENDED' },
+    ]);
+
+    expect(dialog).toHaveTextContent('취소된 경기는 되살릴 수 없어요.');
+    expect(dialog).not.toHaveTextContent('재생성');
+  });
 
   it('결과 확정을 기다리는 경기가 있으면 그 경기의 콘솔로 보내는 확정 카드가 뜬다', () => {
     const card = renderLeague([
@@ -2697,7 +2749,6 @@ describe('LeagueMatchFixturesClient — 지금 할 일 카드와 콘솔 열기',
   });
 
   // 팀 제외·재생성도 대진을 취소한다 — 서버가 같은 409 로 막는 조건에서 버튼을 미리 막는다.
-  const THREE_TEAMS = [...TEAMS, { teamId: 't3', name: '성수 FC', status: 'active', memberCount: 5, logoUrl: null, registrationId: 'r-t3' }];
   const regenerateButton = () => screen.getAllByRole('button', { name: '대진 재생성' })[0];
 
   it('경기가 진행 중이면 그 두 팀의 제외와 대진 재생성이 막히고 이유를 적는다', () => {
@@ -2773,7 +2824,7 @@ describe('LeagueMatchFixturesClient — 팀을 넣은 뒤 알림', () => {
     placeName: '망원 유수지', status: 'matched', resultStage, gameState: 'ENDED', homeScore: 1, awayScore: 0,
   });
 
-  async function addTeamToLeague(resultStage: string) {
+  async function addTeamToLeague(resultStage: string, slots: unknown[] = []) {
     const addMutate = vi.fn((_body: unknown, options: { onSuccess: (result: { hasExistingFixtures: boolean }) => void }) =>
       options.onSuccess({ hasExistingFixtures: true }));
     useV1AddLeagueTeamMock.mockReturnValue({ mutate: addMutate, isPending: false } as never);
@@ -2784,7 +2835,7 @@ describe('LeagueMatchFixturesClient — 팀을 넣은 뒤 알림', () => {
     useV1AdminLeagueMatchMock.mockReturnValue({
       data: {
         leagueId: 'league-1', isPublic: true, title: '마포 주말 리그', state: 'active', teamIds: ['t1', 't2'],
-        startsOn: '2026-09-01T00:00:00.000Z', recentVenues: [], fixtures: [fixture(resultStage)],
+        startsOn: '2026-09-01T00:00:00.000Z', recentVenues: [], fixtures: [fixture(resultStage)], slots,
       },
       isPending: false,
     } as never);
@@ -2810,7 +2861,23 @@ describe('LeagueMatchFixturesClient — 팀을 넣은 뒤 알림', () => {
     await addTeamToLeague('not_entered');
 
     expect(screen.getByText(/서초 FC를 추가했어요\. 대진에 반영하려면/)).toBeInTheDocument();
+    expect(screen.getByText(/재생성해야 새 구성이 반영돼요/)).toBeInTheDocument();
     expect(screen.queryByText(/순위표에만 보여요/)).not.toBeInTheDocument();
+  });
+
+  // 자리 방식 리그에서는 「대진 재생성」이 막혀 있다.
+  const slot = (id: string, registrationId: string | null) => ({ id, kind: 'seed', groupId: null, sourceGroupId: null, position: 1, label: id, registrationId, teamName: null });
+
+  it.each([
+    ['빈 자리가 있으면 자리에 넣으라고', 'not_entered', [slot('s1', 'r-t1'), slot('s2', null)], '일정에서 빈 자리에 넣어 주세요.'],
+    ['확정된 결과가 있어도 빈 자리가 있으면 자리에 넣으라고', 'official', [slot('s1', 'r-t1'), slot('s2', null)], '일정에서 빈 자리에 넣어 주세요.'],
+    ['빈 자리가 없으면 경기가 없다고', 'not_entered', [slot('s1', 'r-t1'), slot('s2', 'r-t2')], '빈 자리가 없어 아직 경기가 없어요.'],
+  ])('자리 방식 리그에서는 %s 안내한다', async (_name, resultStage, slots, nextStep) => {
+    await addTeamToLeague(resultStage, slots);
+
+    expect(screen.getByText(`서초 FC를 추가했어요. ${nextStep}`)).toBeInTheDocument();
+    expect(screen.getByText(/추가한 팀은 일정의 빈 자리에 넣어야 경기가 생겨요/)).toBeInTheDocument();
+    expect(screen.queryByText(/재생성해야 새 구성이 반영돼요/)).not.toBeInTheDocument();
   });
 });
 

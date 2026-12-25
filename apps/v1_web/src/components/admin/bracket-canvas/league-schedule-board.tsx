@@ -401,7 +401,8 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
               : 'grid-cols-1 min-[1440px]:grid-cols-[minmax(0,1fr)_340px]'
             : openNode === null || !sidePanel
               ? 'xl:grid-cols-[16rem_minmax(0,1fr)]'
-              : 'xl:grid-cols-[16rem_minmax(0,1fr)] min-[1440px]:grid-cols-[16rem_minmax(0,1fr)_340px]'
+              : // Tailwind 는 px 분기점을 rem 분기점(xl) 앞에 내보내, 같이 쓰면 2열이 3열을 덮는다.
+                'min-[1440px]:grid-cols-[16rem_minmax(0,1fr)_340px]'
         }`}
       >
         {!wideTray || trayOpen ? (

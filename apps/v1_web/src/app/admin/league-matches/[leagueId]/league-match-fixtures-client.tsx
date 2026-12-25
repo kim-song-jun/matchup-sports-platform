@@ -62,6 +62,7 @@ import { LeagueNextActionCard } from './league-next-action-card';
 import { describeLeaguePeriods, totalPeriodMinutes } from './league-period-defaults';
 import { pickLeagueNextAction } from '@/lib/league-next-action';
 import { leagueFixtureResultCell } from '@/lib/competition-status';
+import { leagueTeamRemovalEffect, type LeagueTeamRemovalEffect } from '@/lib/league-team-removal';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { josa } from '@/lib/korean';
 import { expandWeeklyFixtureDates, WEEKDAY_OPTIONS } from '@/lib/league-fixture-dates';
@@ -659,6 +660,7 @@ export default function LeagueMatchFixturesClient({
   const leagueHasOfficialResult = series.fixtures.some((fixture) => fixture.resultStage === 'official');
   // 서버는 자리 방식 리그의 기존 「재생성」을 409 LEAGUE_SLOT_FIXTURES_USE_TEMPLATE 로 막는다 — 누르면 실패할 버튼을 미리 잠근다.
   const hasSlotFixtures = (series.slots?.length ?? 0) > 0;
+  const hasEmptySlot = series.slots?.some((slot) => slot.registrationId === null) ?? false;
 
   // 그룹 B 감사 결함 1: 참가팀 추가. EntityPicker의 onChange가 넘기는 item이 null이면
   // (검색 초기화 등) 아무것도 하지 않는다.
@@ -670,14 +672,16 @@ export default function LeagueMatchFixturesClient({
         onSuccess: (result) => {
           setTeamPickerValue(null);
           setTeamSearch('');
-          showToast(
-            !result.hasExistingFixtures
-              ? `${josa(item.label, ['을', '를'])} 추가했어요.`
+          const nextStep = !result.hasExistingFixtures
+            ? null
+            : hasEmptySlot
+              ? '일정에서 빈 자리에 넣어 주세요.'
               : leagueHasOfficialResult
-                ? `${josa(item.label, ['을', '를'])} 추가했어요. 확정된 결과가 있어 순위표에만 보여요.`
-                : `${josa(item.label, ['을', '를'])} 추가했어요. 대진에 반영하려면 표 아래 "대진 관리"에서 "대진 재생성"을 눌러 주세요.`,
-            'success',
-          );
+                ? '확정된 결과가 있어 순위표에만 보여요.'
+                : hasSlotFixtures
+                  ? '빈 자리가 없어 아직 경기가 없어요.'
+                  : '대진에 반영하려면 표 아래 "대진 관리"에서 "대진 재생성"을 눌러 주세요.';
+          showToast([`${josa(item.label, ['을', '를'])} 추가했어요.`, nextStep].filter(Boolean).join(' '), 'success');
         },
         onError: (error) => showToast(extractOperatorErrorMessage(error, '팀을 추가하지 못했어요.'), 'error'),
       },
@@ -867,7 +871,10 @@ export default function LeagueMatchFixturesClient({
     <div className="mb-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
       <p className="mb-1 tm-text-label font-semibold text-[var(--text-strong)]">참가팀 관리</p>
       <p className="mb-3 tm-text-caption text-[var(--text-muted)]">
-        팀을 추가하거나 뺄 수 있어요. 대진이 이미 있으면 표 아래 "대진 관리"에서 재생성해야 새 구성이 반영돼요.
+        팀을 추가하거나 뺄 수 있어요.{' '}
+        {hasSlotFixtures
+          ? '추가한 팀은 일정의 빈 자리에 넣어야 경기가 생겨요.'
+          : '대진이 이미 있으면 표 아래 "대진 관리"에서 재생성해야 새 구성이 반영돼요.'}
       </p>
       {!canWrite ? (
         <p role="status" className="mb-3 tm-text-caption text-[var(--text-muted)]">
@@ -1644,15 +1651,8 @@ export default function LeagueMatchFixturesClient({
         open={removeTarget !== null}
         pending={removeTeam.isPending}
         teamName={removeTarget?.teamName ?? ''}
-        fixtureCount={
-          removeTarget
-            ? series.fixtures.filter(
-                (fixture) =>
-                  fixture.status !== 'cancelled' &&
-                  (fixture.homeTeamId === removeTarget.teamId || fixture.awayTeamId === removeTarget.teamId),
-              ).length
-            : 0
-        }
+        effect={leagueTeamRemovalEffect(series.fixtures, removeTarget?.teamId ?? '')}
+        canRegenerate={!hasSlotFixtures && !leagueHasOfficialResult && !leagueEnded}
         onConfirm={onConfirmRemoveTeam}
         onClose={() => setRemoveTarget(null)}
       />
@@ -1709,23 +1709,27 @@ export default function LeagueMatchFixturesClient({
   );
 }
 
-/** 팀 제외로 예정 경기도 취소될 때만 문구를 확인한다. 팀 제외 API는 사유를 받지 않는다. */
+/** 팀 제외가 이 팀의 경기를 건드릴 때만 문구를 확인한다. 팀 제외 API는 사유를 받지 않는다. */
 function RemoveTeamConfirmModal({
   open,
   pending,
   teamName,
-  fixtureCount,
+  effect,
+  canRegenerate,
   onConfirm,
   onClose,
 }: {
   open: boolean;
   pending: boolean;
   teamName: string;
-  fixtureCount: number;
+  effect: LeagueTeamRemovalEffect;
+  canRegenerate: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }) {
   const [confirmation, setConfirmation] = useState('');
+  const { releasedCount, cancelledCount } = effect;
+  const fixtureCount = releasedCount + cancelledCount;
   const canRemove = !pending && (fixtureCount === 0 || confirmation.trim() === '팀 제외');
   const { dialogRef, onBackdropClick, mounted, closing } = useModalA11y({ open, onClose, pending });
   if (!mounted) return null;
@@ -1765,9 +1769,19 @@ function RemoveTeamConfirmModal({
             id="remove-team-confirm-desc"
             className="text-[length:var(--font-size-label)] leading-relaxed rounded-xl border px-4 py-3 text-[var(--orange700)] bg-[var(--tint-orange)] border-[var(--tint-orange-border)]"
           >
-            {fixtureCount > 0
-              ? `리그 로스터에서 이 팀을 빼요. 이 팀이 낀 예정 대진 ${fixtureCount}경기도 함께 취소돼요. 되돌리려면 팀을 다시 추가하고 대진을 재생성해야 해요.`
-              : '리그 로스터에서 이 팀을 빼요.'}
+            {[
+              '리그 로스터에서 이 팀을 빼요.',
+              releasedCount > 0
+                ? `자리로 만든 경기 ${releasedCount}경기는 취소하지 않고 이 팀의 자리만 비워요. 빈 자리에는 다른 팀을 넣을 수 있어요.`
+                : null,
+              cancelledCount > 0
+                ? `${releasedCount > 0 ? '나머지' : '이 팀이 낀'} 대진 ${cancelledCount}경기는 취소돼요. ${
+                    canRegenerate
+                      ? '되돌리려면 팀을 다시 추가하고 대진을 재생성해야 해요.'
+                      : '취소된 경기는 되살릴 수 없어요.'
+                  }`
+                : null,
+            ].filter(Boolean).join(' ')}
           </p>
           {fixtureCount > 0 && (
             <label className="tm-text-label flex flex-col gap-2">

@@ -14,8 +14,7 @@ function isPlayable(fixture: V1LeagueFixture): boolean {
 }
 
 function startMs(fixture: V1LeagueFixture): number {
-  const ms = new Date(fixture.startAt).getTime();
-  return Number.isNaN(ms) ? Number.POSITIVE_INFINITY : ms;
+  return fixture.startAt === null ? Number.POSITIVE_INFINITY : Date.parse(fixture.startAt);
 }
 
 /**

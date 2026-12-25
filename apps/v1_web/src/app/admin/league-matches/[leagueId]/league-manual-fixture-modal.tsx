@@ -27,7 +27,7 @@ type Row = { key: number; time: string; homeTeamId: string; awayTeamId: string }
 
 /** 리그의 다른 경기 — 고른 날짜가 속한 주의 기존 경기와 같은 주 두 경기 팀을 보여 주는 데만 쓴다. */
 export type LeagueManualFixtureContext = {
-  startAt: string;
+  startAt: string | null;
   homeTeamId: string | null;
   awayTeamId: string | null;
   cancelled: boolean;
@@ -105,7 +105,8 @@ export function LeagueManualFixtureModal({
   const weekFixtures = weekKey === null
     ? []
     : fixtures
-        .filter((fixture) => !fixture.cancelled && !Number.isNaN(Date.parse(fixture.startAt)) && kstWeekKey(new Date(fixture.startAt)) === weekKey)
+        .flatMap((fixture) => (fixture.cancelled || fixture.startAt === null ? [] : [{ ...fixture, startAt: fixture.startAt }]))
+        .filter((fixture) => kstWeekKey(new Date(fixture.startAt)) === weekKey)
         .sort((left, right) => left.startAt.localeCompare(right.startAt));
   const gamesByTeam = new Map<string, number>();
   for (const teamId of [

@@ -15,10 +15,11 @@ export function kstWeekKey(instant: Date): string {
 
 /**
  * 리그 경기의 주차(1부터). KST 월~일을 한 주로 묶고 **경기가 있는 주만** 순서대로 센다 — 토·일에 나눠 치러도
- * 같은 주차이고 쉬는 주는 번호를 건너뛰지 않는다. 서버(`league-week-number.ts`)와 같은 규칙이라 화면마다 주차가 갈리지 않는다.
+ * 같은 주차이고 쉬는 주는 번호를 건너뛰지 않는다. 시간 미정 경기는 세지 않는다. 서버(`league-week-number.ts`)와 같은 규칙이라 화면마다 주차가 갈리지 않는다.
  */
 export function leagueFixtureWeekNumber(fixtures: readonly FixtureStart[], target: FixtureStart): number | null {
-  const weeks = [...new Set(fixtures.map((fixture) => kstWeekKey(new Date(fixture.startAt))))].sort();
+  if (target.startAt === null) return null;
+  const weeks = [...new Set(fixtures.flatMap(({ startAt }) => (startAt === null ? [] : [kstWeekKey(new Date(startAt))])))].sort();
   const index = weeks.indexOf(kstWeekKey(new Date(target.startAt)));
   return index >= 0 ? index + 1 : null;
 }

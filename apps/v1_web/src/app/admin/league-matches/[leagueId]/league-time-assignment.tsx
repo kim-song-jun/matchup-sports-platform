@@ -19,6 +19,8 @@ import { isUnsetPlace } from '@/lib/place';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1LeagueFixture } from '@/types/league-match';
 
+const startsAtInstant = (fixture: V1LeagueFixture, time: string) => fixture.startAt !== null && instant(fixture.startAt) === time;
+
 export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName, refresh, showToast, onEditCourt, children }: {
   onEditCourt?: (fixture: V1LeagueFixture) => void;
   children?: ReactNode; leagueId: string; fixtures: readonly V1LeagueFixture[]; canWrite: boolean;
@@ -99,7 +101,7 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
     for (const fixture of selected) {
       if (fixture.status === 'cancelled') continue;
       const conflict = others.find(row => row.status !== 'cancelled' &&
-        instant(row.startAt) === instant(startsAt) && (fixture.fieldId ? row.fieldId === fixture.fieldId :
+        startsAtInstant(row, instant(startsAt)) && (fixture.fieldId ? row.fieldId === fixture.fieldId :
           !row.fieldId && fixture.placeName && fixture.placeName !== '장소 미정' && fixture.placeName === row.placeName && fixture.placeAddress === row.placeAddress));
       if (conflict && !await confirmOverlap(conflict)) return;
       if (conflict) break;
@@ -140,8 +142,9 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
   async function assignCourt(teamMatchId: string) {
     const target = fixtures.find(f => f.teamMatchId === teamMatchId);
     if (!canWrite || busy || !courtId || !target || target.status === 'cancelled') return;
-    const conflict = fixtures.find(f => f.teamMatchId !== teamMatchId && f.status !== 'cancelled' &&
-      f.fieldId === courtId && instant(f.startAt) === instant(target.startAt));
+    const time = target.startAt === null ? null : instant(target.startAt);
+    const conflict = time === null ? undefined : fixtures.find(f => f.teamMatchId !== teamMatchId && f.status !== 'cancelled' &&
+      f.fieldId === courtId && startsAtInstant(f, time));
     if (conflict && !await confirmOverlap(conflict)) return;
     setSaving(true); setError(null);
     try {
@@ -169,8 +172,8 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
     {!unavailable ? <div className="flex flex-col divide-y divide-[var(--border)]">
       {choices.length === 0 ? <p className="tm-text-caption py-4 text-[var(--text-muted)]">등록된 시간이 없어요.</p> : null}
       {choices.map((time) => {
-        const assigned = fixtures.filter(f => instant(f.startAt) === time);
-        const candidates = fixtures.filter(f => instant(f.startAt) !== time && f.status !== 'cancelled');
+        const assigned = fixtures.filter(f => startsAtInstant(f, time));
+        const candidates = fixtures.filter(f => !startsAtInstant(f, time) && f.status !== 'cancelled');
         const label = formatKstDateShort(time) + ' ' + formatKstTime(time);
         const selectedIds = selections[time] ?? [];
         const selectedCandidates = candidates.filter(c => selectedIds.includes(c.teamMatchId));

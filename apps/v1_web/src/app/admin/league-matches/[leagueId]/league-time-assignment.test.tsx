@@ -117,6 +117,16 @@ describe('league time assignment through the league API', () => {
       expect(patches).toEqual(accepted ? [{ fieldId: 'court2' }] : []);
     } finally { native.mockRestore(); }
   });
+  it('시간 미정 경기끼리는 같은 구장이어도 겹침으로 보지 않는다', async () => {
+    fixture = { ...fixture, startAt: null };
+    show(true, false, [{ ...fixture, teamMatchId: 'f2', fieldId: 'court2', title: '다른 미정 경기' }]);
+    openTool('구장 배정');
+    await screen.findByRole('option', { name: 'B구장' });
+    fireEvent.change(screen.getByLabelText('등록된 구장'), { target: { value: 'court2' } });
+    fireEvent.change(screen.getByLabelText('이 구장에 경기 배정'), { target: { value: 'f1' } });
+    await waitFor(() => expect(patches).toEqual([{ fieldId: 'court2' }]));
+    expect(screen.queryByRole('dialog', { name: '시간·구장이 겹쳐요' })).toBeNull();
+  });
   it.each([false, true])('시간을 옮길 때 겹치면 앱 확인 창을 띄운다 (그대로 배정: %s)', async accepted => {
     const native = vi.spyOn(window, 'confirm');
     try {

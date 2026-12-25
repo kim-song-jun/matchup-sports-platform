@@ -3,7 +3,7 @@ import type { V1LeagueFixture } from '@/types/league-match';
 import { pickLeagueNextAction } from './league-next-action';
 
 let seq = 0;
-function fixture(overrides: Partial<V1LeagueFixture> & { startAt: string }): V1LeagueFixture {
+function fixture(overrides: Partial<V1LeagueFixture> & { startAt: string | null }): V1LeagueFixture {
   seq += 1;
   return {
     teamMatchId: `tm-${seq}`,
@@ -95,5 +95,22 @@ describe('pickLeagueNextAction', () => {
     const legacy = fixture({ startAt: W1, gameState: undefined });
 
     expect(pickLeagueNextAction([legacy])).toMatchObject({ kind: 'next' });
+  });
+
+  it('시간 미정(null) 경기가 섞여 있으면 시간이 정해진 가장 이른 경기를 가리킨다', () => {
+    const unscheduled = fixture({ startAt: null });
+    const late = fixture({ startAt: W2 });
+    const early = fixture({ startAt: W1 });
+
+    expect(pickLeagueNextAction([unscheduled, late, early])?.fixture.teamMatchId).toBe(early.teamMatchId);
+  });
+
+  it('전부 시간 미정이면 시간 미정 경기를 다음 경기로 가리킨다', () => {
+    const first = fixture({ startAt: null });
+    const second = fixture({ startAt: null });
+    const action = pickLeagueNextAction([first, second]);
+
+    expect(action).toMatchObject({ kind: 'next' });
+    expect(action?.fixture.teamMatchId).toBe(first.teamMatchId);
   });
 });

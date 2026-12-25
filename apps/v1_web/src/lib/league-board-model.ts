@@ -107,11 +107,10 @@ export function buildLeagueBoard({ fixtures, slots, teamNameById }: BuildInput):
   for (const fixture of fixtures) {
     const cancelled = fixture.status === 'cancelled';
     const game = fixture.game ?? null;
-    const hasStartAt = Boolean(fixture.startAt) && !Number.isNaN(Date.parse(fixture.startAt));
     const node: LeagueBoardNode = {
       fixtureId: fixture.teamMatchId,
       title: fixture.title,
-      startAt: hasStartAt ? fixture.startAt : null,
+      startAt: fixture.startAt,
       placeName: fixture.placeName,
       ...(fixture.fieldId === undefined ? {} : { fieldId: fixture.fieldId }),
       state: cancelled ? 'cancelled' : fixture.resultStage === 'voided' || game?.latestRevision?.state === 'VOID' ? 'voided' : fixtureNodeState(game),
@@ -123,7 +122,7 @@ export function buildLeagueBoard({ fixtures, slots, teamNameById }: BuildInput):
       away: buildSide('away', fixture.awayTeamId, fixture.awaySlotId, slotById, teamNameById),
       game,
     };
-    const key = hasStartAt ? kstWeekKey(new Date(fixture.startAt)) : 'unscheduled';
+    const key = fixture.startAt === null ? 'unscheduled' : kstWeekKey(new Date(fixture.startAt));
     const column = columnsByKey.get(key);
     if (column === undefined) columnsByKey.set(key, [node]);
     else column.push(node);

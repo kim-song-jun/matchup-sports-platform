@@ -6361,9 +6361,9 @@ export class GamesService {
     }
     const priorEvents = await tx.v1GameEvent.findMany({
       where: { gameId: game.id },
-      select: { period: true },
+      select: { id: true, type: true, reversesEventId: true, period: true },
     });
-    const maxRecordedPeriod = priorEvents.reduce<number | null>(
+    const maxRecordedPeriod = liveGameEvents(priorEvents).reduce<number | null>(
       (max, event) => (max === null || event.period > max ? event.period : max),
       null,
     );

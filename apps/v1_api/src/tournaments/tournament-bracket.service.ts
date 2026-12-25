@@ -1209,7 +1209,7 @@ export class TournamentBracketService {
       if (game.currentOfficialRevisionId !== null) {
         throw new ConflictException({ code: 'FIXTURE_HAS_RESULT', message: '결과가 확정된 경기는 홈·원정을 바꿀 수 없어요.' });
       }
-      if (game.state !== 'SCHEDULED' || (game._count?.events ?? 0) > 0) {
+      if (game.state !== 'SCHEDULED' || (await loadLiveRecordGameIdsOf(tx, [game])).has(game.id)) {
         throw new ConflictException({ code: 'FIXTURE_ALREADY_STARTED', message: '진행 중이거나 기록이 있는 경기는 홈·원정을 바꿀 수 없어요.' });
       }
 

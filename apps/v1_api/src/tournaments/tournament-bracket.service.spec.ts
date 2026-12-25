@@ -568,7 +568,7 @@ describe('TournamentBracketService', () => {
           teamMatchId: 'fixture-1',
           state: 'SCHEDULED',
           currentOfficialRevisionId: null,
-          _count: { events: 0 },
+          _count: { events: 2 },
           sides: [
             { id: 'side-home', sideKey: 'HOME', teamId: 'team-home', displayNameSnapshot: '서울 FC' },
             { id: 'side-away', sideKey: 'AWAY', teamId: 'team-away', displayNameSnapshot: '부산 SC' },
@@ -608,6 +608,12 @@ describe('TournamentBracketService', () => {
     ]);
     prisma.v1TournamentMatchDetails.findUniqueOrThrow.mockResolvedValueOnce(swappedRow);
 
+    // 「경기 시작 취소」로 되돌린 골만 남은 경기는 바꿀 수 있다.
+    prisma.v1GameEvent.findMany.mockResolvedValue([
+      { id: 'goal', gameId: 'game-1', type: 'GOAL', reversesEventId: null },
+      { id: 'undo', gameId: 'game-1', type: 'CORRECTION', reversesEventId: 'goal' },
+    ]);
+
     const res = await service.swapFixtureSides(ownerUser, 'fixture-1');
     expect(prisma.v1TournamentMatchDetails.update).toHaveBeenCalledWith({
       where: { teamMatchId: 'fixture-1' },
@@ -633,6 +639,11 @@ describe('TournamentBracketService', () => {
     const tempSideId = eventMoves[0][1];
     expect(eventMoves).toEqual([['side-home', tempSideId], ['side-away', 'side-home'], [tempSideId, 'side-away']]);
     expect(res).toMatchObject({ homeRegistrationId: 'reg-away', awayRegistrationId: 'reg-home', homeSlotId: 'slot-away', awaySlotId: 'slot-home' });
+
+    // 되돌리지 않은 골이 하나라도 있으면 막는다.
+    prisma.v1TournamentMatchDetails.findFirst.mockResolvedValueOnce(row);
+    prisma.v1GameEvent.findMany.mockResolvedValueOnce([{ id: 'goal', gameId: 'game-1', type: 'GOAL', reversesEventId: null }]);
+    await expect(service.swapFixtureSides(ownerUser, 'fixture-1')).rejects.toMatchObject({ response: { code: 'FIXTURE_ALREADY_STARTED' } });
 
     // 진행 중(LIVE) 경기는 FIXTURE_ALREADY_STARTED 로 차단
     prisma.v1TournamentMatchDetails.findFirst.mockResolvedValueOnce({

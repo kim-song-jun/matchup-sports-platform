@@ -19,7 +19,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { formatKstMonthDayTime } from '../common/kst-datetime';
 import { GamesService } from '../games/games.service';
 import { FUTSAL_V1_CONFIG } from '../tournaments/competition-config/competition-config.presets';
-import { friendlyTeamMatchWhere } from './team-match-public-where';
+import { excludeUnscheduledLeagueFixturesWhere, friendlyTeamMatchWhere } from './team-match-public-where';
 import { TeamMatchesService } from './team-matches.service';
 import { V1AuthUser } from '../auth/v1-auth-user';
 
@@ -810,7 +810,7 @@ describe('TeamMatchesService', () => {
     await service.myTeamMatches(manager, { scope: 'all' });
 
     const args = prisma.v1TeamMatch.findMany.mock.calls[0][0];
-    expect(JSON.stringify(args.where.AND)).not.toContain('"startAt"');
+    expect(JSON.stringify(args.where.AND)).not.toContain('"gte"');
     expect(args.where.startAt).toBeUndefined();
   });
 
@@ -1039,6 +1039,7 @@ describe('TeamMatchesService', () => {
         ],
       },
       { status: { notIn: ['cancelled', 'archived'] } },
+      excludeUnscheduledLeagueFixturesWhere(),
       // 일반 팀매치만: 경기 기록이 취소된 매치와 끝날 시각이 지나도록 시작하지 않은 상대 확정 매치는 뺀다.
       { OR: [{ leagueId: { not: null } }, { NOT: { game: { is: { state: 'CANCELLED' } } } }] },
       {
@@ -1118,14 +1119,17 @@ describe('TeamMatchesService', () => {
     });
     const withHost = (row: Record<string, unknown>) => ({ ...row, hostTeam: host, league: { id: 'league-1', title: '주말 리그' } });
 
-    it('list: 리그 대진은 일정 미정 묶음으로 목록 끝에 서고 나머지 경기도 그대로 나온다', async () => {
-      serveList([withHost(leagueRow('tbd-a', { startAt: null })), withHost(leagueRow('timed')), platformRow('open'), withHost(leagueRow('tbd-b', { startAt: null }))]);
+    it('list·myTeamMatches: 리그 대진은 시간이 정해질 때까지 목록 조건에서 뺀다', async () => {
+      prisma.v1TeamMembership.findMany.mockResolvedValue([{ teamId: 'team-host', role: 'owner' }]);
+      prisma.v1TeamMatch.findMany.mockResolvedValue([]);
 
-      const result = await service.list(null, {});
+      await service.list(null, {});
+      await service.myTeamMatches(manager, { scope: 'all' });
 
-      expect(result.items.map((item: any) => [item.teamMatchId, item.listGroup, item.startsAt])).toEqual([
-        ['open', 'open', FUTURE], ['timed', 'scheduled', FUTURE], ['tbd-a', 'unscheduled', null], ['tbd-b', 'unscheduled', null],
-      ]);
+      const [listArgs] = prisma.v1TeamMatch.findMany.mock.calls[0];
+      const [mineArgs] = prisma.v1TeamMatch.findMany.mock.calls.at(-1);
+      expect(listArgs.where.AND).toContainEqual({ NOT: { leagueId: { not: null }, startAt: null } });
+      expect(mineArgs.where.AND).toContainEqual({ NOT: { leagueId: { not: null }, startAt: null } });
     });
 
     it('list: 친선 매치에 시작 시각이 없으면 잘못된 데이터로 알린다', async () => {
@@ -1134,13 +1138,12 @@ describe('TeamMatchesService', () => {
       await expect(service.list(null, {})).rejects.toMatchObject({ response: { code: 'TEAM_MATCH_OPERATIONAL_DATA_INVALID' }, status: 409 });
     });
 
-    it('myTeamMatches: 리그 대진은 시간 없이 내려보낸다', async () => {
-      prisma.v1TeamMembership.findMany.mockResolvedValue([{ teamId: 'team-host', role: 'owner' }]);
-      prisma.v1TeamMatch.findMany.mockResolvedValue([withHost(leagueRow('timed')), withHost(leagueRow('tbd', { startAt: null }))]);
+    it('detail: 리그 대진은 시간 없이 내려보낸다', async () => {
+      prisma.v1TeamMatch.findFirst.mockResolvedValue(withHost(leagueRow('tbd', { startAt: null })));
 
-      const result = await service.myTeamMatches(manager, { scope: 'hosted' });
+      const result = await service.detail(null, 'tbd');
 
-      expect(result.items.map((item: any) => [item.teamMatchId, item.startsAt, item.isLive])).toEqual([['timed', FUTURE, false], ['tbd', null, false]]);
+      expect(result.startsAt).toBeNull();
     });
   });
 

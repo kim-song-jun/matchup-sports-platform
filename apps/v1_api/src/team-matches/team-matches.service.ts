@@ -37,7 +37,7 @@ import { isResumableStatePriorityCursor, paginateIdsByStatePriority } from '../l
 import { baseListStatusGroup, groupIdsByListStatus, listGroupOrderBy, listStatusGroupsFor, placementByListId, type ListGroupPlacement } from '../common/pagination/list-status-groups';
 import { isInPreferredRegion, PREFERRED_REGION_SELECT } from '../common/region/preferred-region';
 import { teamMatchListGroup } from './team-match-list-group';
-import { friendlyTeamMatchWhere, teamMatchPublicWhere } from './team-match-public-where';
+import { excludeUnscheduledLeagueFixturesWhere, friendlyTeamMatchWhere, teamMatchPublicWhere } from './team-match-public-where';
 import { PlaceProvider, PlaceView, resolvePlaceSnapshot, toPlaceColumns, toPlaceView } from '../places/place-snapshot';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -300,6 +300,7 @@ export class TeamMatchesService {
         },
         // 취소·보관된 모집은 status 필터를 직접 지정해도 공개 검색에 노출하지 않는다.
         { status: { notIn: ['cancelled', 'archived'] } },
+        excludeUnscheduledLeagueFixturesWhere(),
         ...staleFriendlyTeamMatchWhere(now),
         ...levelCodeConstraints(parseLevelCodes(query.levelCodes)),
         leagueTeamsVisibleMatchWhere(userId),
@@ -607,6 +608,7 @@ export class TeamMatchesService {
           { OR: [{ tournamentId: null }, { leagueId: { not: null } }] },
           PUBLIC_COMPETITION_TEAM_MATCH_WHERE,
           excludeUnfilledSlotFixturesWhere(),
+          excludeUnscheduledLeagueFixturesWhere(),
           // In the AND list so they combine with the `expired` filter (startAt) and the membership OR at the top level.
           ...(query.kind === 'friendly' ? [friendlyTeamMatchWhere()] : []),
           ...(query.from ? [{ startAt: { gte: new Date(query.from) } }] : []),

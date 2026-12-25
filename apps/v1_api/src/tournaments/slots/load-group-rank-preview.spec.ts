@@ -254,7 +254,7 @@ describe('loadGroupStandingSummaries', () => {
       expect.objectContaining({
         where: {
           tournamentId: 'tournament-1',
-          OR: [{ groupId: null }, { group: { is: { phase: { notIn: ['group', 'fifth_place'] } } } }],
+          OR: [{ groupId: null, round: { notIn: ['fifth_place', '5·6위전'] } }, { group: { is: { phase: { notIn: ['group', 'fifth_place'] } } } }],
           teamMatch: { is: { deletedAt: null, status: { notIn: ['cancelled', 'archived'] } } },
         },
       }),

@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { useState } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { useV1TeamMembers } from '@/hooks/use-v1-api';
 import type { V1TournamentGenderCategory } from '@/types/api';
 import { AddPlayerForm, getMemberIneligibility } from './roster-add-player-form';
 
@@ -39,14 +40,16 @@ function Harness({
   onSubmit = vi.fn(),
   genderCategory = null,
   registeredUserIds = new Set<string>(),
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
 }: {
   onSubmit?: (data: Submitted) => void;
   genderCategory?: V1TournamentGenderCategory | null;
   registeredUserIds?: Set<string>;
+  client?: QueryClient;
 }) {
   const [footer, setFooter] = useState<HTMLElement | null>(null);
   return (
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <AddPlayerForm
         formId="add"
         teamId="team"
@@ -61,6 +64,12 @@ function Harness({
       <div ref={setFooter} data-testid="footer" />
     </QueryClientProvider>
   );
+}
+
+/** 팀원 목록 화면처럼 같은 팀원을 한 번에 읽는 화면. */
+function MemberListScreen() {
+  const query = useV1TeamMembers('team', { limit: 50 });
+  return <ul>{query.data?.items.map((item) => <li key={item.userId}>{item.displayName}</li>)}</ul>;
 }
 
 async function pickMember(userId: string, name: RegExp) {
@@ -121,6 +130,34 @@ describe('AddPlayerForm — 팀원 선택', () => {
 });
 
 // #1430: 긴 추가 폼에서 하단 '추가' 버튼이 입력칸을 덮고 상단 버튼과 이름이 같았다 — 제출은 폼 밖 하단 영역에 둔다.
+describe('AddPlayerForm — 팀원 목록 화면과 오가기', () => {
+  const listScreen = (client: QueryClient) => (
+    <QueryClientProvider client={client}><MemberListScreen /></QueryClientProvider>
+  );
+
+  it('팀원 목록을 보고 온 뒤에도 팀원을 고를 수 있다', async () => {
+    members = [member('u-1', '먼저본팀원')];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const list = render(listScreen(client));
+    await screen.findByText('먼저본팀원');
+    list.unmount();
+
+    render(<Harness client={client} />);
+    expect(await screen.findByRole('option', { name: /먼저본팀원/ })).toBeEnabled();
+  });
+
+  it('선수 추가를 열었다 돌아가도 팀원 목록이 그대로 보인다', async () => {
+    members = [member('u-1', '먼저본팀원')];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const form = render(<Harness client={client} />);
+    await screen.findByRole('option', { name: /먼저본팀원/ });
+    form.unmount();
+
+    render(listScreen(client));
+    expect(await screen.findByText('먼저본팀원')).toBeInTheDocument();
+  });
+});
+
 describe('AddPlayerForm — 제출 영역', () => {
   it('제출 "선수 등록"은 폼 카드 밖 하단 영역에만 있다', async () => {
     members = [member('u-1', '김하나')];

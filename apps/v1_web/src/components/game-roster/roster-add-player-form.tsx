@@ -186,7 +186,7 @@ export function AddPlayerForm({
     isFetchingNextPage,
     fetchNextPage,
   } = useInfiniteQuery({
-    queryKey: [...v1Keys.team(teamId), 'members', { limit: 50 }] as const,
+    queryKey: v1Keys.teamMembersInfinite(teamId, { limit: 50 }),
     queryFn: ({ pageParam }) =>
       v1Get<V1TeamMembersPage | undefined>(`/teams/${teamId}/members`, {
         limit: 50,

@@ -147,5 +147,30 @@ describe('정규 리그 빈 경기 공개 게이트', () => {
         if (scope === 'applied') expect(found).toContain(ids.filled);
       }
     });
+
+    it('시간을 정하지 않은 경기는 리그 페이지와 두 목록에서 함께 빠지고, 시간이 있는 경기는 모두 남는다', async () => {
+      const league = await h.makeLeague({ teams: Object.values(teams), state: 'active' });
+      const pairs = [[teams.A, teams.B], [teams.B, teams.C], [teams.C, teams.D], [teams.D, teams.E]] as const;
+      const created: string[] = [];
+      for (const [home, away] of pairs) created.push(await h.createFixture(league, { homeTeamId: home.id, awayTeamId: away.id }));
+      const timed = created.slice(0, 2);
+      await h.prisma.v1TeamMatch.updateMany({ where: { id: { in: created.slice(2) } }, data: { startAt: null, endAt: null } });
+      const inLeague = (all: string[]) => sorted(all.filter((id) => created.includes(id)));
+
+      const page = await request(app.getHttpServer()).get(`/api/v1/league-matches/${league}`);
+      expect(page.status).toBe(200);
+      expect(inLeague(page.body.data.fixtures.map((fixture: { teamMatchId: string }) => fixture.teamMatchId))).toEqual(sorted(timed));
+
+      const list = await request(app.getHttpServer()).get('/api/v1/team-matches').query({ kind: 'competition', limit: 50 });
+      expect(list.status).toBe(200);
+      expect(inLeague(itemIds(list))).toEqual(sorted(timed));
+
+      const mine = await request(app.getHttpServer())
+        .get('/api/v1/me/team-matches')
+        .set('x-v1-user-id', h.adminUserId)
+        .query({ scope: 'created', limit: 50 });
+      expect(mine.status).toBe(200);
+      expect(inLeague(itemIds(mine))).toEqual(sorted(timed));
+    });
   });
 });

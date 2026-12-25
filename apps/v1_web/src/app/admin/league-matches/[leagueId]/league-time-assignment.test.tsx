@@ -118,8 +118,7 @@ describe('league time assignment through the league API', () => {
     } finally { native.mockRestore(); }
   });
   it('시간 미정 경기끼리는 같은 구장이어도 겹침으로 보지 않는다', async () => {
-    const startAt = null as unknown as string; // 서버는 시간 미정을 null 로 보낸다.
-    fixture = { ...fixture, startAt };
+    fixture = { ...fixture, startAt: null };
     show(true, false, [{ ...fixture, teamMatchId: 'f2', fieldId: 'court2', title: '다른 미정 경기' }]);
     openTool('구장 배정');
     await screen.findByRole('option', { name: 'B구장' });

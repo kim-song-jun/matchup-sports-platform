@@ -14,9 +14,7 @@ function isPlayable(fixture: V1LeagueFixture): boolean {
 }
 
 function startMs(fixture: V1LeagueFixture): number {
-  // 시간 미정은 응답에서 null 이다. `new Date(null)` 은 1970년이지만 `Date.parse(null)` 은 NaN 이다.
-  const ms = Date.parse(fixture.startAt);
-  return Number.isNaN(ms) ? Number.POSITIVE_INFINITY : ms;
+  return fixture.startAt === null ? Number.POSITIVE_INFINITY : Date.parse(fixture.startAt);
 }
 
 /**

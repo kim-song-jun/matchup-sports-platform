@@ -203,7 +203,7 @@ export function LeagueFixtureScheduleModal({
       const nextStartRaw = patch.startsAt === undefined ? fixture.startAt : patch.startsAt;
       const time = nextStartRaw ? Date.parse(nextStartRaw) : NaN;
       const conflict = Number.isNaN(time) ? undefined : scheduleFixtures.find(other => other.teamMatchId !== fixture.teamMatchId && other.status !== 'cancelled' &&
-        Boolean(other.startAt) && Date.parse(other.startAt) === time && (fieldId ? other.fieldId === fieldId :
+        other.startAt !== null && Date.parse(other.startAt) === time && (fieldId ? other.fieldId === fieldId :
           !other.fieldId && place && !isUnsetPlace(place) && isSamePlace(place, fixtureCurrentPlace(other))));
       if (conflict && !await confirm({ title: '시간·구장이 겹쳐요', confirmLabel: '그대로 저장',
         message: `${conflict.title} 경기와 시간·구장이 겹쳐요. 그대로 저장할까요?` })) return;

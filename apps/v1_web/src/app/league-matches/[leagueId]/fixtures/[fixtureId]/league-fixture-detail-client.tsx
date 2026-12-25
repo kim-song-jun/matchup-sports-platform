@@ -179,7 +179,7 @@ export default function LeagueFixtureDetailClient({
         item.status !== 'cancelled' &&
         typeof item.homeScore === 'number' &&
         typeof item.awayScore === 'number')
-      .sort((a, b) => (a.startAt < b.startAt ? 1 : -1))
+      .sort((a, b) => (b.startAt ?? '').localeCompare(a.startAt ?? ''))
       .slice(0, 3);
   }, [series, fixture]);
 

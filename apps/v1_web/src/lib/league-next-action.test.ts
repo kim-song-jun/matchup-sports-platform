@@ -3,7 +3,7 @@ import type { V1LeagueFixture } from '@/types/league-match';
 import { pickLeagueNextAction } from './league-next-action';
 
 let seq = 0;
-function fixture(overrides: Partial<V1LeagueFixture> & { startAt: string }): V1LeagueFixture {
+function fixture(overrides: Partial<V1LeagueFixture> & { startAt: string | null }): V1LeagueFixture {
   seq += 1;
   return {
     teamMatchId: `tm-${seq}`,
@@ -21,8 +21,6 @@ function fixture(overrides: Partial<V1LeagueFixture> & { startAt: string }): V1L
 const W1 = '2026-09-30T01:10:00.000Z';
 const W2 = '2026-10-07T01:10:00.000Z';
 const W3 = '2026-10-14T01:10:00.000Z';
-// 서버는 시간 미정을 null 로 보낸다(응답 타입은 string 으로 선언돼 있다).
-const UNSCHEDULED = null as unknown as string;
 
 describe('pickLeagueNextAction', () => {
   it('팀이 비어 있는 자리 경기는 콘솔을 열 수 없으므로 다음 경기로 가리키지 않는다 — 양쪽이 다 찬 경기는 그대로 가리킨다', () => {
@@ -100,7 +98,7 @@ describe('pickLeagueNextAction', () => {
   });
 
   it('시간 미정(null) 경기가 섞여 있으면 시간이 정해진 가장 이른 경기를 가리킨다', () => {
-    const unscheduled = fixture({ startAt: UNSCHEDULED });
+    const unscheduled = fixture({ startAt: null });
     const late = fixture({ startAt: W2 });
     const early = fixture({ startAt: W1 });
 
@@ -108,8 +106,8 @@ describe('pickLeagueNextAction', () => {
   });
 
   it('전부 시간 미정이면 시간 미정 경기를 다음 경기로 가리킨다', () => {
-    const first = fixture({ startAt: UNSCHEDULED });
-    const second = fixture({ startAt: UNSCHEDULED });
+    const first = fixture({ startAt: null });
+    const second = fixture({ startAt: null });
     const action = pickLeagueNextAction([first, second]);
 
     expect(action).toMatchObject({ kind: 'next' });

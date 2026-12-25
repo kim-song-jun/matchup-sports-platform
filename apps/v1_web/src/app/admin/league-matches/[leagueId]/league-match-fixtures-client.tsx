@@ -62,6 +62,7 @@ import { LeagueNextActionCard } from './league-next-action-card';
 import { describeLeaguePeriods, totalPeriodMinutes } from './league-period-defaults';
 import { pickLeagueNextAction } from '@/lib/league-next-action';
 import { leagueFixtureResultCell } from '@/lib/competition-status';
+import { leagueTeamRemovalEffect, type LeagueTeamRemovalEffect } from '@/lib/league-team-removal';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { josa } from '@/lib/korean';
 import { expandWeeklyFixtureDates, WEEKDAY_OPTIONS } from '@/lib/league-fixture-dates';
@@ -1644,15 +1645,8 @@ export default function LeagueMatchFixturesClient({
         open={removeTarget !== null}
         pending={removeTeam.isPending}
         teamName={removeTarget?.teamName ?? ''}
-        fixtureCount={
-          removeTarget
-            ? series.fixtures.filter(
-                (fixture) =>
-                  fixture.status !== 'cancelled' &&
-                  (fixture.homeTeamId === removeTarget.teamId || fixture.awayTeamId === removeTarget.teamId),
-              ).length
-            : 0
-        }
+        effect={leagueTeamRemovalEffect(series.fixtures, removeTarget?.teamId ?? '')}
+        canRegenerate={!hasSlotFixtures && !leagueHasOfficialResult && !leagueEnded}
         onConfirm={onConfirmRemoveTeam}
         onClose={() => setRemoveTarget(null)}
       />
@@ -1709,23 +1703,27 @@ export default function LeagueMatchFixturesClient({
   );
 }
 
-/** 팀 제외로 예정 경기도 취소될 때만 문구를 확인한다. 팀 제외 API는 사유를 받지 않는다. */
+/** 팀 제외가 이 팀의 경기를 건드릴 때만 문구를 확인한다. 팀 제외 API는 사유를 받지 않는다. */
 function RemoveTeamConfirmModal({
   open,
   pending,
   teamName,
-  fixtureCount,
+  effect,
+  canRegenerate,
   onConfirm,
   onClose,
 }: {
   open: boolean;
   pending: boolean;
   teamName: string;
-  fixtureCount: number;
+  effect: LeagueTeamRemovalEffect;
+  canRegenerate: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }) {
   const [confirmation, setConfirmation] = useState('');
+  const { releasedCount, cancelledCount } = effect;
+  const fixtureCount = releasedCount + cancelledCount;
   const canRemove = !pending && (fixtureCount === 0 || confirmation.trim() === '팀 제외');
   const { dialogRef, onBackdropClick, mounted, closing } = useModalA11y({ open, onClose, pending });
   if (!mounted) return null;
@@ -1765,9 +1763,19 @@ function RemoveTeamConfirmModal({
             id="remove-team-confirm-desc"
             className="text-[length:var(--font-size-label)] leading-relaxed rounded-xl border px-4 py-3 text-[var(--orange700)] bg-[var(--tint-orange)] border-[var(--tint-orange-border)]"
           >
-            {fixtureCount > 0
-              ? `리그 로스터에서 이 팀을 빼요. 이 팀이 낀 예정 대진 ${fixtureCount}경기도 함께 취소돼요. 되돌리려면 팀을 다시 추가하고 대진을 재생성해야 해요.`
-              : '리그 로스터에서 이 팀을 빼요.'}
+            {[
+              '리그 로스터에서 이 팀을 빼요.',
+              releasedCount > 0
+                ? `자리로 만든 경기 ${releasedCount}경기는 취소하지 않고 이 팀의 자리만 비워요. 빈 자리에는 다른 팀을 넣을 수 있어요.`
+                : null,
+              cancelledCount > 0
+                ? `${releasedCount > 0 ? '나머지' : '이 팀이 낀'} 대진 ${cancelledCount}경기는 취소돼요. ${
+                    canRegenerate
+                      ? '되돌리려면 팀을 다시 추가하고 대진을 재생성해야 해요.'
+                      : '취소된 경기는 되살릴 수 없어요.'
+                  }`
+                : null,
+            ].filter(Boolean).join(' ')}
           </p>
           {fixtureCount > 0 && (
             <label className="tm-text-label flex flex-col gap-2">

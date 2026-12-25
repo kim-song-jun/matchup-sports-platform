@@ -2508,6 +2508,55 @@ describe('LeagueMatchFixturesClient — 지금 할 일 카드와 콘솔 열기',
     return screen.queryByRole('region', { name: '지금 할 일' });
   }
 
+  // 자리 경기와 자리 없는 경기를 함께 둔다 — 서버는 앞은 자리만 비우고 뒤는 취소한다.
+  const SLOT_FIXTURE = { ...base, teamMatchId: 'tm-slot', title: '1주차', startAt: W1, homeSlotId: 's1', awaySlotId: 's2' };
+  const LEGACY_FIXTURE = { ...base, teamMatchId: 'tm-legacy', title: '2주차', startAt: W2 };
+
+  async function openRemoveDialog(fixtures: Fixture[]) {
+    useV1CancelLeagueFixtureMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
+    useV1RegenerateLeagueFixturesMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
+    useV1RemoveLeagueTeamMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
+    periodSettingsMock.mockReturnValue(periodSettingsOf([25, 25]));
+    renderLeague(fixtures);
+    openFixtureManage();
+    fireEvent.click(screen.getByRole('button', { name: '마포 FC 제외' }));
+    return screen.findByRole('alertdialog');
+  }
+
+  it('팀 제외 창은 자리 경기는 자리만 비우고 자리 없는 경기는 취소한다고 나눠 알린다', async () => {
+    const dialog = await openRemoveDialog([SLOT_FIXTURE, LEGACY_FIXTURE]);
+
+    expect(dialog).toHaveTextContent('자리로 만든 경기 1경기는 취소하지 않고 이 팀의 자리만 비워요.');
+    expect(dialog).toHaveTextContent('나머지 대진 1경기는 취소돼요.');
+    expect(within(dialog).getByRole('button', { name: '제외' })).toBeDisabled();
+  });
+
+  it('자리 경기뿐이면 팀 제외 창이 취소와 대진 재생성을 말하지 않는다', async () => {
+    const dialog = await openRemoveDialog([SLOT_FIXTURE]);
+
+    expect(dialog).toHaveTextContent('자리만 비워요');
+    expect(dialog).not.toHaveTextContent('취소돼요');
+    expect(dialog).not.toHaveTextContent('재생성');
+  });
+
+  it('자리 없는 경기뿐이면 취소와 되돌리는 방법을 알린다', async () => {
+    const dialog = await openRemoveDialog([LEGACY_FIXTURE]);
+
+    expect(dialog).toHaveTextContent('이 팀이 낀 대진 1경기는 취소돼요.');
+    expect(dialog).toHaveTextContent('대진을 재생성해야 해요.');
+    expect(dialog).not.toHaveTextContent('자리만 비워요');
+  });
+
+  it('확정된 결과가 있어 재생성할 수 없으면 재생성을 안내하지 않는다', async () => {
+    const dialog = await openRemoveDialog([
+      LEGACY_FIXTURE,
+      { ...base, teamMatchId: 'tm-official', title: '3주차', startAt: W1, homeTeamId: 't2', awayTeamId: 't3', resultStage: 'official', gameState: 'ENDED' },
+    ]);
+
+    expect(dialog).toHaveTextContent('취소된 경기는 되살릴 수 없어요.');
+    expect(dialog).not.toHaveTextContent('재생성');
+  });
+
   it('결과 확정을 기다리는 경기가 있으면 그 경기의 콘솔로 보내는 확정 카드가 뜬다', () => {
     const card = renderLeague([
       { ...base, teamMatchId: 'tm-1', title: '1주차', startAt: W1, resultStage: 'awaiting_approval', gameState: 'ENDED' },

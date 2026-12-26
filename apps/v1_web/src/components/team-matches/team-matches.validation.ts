@@ -195,7 +195,11 @@ export function buildTeamMatchPayloadResult(draft: TeamMatchDraft, hostTeamId: s
       imageUrl: draft.imageUrl.trim() || null,
       listImageUrl: draft.listImageUrl?.trim() || null,
       ...toMatchPlacePayload(draft.place),
-      costNote: draft.cost || draft.opponentCost ? `총 ${draft.cost.toLocaleString('ko-KR')}원 · 상대팀 ${draft.opponentCost.toLocaleString('ko-KR')}원` : null,
+      costNote: draft.cost === 0 && draft.opponentCost === 0
+        ? '무료초청'
+        : draft.cost !== null || draft.opponentCost !== null
+          ? `총 ${(draft.cost ?? 0).toLocaleString('ko-KR')}원 · 상대팀 ${(draft.opponentCost ?? 0).toLocaleString('ko-KR')}원`
+          : null,
       // rulesText는 더 이상 쓰기 대상이 아니다 — 경기조건은 matchFormat/matchStyle/uniformColor
       // 구조화 컬럼으로만 쓴다(team-matches-create-client.tsx의 원래 buildTeamMatchMutationPayload
       // 설계를 그대로 따른다 — 위저드 단계 게이팅 리팩터로 이 파일에 옮겨오며 함께 이관).

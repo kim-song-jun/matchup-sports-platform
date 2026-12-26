@@ -18,8 +18,27 @@ function RowBadge({ badge }: { badge: TeamMatchRowBadge }) {
   );
 }
 
-function TeamMatchScheduleRow({ match, position, showDate }: { match: TeamMatchModel; position: number; showDate: boolean }) {
+function isRedundantGroupBadge(groupLabel: string, badgeLabel: string): boolean {
+  if (groupLabel.startsWith(badgeLabel)) return true;
+  if (groupLabel.startsWith('끝난 경기') && badgeLabel === '경기 종료') return true;
+  return false;
+}
+
+function TeamMatchScheduleRow({
+  match,
+  position,
+  showDate,
+  groupLabel,
+}: {
+  match: TeamMatchModel;
+  position: number;
+  showDate: boolean;
+  groupLabel: string | null;
+}) {
   const { state, extra, closed } = buildTeamMatchRowBadges(match);
+  const visibleState = groupLabel
+    ? state.filter((badge) => !isRedundantGroupBadge(groupLabel, badge.label))
+    : state;
   const league = match.league;
   const isLeagueFixture = league != null;
   const scheduled = kstDateKey(match.startsAt) !== null;
@@ -29,7 +48,7 @@ function TeamMatchScheduleRow({ match, position, showDate }: { match: TeamMatchM
       <div className="tm-team-match-sched-when">
         <span className="tm-team-match-sched-time tab-num">{scheduled ? match.time : '미정'}</span>
         {day ? <span className="tm-text-micro tm-team-match-sched-day">{day}</span> : null}
-        {state.map((badge) => <RowBadge key={badge.label} badge={badge} />)}
+        {visibleState.map((badge) => <RowBadge key={badge.label} badge={badge} />)}
       </div>
       <div className="tm-team-match-sched-main">
         {extra.length > 0 ? (
@@ -88,12 +107,16 @@ function TeamMatchScheduleRow({ match, position, showDate }: { match: TeamMatchM
 export function TeamMatchScheduleList({ matches, dateHeaders }: { matches: readonly TeamMatchModel[]; dateHeaders: boolean }) {
   const items = buildTeamMatchSchedule(matches, { dateHeaders, now: new Date() });
   const DayHeading = items.some((item) => item.kind === 'group') ? 'h4' : 'h3';
+  let activeGroupLabel: string | null = null;
   return (
     <div className="tm-team-match-schedule">
       {items.map((item) => {
-        if (item.kind === 'group') return <h3 key={item.key} className="tm-team-match-schedule-group">{item.label}</h3>;
+        if (item.kind === 'group') {
+          activeGroupLabel = item.label;
+          return <h3 key={item.key} className="tm-team-match-schedule-group">{item.label}</h3>;
+        }
         if (item.kind === 'day') return <DayHeading key={item.key} className="tm-team-match-schedule-head">{item.label}</DayHeading>;
-        return <TeamMatchScheduleRow key={item.match.id} match={item.match} position={item.position} showDate={!dateHeaders} />;
+        return <TeamMatchScheduleRow key={item.match.id} match={item.match} position={item.position} showDate={!dateHeaders} groupLabel={activeGroupLabel} />;
       })}
     </div>
   );

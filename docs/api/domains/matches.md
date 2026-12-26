@@ -33,7 +33,7 @@
 |---|---|---|---|
 | `query` | string | No | title/description/place/region name 검색 |
 | `sportId` | uuid | No | `v1_master_sports.id` |
-| `regionId` | uuid | No | district region |
+| `regionId` | string (max 100) | No | region slug or UUID (province includes child districts) |
 | `levelCodes` | comma string | No | `beginner,novice,intermediate,advanced` 중 다중 선택 |
 | `genderRule` | string | No | `성별 무관`, `남`, `여` |
 | `status` | recruiting/closed/completed/cancelled/expired | No | 기본 recruiting |
@@ -75,7 +75,7 @@
 | 필드 | 타입 | 필수 | 기본값 |
 |---|---|---|---|
 | `sportId` | uuid | Yes | - |
-| `regionId` | uuid | Yes | - |
+| `regionId` | string (max 100) | Yes | - |
 | `title` | string(≤80) | Yes | 앞뒤 공백을 지우고 저장해요. 비었거나 공백뿐이면 `400 VALIDATION_ERROR`(`field=title`). 수정(PATCH)도 같은 규칙 |
 | `description` | string | No | - |
 | `imageUrl` | string | No | - |

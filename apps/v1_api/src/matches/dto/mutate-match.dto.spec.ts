@@ -76,4 +76,14 @@ describe('MutateMatchDto', () => {
     );
     expect(errors.some((error) => error.property === 'title')).toBe(true);
   });
+
+  it('accepts catalog region slugs as well as UUIDs', async () => {
+    const errors = await validate(plainToInstance(MutateMatchDto, { ...valid, regionId: 'region-seoul-jongno' }));
+    expect(errors.some((error) => error.property === 'regionId')).toBe(false);
+  });
+
+  it('rejects empty regionId', async () => {
+    const errors = await validate(plainToInstance(MutateMatchDto, { ...valid, regionId: '' }));
+    expect(errors.some((error) => error.property === 'regionId')).toBe(true);
+  });
 });

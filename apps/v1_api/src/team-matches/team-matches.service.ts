@@ -322,7 +322,9 @@ export class TeamMatchesService {
           ? {}
           : { status }),
       ...(query.sportId ? { sportId: query.sportId } : {}),
-      ...(query.regionId ? { regionId: query.regionId } : {}),
+      ...(query.regionId
+        ? { region: { OR: [{ id: query.regionId }, { parentId: query.regionId }] } }
+        : {}),
       ...(query.teamId ? { hostTeamId: query.teamId } : {}),
       // 이 목록은 위 OR(tournamentId:null 이거나 leagueId 있음)에서 이미 tournamentId
       // 있는 행을 뺀다 — 그래서 여기서 구분해야 할 건 사실상 "일반(둘 다 null)" 대

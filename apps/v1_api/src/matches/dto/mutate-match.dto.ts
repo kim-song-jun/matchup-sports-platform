@@ -17,7 +17,9 @@ export class MutateMatchDto {
   @IsUUID()
   sportId!: string;
 
-  @IsUUID()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
   regionId!: string;
 
   // 웹 폼은 title.trim() 으로 빈 제목을 막지만 서버가 받아 주면 API 직접 호출로

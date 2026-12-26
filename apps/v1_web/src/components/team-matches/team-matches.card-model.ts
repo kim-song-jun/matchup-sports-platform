@@ -215,6 +215,9 @@ export function statusToCardStatus(status: V1TeamMatchApiStatus, viewerState: V1
 }
 
 export function parseCosts(value: string | null | undefined) {
+  if (typeof value === 'string' && value.trim() === '무료초청') {
+    return { cost: 0, opponentCost: 0 };
+  }
   const amounts = value?.match(/\d[\d,]*/g)?.map((item) => Number(item.replace(/,/g, ''))) ?? [];
   // costNote가 없으면(호스트가 비용을 안 적었으면) 이 매치의 실제 비용은 "모른다"이지, 다른
   // 목업 매치의 280,000원/140,000원이 아니다. 0으로 채우면 '무료초청' 배지가 붙어 "공짜다"라는

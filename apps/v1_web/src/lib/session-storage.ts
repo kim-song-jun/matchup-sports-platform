@@ -76,13 +76,9 @@ export function saveStoredV1Session(session: { userId: string; userEmail?: strin
 
 export function clearStoredV1Session() {
   if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.removeItem(V1_SESSION_HINT_KEY);
-    window.localStorage.removeItem(V1_USER_ID_KEY);
-    window.localStorage.removeItem(V1_USER_EMAIL_KEY);
-  } catch {
-    // ignore storage errors
-  }
+  window.localStorage.removeItem(V1_SESSION_HINT_KEY);
+  window.localStorage.removeItem(V1_USER_ID_KEY);
+  window.localStorage.removeItem(V1_USER_EMAIL_KEY);
   document.documentElement.setAttribute(SESSION_ATTRIBUTE, 'guest');
   clearHomeTopCardsMemory();
   writeTeamsMyTeamsMemory(false);

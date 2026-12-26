@@ -61,7 +61,7 @@ describe('로그인 화면', () => {
     expect(container.querySelector('.tm-auth-logo')).toBeNull();
     expect([...container.querySelectorAll('img.tm-auth-illustration')].some((img) => srcOf(img).includes('auth-welcome-640.webp'))).toBe(true);
     expect(screen.getByRole('link', { name: '이메일로 로그인' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '로그인 없이 시작하기' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '로그인 없이 둘러보기 ›' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '사업자 정보' })).toHaveAttribute('href', '/landing#business-info');
     expect(screen.queryByRole('region', { name: '사업자 정보' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: '개인정보 처리방침' }).closest('p'))

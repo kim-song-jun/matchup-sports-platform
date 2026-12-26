@@ -19,6 +19,8 @@ const inspectJson = (over = {}) => JSON.stringify([
       { Destination: '/etc/nginx/conf.d/default.conf', Source: '/srv/release/nginx.conf' },
       { Destination: '/etc/letsencrypt', Source: '/srv/release/certbot/conf' },
     ] },
+  ...(over.handoffStarted
+    ? [{ Name: '/teameet_v1_api_next', Id: 'NEXT1', State: { StartedAt: over.handoffStarted, OOMKilled: false } }] : []),
 ]);
 
 function fakeExec(over = {}) {
@@ -27,7 +29,12 @@ function fakeExec(over = {}) {
     calls.push([file, ...args].join(' '));
     const key = args[0] === 'logs' ? `logs:${args.at(-1)}` : `${file} ${args[0]}`;
     const table = {
-      'docker inspect': () => ({ stdout: over.inspect ?? inspectJson(over), stderr: '' }),
+      // Like docker: one name that does not exist fails the whole command.
+      'docker inspect': () => {
+        if (args.includes('teameet_v1_api_next') && !over.handoffStarted) throw new Error('No such object: teameet_v1_api_next');
+        return { stdout: over.inspect ?? inspectJson(over), stderr: '' };
+      },
+      'docker ps': () => ({ stdout: over.handoffStarted ? 'teameet_v1_api_next\n' : '', stderr: '' }),
       'logs:teameet_v1_web': () => ({ stdout: '', stderr: over.webLogs ?? '' }),
       'logs:teameet_v1_api': () => ({ stdout: over.apiLogs ?? '', stderr: '' }),
       'logs:teameet_v1_game_operations_worker': () => ({ stdout: '', stderr: '' }),
@@ -99,6 +106,24 @@ test('a redeploy is a deploy + deploy window, never a restart', async () => {
   assert.deepEqual(second.sample.restarts, {});
   assert.equal(second.sample.deploys, 1);
   assert.equal(second.sample.deployWindow, 1);
+});
+
+test('no temporary API is the normal state: nothing fails and the heartbeat goes out', async () => {
+  const { sample } = await run({});
+  assert.deepEqual(sample.failed, []);
+  assert.ok(buildMetricData('prod', sample).some((d) => d.MetricName === 'Heartbeat'));
+});
+
+test('a temporary API left by a dead deploy: its restart is an API restart, its presence is not a redeploy', async () => {
+  const first = await run({}, { handoffStarted: '2026-11-20T01:45:00Z' });
+  const quiet = await run(first.nextState, { handoffStarted: '2026-11-20T01:45:00Z' });
+  assert.deepEqual(quiet.sample.restarts, {});
+  assert.equal(quiet.sample.deploys, 0);
+  assert.equal(quiet.sample.deployWindow, 0, 'an endless deploy window would mute the 5xx alarm');
+
+  const crashed = await run(quiet.nextState, { handoffStarted: '2026-11-20T01:50:30Z' });
+  const restarts = buildMetricData('prod', crashed.sample).filter((d) => d.MetricName === 'Restarts');
+  assert.deepEqual(restarts.map((d) => [d.Dimensions[0].Value, d.Value]), [['web', 0], ['api', 1], ['worker', 0], ['nginx', 0]]);
 });
 
 test('nginx lines are not recounted when the log window overlaps the previous one', async () => {

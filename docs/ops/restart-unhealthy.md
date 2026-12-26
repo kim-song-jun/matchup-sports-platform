@@ -7,7 +7,8 @@
 ## 동작
 
 - 30초마다 앱 컨테이너(`teameet_v1_web`, `teameet_v1_web_b`, `teameet_v1_api`, `teameet_v1_game_operations_worker`)의
-  건강 상태를 봐요. nginx · postgres 는 대상이 아니에요.
+  건강 상태를 봐요. nginx · postgres 는 대상이 아니에요. 배포가 API 를 바꾸다 도중에 죽으면 남아서 요청을 받는 임시 API
+  (`teameet_v1_api_next`)도 함께 봐요. 평소에는 없는 것이 정상이라, 없거나 배포가 멈춰 둔 상태면 아무것도 하지 않고 로그도 남기지 않아요.
 - `unhealthy` 가 120초 이상 이어진 컨테이너만 `docker restart` 해요. Docker 가 `unhealthy` 로 표시하는 데도 연속 실패가
   필요해서(30초 간격 4번, 약 2분), 실제로는 약 4분 안팎에 다시 떠요. 중간에 `healthy` · `starting` 이 되면 세던 시간을 지워요.
 - 같은 컨테이너는 600초 안에 두 번 다시 띄우지 않아요. DB 가 죽어 API 가 unhealthy 인 때처럼 재시작이 해결책이 아닌 경우에
@@ -38,6 +39,9 @@ sudo install -m 0644 deploy/systemd/teameet-restart-unhealthy.timer /etc/systemd
 sudo systemctl daemon-reload
 sudo systemctl enable --now teameet-restart-unhealthy.timer
 ```
+
+대상 목록은 스크립트의 기본값을 써요. 환경 파일에 `CONTAINERS` 를 적으면 기본값을 통째로 덮으므로, 적었다면 위 다섯 이름을 모두 넣어요.
+스크립트가 바뀌면 서버에 깔린 사본은 그대로라, 위 `install` 첫 줄을 다시 돌려야 해요.
 
 확인: `systemctl list-timers teameet-restart-unhealthy.timer` · `sudo systemctl start teameet-restart-unhealthy.service` 한 번 돌려 `journalctl` 에 오류가 없는지 봐요.
 끄기: `sudo systemctl disable --now teameet-restart-unhealthy.timer`.

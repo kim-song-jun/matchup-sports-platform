@@ -4,7 +4,7 @@ import { extractErrorMessage } from '@/lib/error-message';
 import { reportClientError } from '@/lib/client-error-reporter';
 import { trackEvent } from '@/lib/analytics';
 import { isNativePushAvailable, requestNativePush, type NativePushRevokeReason } from '@/lib/native-push';
-import { rememberPushOn, rememberPushRefused, rememberPushTurnedOff } from '@/lib/push-prompt-memory';
+import { rememberPushAccepted, rememberPushOn, rememberPushRefused, rememberPushTurnedOff } from '@/lib/push-prompt-memory';
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -66,7 +66,7 @@ export function useV1PushRegistration({ enabled = true }: UseV1PushRegistrationO
       .then((result) => {
         setPermission(result.permission);
         setSubscription(result.subscribed);
-        if (result.subscribed) rememberPushOn();
+        if (result.subscribed) rememberPushAccepted();
       })
       .catch((err) => {
         reportClientError({

@@ -19,6 +19,7 @@ import type { V1Settings } from '@/types/api';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { isNativePushAvailable, requestNativePush } from '@/lib/native-push';
+import { rememberPushOn } from '@/lib/push-prompt-memory';
 import { ToggleStateLabel } from './toggle-state-label';
 
 export function NotificationSettingsPageClient() {
@@ -115,7 +116,9 @@ export function NotificationSettingsPageClient() {
     try {
       const result = await requestNativePush('open-notification-settings');
       setRecoveredNativeSubscription(result.subscribed);
-      if (!result.subscribed) {
+      if (result.subscribed) {
+        rememberPushOn();
+      } else {
         setPushError('휴대폰 설정에서 Teameet 알림을 허용한 뒤 다시 시도해 주세요.');
       }
     } catch {

@@ -171,6 +171,14 @@ describe('Android app notification ask', () => {
     ['a member who postponed three times', () => { remember({ deferrals: 3, lastDeferredAt: 0 }); }, '/home'],
     ['less than a day after the first 나중에', () => { remember({ deferrals: 1, lastDeferredAt: Date.now() - DAY + 60_000 }); }, '/home'],
     ['less than three days after the second', () => { remember({ deferrals: 2, lastDeferredAt: Date.now() - 2 * DAY }); }, '/home'],
+    ['less than a day after refusing elsewhere, long after the second 나중에', () => {
+      phone.permission = 'denied';
+      remember({ deferrals: 2, lastDeferredAt: Date.now() - 9 * DAY, refusedAt: Date.now() - DAY + 60_000 });
+    }, '/home'],
+    ['a refusal by a member who postponed three times', () => {
+      phone.permission = 'denied';
+      remember({ deferrals: 3, lastDeferredAt: 0, refusedAt: 0 });
+    }, '/home'],
     ['a member who switched push off in settings', () => {
       phone.permission = 'granted';
       remember({ accepted: true, turnedOff: true });
@@ -233,6 +241,19 @@ describe('Android app notification ask', () => {
     visit();
     await settle();
     expect(sheets()).toHaveLength(0);
+  });
+
+  it('shows the settings guide a day after a refusal elsewhere, even after two 나중에', async () => {
+    phone.dialogAnswer = 'denied';
+    remember({ deferrals: 2, lastDeferredAt: Date.now() - 9 * DAY });
+    const { result } = renderHook(() => useV1PushRegistration());
+    await act(async () => { await result.current.subscribe(); });
+    cleanup();
+
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + DAY + 60_000);
+    visit();
+    expect(await screen.findByRole('dialog', { name: GUIDE })).toBeInTheDocument();
   });
 
   it('offers the settings screen once to a phone that already refused, and registers on return', async () => {
@@ -372,6 +393,19 @@ describe('Android app notification ask', () => {
     visit();
     await settle();
     expect(sheets()).toHaveLength(0);
+  });
+
+  it('keeps a member\'s "off" when push is merely seen on, and lifts it when they switch it on', async () => {
+    Object.assign(phone, { permission: 'granted', subscribed: true });
+    remember({ accepted: true, turnedOff: true });
+    visit();
+    const { result } = renderHook(() => useV1PushRegistration());
+    await waitFor(() => expect(result.current.isSubscribed).toBe(true));
+    await settle();
+    expect(memory().turnedOff).toBe(true);
+
+    await act(async () => { await result.current.subscribe(); });
+    expect(memory().turnedOff).toBe(false);
   });
 
   it('records only the settings switch, not a sign-out, as turned off', async () => {

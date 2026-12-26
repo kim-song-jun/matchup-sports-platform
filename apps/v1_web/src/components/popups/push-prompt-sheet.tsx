@@ -57,15 +57,12 @@ async function lookUpPushState(): Promise<Lookup> {
   const current = await requestNativePush('get-push-state');
   const nothing = { permission: current.permission, kind: null, attempt: 0 };
   if (current.subscribed) {
-    rememberPushOn();
+    rememberPushAccepted();
     return nothing;
   }
   const state = readPushPromptState();
   const decision = decidePushPrompt({ ...current, state, now: Date.now() });
-  if (decision === 'silent-register') {
-    const registered = await requestNativePush('request-notification-permission');
-    if (registered.subscribed) rememberPushOn();
-  }
+  if (decision === 'silent-register') await requestNativePush('request-notification-permission');
   if (!state || (decision !== 'ask' && decision !== 'guide')) return nothing;
   return { permission: current.permission, kind: decision, attempt: state.deferrals + 1 };
 }

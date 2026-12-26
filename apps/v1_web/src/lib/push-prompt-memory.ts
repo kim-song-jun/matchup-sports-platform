@@ -8,11 +8,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const PUSH_PROMPT_MAX_DEFERRALS = 3;
 /** Wait after the 1st and after the 2nd "나중에". */
 const BACKOFF_DAYS = [1, 3];
+const REFUSAL_REST_DAYS = 1;
 
 export interface PushPromptState {
   deferrals: number;
-  /** Last "나중에", or last refusal of the permission dialog elsewhere in the app. */
+  /** Last "나중에". */
   lastDeferredAt: number | null;
+  /** Last refusal of the permission dialog elsewhere in the app. Rests one day, whatever the number of "나중에". */
+  refusedAt: number | null;
   /**
    * 알림 받기·설정 열기 was pressed, or push was seen on. The member is never asked again, and this is kept even when
    * registration did not finish: the phone is then registered silently once the permission is there.
@@ -28,6 +31,7 @@ export type PushPromptDecision = 'ask' | 'guide' | 'silent-register' | 'none';
 const INITIAL_STATE: PushPromptState = {
   deferrals: 0,
   lastDeferredAt: null,
+  refusedAt: null,
   accepted: false,
   turnedOff: false,
   guideShown: false,
@@ -66,10 +70,11 @@ function updatePushPromptState(patch: (state: PushPromptState) => Partial<PushPr
   }
 }
 
+/** The member switched push on. Never call it for push that was merely seen on: a late answer would erase `turnedOff`. */
 export const rememberPushOn = () => updatePushPromptState(() => ({ accepted: true, turnedOff: false }));
 export const rememberPushAccepted = () => updatePushPromptState(() => ({ accepted: true }));
 export const rememberPushTurnedOff = () => updatePushPromptState(() => ({ turnedOff: true }));
-export const rememberPushRefused = (now = Date.now()) => updatePushPromptState(() => ({ lastDeferredAt: now }));
+export const rememberPushRefused = (now = Date.now()) => updatePushPromptState(() => ({ refusedAt: now }));
 export const rememberPushGuideShown = () => updatePushPromptState(() => ({ guideShown: true }));
 export const rememberPushDeferred = (now = Date.now()) =>
   updatePushPromptState((state) => ({ deferrals: state.deferrals + 1, lastDeferredAt: now }));
@@ -84,10 +89,9 @@ export function decidePushPrompt({ permission, subscribed, state, now }: {
   // With the permission already granted, registering shows no system dialog.
   if (state.accepted) return permission === 'granted' ? 'silent-register' : 'none';
   if (state.deferrals >= PUSH_PROMPT_MAX_DEFERRALS) return 'none';
-  if (state.lastDeferredAt !== null) {
-    const days = BACKOFF_DAYS[Math.max(state.deferrals - 1, 0)];
-    if (now - state.lastDeferredAt < days * DAY_MS) return 'none';
-  }
+  const within = (since: number | null, days: number) => since !== null && now - since < days * DAY_MS;
+  if (within(state.lastDeferredAt, BACKOFF_DAYS[Math.max(state.deferrals - 1, 0)])) return 'none';
+  if (within(state.refusedAt, REFUSAL_REST_DAYS)) return 'none';
   if (permission !== 'denied') return 'ask';
   return state.guideShown ? 'none' : 'guide';
 }

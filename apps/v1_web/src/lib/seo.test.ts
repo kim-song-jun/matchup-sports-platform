@@ -421,7 +421,7 @@ describe('buildTournamentTitle', () => {
   it.each([
     ['풋살', 'regular_league', '수요일 여성부', '수요일 여성부 · 풋살 리그'],
     ['풋살', 'regular_tournament', '지역 컵', '지역 컵 · 풋살 대회'],
-    ['수영', 'regular_tournament', '시민 수영대회', '시민 수영대회 · 수영 대회'],
+    ['수영', 'regular_tournament', '시민 수영대회', '시민 수영대회'],
     ['축구', 'regular_league', '서울 축구 리그', '서울 축구 리그'],
   ] as const)('실제 %s 종목과 %s 유형을 보존한다', (sport, kind, title, expected) => {
     expect(buildTournamentTitle({ title, sport: { name: sport } as never, kind, genderCategory: null })).toBe(expected);

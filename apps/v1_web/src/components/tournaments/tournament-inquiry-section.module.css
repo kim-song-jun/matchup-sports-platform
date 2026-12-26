@@ -4,13 +4,13 @@
   margin-top: 24px;
   padding: 20px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-container);
   background: var(--surface);
 }
 
 .header {
   display: grid;
-  gap: 6px;
+  gap: 8px;
 }
 
 .heading {
@@ -44,7 +44,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
   min-width: 0;
   min-height: 44px;
@@ -59,6 +59,12 @@
   font-size: 12px;
   line-height: 1.5;
   text-align: center;
+}
+
+.plainSection {
+  display: grid;
+  gap: 12px;
+  margin-top: 24px;
 }
 
 .contactList {

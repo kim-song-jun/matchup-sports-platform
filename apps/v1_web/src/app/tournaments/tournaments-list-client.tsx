@@ -114,6 +114,9 @@ function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListS
   const activeKind: CompetitionKind = filters.kind;
   const rawSportId = filters.sportId ?? null;
   const filterSheetOpen = searchParams.get('filter') === '1';
+  const [searchDraft, setSearchDraft] = useState(filters.query ?? '');
+  useEffect(() => { setSearchDraft(filters.query ?? ''); }, [filters.query]);
+  const effectiveQuery = searchDraft.replace(/\u0000/g, '').trim().slice(0, 50) || undefined;
 
   /* D3: 데이터드리븐 종목 필터 — DB seed 기준 유효한 종목만 노출 (하드코딩 제거) */
   const { data: sportsData } = useV1MasterSports({ seed: seed?.sports });
@@ -272,10 +275,11 @@ function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListS
         <SectionTitle title="대회 목록" />
         <div id="tournament-list-heading" className="sr-only">대회 목록</div>
 
-        <CompetitionKindSegment active={activeKind} filters={{ ...filters, sportId: querySportId }} />
+        <CompetitionKindSegment active={activeKind} filters={{ ...filters, sportId: querySportId, query: effectiveQuery }} />
         {searchParams.get('notice') === 'type-filters-cleared' && <p role="status" className="tm-text-caption">유형을 바꿔 대회 전용 필터를 해제했어요. 공통 조건은 유지해요.</p>}
         <CompetitionDiscoveryControls filters={{ ...filters, sportId: querySportId }} sports={filterSports}
           sheetOpen={filterSheetOpen} page={page}
+          searchDraft={searchDraft} onSearchDraftChange={setSearchDraft}
           total={isError ? undefined : data?.pageInfo?.total} pending={isPending} />
         <ListRegionNotice notice={regionPreference.notice} />
 

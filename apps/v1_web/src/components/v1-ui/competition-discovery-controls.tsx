@@ -24,6 +24,8 @@ type Props = {
   total?: number;
   page?: number;
   pending: boolean;
+  searchDraft?: string;
+  onSearchDraftChange?: (next: string) => void;
 };
 const GENDER_LABELS = { male: '남성부', female: '여성부', mixed: '혼성' };
 const FORMAT_LABELS = { league: '리그 방식', knockout: '토너먼트', group_knockout: '조별+결선', league_knockouts: '정규리그+복수 결선' };
@@ -121,16 +123,31 @@ function DiscoveryFilterSheet({ filters, sports, page }: { filters: CompetitionD
   </BottomSheet>;
 }
 
-export function CompetitionDiscoveryControls({ filters, sports, sheetOpen, total, pending, page }: Props) {
+export function CompetitionDiscoveryControls({
+  filters,
+  sports,
+  sheetOpen,
+  total,
+  pending,
+  page,
+  searchDraft: controlledSearchDraft,
+  onSearchDraftChange,
+}: Props) {
   const router = useRouter();
-  const [searchDraft, setSearchDraft] = useState(filters.query ?? '');
+  const [internalSearchDraft, setInternalSearchDraft] = useState(filters.query ?? '');
+  const isSearchControlled = controlledSearchDraft !== undefined && onSearchDraftChange !== undefined;
+  const searchDraft = isSearchControlled ? controlledSearchDraft : internalSearchDraft;
+  const setSearchDraft = (next: string) => {
+    if (isSearchControlled) onSearchDraftChange(next);
+    else setInternalSearchDraft(next);
+  };
   const debounceRef = useRef<number | null>(null);
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
 
   useEffect(() => {
-    setSearchDraft(filters.query ?? '');
-  }, [filters.query]);
+    if (!isSearchControlled) setInternalSearchDraft(filters.query ?? '');
+  }, [filters.query, isSearchControlled]);
 
   useEffect(() => () => {
     if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);

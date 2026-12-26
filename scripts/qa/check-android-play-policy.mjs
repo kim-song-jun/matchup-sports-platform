@@ -49,6 +49,16 @@ requireMatch(gradle, /minSdk\s*=\s*26/, 'minSdk contract drifted');
 requireMatch(gradle, /create\("production"\)[\s\S]*?WEBVIEW_DEBUGGING_ENABLED", "false"/, 'Production WebView debugging must be disabled');
 requireMatch(gradle, /https:\/\/teameet\.co\.kr/, 'Production must use the TLS origin');
 
+const overlayKey = (relativePath, pattern) => {
+  const match = read(relativePath).match(pattern);
+  if (!match) throw new Error('Overlay history key not found in ' + relativePath);
+  return match[1];
+};
+if (overlayKey('apps/v1_web/src/lib/navigation-history.ts', /OVERLAY_STATE_KEY = '([^']+)'/)
+  !== overlayKey('apps/v1_android/app/src/main/java/kr/co/teameet/OverlayBackPress.java', /OVERLAY_STATE_KEY = "([^"]+)"/)) {
+  throw new Error('Android back handling and the web disagree on the overlay history key');
+}
+
 const activity = read('apps/v1_android/app/src/main/java/kr/co/teameet/MainActivity.java');
 for (const [pattern, message] of [
   [/setAllowFileAccess\(false\)/, 'WebView file access must stay disabled'],

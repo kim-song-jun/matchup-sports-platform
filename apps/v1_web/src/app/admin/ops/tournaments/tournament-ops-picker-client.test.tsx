@@ -25,7 +25,7 @@ function tournament(id: string, title: string, status: string, scheduledAt: stri
   return { id, title, status, venue: null, scheduledAt, scheduledEndAt, registrationDeadlineAt: null, registrationCount: 8, entryFee: 0 };
 }
 
-const LEAGUE_STATE = { draft: 'draft', open: 'draft', in_progress: 'active', on_hold: 'on_hold' } as const;
+const LEAGUE_STATE = { draft: 'draft', open: 'draft', in_progress: 'active', on_hold: 'on_hold', cancelled: 'completed' } as const;
 
 function league(leagueId: string, title: string, lifecycleStatus: keyof typeof LEAGUE_STATE, startsOn: string, endsOn: string) {
   return { leagueId, title, state: LEAGUE_STATE[lifecycleStatus], lifecycleStatus, teamCount: 2, fixtureCount: 2, startsOn, endsOn, seriesId: null, seriesTitle: null, tierLabel: null, seasonNo: null };
@@ -250,6 +250,17 @@ describe('TournamentOpsPickerClient', () => {
     await user.click(screen.getByRole('button', { name: '완료' }));
     expect(within(allSection()).getAllByText('지난 대회').length).toBeGreaterThan(0);
     expect(within(allSection()).queryByText('취소 대회')).not.toBeInTheDocument();
+  });
+
+  it('취소로 남은 리그 행은 알약대로 「종료」라 「완료」에 있다', async () => {
+    mockLeagues([league('l-cancelled', '남은 리그', 'cancelled', '2026-10-01T00:00:00.000Z', '2026-10-02T00:00:00.000Z')]);
+    const user = userEvent.setup();
+    renderPicker();
+    await screen.findByRole('region', { name: '오늘 경기 있는 대회·리그 1' });
+
+    await user.click(screen.getByRole('button', { name: '완료' }));
+    const row = within(allSection()).getAllByText('남은 리그')[0].closest('tr') as HTMLElement;
+    expect(within(row).getByText('종료')).toBeInTheDocument();
   });
 
   it('리그 행도 대회와 같은 링크 모양이다', async () => {

@@ -302,7 +302,6 @@ export function OnboardingClient({ step }: { step: OnboardingRouteStep }) {
         pending ||
         (step === 'sport' && emptySports) ||
         (step === 'level' && (emptySports || missingLevels)) ||
-        (step === 'region' && draft.regions.length === 0) ||
         (step === 'confirm' && emptySports)
       }
       pending={pending}
@@ -682,11 +681,19 @@ function readDraft(userId: string): OnboardingDraft | null {
 }
 
 function writeDraft(userId: string, draft: OnboardingDraft) {
-  window.sessionStorage.setItem(draftKeyFor(userId), JSON.stringify(sanitizeDraft(draft)));
+  try {
+    window.sessionStorage.setItem(draftKeyFor(userId), JSON.stringify(sanitizeDraft(draft)));
+  } catch {
+    // Restricted webviews may block sessionStorage writes.
+  }
 }
 
 function clearDraft(userId: string) {
-  window.sessionStorage.removeItem(draftKeyFor(userId));
+  try {
+    window.sessionStorage.removeItem(draftKeyFor(userId));
+  } catch {
+    // ignore storage errors
+  }
 }
 
 function getErrorMessage(error: unknown) {

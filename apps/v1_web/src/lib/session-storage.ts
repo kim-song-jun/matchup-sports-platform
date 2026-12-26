@@ -14,16 +14,24 @@ export type StoredV1Session = {
 export function getStoredV1Session(): StoredV1Session {
   if (typeof window === 'undefined') return { userId: null, userEmail: null };
 
-  return {
-    userId: window.localStorage.getItem(V1_USER_ID_KEY),
-    userEmail: window.localStorage.getItem(V1_USER_EMAIL_KEY),
-  };
+  try {
+    return {
+      userId: window.localStorage.getItem(V1_USER_ID_KEY),
+      userEmail: window.localStorage.getItem(V1_USER_EMAIL_KEY),
+    };
+  } catch {
+    return { userId: null, userEmail: null };
+  }
 }
 
 export function hasStoredV1Session() {
   if (typeof window === 'undefined') return false;
   if (process.env.NODE_ENV === 'production') {
-    return window.localStorage.getItem(V1_SESSION_HINT_KEY) === 'active';
+    try {
+      return window.localStorage.getItem(V1_SESSION_HINT_KEY) === 'active';
+    } catch {
+      return false;
+    }
   }
   const session = getStoredV1Session();
   return Boolean(session.userId || session.userEmail);
@@ -34,31 +42,47 @@ export function shouldProbeV1Session() {
 }
 
 export function saveStoredV1Session(session: { userId: string; userEmail?: string | null }) {
-  window.localStorage.setItem(V1_SESSION_HINT_KEY, 'active');
+  try {
+    window.localStorage.setItem(V1_SESSION_HINT_KEY, 'active');
+  } catch {
+    // Restricted webviews may block storage writes.
+  }
   // Another account's remembered province must not order this one's lists while /auth/me is pending.
   const regionMemory = readListRegionMemory();
   if (regionMemory && regionMemory.userId !== session.userId) clearListRegionMemory();
   // The home page's pre-hydration markup is chosen by this attribute (HOME_LAYOUT_INIT_SCRIPT sets it on load).
   document.documentElement.setAttribute(SESSION_ATTRIBUTE, 'member');
   if (process.env.NODE_ENV === 'production') {
-    window.localStorage.removeItem(V1_USER_ID_KEY);
-    window.localStorage.removeItem(V1_USER_EMAIL_KEY);
+    try {
+      window.localStorage.removeItem(V1_USER_ID_KEY);
+      window.localStorage.removeItem(V1_USER_EMAIL_KEY);
+    } catch {
+      // ignore storage errors
+    }
     return;
   }
 
-  window.localStorage.setItem(V1_USER_ID_KEY, session.userId);
-  if (session.userEmail) {
-    window.localStorage.setItem(V1_USER_EMAIL_KEY, session.userEmail);
-  } else {
-    window.localStorage.removeItem(V1_USER_EMAIL_KEY);
+  try {
+    window.localStorage.setItem(V1_USER_ID_KEY, session.userId);
+    if (session.userEmail) {
+      window.localStorage.setItem(V1_USER_EMAIL_KEY, session.userEmail);
+    } else {
+      window.localStorage.removeItem(V1_USER_EMAIL_KEY);
+    }
+  } catch {
+    // ignore storage errors
   }
 }
 
 export function clearStoredV1Session() {
   if (typeof window === 'undefined') return;
-  window.localStorage.removeItem(V1_SESSION_HINT_KEY);
-  window.localStorage.removeItem(V1_USER_ID_KEY);
-  window.localStorage.removeItem(V1_USER_EMAIL_KEY);
+  try {
+    window.localStorage.removeItem(V1_SESSION_HINT_KEY);
+    window.localStorage.removeItem(V1_USER_ID_KEY);
+    window.localStorage.removeItem(V1_USER_EMAIL_KEY);
+  } catch {
+    // ignore storage errors
+  }
   document.documentElement.setAttribute(SESSION_ATTRIBUTE, 'guest');
   clearHomeTopCardsMemory();
   writeTeamsMyTeamsMemory(false);
@@ -115,18 +139,30 @@ const SAVED_REDIRECT_KEY = 'teameet.v1.savedRedirect';
 /** 허용되지 않는 값이면 이전에 저장된 값도 지워, 다른 로그인 시도의 목적지가 남지 않게 한다. */
 export function saveRedirectPath(value: string | null | undefined) {
   const redirect = sanitizeRedirectPath(value);
-  if (redirect) window.sessionStorage.setItem(SAVED_REDIRECT_KEY, redirect);
-  else window.sessionStorage.removeItem(SAVED_REDIRECT_KEY);
+  try {
+    if (redirect) window.sessionStorage.setItem(SAVED_REDIRECT_KEY, redirect);
+    else window.sessionStorage.removeItem(SAVED_REDIRECT_KEY);
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export function getSavedRedirectPath() {
   if (typeof window === 'undefined') return null;
-  return sanitizeRedirectPath(window.sessionStorage.getItem(SAVED_REDIRECT_KEY));
+  try {
+    return sanitizeRedirectPath(window.sessionStorage.getItem(SAVED_REDIRECT_KEY));
+  } catch {
+    return null;
+  }
 }
 
 export function clearSavedRedirectPath() {
   if (typeof window === 'undefined') return;
-  window.sessionStorage.removeItem(SAVED_REDIRECT_KEY);
+  try {
+    window.sessionStorage.removeItem(SAVED_REDIRECT_KEY);
+  } catch {
+    // ignore storage errors
+  }
 }
 
 function isRequiredAuthPath(path: string) {

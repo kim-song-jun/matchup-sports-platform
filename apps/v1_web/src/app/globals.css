@@ -1471,9 +1471,30 @@ button:disabled {
   gap: 8px;
 }
 
-/* The guest button sits under the primary login button in the bottom CTA group. */
+/* The guest link sits quietly under the email login button to preserve CTA hierarchy. */
 .tm-auth-guest-link {
-  margin-top: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: var(--font-size-body-sm);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: var(--radius-control);
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.tm-auth-guest-link:hover {
+  color: var(--blue700);
+  background: var(--surface-soft);
+}
+
+.tm-auth-guest-link:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
 }
 
 /* Email login — 짧은 폼이 화면 중앙에 떠서 아래쪽에 빈 보이드를 만들지 않도록
@@ -1499,7 +1520,7 @@ button:disabled {
 }
 
 .tm-auth-center a {
-  color: var(--blue500);
+  color: var(--blue700);
   font-weight: 700;
 }
 
@@ -1764,7 +1785,7 @@ button:disabled {
 
 .tm-auth-segment-active {
   background: var(--bg);
-  color: var(--blue500);
+  color: var(--blue700);
   box-shadow: var(--shadow-card);
 }
 
@@ -2160,7 +2181,7 @@ button:disabled {
 }
 
 .tm-auth-progress .tm-text-micro {
-  color: var(--blue500);
+  color: var(--blue700);
   font-weight: 800;
 }
 
@@ -2197,7 +2218,7 @@ button:disabled {
 }
 
 .tm-auth-option-selected .tm-text-body-lg {
-  color: var(--blue500);
+  color: var(--blue700);
 }
 
 .tm-auth-chip-wrap {

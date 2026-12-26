@@ -242,12 +242,12 @@ describe('AccountExistsGuide — 충돌한 계정이 탈퇴 유예 중일 때', 
     expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(2);
   });
 
-  it('로그인 버튼과 계정 찾기 길은 그대로 두어 어느 방법으로 가입했든 거기서 탈퇴 취소로 이어진다', () => {
+  it('로그인 버튼과 계정 찾기 길은 유지하되 방금 막힌 카카오 버튼은 숨긴다', () => {
     storeWithdrawal('kakao', UNTIL);
     renderGuide({ provider: 'kakao', redirectPath: '/teams/new' });
 
     expect(screen.getByRole('link', { name: '이메일로 로그인하기' })).toHaveAttribute('href', '/login/email?redirect=%2Fteams%2Fnew');
-    expect(screen.getByRole('button', { name: '카카오 로그인' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '카카오 로그인' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: '계정 찾기' })).toBeInTheDocument();
   });
 });

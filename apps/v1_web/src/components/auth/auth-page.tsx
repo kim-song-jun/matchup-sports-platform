@@ -39,7 +39,7 @@ export function LoginPageView({ model }: { model: LoginViewModel }) {
           </div>
           <AuthDivider />
           <Link className="tm-btn tm-btn-lg tm-btn-outline tm-btn-block tm-auth-email-link" href={model.emailHref}>이메일로 로그인</Link>
-          <LoginGuestLink className="tm-btn tm-btn-lg tm-btn-outline tm-btn-block tm-auth-guest-link" href={model.guestHref}>로그인 없이 시작하기</LoginGuestLink>
+          <LoginGuestLink className="tm-tap-44 tm-auth-guest-link" href={model.guestHref}>로그인 없이 둘러보기 ›</LoginGuestLink>
           <p className="tm-text-body tm-auth-center">
             아직 계정이 없나요? <Link className="tm-tap-44" href={model.signupHref}>회원가입</Link>
           </p>

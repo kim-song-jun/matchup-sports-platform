@@ -11,6 +11,7 @@ import { gaClick } from '@/lib/click-analytics';
 import { resolveTournamentImage } from '@/lib/tournament-promo';
 import {
   CompetitionCardHeader,
+  CompetitionCardMetaItem,
   CompetitionCardShell,
 } from '@/components/v1-ui/competition-card';
 import type { CompetitionDiscoveryItem } from '@/lib/competition-discovery';
@@ -144,13 +145,13 @@ export function TournamentCard({
           statusBadge={{ label: status.label, badgeClass: status.badgeClass }}
           meta={
             <>
-              <MetaItem>
+              <CompetitionCardMetaItem>
                 <span className="tm-text-caption" style={{ color: 'var(--text-muted)' }} aria-label={isLeague ? '정규 리그' : '정규 대회'}>
                   {isLeague ? '리그' : '대회'}
                 </span>
-              </MetaItem>
+              </CompetitionCardMetaItem>
               {showGenderBadge && (
-                <MetaItem>
+                <CompetitionCardMetaItem>
                   <span
                     className="tm-text-caption"
                     style={{ color: 'var(--text-muted)' }}
@@ -158,22 +159,22 @@ export function TournamentCard({
                   >
                     {getGenderCategoryLabel(item.genderCategory)}
                   </span>
-                </MetaItem>
+                </CompetitionCardMetaItem>
               )}
               {registrationOpen && isNearlyFull && (
-                <MetaItem>
+                <CompetitionCardMetaItem>
                   <span className="tm-text-caption" style={{ color: 'var(--blue700)', fontWeight: 600 }}>잔여 자리 적음</span>
-                </MetaItem>
+                </CompetitionCardMetaItem>
               )}
               {item.scheduledAt ? (
-                <MetaItem>
+                <CompetitionCardMetaItem>
                   <span className="tm-text-caption tab-num" style={{ color: 'var(--text-muted)' }}>
                     {formatTournamentDateRangeShort(item.scheduledAt, item.scheduledEndAt) ?? '날짜 미정'}
                   </span>
-                </MetaItem>
+                </CompetitionCardMetaItem>
               ) : null}
               {item.venue ? (
-                <MetaItem>
+                <CompetitionCardMetaItem>
                   <span
                     className="tm-text-caption"
                     style={{
@@ -186,7 +187,7 @@ export function TournamentCard({
                   >
                     {item.venue}
                   </span>
-                </MetaItem>
+                </CompetitionCardMetaItem>
               ) : null}
             </>
           }
@@ -253,15 +254,5 @@ export function TournamentCard({
         </div>
       </CompetitionCardShell>
     </div>
-  );
-}
-
-/** 구분점과 낱말을 한 덩어리로 둬서 줄이 바뀔 때 점만 줄 끝에 남지 않게 한다. */
-function MetaItem({ children }: { children: React.ReactNode }) {
-  return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-      <span aria-hidden="true" className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>·</span>
-      {children}
-    </span>
   );
 }

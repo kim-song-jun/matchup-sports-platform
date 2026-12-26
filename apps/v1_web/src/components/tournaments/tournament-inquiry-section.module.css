@@ -102,8 +102,7 @@
   }
 
   .contactItem {
-    grid-template-columns: 20px 60px minmax(0, 1fr);
-    gap: 6px;
+    gap: 4px;
     padding-inline: 12px;
   }
 }

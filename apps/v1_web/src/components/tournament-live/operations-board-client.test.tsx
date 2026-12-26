@@ -475,6 +475,26 @@ describe('OperationsBoardClient — 상태 필터', () => {
     await user.click(screen.getByRole('button', { name: '모든 경기 보기' }));
     expect(screen.getByRole('article', { name: '홈3 vs 원정3' })).toBeInTheDocument();
   });
+
+  it('그날 경기가 하나도 없으면 상태를 골라도 경기 없음 안내 하나만 둔다', async () => {
+    // 시간 미정 경기만 있는 대회 — 오늘 배정된 경기가 0건이다.
+    scenario.pages = [{ items: [fx(3, 'fld1', null)], nextCursor: null }];
+    const user = userEvent.setup();
+    renderBoard();
+    await screen.findByText(/배정된 경기가 없어요/);
+
+    await user.click(within(screen.getByRole('group', { name: '경기 상태 필터' })).getByRole('button', { name: '진행 중' }));
+
+    expect(screen.getByText(/배정된 경기가 없어요/)).toBeInTheDocument();
+    expect(screen.queryByText('이 상태의 경기가 없어요')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '모든 경기 보기' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: '목록' }));
+
+    expect(screen.getByText(/배정된 경기가 없어요/)).toBeInTheDocument();
+    expect(screen.queryByText('이 상태의 경기가 없어요')).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
 });
 
 describe('OperationsBoardClient — 시작 지연', () => {

@@ -324,7 +324,8 @@ function ActionLogPanel({ targetType, gameStartReverts = false, operationAudits 
             key: 'action',
             header: '액션',
             render: (row) => (
-              <span className="font-medium text-[var(--text-strong)]">{adminActionLabel(row.actionType)}</span>
+              // 나머지 열이 고정 폭이라, 최소 폭이 없으면 좁은 화면에서 이 열만 한 글자 폭까지 눌린다.
+              <span className="block min-w-[140px] break-keep font-medium text-[var(--text-strong)]">{adminActionLabel(row.actionType)}</span>
             ),
           },
           {

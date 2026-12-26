@@ -647,6 +647,8 @@ function PopupForm({
           <p className="mb-3 text-[length:var(--font-size-caption)] leading-5 text-[var(--text-muted)]">설정하면 해당 경로에서 화면 그룹 팝업보다 먼저 노출돼요. 대회를 선택하면 상세 경로가 자동으로 입력돼요.</p>
           <AdminSelect
             label="특정 대회 상세"
+            fullWidth
+            className="truncate"
             value={targetPath.startsWith('/tournaments/') ? targetPath.slice('/tournaments/'.length) : ''}
             onChange={(val) => onTargetPathChange(val ? `/tournaments/${val}` : '')}
             disabled={!canWrite || saving}

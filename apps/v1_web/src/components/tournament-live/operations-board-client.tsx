@@ -232,6 +232,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
   const unscheduledShown = shown.filter((card) => card.dayKey === null);
 
   const dayCards = cards.filter((card) => card.dayKey === activeDay);
+  const noDayGames = dayCards.length === 0;
   const endedCount = dayCards.filter((card) => card.state === 'result-pending' || card.state === 'result-done' || card.state === 'result-void').length;
   const liveCount = dayCards.filter((card) => card.state === 'live').length;
   const remainingCount = dayCards.filter((card) => card.state === 'scheduled').length;
@@ -588,7 +589,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
             </div>
           </div>
 
-          {!onlyChecks && selectedKeys.length === 0 && dayCards.length === 0 && view === 'timeline' ? (
+          {noDayGames ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 py-2 text-[length:var(--font-size-caption)] text-[var(--text-body)]">
               <span>{activeDay ? `${formatDayLabel(activeDay)}에는 배정된 경기가 없어요.` : '이 날짜에는 배정된 경기가 없어요.'}</span>
               {days.length > 0 ? (
@@ -603,7 +604,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
             </div>
           ) : null}
 
-          {shown.length === 0 && (onlyChecks || statusFilter !== '' || selectedKeys.length > 0 || view === 'list') ? (
+          {shown.length === 0 && noDayGames && view === 'list' ? null : shown.length === 0 && !noDayGames && (onlyChecks || statusFilter !== '' || selectedKeys.length > 0 || view === 'list') ? (
             <div className="overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]">
               {onlyChecks || statusFilter !== '' ? (
                 <AdminEmpty

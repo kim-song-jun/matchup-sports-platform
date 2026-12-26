@@ -148,6 +148,7 @@ export function makeDetail(overrides: Partial<V1TournamentDetail> = {}): V1Tourn
     scheduledAt: SB_TODAY_10_ISO,
     scheduledEndAt: null,
     venue: '망원 시민체육공원',
+    region: { code: 'seoul-mapo', sidoName: '서울', sigunguName: '마포구' },
     latitude: null,
     longitude: null,
     coverImageUrl: null,

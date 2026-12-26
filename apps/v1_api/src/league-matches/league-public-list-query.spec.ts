@@ -13,7 +13,7 @@ function makeService() {
 const wheres = (findMany: jest.Mock) => findMany.mock.calls.map(([arg]) => arg.where);
 
 describe('GET /league-matches?query= (public list)', () => {
-  it('matches the league title or its series title case-insensitively in every state group', async () => {
+  it('matches names, venue, address and region case-insensitively in every state group', async () => {
     const { service, findMany } = makeService();
     await service.list({ query: '  Futsal ' } as ListLeagueMatchesQueryDto);
 
@@ -22,6 +22,10 @@ describe('GET /league-matches?query= (public list)', () => {
       expect(where.OR).toEqual([
         { title: { contains: 'Futsal', mode: 'insensitive' } },
         { series: { title: { contains: 'Futsal', mode: 'insensitive' } } },
+        { venue: { contains: 'Futsal', mode: 'insensitive' } },
+        { venueAddress: { contains: 'Futsal', mode: 'insensitive' } },
+        { region: { name: { contains: 'Futsal', mode: 'insensitive' } } },
+        { region: { parent: { name: { contains: 'Futsal', mode: 'insensitive' } } } },
       ]);
     }
   });
@@ -38,7 +42,7 @@ describe('GET /league-matches?query= (public list)', () => {
         sportId: 'sport-1',
         registrations: { some: { teamId: 'team-1', status: 'confirmed' } },
       });
-      expect(where.OR).toHaveLength(2);
+      expect(where.OR).toHaveLength(6);
       expect(where.AND).toEqual(expect.arrayContaining([{ status: { notIn: ['draft', 'open'] } }]));
     }
   });

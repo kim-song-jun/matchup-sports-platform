@@ -41,6 +41,7 @@ import type { V1AuthUser } from '../auth/v1-auth-user';
 import { shouldHideLeagueParticipants } from '../tournaments/tournament-detail.presenter';
 import { PARTICIPANT_HIDDEN_LEAGUE_STATUSES } from '../common/competition/competition-visibility';
 import { TOURNAMENT_VENUE_SELECT, tournamentVenueSnapshot } from '../places/tournament-venue';
+import { competitionTextSearchWhere } from '../common/competition/competition-text-search';
 import { CAPACITY_HOLD_STATUSES, countPendingCapacityReservations, isCapacityFull } from '../tournaments/registration-capacity';
 import { findConvertedSeasonTiers } from './league-season-link';
 
@@ -110,15 +111,8 @@ export class LeagueMatchPublicService {
       isPublic: true,
       ...(query.sportId ? { sportId: query.sportId } : {}),
       ...(query.regionId ? { regionId: query.regionId } : {}),
-      // Same fields the admin list searches. `OR` stays clear of the `AND` the team filter sets below.
-      ...(text
-        ? {
-            OR: [
-              { title: { contains: text, mode: 'insensitive' as const } },
-              { series: { title: { contains: text, mode: 'insensitive' as const } } },
-            ],
-          }
-        : {}),
+      // `OR` stays clear of the `AND` the team filter sets below.
+      ...(text ? { OR: competitionTextSearchWhere(text) } : {}),
       // 팀으로 거르면 "이 팀이 어느 리그에 들어 있나"를 묻는 셈이라, 참가팀을 감추는 상태(초안·접수 중)의 리그는 뺀다.
       // 팀원은 `listMine`·팀 참가 목록으로 본다.
       // 팀 상세 "참가 중인 경기": 취소된 리그만 뺀다. 끝난 리그는 남겨 상태 묶음 순서(진행 중 → 시작 전 → 종료)로

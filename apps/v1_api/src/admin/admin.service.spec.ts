@@ -14,6 +14,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getLoggerToken } from 'nestjs-pino';
 import { KakaoUnlinkService } from '../auth/kakao-unlink.service';
+import { GameResultProjectionWatermarkService } from '../game-operations/game-result-projection-watermark.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { AdminService } from './admin.service';
@@ -895,10 +896,10 @@ describe('operation audit lists', () => {
     teamMatch: { title: 'A팀 vs B팀' },
   };
 
-  function setup() {
+  function setup(audit: Omit<typeof row, 'reason'> & { reason: string | null } = row) {
     const prisma = {
       v1AdminUser: { findUnique: jest.fn().mockResolvedValue(actorAdminRecord) },
-      v1OperationAudit: { findMany: jest.fn().mockResolvedValue([row]), count: jest.fn().mockResolvedValue(1) },
+      v1OperationAudit: { findMany: jest.fn().mockResolvedValue([audit]), count: jest.fn().mockResolvedValue(1) },
     };
     return new AdminService(prisma as never);
   }
@@ -911,4 +912,18 @@ describe('operation audit lists', () => {
       expect(result.items[0]).toMatchObject({ reason: '점수를 잘못 입력했어요', gameName: 'A팀 vs B팀' });
     },
   );
+
+  it('shows the code the projection repair stores as its reason in words', async () => {
+    const tx = { $executeRaw: jest.fn().mockResolvedValue(1) };
+    await new GameResultProjectionWatermarkService().writeRepairAudit(
+      tx as never,
+      { id: 'claim-1' } as never,
+      { revisionId: 'revision-1', sourceHash: 'hash-1' } as never,
+    );
+    const stored = tx.$executeRaw.mock.calls[0].find((value: unknown) => String(value).endsWith('claim-1'));
+
+    const result = await setup({ ...row, reason: stored as string }).operationAudits(actorAuthUser, {});
+
+    expect(result.items[0].reason).toBe('자동 처리');
+  });
 });

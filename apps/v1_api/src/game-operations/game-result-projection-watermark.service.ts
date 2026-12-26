@@ -5,6 +5,9 @@ import type { OfficialRevisionRow } from './game-result-official-projection.type
 
 type ExistingWatermark = { sourceHash: string; status: string };
 
+/** 자동 복구 감사의 `reason` 은 처리한 아웃박스 id 를 가리키는 코드라, 사유를 보여 주는 쪽이 이 접두어로 걸러요. */
+export const OUTBOX_AUDIT_REASON_PREFIX = 'outbox:';
+
 export class GameResultProjectionWatermarkService {
   async repairRequired(
     tx: Prisma.TransactionClient,
@@ -42,7 +45,7 @@ export class GameResultProjectionWatermarkService {
         ${randomUUID()}, 'SYSTEM'::"V1OperationActorType", NULL,
         'V1_GAME_OPERATIONS_WORKER', 'GAME_PROJECTION_REPAIRED', 'GAME_RESULT_REVISION',
         ${revision.revisionId}, ${requestId}, NULL, NULL, ${after}::jsonb,
-        ${`outbox:${claim.id}`}, CURRENT_TIMESTAMP
+        ${`${OUTBOX_AUDIT_REASON_PREFIX}${claim.id}`}, CURRENT_TIMESTAMP
       WHERE NOT EXISTS (
         SELECT 1 FROM v1_operation_audits
         WHERE action = 'GAME_PROJECTION_REPAIRED'

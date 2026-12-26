@@ -95,6 +95,19 @@
   overflow-wrap: anywhere;
 }
 
+/* 360px 휴대폰에서도 문의 이메일이 한 줄에 들어가는 폭을 남긴다. */
+@media (max-width: 374px) {
+  .section {
+    padding: 16px;
+  }
+
+  .contactItem {
+    grid-template-columns: 20px 60px minmax(0, 1fr);
+    gap: 6px;
+    padding-inline: 12px;
+  }
+}
+
 .contactItem:focus-visible {
   outline: 2px solid var(--blue500);
   outline-offset: 2px;

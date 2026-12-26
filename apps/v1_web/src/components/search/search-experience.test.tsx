@@ -14,6 +14,7 @@ const analytics = vi.hoisted(() => ({
 
 vi.mock('next/navigation', () => ({
   useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 vi.mock('@/lib/analytics', () => ({

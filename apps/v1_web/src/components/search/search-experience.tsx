@@ -1,7 +1,7 @@
 'use client';
 
 import { Search, X, ChevronLeft } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useV1LeagueMatches, useV1Matches, useV1RecentSearches, useV1RecordSearch, useV1TeamMatches, useV1Teams, useV1Tournaments } from '@/hooks/use-v1-api';
@@ -63,8 +63,18 @@ type SearchExperienceProps = {
 };
 
 export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
+  // 주소를 읽지 않는 화면은 useSearchParams 를 부르지 않아야 서버가 그린 HTML 에 본문이 남는다.
+  if (state === 'new') return <SearchScreen state={state} initialQuery="" />;
+  return <UrlSearchScreen state={state} />;
+}
+
+function UrlSearchScreen({ state }: { state: SearchState }) {
+  const searchParams = useSearchParams();
+  return <SearchScreen state={state} initialQuery={searchParams.get('q') ?? ''} />;
+}
+
+function SearchScreen({ state, initialQuery }: { state: SearchState; initialQuery: string }) {
   const router = useRouter();
-  const initialQuery = getInitialQuery(state);
   const [query, setQuery] = useState(initialQuery);
   const [submittedQuery, setSubmittedQuery] = useState(initialQuery);
   const shouldSearch = state === 'results' && submittedQuery.trim().length > 0;
@@ -121,14 +131,6 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
     if (allLoading) return 'stale';
     return submittedQuery.trim() ? 'results' : 'new';
   }, [allFailed, allLoading, state, submittedQuery]);
-
-  useEffect(() => {
-    if (state !== 'results') return;
-    const next = new URLSearchParams(window.location.search).get('q') ?? '';
-    if (!next) return;
-    setQuery(next);
-    setSubmittedQuery(next);
-  }, [state]);
 
   // 통합 검색이 실제로 완료된 시점에만 1회 기록한다 — 같은 검색어로
   // 로딩 상태가 재렌더링되는 동안 중복 발화되지 않도록 마지막으로 기록한 검색어를 ref로 추적.
@@ -399,12 +401,6 @@ function toGroup<T>(section: SearchSection, query: SearchGroupQuery<T>, toResult
 
 function focusOnMount(element: HTMLButtonElement | null) {
   element?.focus();
-}
-
-function getInitialQuery(state: SearchState) {
-  if (state === 'new') return '';
-  if (typeof window === 'undefined') return '';
-  return new URLSearchParams(window.location.search).get('q') ?? '';
 }
 
 function toTournamentResult(item: V1TournamentListItem & { registrationOpen?: boolean }): SearchResultItem {

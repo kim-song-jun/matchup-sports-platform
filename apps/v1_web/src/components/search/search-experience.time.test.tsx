@@ -10,7 +10,10 @@ import type { V1Match, V1TeamMatch } from '@/types/api';
 import { SearchExperience } from './search-experience';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
 
 const TEAM_MATCH_ID = 'ad400000-0000-4000-8000-000000000006';

@@ -8,7 +8,10 @@ import { SearchExperience } from './search-experience';
 
 // 이 파일은 API 훅을 대체하지 않는다 — 「대회」 묶음이 실제 요청을 보내고, 늦거나 실패한 응답을 실제 쿼리 캐시로 받는 길을 본다.
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
 
 const ok = (data: unknown) => HttpResponse.json({ status: 'success', data, timestamp: '2026-12-21T00:00:00.000Z' });

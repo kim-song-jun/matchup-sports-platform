@@ -19,7 +19,7 @@ import { PlayerCard } from './player-card';
 import { ShieldCheck, TrendingUp, Activity, Star, AlertCircle, ChevronRight } from 'lucide-react';
 import type { TrustState, V1PublicProfile } from '@/types/api';
 
-function trustConfig(trustState: TrustState) {
+function trustConfig(trustState: TrustState, reviewCount: number) {
   switch (trustState) {
     case 'verified':
       return {
@@ -39,12 +39,10 @@ function trustConfig(trustState: TrustState) {
     default:
       return {
         label: '후기 누적 전',
-        // alpha 실화면(2026-08-24)에서 잡은 모순: 이 문구는 "활동이 없다"고 말하는데,
-        // 바로 아래 활동 요약 카드가 "2경기 · 2대회 · 3팀"을 보여준다. 한 화면에서 서로
-        // 다른 말을 한다. sample 상태의 실제 의미는 **후기가 모자라 신뢰 신호를 계산할 수
-        // 없다**는 것이고(이 카드 하단도 "매너 점수는 활동 후기를 기반으로 계산돼요"라고
-        // 적고 있다), 활동 유무와는 다른 축이다. 뜻하는 바를 그대로 쓴다.
-        description: '아직 받은 후기가 없어 신뢰 신호를 계산할 수 없어요. 경기 후 상호 평가가 쌓이면 표시돼요.',
+        // 'sample' 은 신뢰 신호를 계산할 후기가 모자란 상태다. 0건이라는 뜻이 아니고, 활동 유무와도 다른 축이다.
+        description: reviewCount > 0
+          ? '후기가 더 모이면 신뢰 신호를 계산할 수 있어요.'
+          : '아직 공개된 후기가 없어요. 경기 뒤 상호 평가가 쌓이면 표시돼요.',
         textColor: 'var(--text-muted)',
         icon: <AlertCircle size={14} aria-hidden="true" />,
       };
@@ -97,7 +95,7 @@ export function PublicProfilePageClient({ userId }: { userId: string }) {
   const data = profile.data;
   const { reputation, activitySummary } = data;
   const initials = displayInitials(data.displayName || data.nickname, { fallback: '?' });
-  const trust = trustConfig(reputation.trustState);
+  const trust = trustConfig(reputation.trustState, reputation.reviewCount);
   const mannerDisplay = reputation.mannerScore !== null
     ? reputation.mannerScore.toFixed(1)
     : null;
@@ -188,7 +186,7 @@ export function PublicProfilePageClient({ userId }: { userId: string }) {
         style={{
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between',
+          gap: 8,
           /* 이 박스는 흰 카드(--card-surface) *내부*라 페이지 배경과 무관하다 —
              --grey50은 다크에서 카드(#1c1e24)와 사실상 같은 값이라 묻힌다. */
           background: 'var(--surface-soft)',
@@ -198,25 +196,28 @@ export function PublicProfilePageClient({ userId }: { userId: string }) {
         }}
         aria-label={mannerDisplay ? `매너 점수 ${mannerDisplay}점 (${trust.label})` : '매너 점수 없음'}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, whiteSpace: 'nowrap' }}>
           <Star size={14} style={{ color: mannerDisplay ? 'var(--orange500)' : 'var(--grey300)' }} aria-hidden="true" />
           <span className="tm-text-body" style={{ fontWeight: 600 }}>매너 점수</span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+        {/* 자리가 모자라면 괄호 설명만 통째로 아랫줄로 간다. */}
+        <div style={{ display: 'flex', flex: 1, minWidth: 0, flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'flex-end', columnGap: 8 }}>
           {mannerDisplay ? (
             <>
-              <span
-                style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-strong)', fontVariantNumeric: 'tabular-nums' }}
-              >
-                {mannerDisplay}
+              <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 8, whiteSpace: 'nowrap' }}>
+                <span
+                  style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-strong)', fontVariantNumeric: 'tabular-nums' }}
+                >
+                  {mannerDisplay}
+                </span>
+                <span className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>/ 5.0</span>
               </span>
-              <span className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>/ 5.0</span>
-              <span className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
+              <span className="tm-text-caption" style={{ color: 'var(--text-muted)', wordBreak: 'keep-all', textAlign: 'right' }}>
                 ({reputation.reviewCount}개 후기 기준, {trust.label})
               </span>
             </>
           ) : (
-            <span className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>아직 없음</span>
+            <span className="tm-text-caption" style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>아직 없음</span>
           )}
         </div>
       </div>

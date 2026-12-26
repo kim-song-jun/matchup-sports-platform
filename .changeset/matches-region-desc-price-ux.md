@@ -3,4 +3,4 @@
 "v1_web": minor
 ---
 
-fix(matches,team-matches): accept catalog region slugs, include child districts in team-matches filter, render match description, preserve free invite costNote, deduplicate group status pills, hide 0-count sport chips, add team segment count, and clear FAB overlap
+개인 매치·팀매치 `regionId` 검증을 카탈로그 슬러그까지 허용하도록 수정하고, 팀매치 목록의 시/도 조회가 하위 구/군을 포함하도록 고쳤습니다. 매치 상세 소개 표시와 `0원/0원` 무료초청 보존, 그룹 헤더 중복 상태 알약 제거, 0건 종목 칩 숨김, 팀 건수 표기 및 FAB 겹침 여백을 정리했습니다.

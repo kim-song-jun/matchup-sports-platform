@@ -68,6 +68,21 @@ final class WidgetTests: XCTestCase {
         XCTAssertNil(try store.read().token)
         XCTAssertNil(try store.read().model)
     }
+    /// 같은 앱 그룹 폴더를 가리키는 두 저장소(앱·위젯 프로세스)는 서로의 쓰기를 보고, 처음 읽을 때는 빈 상태에서 같은 세션 번호를 유지한다.
+    func testStoreSharesStateAcrossInstancesAndStartsEmpty() throws {
+        let group = "WidgetTests." + UUID().uuidString
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(group)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let app = WidgetStore(group: group, directory: dir)
+        let widget = WidgetStore(group: group, directory: dir)
+        let first = try app.read()
+        XCTAssertNil(first.token)
+        XCTAssertEqual(try widget.read().revision, first.revision)
+        XCTAssertTrue(try app.update(revision: first.revision) { $0.token = "test-only-placeholder"; $0.model = .init(); $0.updatedAt = now })
+        XCTAssertEqual(try widget.read().token, "test-only-placeholder")
+        XCTAssertTrue(try widget.update(revision: first.revision) { $0.notice = "확인" })
+        XCTAssertEqual(try app.read().notice, "확인")
+    }
     func testAnsweredMovesScheduleOutOfPendingAndKeepsSavedStatus() {
         let p = WidgetModel.Schedule(scheduleId: "p", canRespond: true)
         let other = WidgetModel.Schedule(scheduleId: "o", canRespond: true)

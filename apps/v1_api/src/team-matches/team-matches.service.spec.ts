@@ -1147,6 +1147,24 @@ describe('TeamMatchesService', () => {
     });
   });
 
+  describe('detail: 구조화 조건이 없는 매치의 rulesText', () => {
+    it.each([
+      [null, null],
+      ['가벼운 친선 경기', '가벼운 친선 경기'],
+    ])('formatNote=%s 이면 성별·등급을 섞지 않고 %s 를 내려요', async (formatNote, expected) => {
+      prisma.v1TeamMatch.findFirst.mockResolvedValue(teamMatchRow({
+        formatNote, genderRule: '성별 무관', minSportLevel: { code: 'c', name: 'C' },
+        sport: { id: 'sport-1', name: '풋살' }, region: { id: 'region-1', name: '송파구' },
+        applications: [], league: null, game: null,
+        hostTeam: { id: 'team-host', name: '홈 팀', ownerUserId: 'u', status: 'active', sport: { id: 'sport-1', name: '풋살' }, profile: null, trustScore: null, memberships: [] },
+      }));
+
+      const result = await service.detail(null, 'tm-1');
+
+      expect(result.rulesText).toBe(expected);
+    });
+  });
+
   describe('list: 사이트맵 갱신 시각', () => {
     it('완료된 경기는 completedAt 과 updatedAt 을 각각 내고, 완료 전이면 completedAt 은 null 이다', async () => {
       serveList([

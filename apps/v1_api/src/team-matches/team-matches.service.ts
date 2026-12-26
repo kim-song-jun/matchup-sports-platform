@@ -2393,8 +2393,8 @@ export class TeamMatchesService {
   /**
    * 표시용 rulesText 파생값. 구조화 필드(matchFormat/matchStyle/uniformColor)가 진실이고
    * rulesText는 그 값들을 이어붙인 표시 전용 문자열일 뿐, 다시 파싱되지 않는다.
-   * formatNote로의 폴백은 구조화 컬럼 3종이 전부 비어 있는 미백필 row(백필 CLI 실행 전
-   * 레거시 데이터)만을 위한 것 — 백필 완료 후에는 이 분기를 타지 않는다.
+   * 구조화 컬럼 3종이 전부 비어 있으면 formatNote 원문만 내려준다 — 웹이 이 값을 '경기 스타일' 칸에
+   * 그대로 그리므로 실력등급·성별을 섞으면 그 칸에 다른 조건이 나온다.
    */
   private formatMatchConditionsRulesText(teamMatch: {
     formatNote: string | null;
@@ -2405,12 +2405,11 @@ export class TeamMatchesService {
     minSportLevel: { name: string } | null;
     maxSportLevel: { name: string } | null;
   }) {
-    const levelLabel = formatLevelRange(teamMatch.minSportLevel, teamMatch.maxSportLevel, null);
     const hasStructuredConditions =
       Boolean(teamMatch.matchFormat) || teamMatch.matchStyle.length > 0 || Boolean(teamMatch.uniformColor);
-    const conditionText = hasStructuredConditions
-      ? [teamMatch.matchFormat, teamMatch.matchStyle.join(' · ') || null, teamMatch.uniformColor].filter(Boolean).join(' · ') || null
-      : teamMatch.formatNote;
+    if (!hasStructuredConditions) return teamMatch.formatNote || null;
+    const levelLabel = formatLevelRange(teamMatch.minSportLevel, teamMatch.maxSportLevel, null);
+    const conditionText = [teamMatch.matchFormat, teamMatch.matchStyle.join(' · ') || null, teamMatch.uniformColor].filter(Boolean).join(' · ');
     return [levelLabel, conditionText, normalizeGenderRule(teamMatch.genderRule)].filter(Boolean).join(' · ') || null;
   }
 

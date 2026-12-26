@@ -633,7 +633,8 @@ export function TeamMatchEditPageClient({ teamMatchId, rulesStep = false }: { te
       cancelTeamMatch.mutate(
         { reason: reason || null },
         {
-          onSuccess: () => { clearExpiringDraft(editStorageKey); router.push(detailHref); },
+          // 취소한 친선 팀매치는 상세가 404 라, 상세 화면의 취소와 같이 목록으로 보낸다.
+          onSuccess: () => { clearExpiringDraft(editStorageKey); router.replace('/team-matches'); },
           onError: (err) => setError(extractErrorMessageUnlessGated(err, '팀매치를 취소할 수 없어요. 다시 시도해 주세요.')),
         },
       );

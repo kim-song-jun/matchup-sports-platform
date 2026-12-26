@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
-import { MasterService, normalizeDistrictName, normalizeRegionName } from './master.service';
+import { normalizeDistrictName, normalizeRegionName } from '../places/region-names';
+import { MasterService } from './master.service';
 
 describe('normalizeRegionName', () => {
   it.each([

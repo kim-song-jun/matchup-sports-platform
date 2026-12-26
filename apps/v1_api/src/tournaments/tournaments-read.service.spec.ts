@@ -245,6 +245,7 @@ describe('TournamentsReadService', () => {
       findMany: jest.Mock;
     };
     v1TeamMatch: { findMany: jest.Mock };
+    v1Region: { findMany: jest.Mock };
     v1GameParticipant: { findMany: jest.Mock };
     v1GameEvent: { findMany: jest.Mock };
     v1GameOperationFlag: {
@@ -275,6 +276,7 @@ describe('TournamentsReadService', () => {
         findMany: jest.fn().mockResolvedValue([]),
       },
       v1TeamMatch: { findMany: jest.fn().mockResolvedValue([]) },
+      v1Region: { findMany: jest.fn().mockResolvedValue([]) },
       v1GameParticipant: { findMany: jest.fn().mockResolvedValue([]) },
       v1GameEvent: { findMany: jest.fn().mockResolvedValue([]) },
       // PUBLIC_LIVE 켜짐 - 이 스펙의 대진은 전부 `visibilityPolicy.mode = 'LIVE'` 다.

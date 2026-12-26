@@ -7,6 +7,7 @@ import type { V1AuthUser } from '../auth/v1-auth-user';
 import { TournamentStaffAccessService } from './staff/tournament-staff-access.service';
 import { presentTournamentCard } from './tournament-card.presenter';
 import { countTournamentList, listTournamentIds } from './tournament-list-query';
+import { loadCompetitionRegionResolver } from '../places/competition-region';
 import {
   isBracketPublished,
   isPubliclyListedRegistration,
@@ -149,13 +150,14 @@ export class TournamentsReadService {
             where: { id: { in: pageIds } },
             include: TOURNAMENT_LIST_INCLUDE,
           });
+    const regionOf = await loadCompetitionRegionResolver(this.prisma);
     const byId = new Map(loaded.map((row) => [row.id, row]));
     const pageItems = pageIds.flatMap((id) => byId.get(id) ?? []);
 
     const nextCursor = hasNext ? (pageWindow.at(-1)?.cursor ?? null) : null;
 
     return {
-      items: pageItems.map((row) => presentTournamentCard(row, now)),
+      items: pageItems.map((row) => ({ ...presentTournamentCard(row, now), region: regionOf(row) })),
       // 페이지 번호를 묻지 않은 요청에는 **예전과 똑같은 두 필드만** 돌려준다. total 을
       // 세지 않았으므로 `total: 0`/`totalPages: 0` 을 실어 보내면 "전체 0건"이라는 거짓말이
       // 되고, 커서 클라이언트가 그 값을 읽기 시작하면 조용히 틀린 화면이 나온다.
@@ -247,7 +249,7 @@ export class TournamentsReadService {
     const hideIdentity = isLeague
       ? shouldHideLeagueParticipants(row.status, staffBypass)
       : shouldHideParticipantIdentity(row.status, staffBypass);
-    const [rosterByRegistrationId, hydratedByGameId] = await Promise.all([
+    const [rosterByRegistrationId, hydratedByGameId, regionOf] = await Promise.all([
       hideIdentity
         ? Promise.resolve(new Map<string, PublicRosterPlayer[]>())
         : readPublicRostersForRegistrations(
@@ -271,6 +273,7 @@ export class TournamentsReadService {
             }),
           )
         : Promise.resolve(new Map()),
+      loadCompetitionRegionResolver(this.prisma),
     ]);
     const stageProgress = stagePools?.map(pool => ({ poolKey: pool.key, assigned: pool.assigned, stale: pool.stale, complete: pool.complete, ...(pool.sixTeam ? { sixTeamBracket: { rounds: pool.sixTeam.rounds, bye: hideIdentity ? null : pool.sixTeam.bye, winners: {}, manual: pool.sixTeam.manual, needsReview: pool.sixTeam.needsReview } } : {}) }));
 
@@ -296,6 +299,7 @@ export class TournamentsReadService {
     return {
       ...(stageProgress ? { stageProgress } : {}),
       ...detail,
+      region: regionOf(row),
       groups: detail.groups.map(group => {
         const order = !hideIdentity && stagePools?.find(pool => pool.key === group.poolKey)?.confirmedRankRegistrationIds;
         if (!order) return group;

@@ -301,14 +301,20 @@ describe('name search (query)', () => {
     return { list, count };
   };
 
-  it('matches title or venue through one bound pattern, on top of the public gates', async () => {
-    const { list, count } = await run({ query: 'KUFF' });
+  it('looks at names, venue, address and linked region through one bound pattern', async () => {
+    const { list, count } = await run({ query: '수원' });
     for (const statement of [list, count]) {
-      expect(statement.text).toMatch(/\(t\.title ILIKE \$\d+ OR t\.venue ILIKE \$\d+\)/);
-      expect(statement.values.filter((value) => value === '%KUFF%')).toHaveLength(2);
-      expect(statement.text).toContain('t.is_public = true');
+      for (const column of ['t.title', 't.venue', 't.venue_address', 'ls.title', 'r.name', 'rp.name']) {
+        expect(statement.text).toContain(`${column} ILIKE`);
+      }
+      expect(statement.values.filter((value) => value === '%수원%')).toHaveLength(6);
       expect(statement.text).toContain('t.deleted_at IS NULL');
     }
+  });
+
+  it('keeps every alternative inside one bracket so the public gates still apply to all of them', async () => {
+    const { list } = await run({ query: '수원' });
+    expect(list.text.replace(/\s+/g, ' ')).toMatch(/t\.is_public = true AND .+ AND \(t\.title ILIKE .+rp\.name ILIKE \$\d+\)\)\)/);
   });
 
   it('trims the term and adds no condition for a blank one', async () => {

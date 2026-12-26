@@ -474,6 +474,29 @@ describe('기록 탭 — 명예의 전당 시상대', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('멤버를 공개하지 않는 팀을 팀 밖에서 보면 명예의 전당 자리에 안내만 두고 선수 기록을 조회하지 않는다', () => {
+    setTeamRecords();
+    setPlayers([player('u-1', '가람', { goals: 3 })]);
+    playerRecordsQuery.calls = [];
+    render(<TeamRecordsTab teamId="team-1" hallOfFameLocked />);
+
+    expect(within(hallOfFame()).getByText('명예의 전당은 팀원에게만 공개돼요')).toBeInTheDocument();
+    expect(within(hallOfFame()).queryByRole('article')).toBeNull();
+    expect(screen.queryByText('가람')).toBeNull();
+    // 팀 전적은 그대로다.
+    expect(screen.getByText('상대 1')).toBeInTheDocument();
+    expect(playerRecordsQuery.calls).toHaveLength(0);
+  });
+
+  it('화면은 볼 수 있다고 봤는데 서버가 TEAM_MEMBERS_HIDDEN 으로 막으면 같은 안내를 보인다', () => {
+    setTeamRecords();
+    playerRecordsQuery.current = { data: undefined, isPending: false, isError: true, error: { code: 'TEAM_MEMBERS_HIDDEN' }, refetch: vi.fn() };
+    render(<TeamRecordsTab teamId="team-1" />);
+
+    expect(within(hallOfFame()).getByText('명예의 전당은 팀원에게만 공개돼요')).toBeInTheDocument();
+    expect(within(hallOfFame()).queryByRole('button', { name: /다시/ })).toBeNull();
+  });
+
   it('선수 기록을 불러오지 못하면 명예의 전당 자리에서 다시 시도할 수 있다', async () => {
     setTeamRecords();
     const refetch = vi.fn();

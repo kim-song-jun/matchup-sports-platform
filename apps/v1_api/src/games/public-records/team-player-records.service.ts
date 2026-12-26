@@ -80,9 +80,10 @@ type Totals = { consent: ParticipantConsentEligibility; games: Set<string>; goal
  * 같다(2026-12-25 사용자 확정 — 그 전에는 팀원에게만 줬다): 동의하지 않은 사람은 팀원에게도 빼고
  * `hiddenAttendeeCount` 로만 센다.
  *
- * 누가 볼 수 있는지는 팀 전적(`GET /teams/:id/records`)과 같다(2026-12-19 사용자 확정 — 기록 탭의 명예의
- * 전당·전체 순위가 이 API 를 쓴다): 팀이 기록을 공개하면(`recordsVisible`) 비회원·비로그인도 보고, 끄면
- * 그 팀 활동 멤버만 본다(`403 TEAM_RECORDS_HIDDEN`). 따로 두는 공개 설정은 없다.
+ * 누가 볼 수 있는지(기록 탭의 명예의 전당·전체 순위가 이 API 를 쓴다): 팀이 기록을 끄면(`recordsVisible`) 그 팀
+ * 활동 멤버만 본다(`403 TEAM_RECORDS_HIDDEN`, 팀 전적과 같다). 기록을 공개해도 멤버를 공개하지 않는
+ * 팀(`membersVisible=false`)은 활동 멤버만 본다(`403 TEAM_MEMBERS_HIDDEN`, 2026-12-26) — 순위에 이름·사진이
+ * 실려 사실상 명단이기 때문이다. 팀 전적(점수)은 이 설정을 따르지 않는다.
  */
 @Injectable()
 export class TeamPlayerRecordsService {
@@ -244,7 +245,7 @@ export class TeamPlayerRecordsService {
   private async assertCanView(viewerId: string | undefined, teamId: string): Promise<boolean> {
     const team = await this.prisma.v1Team.findFirst({
       where: { id: teamId, status: 'active', deletedAt: null },
-      select: { id: true, recordsVisible: true },
+      select: { id: true, recordsVisible: true, membersVisible: true },
     });
     if (team === null) {
       throw new NotFoundException({ code: 'TEAM_NOT_FOUND', message: '팀을 찾을 수 없어요.' });
@@ -259,6 +260,9 @@ export class TeamPlayerRecordsService {
           });
     if (membership === null && !team.recordsVisible) {
       throw new ForbiddenException({ code: 'TEAM_RECORDS_HIDDEN', message: '기록은 팀원에게만 공개돼요.' });
+    }
+    if (membership === null && !team.membersVisible) {
+      throw new ForbiddenException({ code: 'TEAM_MEMBERS_HIDDEN', message: '명예의 전당은 팀원에게만 공개돼요.' });
     }
     return membership !== null;
   }

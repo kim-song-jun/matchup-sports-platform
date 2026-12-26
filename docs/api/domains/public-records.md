@@ -108,6 +108,12 @@ callers, via `OptionalV1AuthGuard`) when the team's 기록 공개 is on, otherwi
 active members (`403 TEAM_RECORDS_HIDDEN`). Before that it was member-only
 (`403 PERMISSION_DENIED`). Players still need public record consent to be listed.
 
+Since 2026-12-26 it also follows 멤버 공개: when the team has it off
+(`v1_teams.members_visible=false`), only active members get the response and
+everyone else receives `403 TEAM_MEMBERS_HIDDEN`, because the rankings carry
+names and photos and would amount to a member list. `GET /teams/:id/records`
+does not follow this setting.
+
 `attendance` is `{ userId, nickname, profileImageUrl, profileHref, count }` sorted
 by count: the number of this team's schedules in the season that have ended, are
 not cancelled or `PRIVATE`, and that the member answered `GOING`. Only current

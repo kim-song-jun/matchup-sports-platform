@@ -13,7 +13,10 @@ vi.mock('@/hooks/use-v1-realtime-socket', () => {
   socketModuleLoaded();
   return { useV1NotificationSocket: vi.fn() };
 });
-vi.mock('@/lib/session-storage', () => ({ hasStoredV1Session: hasSession }));
+vi.mock('@/lib/session-storage', () => ({
+  hasStoredV1Session: hasSession,
+  V1_SESSION_CHANGE_EVENT: 'teameet:v1-session-change',
+}));
 vi.mock('@/hooks/use-member-access', () => ({ hasMemberAccessHint: memberAccessHint }));
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 100));

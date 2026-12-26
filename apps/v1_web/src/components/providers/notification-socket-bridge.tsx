@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 import { hasMemberAccessHint } from '@/hooks/use-member-access';
-import { hasStoredV1Session } from '@/lib/session-storage';
+import { hasStoredV1Session, V1_SESSION_CHANGE_EVENT } from '@/lib/session-storage';
 
 // Signed-out visitors never reach the mount, so the realtime hook and its chat cache helpers are not downloaded for them.
 const NotificationSocketMount = dynamic(
@@ -15,7 +15,14 @@ export function NotificationSocketBridge() {
   const [hasSessionHint, setHasSessionHint] = useState(false);
 
   useEffect(() => {
-    setHasSessionHint(hasStoredV1Session() && !hasMemberAccessHint());
+    const sync = () => setHasSessionHint(hasStoredV1Session() && !hasMemberAccessHint());
+    sync();
+    window.addEventListener(V1_SESSION_CHANGE_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(V1_SESSION_CHANGE_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
   }, []);
 
   return hasSessionHint ? <NotificationSocketMount /> : null;

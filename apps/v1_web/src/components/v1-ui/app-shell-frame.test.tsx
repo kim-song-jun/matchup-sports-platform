@@ -199,3 +199,19 @@ describe('AppShellFrame — 데스크톱 제목 줄 오른쪽 액션', () => {
     expect(screen.queryByRole('button', { name: '제목 줄 액션' })).not.toBeInTheDocument();
   });
 });
+
+describe('AppShellFrame — activeTab override', () => {
+  it('페이지가 게시한 activeTab 이 라우트 기본 탭보다 우선한다', () => {
+    mockPathname = '/home';
+    function Page() {
+      useShellOverride({ activeTab: 'my' });
+      return <div>본문</div>;
+    }
+    const { container } = render(<AppShellFrame><Page /></AppShellFrame>);
+
+    const myLinks = [...container.querySelectorAll('a[href="/my"]')];
+    expect(myLinks.some((link) => link.getAttribute('aria-current') === 'page')).toBe(true);
+    const homeLinks = [...container.querySelectorAll('a[href="/home"]')];
+    expect(homeLinks.every((link) => link.getAttribute('aria-current') !== 'page')).toBe(true);
+  });
+});

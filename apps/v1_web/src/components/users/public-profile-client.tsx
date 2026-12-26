@@ -25,28 +25,28 @@ function trustConfig(trustState: TrustState) {
       return {
         label: '인증 완료',
         description: '실제 활동 기록이 확인됐어요.',
-        badgeClass: 'tm-badge tm-badge-green',
-        icon: <ShieldCheck size={15} aria-hidden="true" />,
+        textColor: 'var(--green700)',
+        icon: <ShieldCheck size={14} aria-hidden="true" />,
       };
     case 'estimated':
       return {
         label: '누적 중',
         description: '활동 기록이 쌓이고 있어요. 더 많은 활동으로 신뢰 신호를 높일 수 있어요.',
-        badgeClass: 'tm-badge tm-badge-blue',
-        icon: <TrendingUp size={15} aria-hidden="true" />,
+        textColor: 'var(--blue700)',
+        icon: <TrendingUp size={14} aria-hidden="true" />,
       };
     case 'sample':
     default:
       return {
-        label: '샘플',
+        label: '후기 누적 전',
         // alpha 실화면(2026-08-24)에서 잡은 모순: 이 문구는 "활동이 없다"고 말하는데,
         // 바로 아래 활동 요약 카드가 "2경기 · 2대회 · 3팀"을 보여준다. 한 화면에서 서로
         // 다른 말을 한다. sample 상태의 실제 의미는 **후기가 모자라 신뢰 신호를 계산할 수
         // 없다**는 것이고(이 카드 하단도 "매너 점수는 활동 후기를 기반으로 계산돼요"라고
         // 적고 있다), 활동 유무와는 다른 축이다. 뜻하는 바를 그대로 쓴다.
         description: '아직 받은 후기가 없어 신뢰 신호를 계산할 수 없어요. 경기 후 상호 평가가 쌓이면 표시돼요.',
-        badgeClass: 'tm-badge tm-badge-grey',
-        icon: <AlertCircle size={15} aria-hidden="true" />,
+        textColor: 'var(--text-muted)',
+        icon: <AlertCircle size={14} aria-hidden="true" />,
       };
   }
 }
@@ -60,12 +60,14 @@ export function PublicProfilePageClient({ userId }: { userId: string }) {
    */
   const authMe = useV1AuthMe({ retry: false });
 
+  const isOwner = authMe.data?.user?.id === userId;
   // 모바일 머리줄은 알림 옆에, 데스크톱은 제목 줄 오른쪽에 같은 ⋯ 메뉴를 둔다. 머리줄 액션을 넘기면 셸의 기본 알림 버튼이
   // 사라지므로 알림을 함께 넘긴다. 내 프로필이면 메뉴 스스로 그리지 않는다.
   const reportMenu = <ReportMenu target={{ type: 'user', id: userId }} />;
   useShellOverride(
     profile.data
       ? {
+          ...(isOwner ? { activeTab: 'my' as const } : {}),
           topbarActions: (
             <>
               <NotificationBellLink className="tm-btn tm-btn-icon tm-btn-ghost" prefetch={false} />
@@ -163,7 +165,17 @@ export function PublicProfilePageClient({ userId }: { userId: string }) {
             {trust.description}
           </p>
         </div>
-        <span className={trust.badgeClass} style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 4 }}>
+        <span
+          className="tm-text-caption"
+          style={{
+            flexShrink: 0,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
+            fontWeight: 600,
+            color: trust.textColor,
+          }}
+        >
           {trust.icon}{trust.label}
         </span>
       </div>
@@ -223,16 +235,27 @@ export function PublicProfilePageClient({ userId }: { userId: string }) {
 
     {data.teams && data.teams.length > 0 ? (
       <Card pad={16}>
-        <div className="tm-text-label" style={{ marginBottom: 12 }}>소속팀</div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          {data.teams.map((team) => (
+        <div className="tm-text-label" style={{ marginBottom: 8 }}>소속팀</div>
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          {data.teams.map((team, idx) => (
             <Link
               key={team.id}
               href={`/teams/${team.id}`}
-              className="tm-btn tm-btn-sm tm-btn-neutral"
-              style={{ minHeight: 44, textDecoration: 'none' }}
+              className="tm-pressable"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                minHeight: 44,
+                padding: '8px 0',
+                color: 'var(--text-strong)',
+                textDecoration: 'none',
+                borderTop: idx > 0 ? '1px solid var(--border)' : undefined,
+              }}
             >
-              {team.name}
+              <span className="tm-text-body" style={{ fontWeight: 600 }}>{team.name}</span>
+              <ChevronRight size={16} style={{ color: 'var(--text-caption)', flexShrink: 0 }} aria-hidden="true" />
             </Link>
           ))}
         </div>

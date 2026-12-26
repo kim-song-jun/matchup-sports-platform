@@ -5,6 +5,12 @@ import { writeTeamsMyTeamsMemory } from './teams-my-teams-hint';
 export const V1_USER_ID_KEY = 'teameet.v1.userId';
 export const V1_USER_EMAIL_KEY = 'teameet.v1.userEmail';
 export const V1_SESSION_HINT_KEY = 'teameet.v1.session';
+export const V1_SESSION_CHANGE_EVENT = 'teameet:v1-session-change';
+
+function notifySessionChange() {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new Event(V1_SESSION_CHANGE_EVENT));
+}
 
 export type StoredV1Session = {
   userId: string | null;
@@ -59,6 +65,7 @@ export function saveStoredV1Session(session: { userId: string; userEmail?: strin
     } catch {
       // ignore storage errors
     }
+    notifySessionChange();
     return;
   }
 
@@ -72,6 +79,7 @@ export function saveStoredV1Session(session: { userId: string; userEmail?: strin
   } catch {
     // ignore storage errors
   }
+  notifySessionChange();
 }
 
 export function clearStoredV1Session() {
@@ -83,6 +91,7 @@ export function clearStoredV1Session() {
   clearHomeTopCardsMemory();
   writeTeamsMyTeamsMemory(false);
   clearListRegionMemory();
+  notifySessionChange();
 }
 
 /**

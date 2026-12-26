@@ -7,6 +7,7 @@ import { ReportTargetCard } from '@/components/report/report-target-card';
 import { useReportTargetSummary } from '@/components/report/use-report-target-summary';
 import { PresetChipSelector } from '@/components/v1-ui/create-form-fields';
 import { AlertBanner, Card, EmptyState, ErrorState, ListItem, TextField } from '@/components/v1-ui/primitives';
+import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { useV1CreateInquiry, useV1Inquiries, useV1Inquiry } from '@/hooks/use-v1-api';
 import { appRoute } from '@/lib/app-route';
 import { V1ApiError } from '@/lib/api-client';
@@ -78,6 +79,14 @@ const REPORT_REASON_LABELS = INQUIRY_REPORT_REASON_OPTIONS.map((option) => optio
 export function MyInquiriesListClient() {
   const query = useV1Inquiries({ limit: 20 });
   const items = query.data?.items ?? [];
+
+  if (query.isPending) {
+    return (
+      <div className="tm-my-shell">
+        <PageSkeleton variant="list" />
+      </div>
+    );
+  }
 
   if (query.isError) {
     return (

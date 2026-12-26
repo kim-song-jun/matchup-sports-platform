@@ -155,9 +155,9 @@ export function MyTodoSection({ phoneVerified, sources }: { phoneVerified?: bool
     return (
       <section className="tm-my-block tm-my-todo" aria-labelledby={titleId}>
         <div className="tm-my-block-head">
-          <h2 id={titleId} className="tm-text-body-lg">알림</h2>
+          <h2 id={titleId} className="tm-text-body-lg">할 일</h2>
         </div>
-        <p className="tm-text-caption">알림이 없어요</p>
+        <p className="tm-text-caption">할 일이 없어요</p>
       </section>
     );
   }
@@ -168,7 +168,7 @@ export function MyTodoSection({ phoneVerified, sources }: { phoneVerified?: bool
     <section className="tm-my-block tm-my-todo" aria-labelledby={titleId}>
       <div className="tm-my-block-head">
         <h2 id={titleId} className="tm-text-body-lg">
-          알림 <span className="tab-num" style={{ color: 'var(--blue700)' }}>{todos.length}</span>
+          할 일 <span className="tab-num" style={{ color: 'var(--blue700)' }}>{todos.length}</span>
         </h2>
       </div>
       <ul id={listId} className="tm-my-rows">

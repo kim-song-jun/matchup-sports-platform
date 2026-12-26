@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { useEffect, useId, useState } from 'react';
 import { Check, Mail, MessageSquareText, type LucideIcon } from 'lucide-react';
+import { locationHashId } from '@/lib/public-site/location-hash';
 import { hasStoredV1Session } from '@/lib/session-storage';
 import styles from './contact.module.css';
 
@@ -28,6 +29,12 @@ export function ContactChannelGrid({ children }: { children: ReactNode }) {
     setViewer(next);
     setPicked(next);
   }, []);
+
+  // 1024 미만에서는 기본 선택이 정해지면 창구 한 장이 접혀, 이미 끝난 #앵커 이동이 그 높이만큼 지나친다.
+  useEffect(() => {
+    if (!viewer) return;
+    document.getElementById(locationHashId(window.location.hash))?.scrollIntoView?.({ block: 'start' });
+  }, [viewer]);
 
   return (
     <div className={styles.channels} data-viewer={viewer}>

@@ -42,6 +42,7 @@ function TeamMatchScheduleRow({
   const league = match.league;
   const isLeagueFixture = league != null;
   const scheduled = kstDateKey(match.startsAt) !== null;
+  const conditions = [match.sport, match.grade ? `${match.grade}등급` : '', match.format, match.gender].filter(Boolean).join(' · ');
   const day = showDate && scheduled ? formatTournamentDateShort(match.startsAt) : null;
   return (
     <Link className={`tm-team-match-sched-row tm-pressable${closed ? ' tm-card-closed' : ''}`} href={`/team-matches/${match.id}`} {...gaClick('list_card', { position, section: 'list' })}>
@@ -68,13 +69,11 @@ function TeamMatchScheduleRow({
         </div>
         <div className="tm-match-row-foot">
           <span className="tm-text-caption tm-team-match-row-cond">
-            <span>
-              {[match.sport, match.grade ? `${match.grade}등급` : '', match.format, match.gender].filter(Boolean).join(' · ')}
-            </span>
+            {conditions ? <span>{conditions}</span> : null}
             {/* The dot stays with the league name so a wrapped line never starts with it. */}
             {league ? (
               <span className="tm-team-match-row-cond-league">
-                <span aria-hidden="true">{' · '}</span>
+                {conditions ? <span aria-hidden="true">{' · '}</span> : null}
                 {league.title}
               </span>
             ) : null}

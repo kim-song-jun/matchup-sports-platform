@@ -914,6 +914,20 @@ describe('경기 조건 — 값이 없는 항목', () => {
 });
 
 describe('팀매치 만들기 confirm 단계 — 마지막 행 표기 결함', () => {
+  it('비운 조건은 빈 배지와 구분점으로 남기지 않는다', () => {
+    const model = getTeamMatchCreateViewModel('confirm');
+    model.draft = { ...model.draft, grade: '', format: '', style: [], uniform: '' };
+
+    const { container } = renderPage(<TeamMatchCreatePageView model={model} />);
+
+    const badges = [...container.querySelectorAll('.tm-badge-grey')].map((badge) => badge.textContent);
+    expect(badges).toEqual(['혼성']);
+    // 진행 표시줄에도 '경기조건' 글자가 있어 정보 줄에서만 찾는다.
+    const conditionRow = [...container.querySelectorAll('.tm-info-row')].find((row) => row.firstElementChild?.textContent === '경기조건')!;
+    expect(conditionRow).toHaveTextContent('미정');
+    expect(conditionRow.textContent).not.toContain('·');
+  });
+
   it('상세 주소가 아니라 장소를 라벨로 값을 보여주고, 상세 주소는 sub로 노출한다', () => {
     const model = getTeamMatchCreateViewModel('confirm');
     model.draft = { ...model.draft, place: { kind: 'manual', name: '잠실 풋살파크 A구장', address: '서울 송파구 올림픽로 25, 3층 2번 코트' } };

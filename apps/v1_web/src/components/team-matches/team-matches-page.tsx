@@ -832,6 +832,7 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
                     ) : null}
                   </div>
                 )}
+                {match.opponentCost === null && <InfoRow label="상대팀 부담금" value="비용 미정" />}
                 {/* P1: 총비용도 숫자:단위 2:1 */}
                 {match.cost !== null && (
                   <div className="tm-info-row">
@@ -1401,11 +1402,13 @@ function ConfirmStep({ model }: { model: TeamMatchCreateViewModel }) {
   const deadlineText = d.deadlineDate && d.deadlineTime ? `${d.deadlineDate} ${d.deadlineTime}` : '경기 시작 전까지';
   // 상대팀 부담금 0원일 때만 '무료초청' 뱃지 표시 (목록·상세와 동일 조건 #20)
   const isFreeInvite = d.opponentCost === 0;
-  const styleText = d.style.join(' · ');
+  const genderLabel = matchGenderRuleLabel(d.gender);
+  const conditionText = [d.grade, d.format, ...d.style].filter(Boolean).join(' · ');
+  const conditionSub = [d.uniform, genderLabel].filter(Boolean).join(' · ');
   // 종료 시간은 선택 입력이라 비어 있을 수 있다 — 상세 화면(:349 InfoRow label="장소")과
   // 동일하게 분기해야 확인 화면에 하이픈만 매달려 남는 것을 막는다.
   const timeRangeText = d.endTime ? `${d.date} ${d.startTime} ~ ${d.endDate && d.endDate !== d.date ? `${d.endDate} ` : ''}${d.endTime}` : `${d.date} ${d.startTime}`;
-  return <div><h1 className="tm-text-heading">입력한 내용을 확인해 주세요</h1><Card pad={0} style={{ marginTop: 16, overflow: 'hidden' }}><TeamMatchImagesPreview images={d} sport={model.selectedSport} /><div style={{ padding: 16 }}><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><span className="tm-badge tm-badge-blue">{model.selectedSport}</span><span className="tm-badge tm-badge-grey">{d.grade}</span><span className="tm-badge tm-badge-grey">{d.format}</span><span className="tm-badge tm-badge-grey">{matchGenderRuleLabel(d.gender)}</span>{isFreeInvite ? <span className="tm-badge tm-badge-blue">무료초청</span> : null}</div><div className="tm-text-subhead" style={{ marginTop: 12 }}>{d.title}</div><div className="tm-text-caption" style={{ marginTop: 8, whiteSpace: 'pre-wrap' }}>{d.description}</div></div></Card><Card pad={16} style={{ marginTop: 12 }}><InfoRow label="지역" value={regionName} sub="검색과 추천에 사용돼요" /><InfoRow label="경기조건" value={`${d.grade} · ${d.format}${styleText ? ` · ${styleText}` : ''}`} sub={`${d.uniform} · ${matchGenderRuleLabel(d.gender)}`} /><InfoRow label="비용" value={formatCostNote(d) ?? '비용 미정'} sub={TEAM_MATCH_COST_EXPLANATION} /><InfoRow label="경기 규칙" value={teamMatchRuleSummary(d.rules)} /><InfoRow label="일시" value={timeRangeText} /><InfoRow label="신청 마감" value={deadlineText} /><InfoRow label="장소" value={d.place?.name ?? ''} sub={d.place?.address ?? undefined} /></Card></div>;
+  return <div><h1 className="tm-text-heading">입력한 내용을 확인해 주세요</h1><Card pad={0} style={{ marginTop: 16, overflow: 'hidden' }}><TeamMatchImagesPreview images={d} sport={model.selectedSport} /><div style={{ padding: 16 }}><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><span className="tm-badge tm-badge-blue">{model.selectedSport}</span>{[d.grade, d.format, genderLabel].map((label, index) => (label ? <span key={index} className="tm-badge tm-badge-grey">{label}</span> : null))}{isFreeInvite ? <span className="tm-badge tm-badge-blue">무료초청</span> : null}</div><div className="tm-text-subhead" style={{ marginTop: 12 }}>{d.title}</div><div className="tm-text-caption" style={{ marginTop: 8, whiteSpace: 'pre-wrap' }}>{d.description}</div></div></Card><Card pad={16} style={{ marginTop: 12 }}><InfoRow label="지역" value={regionName} sub="검색과 추천에 사용돼요" /><InfoRow label="경기조건" value={conditionText} sub={conditionSub || undefined} /><InfoRow label="비용" value={formatCostNote(d) ?? '비용 미정'} sub={d.opponentCost === null ? undefined : TEAM_MATCH_COST_EXPLANATION} /><InfoRow label="경기 규칙" value={teamMatchRuleSummary(d.rules)} /><InfoRow label="일시" value={timeRangeText} /><InfoRow label="신청 마감" value={deadlineText} /><InfoRow label="장소" value={d.place?.name ?? ''} sub={d.place?.address ?? undefined} /></Card></div>;
 
 }
 

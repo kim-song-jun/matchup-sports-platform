@@ -68,7 +68,7 @@ export function teamMatchSavedRuleSummary(periods: readonly V1TeamMatchPeriod[] 
   return periods.map((period) => period.label + ' ' + period.durationMinutes + '분').join(' · ');
 }
 export function teamMatchEditDraftKey(teamMatchId: string): string {
-  return 'teameet:v1:team-match-edit-draft:v1:' + teamMatchId;
+  return 'teameet:v1:team-match-edit-draft:v2:' + teamMatchId;
 }
 
 export type TeamMatchStoredEditDraft = {
@@ -89,6 +89,9 @@ function isPlace(value: unknown): value is PlaceValue | null {
     && typeof value.longitude === 'number' && Number.isFinite(value.longitude)
     && value.provider === 'kakao' && typeof value.providerPlaceId === 'string';
 }
+function isCost(value: unknown): value is number | null {
+  return value === null || (typeof value === 'number' && Number.isFinite(value));
+}
 function isEditDraft(value: unknown): value is TeamMatchCreateViewModel['draft'] {
   if (!isRecord(value)) return false;
   return ['title', 'description', 'grade', 'format', 'uniform', 'gender', 'imageUrl', 'date', 'startTime', 'endTime', 'deadlineDate', 'deadlineTime']
@@ -97,8 +100,7 @@ function isEditDraft(value: unknown): value is TeamMatchCreateViewModel['draft']
     && (value.listImageUrl === undefined || typeof value.listImageUrl === 'string')
     && (value.teamFoulThreshold === undefined || typeof value.teamFoulThreshold === 'string')
     && Array.isArray(value.style) && value.style.every((item) => typeof item === 'string')
-    && typeof value.cost === 'number' && Number.isFinite(value.cost)
-    && typeof value.opponentCost === 'number' && Number.isFinite(value.opponentCost)
+    && isCost(value.cost) && isCost(value.opponentCost)
     && isPlace(value.place)
     && (value.rules === undefined || readTeamMatchRuleDraft(value.rules) !== undefined);
 }

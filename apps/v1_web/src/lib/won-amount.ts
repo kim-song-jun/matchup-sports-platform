@@ -15,7 +15,7 @@ export function sanitizeWonInput(raw: string): string | null {
   return trimmed === '' || isWonAmount(Number(trimmed)) ? trimmed : null;
 }
 
-/** An empty field means 0 won. NaN when the text is not a number (only reachable while repairing an invalid draft). */
-export function wonFromInput(text: string): number {
-  return text === '' ? 0 : Number(text);
+/** An empty field is null (not entered), not 0 won. NaN when the text is not a number (only reachable while repairing an invalid draft). */
+export function wonFromInput(text: string): number | null {
+  return text === '' ? null : Number(text);
 }

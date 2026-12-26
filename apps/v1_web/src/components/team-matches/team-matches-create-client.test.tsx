@@ -159,7 +159,7 @@ describe('TeamMatchCreatePageClient — GA events', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
-    writeExpiringDraft('teameet:v1:team-match-draft:v3', { ...getTeamMatchCreateViewModel('confirm').draft,
+    writeExpiringDraft('teameet:v1:team-match-draft:v4', { ...getTeamMatchCreateViewModel('confirm').draft,
       rules: { hostTeamId: 'team-1', sportId: 'sport-futsal', competitionConfigVersionId: 'fixture-config', mode: 'custom',
         periods: [{ durationMinutes: 17 }, { durationMinutes: 19 }], confirmed: true } });
     createTeamMatchMutate.mockImplementation((_payload, { onSuccess }) => {
@@ -524,7 +524,7 @@ describe('team-match draft date normalization — step round-trip', () => {
 
     const todayDate = '2026-08-27';
     window.localStorage.setItem(
-      'teameet:v1:team-match-draft:v3',
+      'teameet:v1:team-match-draft:v4',
       JSON.stringify({
         savedAt: Date.now(),
         value: {
@@ -557,7 +557,7 @@ describe('team-match draft date normalization — step round-trip', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-08-27T16:00:00.000Z'));
     window.localStorage.setItem(
-      'teameet:v1:team-match-draft:v3',
+      'teameet:v1:team-match-draft:v4',
       JSON.stringify({ savedAt: Date.now(), value: { title: '자정 경계', date: saved, startTime: '', endTime: '' } }),
     );
 
@@ -644,5 +644,35 @@ describe('TeamMatchEditPageClient — cancel confirmation', () => {
     await waitFor(() => {
       expect(cancelTeamMatchMutate).toHaveBeenCalledWith({ reason: null }, expect.any(Object));
     });
+  });
+});
+
+describe('TeamMatchEditPageClient — 비용은 건드리지 않으면 저장된 그대로', () => {
+  const form = teamMatchEditData.form as typeof teamMatchEditData.form & { costNote?: string | null };
+  afterEach(() => {
+    cleanup();
+    delete form.costNote;
+  });
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
+
+  it.each([
+    ['비용 미정', null],
+    ['무료초청', '무료초청'],
+    ['금액', '총 90,000원 · 상대팀 30,000원'],
+    ['상대팀 금액만', '상대팀 30,000원'],
+    ['숫자 없는 글', '현장 정산'],
+    ['숫자 섞인 글', '구장비 N분의 1'],
+  ])('제목만 고쳐 저장해도 %s 그대로 보낸다', async (_label, costNote) => {
+    form.costNote = costNote;
+    render(<TeamMatchEditPageClient teamMatchId="team-match-edit-1" />);
+
+    fireEvent.change(await screen.findByDisplayValue('수정 중인 팀매치'), { target: { value: '제목만 수정' } });
+    fireEvent.click(screen.getByRole('button', { name: '팀매치 만들기' }));
+
+    await waitFor(() => expect(updateTeamMatchMutate).toHaveBeenCalled());
+    expect(updateTeamMatchMutate.mock.calls[0][0]).toMatchObject({ title: '제목만 수정', costNote });
   });
 });

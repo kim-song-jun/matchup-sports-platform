@@ -2,6 +2,7 @@ import { ruleDraftMatches, validTeamMatchPeriods } from './team-match-rules-draf
 import { submittedTextLength, TEAM_MATCH_TEXT_LIMITS } from '@/lib/create-form-limits';
 import { toMatchPlacePayload } from '@/lib/place';
 import { isWonAmount } from '@/lib/won-amount';
+import { formatCostNote, parseCostNote } from './team-match-cost-note';
 import { teamMatchDateErrors } from '@/lib/team-match-dates';
 import { parseTeamMatchLevelRange } from '@/lib/team-match-level-range';
 import type { V1TeamMatchMutationPayload } from '@/types/api';
@@ -70,9 +71,9 @@ const RULES: Array<{
   { field: 'title', label: `제목은 ${TEAM_MATCH_TEXT_LIMITS.title}자 이내로 적어 주세요`, step: 'info', isSatisfied: (ctx) => submittedTextLength(ctx.draft.title) <= TEAM_MATCH_TEXT_LIMITS.title },
   { field: 'description', label: `설명은 ${TEAM_MATCH_TEXT_LIMITS.description}자 이내로 적어 주세요`, step: 'info', isSatisfied: (ctx) => submittedTextLength(ctx.draft.description) <= TEAM_MATCH_TEXT_LIMITS.description },
   { field: 'grade', label: '실력등급을 다시 선택해 주세요', step: 'condition', isSatisfied: (ctx) => parseTeamMatchLevelRange(ctx.draft.grade) !== null },
-  { field: 'cost', label: '총비용은 0원 이상의 정수로 입력해 주세요', step: 'condition', isSatisfied: (ctx) => isWonAmount(ctx.draft.cost) },
-  { field: 'opponentCost', label: '상대팀 부담금은 0원 이상의 정수로 입력해 주세요', step: 'condition', isSatisfied: (ctx) => isWonAmount(ctx.draft.opponentCost) },
-  { field: 'opponentCost', label: '상대팀 부담금은 총비용보다 클 수 없어요', step: 'condition', isSatisfied: (ctx) => ctx.draft.opponentCost <= ctx.draft.cost },
+  { field: 'cost', label: '총비용은 0원 이상의 정수로 입력해 주세요', step: 'condition', isSatisfied: (ctx) => ctx.draft.cost === null || isWonAmount(ctx.draft.cost) },
+  { field: 'opponentCost', label: '상대팀 부담금은 0원 이상의 정수로 입력해 주세요', step: 'condition', isSatisfied: (ctx) => ctx.draft.opponentCost === null || isWonAmount(ctx.draft.opponentCost) },
+  { field: 'opponentCost', label: '상대팀 부담금은 총비용보다 클 수 없어요', step: 'condition', isSatisfied: (ctx) => ctx.draft.cost === null || ctx.draft.opponentCost === null || ctx.draft.opponentCost <= ctx.draft.cost },
   { field: 'rules', label: '경기 규칙을 확인해 주세요', step: 'rules', isSatisfied: (ctx) => {
     const rules = ctx.draft.rules;
     if (!ctx.requireRules && !rules) return true;
@@ -162,7 +163,7 @@ export type TeamMatchPayloadResult =
   | { payload: V1TeamMatchMutationPayload; missingFields?: undefined }
   | { payload?: undefined; missingFields: TeamMatchMissingField[] };
 
-export function buildTeamMatchPayloadResult(draft: TeamMatchDraft, hostTeamId: string, sportId: string, regionId: string, existingDeadlineAt?: string | null, requireRules = false): TeamMatchPayloadResult {
+export function buildTeamMatchPayloadResult(draft: TeamMatchDraft, hostTeamId: string, sportId: string, regionId: string, existingDeadlineAt?: string | null, requireRules = false, existingCostNote?: string | null): TeamMatchPayloadResult {
   const ctx: TeamMatchValidationContext = { hostTeamId, sportId, regionId, draft, existingDeadlineAt, requireRules };
   const missingFields = getTeamMatchMissingFields(ctx);
   if (missingFields.length > 0) return { missingFields };
@@ -182,6 +183,10 @@ export function buildTeamMatchPayloadResult(draft: TeamMatchDraft, hostTeamId: s
   const deadlineAt = parseDeadlineAt(draft);
   if (draft.deadlineDate && draft.deadlineTime && !deadlineAt) return { missingFields: [missingFieldFor('deadlineTime')] };
 
+  // 금액을 안 건드렸으면 저장된 글을 그대로 보낸다 — 다시 조립하면 자유 입력 글이 사라진다.
+  const savedCosts = parseCostNote(existingCostNote);
+  const costUntouched = draft.cost === savedCosts.cost && draft.opponentCost === savedCosts.opponentCost;
+
   return {
     payload: {
       hostTeamId,
@@ -195,11 +200,7 @@ export function buildTeamMatchPayloadResult(draft: TeamMatchDraft, hostTeamId: s
       imageUrl: draft.imageUrl.trim() || null,
       listImageUrl: draft.listImageUrl?.trim() || null,
       ...toMatchPlacePayload(draft.place),
-      costNote: draft.cost === 0 && draft.opponentCost === 0
-        ? '무료초청'
-        : draft.cost !== null || draft.opponentCost !== null
-          ? `총 ${(draft.cost ?? 0).toLocaleString('ko-KR')}원 · 상대팀 ${(draft.opponentCost ?? 0).toLocaleString('ko-KR')}원`
-          : null,
+      costNote: costUntouched ? existingCostNote ?? null : formatCostNote(draft),
       // rulesText는 더 이상 쓰기 대상이 아니다 — 경기조건은 matchFormat/matchStyle/uniformColor
       // 구조화 컬럼으로만 쓴다(team-matches-create-client.tsx의 원래 buildTeamMatchMutationPayload
       // 설계를 그대로 따른다 — 위저드 단계 게이팅 리팩터로 이 파일에 옮겨오며 함께 이관).

@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { WonAmountField } from './team-match-cost-field';
 
-function Harness({ initial, onDraft }: { initial: number; onDraft?: (value: number) => void }) {
+function Harness({ initial, onDraft }: { initial: number | null; onDraft?: (value: number | null) => void }) {
   const [value, setValue] = useState(initial);
   return (
     <>
@@ -30,7 +30,7 @@ describe('WonAmountField', () => {
     expect(screen.getByText('원')).toBeInTheDocument();
   });
 
-  it('금액을 지워 비울 수 있고, 비운 값은 0원으로 내보낸다', () => {
+  it('금액을 지워 비울 수 있고, 비운 값은 0원이 아니라 안 적음(null)이다', () => {
     const onDraft = vi.fn();
     render(<Harness initial={50000} onDraft={onDraft} />);
     const input = screen.getByLabelText('총비용');
@@ -38,6 +38,18 @@ describe('WonAmountField', () => {
     fireEvent.change(input, { target: { value: '' } });
 
     expect(input).toHaveValue('');
+    expect(onDraft).toHaveBeenLastCalledWith(null);
+  });
+
+  it('안 적은 칸은 비어 있고, 직접 넣은 0 은 0 으로 내보낸다', () => {
+    const onDraft = vi.fn();
+    render(<Harness initial={null} onDraft={onDraft} />);
+    const input = screen.getByLabelText('총비용');
+    expect(input).toHaveValue('');
+
+    fireEvent.change(input, { target: { value: '0' } });
+
+    expect(input).toHaveValue('0');
     expect(onDraft).toHaveBeenLastCalledWith(0);
   });
 
@@ -104,7 +116,7 @@ describe('WonAmountField', () => {
 
       fireEvent.change(input, { target: { value: '' } });
       expect(input).toHaveValue('');
-      expect(onDraft).toHaveBeenLastCalledWith(0);
+      expect(onDraft).toHaveBeenLastCalledWith(null);
 
       fireEvent.change(input, { target: { value: '7' } });
       expect(input).toHaveValue('7');

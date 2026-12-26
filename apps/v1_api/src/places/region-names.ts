@@ -1,17 +1,38 @@
-const PROVINCE_SHORT_NAMES: Record<string, string> = {
-  충청북: '충북',
-  충청남: '충남',
-  전라북: '전북',
-  전라남: '전남',
-  경상북: '경북',
-  경상남: '경남',
+/** v1_regions.level=1 의 짧은 이름 → 검색어·주소·Kakao 응답에 나오는 다른 이름. 「광주시」는 경기 광주시와 겹쳐 넣지 않는다. */
+const PROVINCE_ALIASES: Record<string, readonly string[]> = {
+  서울: ['서울특별시', '서울시'],
+  부산: ['부산광역시', '부산시'],
+  대구: ['대구광역시', '대구시'],
+  인천: ['인천광역시', '인천시'],
+  광주: ['광주광역시'],
+  대전: ['대전광역시', '대전시'],
+  울산: ['울산광역시', '울산시'],
+  세종: ['세종특별자치시', '세종시'],
+  경기: ['경기도'],
+  강원: ['강원특별자치도', '강원도'],
+  충북: ['충청북도', '충북도'],
+  충남: ['충청남도', '충남도'],
+  전북: ['전북특별자치도', '전라북도', '전북도'],
+  전남: ['전라남도', '전남도'],
+  경북: ['경상북도', '경북도'],
+  경남: ['경상남도', '경남도'],
+  제주: ['제주특별자치도', '제주도'],
 };
 
-// '서울특별시'·'경기도'·'경상북도' 같은 시·도 이름을 v1_regions.level=1 의 짧은 이름('서울'·'경기'·'경북')으로 맞춘다.
+const SHORT_NAME_BY_ALIAS = new Map(
+  Object.entries(PROVINCE_ALIASES).flatMap(([short, aliases]) => aliases.map((alias) => [alias, short] as const)),
+);
+
+/** `value` 가 시·도의 다른 이름이면 짧은 이름과 그 시·도의 모든 표기를 준다. 짧은 이름 자체는 null. */
+export function findProvinceByAlias(value: string) {
+  const short = SHORT_NAME_BY_ALIAS.get(value);
+  return short === undefined ? null : { short, forms: [short, ...PROVINCE_ALIASES[short]] };
+}
+
 export function normalizeRegionName(value?: string | null) {
-  if (!value) return null;
-  const stem = value.trim().replace(/특별시$|광역시$|특별자치시$|특별자치도$|자치도$|도$/u, '');
-  return PROVINCE_SHORT_NAMES[stem] ?? stem;
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+  return SHORT_NAME_BY_ALIAS.get(trimmed) ?? trimmed;
 }
 
 export function normalizeDistrictName(value?: string | null) {

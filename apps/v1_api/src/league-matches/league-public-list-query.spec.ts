@@ -19,14 +19,14 @@ describe('GET /league-matches?query= (public list)', () => {
 
     expect(findMany).toHaveBeenCalled();
     for (const where of wheres(findMany)) {
-      expect(where.OR).toEqual([
+      expect(where.AND).toEqual([{ OR: [
         { title: { contains: 'Futsal', mode: 'insensitive' } },
         { series: { title: { contains: 'Futsal', mode: 'insensitive' } } },
         { venue: { contains: 'Futsal', mode: 'insensitive' } },
         { venueAddress: { contains: 'Futsal', mode: 'insensitive' } },
         { region: { name: { contains: 'Futsal', mode: 'insensitive' } } },
         { region: { parent: { name: { contains: 'Futsal', mode: 'insensitive' } } } },
-      ]);
+      ] }]);
     }
   });
 
@@ -42,8 +42,11 @@ describe('GET /league-matches?query= (public list)', () => {
         sportId: 'sport-1',
         registrations: { some: { teamId: 'team-1', status: 'confirmed' } },
       });
-      expect(where.OR).toHaveLength(6);
-      expect(where.AND).toEqual(expect.arrayContaining([{ status: { notIn: ['draft', 'open'] } }]));
+      expect(where.AND).toEqual([
+        { OR: expect.arrayContaining([{ title: { contains: '리그', mode: 'insensitive' } }]) },
+        { status: { notIn: ['draft', 'open'] } },
+        { status: { not: 'cancelled' } },
+      ]);
     }
   });
 
@@ -52,7 +55,7 @@ describe('GET /league-matches?query= (public list)', () => {
     await service.list({ query } as ListLeagueMatchesQueryDto);
 
     expect(findMany).toHaveBeenCalled();
-    for (const where of wheres(findMany)) expect(where).not.toHaveProperty('OR');
+    for (const where of wheres(findMany)) expect(where).not.toHaveProperty('AND');
   });
 });
 

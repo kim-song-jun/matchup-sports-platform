@@ -4269,7 +4269,6 @@ export type V1AnnouncementCategory =
   | 'results'
   | 'review';
 
-/** Serialized by TournamentsReadService.serializeCard — list view */
 /** 대회·리그의 지역. `regionId` 가 없으면 서버가 장소 주소에서 읽는다. 지역표에 없는 시·군·구는 null. */
 export type V1CompetitionRegion = {
   code: string;
@@ -4277,6 +4276,7 @@ export type V1CompetitionRegion = {
   sigunguName: string | null;
 };
 
+/** Serialized by TournamentsReadService.serializeCard — list view */
 export type V1TournamentListItem = {
   sixTeamMode?: boolean;
   id: string;

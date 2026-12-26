@@ -116,11 +116,12 @@ export const v1LeagueVisibilityMswHandlers = [
     v1LeagueVisibilityFixture.adminDetail.isPublic = body.isPublic;
     return envelope({ leagueId, isPublic: body.isPublic });
   }),
-  // Mirrors GET /league-matches?query= : case-insensitive match on the league title or its series title.
+  // Mirrors GET /league-matches?query= : every word must be in the title, series title or region name.
   http.get(`${api}/league-matches`, ({ request }) => {
-    const text = new URL(request.url).searchParams.get('query')?.trim().toLowerCase();
+    const words = new URL(request.url).searchParams.get('query')?.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 5) ?? [];
     const item = v1LeagueVisibilityFixture.publicListItem;
-    const matches = !text || item.title.toLowerCase().includes(text) || (item.seriesTitle?.toLowerCase().includes(text) ?? false);
+    const fields = [item.title, item.seriesTitle, item.region.name].map((value) => value?.toLowerCase() ?? '');
+    const matches = words.every((word) => fields.some((field) => field.includes(word)));
     return envelope({
       items: v1LeagueVisibilityFixture.isPublic && matches ? [item] : [],
       pageInfo: { nextCursor: null, hasNext: false },

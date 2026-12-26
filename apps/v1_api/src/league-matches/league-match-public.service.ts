@@ -105,28 +105,27 @@ export class LeagueMatchPublicService {
     const limit = Math.min(Math.max(query.limit ?? LEAGUE_LIST_DEFAULT_LIMIT, 1), LEAGUE_LIST_MAX_LIMIT);
     const text = query.query?.trim();
 
+    // 검색 낱말 조건과 팀 조건은 둘 다 `AND` 를 쓰므로 한 배열에 모은다.
+    const allOf: Prisma.V1TournamentWhereInput[] = [
+      ...(text ? competitionTextSearchWhere(text) : []),
+      // 팀으로 거를 때는 참가팀을 감추는 상태와 취소를 뺀다. `status` 는 아래 상태 묶음이 덮어쓰므로 AND 로 따로 건다.
+      ...(query.teamId
+        ? [{ status: { notIn: [...PARTICIPANT_HIDDEN_LEAGUE_STATUSES] } }, { status: { not: 'cancelled' as const } }]
+        : []),
+    ];
+
     const baseWhere: Prisma.V1TournamentWhereInput = {
       kind: 'regular_league',
       deletedAt: null,
       isPublic: true,
       ...(query.sportId ? { sportId: query.sportId } : {}),
       ...(query.regionId ? { regionId: query.regionId } : {}),
-      // `OR` stays clear of the `AND` the team filter sets below.
-      ...(text ? { OR: competitionTextSearchWhere(text) } : {}),
       // 팀으로 거르면 "이 팀이 어느 리그에 들어 있나"를 묻는 셈이라, 참가팀을 감추는 상태(초안·접수 중)의 리그는 뺀다.
       // 팀원은 `listMine`·팀 참가 목록으로 본다.
       // 팀 상세 "참가 중인 경기": 취소된 리그만 뺀다. 끝난 리그는 남겨 상태 묶음 순서(진행 중 → 시작 전 → 종료)로
       // 맨 아래에 둔다(2026-12-19 사용자 확정 — 전엔 종료·기간 지난 리그도 뺐다).
-      // `status` 는 아래 상태 묶음이 덮어쓰므로 AND 로 따로 건다.
-      ...(query.teamId
-        ? {
-            registrations: { some: { teamId: query.teamId, status: 'confirmed' } },
-            AND: [
-              { status: { notIn: [...PARTICIPANT_HIDDEN_LEAGUE_STATUSES] } },
-              { status: { not: 'cancelled' } },
-            ],
-          }
-        : {}),
+      ...(query.teamId ? { registrations: { some: { teamId: query.teamId, status: 'confirmed' } } } : {}),
+      ...(allOf.length > 0 ? { AND: allOf } : {}),
     };
 
     // query.state 필터가 있으면 애초에 상태 하나만 보므로 그룹핑이 필요 없다 -- 그

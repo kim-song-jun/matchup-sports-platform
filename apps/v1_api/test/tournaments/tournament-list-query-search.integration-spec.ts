@@ -58,6 +58,13 @@ describe('대회 공개 목록 이름 검색 DB 계약', () => {
     { name: 'draft-address', title: '준비 대회', address: '경기 수원시 1', linked: true, status: 'draft' },
     { name: 'league-region', title: '지역 리그', linked: true, kind: 'regular_league' },
     { name: 'league-hidden', title: '숨은 리그', linked: true, kind: 'regular_league', isPublic: false },
+    { name: 'seoul-address', title: '노원 대회', address: '서울시 노원구 동일로 1' },
+    { name: 'league-pct', title: '100% 리그', linked: true, kind: 'regular_league' },
+    { name: 'league-pct-miss', title: '1000 리그', linked: true, kind: 'regular_league' },
+    { name: 'league-underscore', title: 'A_B 리그', linked: true, kind: 'regular_league' },
+    { name: 'league-underscore-miss', title: 'AXB 리그', linked: true, kind: 'regular_league' },
+    { name: 'league-backslash', title: String.raw`C\D 리그`, linked: true, kind: 'regular_league' },
+    { name: 'league-backslash-miss', title: 'CD 리그', linked: true, kind: 'regular_league' },
   ];
 
   beforeAll(async () => {
@@ -125,6 +132,9 @@ describe('대회 공개 목록 이름 검색 DB 계약', () => {
     expect(await names({ query: '100%' })).toEqual(['pct']);
     expect(await names({ query: 'A_B' })).toEqual(['underscore']);
     expect(await names({ query: String.raw`C\D` })).toEqual(['backslash']);
+    expect(await names({ query: '%' })).toEqual(['pct']);
+    expect(await names({ query: '_' })).toEqual(['underscore']);
+    expect(await names({ query: '\\' })).toEqual(['backslash']);
   });
 
   it('앞뒤 공백은 무시하고, 공백뿐이면 거르지 않는다', async () => {
@@ -144,12 +154,33 @@ describe('대회 공개 목록 이름 검색 DB 계약', () => {
     await expect(read.get(id('by-region'))).resolves.toMatchObject({ region: { sigunguName: `나래${prefix}시` } });
   });
 
+  it('낱말은 모두 맞아야 하고, 시·도의 다른 이름도 같은 주소를 찾는다', async () => {
+    expect(await names({ query: '경기 수원' })).toEqual(['by-address']);
+    expect(await names({ query: '수원 주소' })).toEqual(['by-address']);
+    expect(await names({ query: '수원 지역' })).toEqual([]);
+    expect(await names({ query: '경기도' })).toEqual(['by-address']);
+    expect(await names({ query: '서울특별시' })).toEqual(['seoul-address']);
+    const res = await list({ query: '경기도 수원', withTotal: 'true' });
+    expect(res.pageInfo).toMatchObject({ total: 1 });
+  });
+
+  const found = async (query: string) =>
+    (await leagues.list({ sportId, query })).items.map((item) => item.leagueId.slice(prefix.length + 1)).sort();
+
   it('리그 목록도 같은 값을 본다', async () => {
-    const found = async (query: string) =>
-      (await leagues.list({ sportId, query })).items.map((item) => item.leagueId.slice(prefix.length + 1));
-    expect(await found(`가람${prefix}`)).toEqual(['league-region']);
-    expect(await found(`나래${prefix}`)).toEqual(await names({ query: `나래${prefix}`, kind: 'league' }));
-    expect(await found('%')).toEqual([]);
+    for (const query of [`가람${prefix}`, `나래${prefix}`, `가람${prefix} 지역`]) {
+      expect(await found(query)).toEqual(await names({ query, kind: 'league' }));
+    }
+    expect(await found(`가람${prefix} 지역`)).toEqual(['league-region']);
+    expect(await found(`가람${prefix} 수원`)).toEqual([]);
+  });
+
+  it.each([
+    ['%', 'league-pct'],
+    ['_', 'league-underscore'],
+    ['\\', 'league-backslash'],
+  ])('리그 목록에서도 %s 는 글자 그대로다', async (query, name) => {
+    expect(await found(query)).toEqual([name]);
   });
 
   it('맞는 것이 없으면 빈 목록이다', async () => {

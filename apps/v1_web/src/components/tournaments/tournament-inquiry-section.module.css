@@ -95,8 +95,8 @@
   overflow-wrap: anywhere;
 }
 
-/* 360px 휴대폰에서도 문의 이메일이 한 줄에 들어가는 폭을 남긴다. */
-@media (max-width: 374px) {
+/* 문의 이메일 한 줄(162px)이 기본 여백으로는 378px 부터 들어간다 — 그보다 좁은 휴대폰은 여백을 줄인다. */
+@media (max-width: 389px) {
   .section {
     padding: 16px;
   }

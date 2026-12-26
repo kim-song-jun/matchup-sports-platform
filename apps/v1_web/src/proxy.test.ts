@@ -209,6 +209,12 @@ describe('tournament campaign proxy', () => {
 
   it('matches campaign and public entity detail routes', () => {
     expect(config.matcher).toEqual([
+      '/matches',
+      '/teams',
+      '/team-matches',
+      '/tournaments',
+      '/events',
+      '/notices',
       '/matches/:id',
       '/teams/:id',
       '/team-matches/:id',
@@ -455,6 +461,57 @@ describe('league fixture detail proxy', () => {
 
     expect(response.status).toBe(404);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('crawler HTML proxy', () => {
+  const NAVER_BOT = 'Mozilla/5.0 (compatible; Yeti/1.1; +https://naver.me/spd)';
+  const CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  function visit(path: string, userAgent: string, apiStatus = 200) {
+    vi.stubGlobal('fetch', vi.fn(async () => (apiStatus === 200
+      ? teamMatchBody({ teamMatchId: FIXTURE_ID, league: { leagueId: LEAGUE_ID, title: '리그' } })
+      : new Response(null, { status: apiStatus }))));
+    return proxy(new NextRequest(`http://localhost${path}`, { headers: { 'user-agent': userAgent } }));
+  }
+
+  const PAGES = [
+    '/teams?recruiting=1',
+    `/teams/${FIXTURE_ID}`,
+    `/tournaments/${TOURNAMENT_ID}/matches/${FIXTURE_ID}`,
+    `/league-matches/${LEAGUE_ID}/fixtures/${FIXTURE_ID}`,
+    '/tournaments/campaigns/summer-cup',
+  ];
+
+  it.each(PAGES)('renders %s for a crawler from the route without a loading boundary, keeping the address and query', async (path) => {
+    const response = await visit(path, NAVER_BOT);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-middleware-rewrite')).toBe(`http://localhost/crawler-html${path}`);
+    expect(response.headers.get('location')).toBeNull();
+  });
+
+  it.each(PAGES)('leaves %s untouched for a person', async (path) => {
+    const response = await visit(path, CHROME);
+
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+  });
+
+  it('keeps a missing page a 404 for a crawler', async () => {
+    const response = await visit(`/teams/${FIXTURE_ID}`, NAVER_BOT, 404);
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+  });
+
+  it.each(['/teams/new', '/notices/feed.xml'])('does not send a crawler asking for %s to a page that has no crawler route', async (path) => {
+    const response = await visit(path, NAVER_BOT);
+
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
   });
 });
 

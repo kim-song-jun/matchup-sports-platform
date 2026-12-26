@@ -123,6 +123,8 @@ const nextConfig: NextConfig = {
       { source: '/landing/v2', destination: '/landing', permanent: true },
       { source: '/landing/v3', destination: '/landing', permanent: true },
       { source: '/landing/v4', destination: '/landing', permanent: true },
+      // 로봇용 렌더 경로(proxy.ts 가 내부로만 넘긴다)를 직접 열면 정식 주소로 보낸다. 리다이렉트는 proxy 보다 먼저 한 번만 돌아 서로 돌지 않는다.
+      { source: '/crawler-html/:path*', destination: '/:path*', permanent: true },
       // 대회별 팝업 화면을 전역 팝업 하나로 합쳤다(대회 어드민 '팝업' 항목도 이 링크로 간다).
       // 운영자 북마크가 죽지 않도록 옛 하위 탭 URL 을 경로 프리필한 전역 화면으로 넘긴다.
       {

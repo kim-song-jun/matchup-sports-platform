@@ -54,6 +54,7 @@
 - API 의존 화면은 loading(skeleton)/error(재시도 카드)/ready 3상태 모두 처리.
 - **실패 시 mock/fallback을 실데이터처럼 노출 금지**(WS11 Rank4) — ready일 때만 fallback.
 - 비가역 액션은 `window.confirm` 대신 모달 ConfirmDialog.
+- 검색에 싣는 공개 화면을 `loading.tsx` 아래에 새로 두면 `src/app/crawler-html/` 같은 경로에서 page 를 다시 내보내고 `src/proxy.ts` matcher 에 주소를 더한다. 빠지면 로봇이 받는 본문이 숨은 조각으로 밀리고 `src/app/crawler-html.test.tsx` 가 실패한다.
 
 ## 7. 주석(가이드라인) — "왜"를 남긴다
 - 비자명한 분기·가드·계약·회피책에는 **이유 주석**(무엇이 아니라 왜). 예시는 이 세션 커밋 참조:

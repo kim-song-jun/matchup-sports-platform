@@ -56,6 +56,7 @@ export ALPHA_SESSION_TOKEN='v1.<payload>.<signature>'
 | `verify-alpha-motion.mjs` | 모션 변경(탭바·탭 크로스페이드·시트 퇴장·토스트 퇴장)이 alpha 에 **실제로 실렸는지** computed 값으로 판정. 스크린샷으로는 확인되지 않는다 — 움직임은 프레임 *사이*에 있고 끝난 상태는 변경 전과 픽셀 단위로 같다. 진입/퇴장 **방향**(normal vs reverse)까지 본다 | 불필요 |
 | `verify-alpha-tablet-blue.mjs` | 태블릿 2열 레이아웃과 브랜드 파랑 단일화를 값으로 판정. 열 수는 카드의 **실제 좌표**로 세고(뷰포트 폭으로 세면 격자 폭과 어긋나 1열인데 2열로 읽는다), 색은 유틸·토큰·투명도 변형이 모두 같은 값인지 본다 — 두 파랑은 육안으로 구분되지 않는다 | 불필요 |
 | `wait-alpha-serves-commit.mjs` | alpha 의 `x-teameet-commit` 이 지정 커밋을 **조상으로 포함**할 때까지 대기 — 배포 창(502·구 에셋)에서 측정해 멀쩡한 화면을 결함으로 오진하는 것을 막는 실측 전 게이트. `node scripts/wait-alpha-serves-commit.mjs <commit> [maxPolls] [intervalMs]` | 불필요 |
+| `qa/check-crawler-body.py` | 공개 화면 16종의 첫 HTML — **로봇은 본문·h1·JSON-LD 를 숨은 조각 없이 제자리에서** 받는지, 사람은 원래 라우트와 프리페치 뼈대를 그대로 받는지, 없는 주소는 로봇에게도 404 인지. `python3 scripts/qa/check-crawler-body.py --origin <주소> [경로 ...]` | 불필요 |
 
 ```bash
 # 공개 화면 (기본 대상 대회는 스크립트 상단 TID 상수, 환경변수로 교체 가능)

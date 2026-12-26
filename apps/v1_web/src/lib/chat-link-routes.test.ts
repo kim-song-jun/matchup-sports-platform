@@ -19,6 +19,7 @@ const NOT_LINKABLE: Record<string, string> = {
   onboarding: 'sign-up steps',
   'account-deletion': 'account deletion flow',
   'admin-content-preview': 'iframe preview shell for the admin editor',
+  'crawler-html': 'render path the proxy uses for crawlers; opening it redirects to the public address',
   'field-console-demo': 'demo',
   'tournament-ops-demo': 'demo',
   indexnow: 'route handler',

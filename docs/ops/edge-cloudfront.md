@@ -53,7 +53,7 @@ ALB 는 **같은 역할의 서버가 2대 이상일 때** 필요한 물건이에
 | 서버가 그리는 HTML 이 로그인 쿠키에 따라 달라지나 | **아니요** | `apps/v1_web/src` 에 `next/headers`(쿠키·헤더 읽기) import 0건. 로그인한 사람의 내용은 브라우저가 API 로 채워요. 이 import 가 생기면 `apps/v1_web/scripts/v1-pattern-check.mjs` 가 lint 를 실패시켜요 |
 | HTML 응답이 쿠키를 심나 | 아니요 | 캐시된 응답에 `set-cookie` 없음(시험) |
 | 주소 꼬리 `?from=` 이 내용을 바꾸나 | **아니요**(S07 적용 뒤) | 링크에 `from` 을 싣지 않고 뒤로가기는 브라우저가 기억한 직전 화면을 써요. 서버가 `from` 을 읽는 곳이 없어요(옛 주소의 꼬리는 무시하고 주소창에서 지워요). S07 이전 배포는 `useSearchParams().get('from')` 을 20곳 넘게 써서 서버 렌더 때 링크 주소에 들어갔어요 |
-| 봇과 사람의 HTML 이 다른가 | 네 | `next.config.ts` `htmlLimitedBots` — 봇에게는 head 를 먼저 끝낸 HTML |
+| 봇과 사람의 HTML 이 다른가 | 네(내용은 같고 순서만 달라요) | `next.config.ts` `htmlLimitedBots` — 봇에게는 head 를 먼저 끝낸 HTML. `src/proxy.ts` — 검색·AI 로봇에게는 본문을 제자리에 담은 HTML(사람은 뼈대 먼저, 본문은 문서 끝 조각). 그래서 캐시 키의 `User-Agent` 를 빼면 사람이 로봇용 HTML 을 받아요 |
 | 같은 주소가 HTML 과 화면 조각(RSC)을 둘 다 내나 | 네 | 응답 `vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch` |
 
 S07 이전에는 **사람에게 `from` 을 캐시 키에서 빼지 않았어요**(빼면 다른 사람이 연 뒤로가기 링크가 담긴 HTML 을 받아요).

@@ -42,6 +42,11 @@ describe('목록/사이트맵 라우트는 빌드 타임 정적 프리렌더 대
     expect(mod.revalidate).toBe(0);
   });
 
+  it('crawler-html/layout.tsx: 로봇에게 다시 내보내는 목록 전체에 revalidate === 0', async () => {
+    const mod = await import('./crawler-html/layout');
+    expect(mod.revalidate).toBe(0);
+  });
+
   it('sitemap.ts: revalidate === 0', async () => {
     const mod = await import('./sitemap');
     expect(mod.revalidate).toBe(0);

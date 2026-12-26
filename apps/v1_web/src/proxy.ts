@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
+import { isIndexingCrawler } from '@/lib/crawler-agents';
 import { NOTICES_FEED_PATH } from '@/lib/seo';
 import { isServerFetchTimeout, serverFetchSignal } from '@/lib/server-fetch-timeout';
 
@@ -14,10 +15,28 @@ const LEAGUE_FIXTURE_PATH = /^\/league-matches\/[^/]+\/fixtures\/([^/]+)$/;
 // `/:id` 매처에 같이 걸리는 정적 라우트. 빠뜨리면 UUID 가 아니라는 이유로 화면이 있는데도 404 가 된다.
 const STATIC_SIBLING_PATHS = new Set(['/matches/new', '/teams/new', '/team-matches/new', NOTICES_FEED_PATH]);
 const UUID_PATH_SEGMENT = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// `src/app/crawler-html` — 아래 matcher 의 공개 화면을 loading.tsx 없이 다시 내보내는 라우트들.
+const CRAWLER_HTML_PREFIX = '/crawler-html';
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const pathname = request.nextUrl.pathname;
   if (pathname === '/') return routeRoot(request);
+  if (STATIC_SIBLING_PATHS.has(pathname)) return NextResponse.next();
+
+  const judged = await judgeAddress(pathname);
+  if (judged.status === 404 || !isIndexingCrawler(request.headers.get('user-agent'))) return judged;
+  return serveWithoutLoadingBoundary(request);
+}
+
+// loading.tsx 가 있는 라우트는 본문을 문서 끝의 `<div hidden>` 조각으로 보내고 스크립트로 제자리에 옮긴다. JS 를 안 돌리는 로봇에게는
+// 같은 page 를 그 경계 없이 렌더해 본문을 제자리에 준다. 주소·내용은 같고, 사람은 원래 라우트의 뼈대 화면을 그대로 받는다.
+function serveWithoutLoadingBoundary(request: NextRequest): NextResponse {
+  const target = request.nextUrl.clone();
+  target.pathname = `${CRAWLER_HTML_PREFIX}${target.pathname}`;
+  return NextResponse.rewrite(target);
+}
+
+async function judgeAddress(pathname: string): Promise<NextResponse> {
   const tournamentFixture = pathname.match(TOURNAMENT_FIXTURE_PATH);
   if (tournamentFixture) return judgeTournamentFixture(tournamentFixture[1], tournamentFixture[2]);
   const leagueFixture = pathname.match(LEAGUE_FIXTURE_PATH);
@@ -31,8 +50,6 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     ));
   }
 
-  if (STATIC_SIBLING_PATHS.has(pathname)) return NextResponse.next();
-
   const detailMatch = pathname.match(PUBLIC_DETAIL_PATH);
   if (!detailMatch) return NextResponse.next();
   const [, resource, id, subroute] = detailMatch;
@@ -44,6 +61,12 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
 export const config = {
   matcher: [
+    '/matches',
+    '/teams',
+    '/team-matches',
+    '/tournaments',
+    '/events',
+    '/notices',
     '/matches/:id',
     '/teams/:id',
     '/team-matches/:id',

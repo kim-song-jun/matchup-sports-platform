@@ -1,7 +1,7 @@
 /**
- * 크롤러 이름의 단일 출처. `robots.ts`(무엇을 허용하나)와 `next.config.ts`의 `htmlLimitedBots`
- * (누구에게 `<head>`를 완성해서 보내나)가 이 목록을 함께 읽는다 — 한쪽에만 추가하면
- * "허용은 했는데 콜드 렌더에서 title·canonical·JSON-LD 가 body 끝 스트림으로만 가는" 크롤러가 생긴다.
+ * 크롤러 이름의 단일 출처. `robots.ts`(무엇을 허용하나), `next.config.ts`의 `htmlLimitedBots`
+ * (누구에게 `<head>`를 완성해서 보내나), `proxy.ts`(누구에게 본문을 제자리에 담아 보내나)가 이 목록을
+ * 함께 읽는다 — 한쪽에만 추가하면 "허용은 했는데 title·JSON-LD·본문이 body 끝 스트림으로만 가는" 크롤러가 생긴다.
  *
  * `next.config.ts`가 import 하므로 `@/` 별칭이나 런타임 의존성을 두지 않는다.
  */
@@ -56,11 +56,24 @@ export const ROBOTS_NAMED_USER_AGENTS: readonly string[] = [NAVER_USER_AGENT, ..
  * Googlebot 은 JS 를 실행하므로 Next 기본값이 일부러 빼 두었는데, 1차 HTML 파싱에서도 head 가
  * 완성돼 있는 편이 색인이 빠르다. 다음은 `Daumoa`(구) · `Daum/`(현행) 두 형태로 온다 —
  * 다음 앱 인앱 브라우저(`DaumApps/`)는 잡지 않도록 `Daum` 단독 토큰은 쓰지 않는다.
+ * 애플은 `Applebot` 으로만 방문한다 — `Applebot-Extended` 는 robots.txt 에서만 쓰는 이름이다.
  */
-const SEARCH_CRAWLER_TOKENS = ['Googlebot', 'Bingbot', NAVER_USER_AGENT, 'Daumoa', 'Daum/'] as const;
+const SEARCH_CRAWLER_TOKENS = ['Googlebot', 'Bingbot', NAVER_USER_AGENT, 'Daumoa', 'Daum/', 'Applebot'] as const;
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+}
+
+const INDEXING_CRAWLER_SOURCE = [...new Set([...ROBOTS_NAMED_USER_AGENTS, ...SEARCH_CRAWLER_TOKENS])]
+  .map(escapeRegExp).join('|');
+const INDEXING_CRAWLER_PATTERN = new RegExp(INDEXING_CRAWLER_SOURCE, 'i');
+
+/**
+ * 본문을 읽어 색인하거나 인용하는 로봇인가. `htmlLimitedBots` 보다 좁다 — 링크 미리보기 봇은 `<head>` 만 읽고,
+ * Lighthouse 는 사람이 받는 화면을 재야 하므로 넣지 않는다.
+ */
+export function isIndexingCrawler(userAgent: string | null): boolean {
+  return userAgent !== null && INDEXING_CRAWLER_PATTERN.test(userAgent);
 }
 
 /**
@@ -68,6 +81,5 @@ function escapeRegExp(value: string): string {
  * 이어 붙여 facebookexternalhit·Twitterbot·Slackbot 같은 링크 미리보기 봇을 잃지 않게 한다.
  */
 export function buildHtmlLimitedBotsPattern(nextDefault: RegExp): RegExp {
-  const tokens = [...new Set([...ROBOTS_NAMED_USER_AGENTS, ...SEARCH_CRAWLER_TOKENS])];
-  return new RegExp([nextDefault.source, ...tokens.map(escapeRegExp)].join('|'), 'i');
+  return new RegExp(`${nextDefault.source}|${INDEXING_CRAWLER_SOURCE}`, 'i');
 }

@@ -201,7 +201,7 @@ function ActionLogDetailModal({ log, onClose }: { log: V1AdminLog | null; onClos
         <DetailRow label="실행자" value={<span className="font-mono">{log.adminUserId ?? log.actorUserId ?? '—'}</span>} />
         <DetailRow label="액션" value={<span className="font-mono">{log.actionType}</span>} />
         {log.gameName ? <DetailRow label="경기명" value={log.gameName} /> : null}
-        <DetailRow label="사유" value={log.reason ?? '—'} />
+        {log.actionType === 'GAME_REVERT_START' ? null : <DetailRow label="사유" value={log.reason ?? '—'} />}
       </dl>
       <StateBlock label="변경 전" value={log.beforeState} />
       <StateBlock label="변경 후" value={log.afterState} />

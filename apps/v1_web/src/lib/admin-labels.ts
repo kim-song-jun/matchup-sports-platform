@@ -421,6 +421,18 @@ export function adminTargetTypeLabel(targetType: string): string {
   return TARGET_TYPE_LABEL_MAP[targetType] ?? targetType;
 }
 
+/** 운영 감사 탭의 대상 필터. 경기 운영 감사에 실제로 기록되는 대상 가운데 자주 찾는 것만 골라요. */
+export const OPERATION_AUDIT_FILTER_TARGET_TYPES = [
+  'game',
+  'team_match',
+  'game_side',
+  'tournament',
+  'tournament_player',
+  'tournament_field',
+  'tournament_staff_assignment',
+  'operation_flag',
+] as const;
+
 // ── 광고 캠페인 ────────────────────────────────────────────────────────────
 
 const AD_CAMPAIGN_STATUS_LABEL: Record<V1AdCampaignStatus, string> = {

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { adminActionLabel, adminTargetTypeLabel } from './admin-labels';
+import { adminActionLabel, adminTargetTypeLabel, OPERATION_AUDIT_FILTER_TARGET_TYPES } from './admin-labels';
 
 /**
  * The audit-log screen prints whatever `action` / `targetType` the server wrote, and an unnamed key falls back to
@@ -261,6 +261,10 @@ describe('operation audit labels cover every key the server writes', () => {
 
   // The operation audit API lower-cases the resource type before the screen sees it.
   const targetTypes = new Set([...written.targetTypes.keys(), ...HAND_LISTED_TARGET_TYPES].map((type) => type.toLowerCase()));
+
+  it.each([...OPERATION_AUDIT_FILTER_TARGET_TYPES])('filters by a target the server records: %s', (targetType) => {
+    expect([...targetTypes]).toContain(targetType);
+  });
 
   it.each([...targetTypes])('names the target type %s', (targetType) => {
     const label = adminTargetTypeLabel(targetType);

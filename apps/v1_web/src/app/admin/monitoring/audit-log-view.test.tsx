@@ -28,4 +28,14 @@ describe('AuditLogView operation audit tab', () => {
     expect(within(dialog).getByText('경기명').nextElementSibling).toHaveTextContent('A팀 vs B팀');
     expect(within(dialog).getByText('사유').nextElementSibling).toHaveTextContent('점수를 잘못 입력했어요');
   });
+
+  it('offers only targets the operation audit records', async () => {
+    const user = userEvent.setup();
+    render(<AuditLogView />);
+    await user.click(screen.getByRole('tab', { name: '운영 감사' }));
+
+    const chips = within(screen.getByRole('group', { name: '대상 유형 필터' }));
+    expect(chips.getByRole('button', { name: '경기' })).toBeInTheDocument();
+    expect(chips.queryByRole('button', { name: '회원' })).not.toBeInTheDocument();
+  });
 });

@@ -175,6 +175,7 @@ const AUTH_CONTEXT_EVENTS = new Set([
   'login_cancelled',
   'login_recovery_redirect',
   'login_step_up_required',
+  'login_step_up_failed',
   'sign_up_start',
 ]);
 

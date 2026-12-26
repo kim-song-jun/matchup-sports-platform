@@ -1,8 +1,9 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Search, X } from 'lucide-react';
 import { BottomSheet } from './bottom-sheet';
 import { gaClick, trackControl } from '@/lib/click-analytics';
 import { FilterIcon } from './icons';
@@ -121,26 +122,125 @@ function DiscoveryFilterSheet({ filters, sports, page }: { filters: CompetitionD
 }
 
 export function CompetitionDiscoveryControls({ filters, sports, sheetOpen, total, pending, page }: Props) {
+  const router = useRouter();
+  const [searchDraft, setSearchDraft] = useState(filters.query ?? '');
+  const debounceRef = useRef<number | null>(null);
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
+
+  useEffect(() => {
+    setSearchDraft(filters.query ?? '');
+  }, [filters.query]);
+
+  useEffect(() => () => {
+    if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
+  }, []);
+
+  const commitQuery = (raw: string) => {
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    const cleaned = raw.replace(/\u0000/g, '').trim().slice(0, 50) || undefined;
+    if (cleaned === (filtersRef.current.query ?? undefined)) return;
+    router.replace(competitionDiscoveryHref({ ...filtersRef.current, query: cleaned }), { scroll: false });
+  };
+
+  const handleSearchChange = (next: string) => {
+    setSearchDraft(next);
+    if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
+    debounceRef.current = window.setTimeout(() => commitQuery(next), 250);
+  };
+
   const reset = { kind: filters.kind };
-  const count = [filters.stage !== undefined, filters.sportId !== undefined,
+  const count = [Boolean(filters.query), filters.stage !== undefined, filters.sportId !== undefined,
     filters.genderCategory !== undefined, filters.format !== undefined, Boolean(filters.dateFrom || filters.dateTo),
     filters.feeMin !== undefined || filters.feeMax !== undefined].filter(Boolean).length;
-  const summary = [filters.stage ? COMPETITION_STAGE_LABEL[filters.stage] : null,
+  const summary = [
+    filters.query ? `"${filters.query}"` : null,
+    filters.stage ? COMPETITION_STAGE_LABEL[filters.stage] : null,
     sports.find((sport) => sport.id === filters.sportId)?.label,
     filters.genderCategory ? GENDER_LABELS[filters.genderCategory] : null,
     filters.dateFrom || filters.dateTo ? `${filters.dateFrom ?? '전체'} ~ ${filters.dateTo ?? '전체'}` : null,
     filters.format ? FORMAT_LABELS[filters.format] : null,
     filters.feeMin !== undefined || filters.feeMax !== undefined ? (filters.feeMax === 0 ? '무료' : filters.feeMax === undefined ? `${(filters.feeMin ?? 0).toLocaleString()}원 이상` : `${filters.feeMin?.toLocaleString() ?? '0'} ~ ${filters.feeMax.toLocaleString()}원`) : null,
   ].filter(Boolean).join(' · ');
+
+  const sportOptions = [{ id: '', label: '전체' }, ...sports];
+
   // One markup for both widths: the server cannot know the viewport, so a JS branch here moves the list after hydration.
   return <>
-    <div className={styles.resultbar} role="group" aria-label="대회 목록 필터">
-      <Link className={`tm-btn tm-btn-sm tm-btn-neutral ${styles.filter}`}
-        aria-label={`필터 열기 — 현재 ${summary || '전체'}`} href={competitionDiscoveryHref(filters, { filter: true, page })} scroll={false} {...gaClick('filter_open')}>
-        <FilterIcon size={18} aria-hidden="true" />필터{count > 0 && <> <span className={styles.filterCount}>{count}</span></>}
-      </Link>
-      {summary && <div className={styles.summary}><span>{summary}</span><Link href={competitionDiscoveryHref(reset)} scroll={false} {...gaClick('filter_reset')}>초기화</Link></div>}
-      <span className={`tm-text-caption ${styles.count}`} aria-live="polite">{pending ? '불러오는 중…' : total === undefined ? '' : `총 ${total.toLocaleString()}개`}</span>
+    <div className={styles.wrapper}>
+      <div className={styles.searchRow}>
+        <form
+          className={styles.searchForm}
+          role="search"
+          onSubmit={(event) => {
+            event.preventDefault();
+            commitQuery(searchDraft);
+          }}
+        >
+          <input
+            type="search"
+            className={styles.searchInput}
+            aria-label="대회 검색"
+            placeholder="대회명, 구장, 지역 검색"
+            maxLength={50}
+            value={searchDraft}
+            onChange={(event) => handleSearchChange(event.target.value)}
+          />
+          <div className={styles.searchActions}>
+            {searchDraft ? (
+              <button
+                type="button"
+                className={styles.searchIconBtn}
+                aria-label="검색어 지우기"
+                onClick={() => {
+                  setSearchDraft('');
+                  commitQuery('');
+                }}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            ) : null}
+            <button type="submit" className={styles.searchIconBtn} aria-label="검색 실행">
+              <Search size={18} aria-hidden="true" />
+            </button>
+          </div>
+        </form>
+      </div>
+
+      {sports.length > 0 ? (
+        <nav className={styles.sportTabs} aria-label="종목 필터">
+          {sportOptions.map((sport) => {
+            const active = (filters.sportId ?? '') === sport.id;
+            return (
+              <button
+                key={sport.id || 'all'}
+                type="button"
+                className={`${styles.sportTab} ${active ? styles.sportTabActive : ''}`}
+                aria-pressed={active}
+                onClick={() => {
+                  if (active) return;
+                  router.replace(competitionDiscoveryHref({ ...filters, sportId: sport.id || undefined }), { scroll: false });
+                }}
+                {...gaClick('filter_chip', { option: 'sport' })}
+              >
+                {sport.label}
+              </button>
+            );
+          })}
+        </nav>
+      ) : null}
+
+      <div className={styles.resultbar} role="group" aria-label="대회 목록 필터">
+        <Link className={`tm-btn tm-btn-sm tm-btn-neutral ${styles.filter}`}
+          aria-label={`필터 열기 — 현재 ${summary || '전체'}`} href={competitionDiscoveryHref(filters, { filter: true, page })} scroll={false} {...gaClick('filter_open')}>
+          <FilterIcon size={18} aria-hidden="true" />필터{count > 0 && <> <span className={styles.filterCount}>{count}</span></>}
+        </Link>
+        {summary && <div className={styles.summary}><span>{summary}</span><Link href={competitionDiscoveryHref(reset)} scroll={false} {...gaClick('filter_reset')}>초기화</Link></div>}
+        <span className={`tm-text-caption ${styles.count}`} aria-live="polite">{pending ? '불러오는 중…' : total === undefined ? '' : `총 ${total.toLocaleString()}개`}</span>
+      </div>
     </div>
     {sheetOpen && <DiscoveryFilterSheet key={competitionDiscoveryHref(filters)} filters={filters} sports={sports} page={page} />}
   </>;

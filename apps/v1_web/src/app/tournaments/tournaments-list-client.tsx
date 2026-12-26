@@ -5,7 +5,7 @@ import { tournamentListTitle } from './tournament-list-copy';
 import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ClipboardEdit, Wallet, ListChecks, Grid2x2, GitFork, Trophy, Sparkles } from 'lucide-react';
+import { ClipboardEdit, Wallet, ListChecks, Grid2x2, GitFork, Trophy } from 'lucide-react';
 import {
   CompetitionKindSegment,
   parseCompetitionKind,
@@ -32,38 +32,6 @@ import { TOURNAMENT_LIST_PAGE_SIZE, tournamentPromoSeedPath, type TournamentList
 import { v1Keys } from '@/lib/query-keys';
 import { TournamentCard } from './tournament-card';
 import type { V1TournamentListItem } from '@/types/api';
-
-/** 이벤트 허브 진입 카드. */
-function TournamentEventHubEntry() {
-  return (
-    <div className="tm-tournament-event-hub-entry">
-      <Link
-        href="/events"
-        // 지면에 색을 까므로 그 위 보조 텍스트를 함께 올린다(globals.css .tm-on-tint).
-        className="tm-on-tint"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          background: 'var(--blue50)',
-          border: '1px solid var(--blue100)',
-          borderRadius: 'var(--radius-field)',
-          padding: '12px 16px',
-          minHeight: 44,
-          textDecoration: 'none',
-        }}
-        aria-label="팀밋이 여는 대회 바로가기"
-        {...gaClick('events_hub')}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Sparkles size={18} style={{ color: 'var(--blue700)', flexShrink: 0 }} aria-hidden="true" />
-          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--blue700)' }}>팀밋이 여는 대회</div>
-        </div>
-        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--blue700)', whiteSpace: 'nowrap' }}>바로가기 →</span>
-      </Link>
-    </div>
-  );
-}
 
 const TOURNAMENT_LIST_ERROR_FALLBACK = '대회 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
 
@@ -298,9 +266,6 @@ function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListS
         error={promoItems === undefined && promoTournaments.isError}
         onRetry={() => void promoTournaments.refetch()}
       />
-
-      {/* ── 이벤트 허브 배너 — 캠페인 발견 진입점 ── */}
-      <TournamentEventHubEntry />
 
       {/* ── Tournament list (리스트 우선 — 대회 탭의 핵심) ── */}
       <section id="tournament-list" aria-labelledby="tournament-list-heading" className="tm-tournament-list-section">

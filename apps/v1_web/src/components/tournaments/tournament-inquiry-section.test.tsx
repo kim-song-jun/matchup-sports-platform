@@ -144,6 +144,14 @@ describe('TournamentInquirySection', () => {
     );
   });
 
+  it('협찬 문의 링크는 비회원·회원 모두 로그인 없이 /contact#hosting 으로 이동한다', () => {
+    hookMocks.authMode = 'guest';
+    renderSection();
+    expect(screen.getByRole('heading', { name: '대회 · 협찬 문의' })).toBeInTheDocument();
+    const sponsorLink = screen.getByRole('link', { name: '협찬 문의' });
+    expect(sponsorLink).toHaveAttribute('href', '/contact#hosting');
+  });
+
   it('하단에 하드코딩된 인스타그램과 이메일 문의 연락처를 제공한다', () => {
     renderSection();
 

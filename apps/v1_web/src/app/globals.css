@@ -6089,6 +6089,10 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
 .tm-competition-card-title {
   flex: 1;
   min-width: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 700;
+  letter-spacing: -0.015em;
 }
 
 /* 2열 태블릿·320 폰: 배지가 옆에 서면 제목 폭이 85px 까지 줄어든다. DOM 순서는 제목이 먼저다. */

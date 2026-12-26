@@ -194,6 +194,21 @@ describe('AdminPopupsPage', () => {
     );
   });
 
+  it('leaves retired target screens out of the list and the detail', async () => {
+    const saved = popup.targetScreens;
+    popup.targetScreens = ['home', 'lessons'] as unknown as V1AdminPopupRow['targetScreens'];
+    try {
+      const user = userEvent.setup();
+      render(<AdminPopupsPage />);
+      await user.click(screen.getAllByRole('button', { name: '서비스 점검 안내 상세 보기' })[0]);
+
+      const term = within(screen.getByLabelText('팝업 상세 조회')).getByText('노출 화면');
+      expect(term.nextElementSibling?.textContent).toBe('홈');
+    } finally {
+      popup.targetScreens = saved;
+    }
+  });
+
   it('drops retired target screens when editing, and asks for a new one when none is left', async () => {
     const saved = popup.targetScreens;
     popup.targetScreens = ['lessons', 'venues'] as unknown as V1AdminPopupRow['targetScreens'];

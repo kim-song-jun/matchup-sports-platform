@@ -33,7 +33,7 @@ import { useAdminListQuery } from '@/hooks/use-admin-list-query';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
-import { isSafePopupLink, isSafePopupTargetPath, POPUP_TARGET_LABELS, POPUP_TARGET_OPTIONS } from '@/lib/popup-targets';
+import { isSafePopupLink, isSafePopupTargetPath, knownPopupTargetScreens, POPUP_TARGET_LABELS, POPUP_TARGET_OPTIONS } from '@/lib/popup-targets';
 import { EMPTY_RICH_CONTENT, isRichContentEmpty, resolveRichContent, richContentPlainText } from '@/lib/rich-content';
 import type {
   AdminListFilters,
@@ -90,8 +90,9 @@ function formatDisplayWindow(start: string | null | undefined, end: string | nul
 }
 
 function formatTargetScreens(targetScreens: V1PopupTargetScreen[]) {
-  return targetScreens.length > 0
-    ? targetScreens.map((screen) => POPUP_TARGET_LABELS[screen]).join(', ')
+  const known = knownPopupTargetScreens(targetScreens);
+  return known.length > 0
+    ? known.map((screen) => POPUP_TARGET_LABELS[screen]).join(', ')
     : '화면 그룹 없음';
 }
 
@@ -200,8 +201,8 @@ function AdminPopupsPageContent() {
     setTitle(row.title);
     setContent(resolveRichContent(row.content, row.body));
     setStatus(row.status);
-    // 없어진 노출 위치가 저장돼 있으면 해제할 칸이 없고, 그대로 보내면 서버가 400 을 낸다.
-    setTargetScreens(row.targetScreens.filter((screen) => POPUP_TARGET_OPTIONS.some((option) => option.value === screen)));
+    // 없어진 위치는 해제할 칸이 없고, 그대로 보내면 서버가 400 을 낸다.
+    setTargetScreens(knownPopupTargetScreens(row.targetScreens));
     setTargetPath(row.targetPaths?.[0] ?? '');
     setLinkUrl(row.linkUrl ?? '');
     setLinkLabel(row.linkLabel ?? '');

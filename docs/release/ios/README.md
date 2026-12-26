@@ -87,7 +87,7 @@
 
 ## 4. 빌드·아카이브·업로드
 
-1. **[준비됨]** 버전: `apps/v1_ios/version.properties` (현재 `versionName=0.1.9`, `versionCode=13`).
+1. **[준비됨]** 버전: `apps/v1_ios/version.properties` (현재 `versionName=0.1.10`, `versionCode=14`).
    **[사용자 결정]** 스토어 첫 버전 번호 — ASC 버전 레코드는 `1.0` 이다. 둘 중 하나로 맞춘다:
    `versionName=1.0.0` 으로 올리거나(권장, 스토어 표기와 일치), ASC 버전 문자열을 `0.1.x` 로 바꾸거나.
 2. **[준비됨]** 프로젝트 생성: `bash scripts/release/generate-ios-version-xcconfig.sh && (cd apps/v1_ios && xcodegen generate)`

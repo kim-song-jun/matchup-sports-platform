@@ -44,6 +44,7 @@ set -a
 source "${ENV_FILE}"
 set +a
 configure_web_replicas "${V1_WEB_REPLICAS:-}" 1 3500000
+configure_api_handoff "${V1_API_HANDOFF:-}" 0 "${PROD_LIVE_DIR}/deploy"
 
 # --preserve-env 가 필수인 이유는 deploy-prod.sh 의 같은 지점 주석 참조 — 요약하면
 # ${V1_API_IMAGE}/${V1_WEB_IMAGE} 는 .env 가 아니라 load_prod_release_manifest() 가

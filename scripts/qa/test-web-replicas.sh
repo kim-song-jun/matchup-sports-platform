@@ -52,7 +52,7 @@ fake_docker() {
         *Config.Image*) echo "${FAKE_WEB_B_IMAGE}" ;;
         *State.Status*) echo "${FAKE_NGINX_STATUS}" ;;
       esac ;;
-    ps) echo "${FAKE_ORPHAN}" ;;
+    ps) [[ "$*" != *teameet_v1_web_b* ]] || echo "${FAKE_ORPHAN}" ;;
     rm) echo "docker $*" >> "${LOG}" ;;
   esac
 }

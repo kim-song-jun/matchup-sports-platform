@@ -30,6 +30,7 @@ set -a
 source "${ENV_FILE}"
 set +a
 configure_web_replicas "${V1_WEB_REPLICAS:-}" 2 1800000
+configure_api_handoff "${V1_API_HANDOFF:-}" 1 "${ALPHA_LIVE_DIR}/deploy"
 
 compose=(
   docker compose

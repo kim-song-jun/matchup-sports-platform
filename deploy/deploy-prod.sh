@@ -153,6 +153,10 @@ esac
 # 웹 컨테이너 개수. 비어 있으면 1 이고, 2 는 4GB 이상 호스트에서만 켜진다(web-replicas-common.sh).
 V1_WEB_REPLICAS="$(env_value V1_WEB_REPLICAS)"
 configure_web_replicas "${V1_WEB_REPLICAS}" 1 3500000
+# API 를 끊지 않고 바꿀지. 새 API 와 옛 API 가 잠깐 같은 DB 를 쓰므로 Task168 단계 배포에서는 켜지 않는다.
+V1_API_HANDOFF="$(env_value V1_API_HANDOFF)"
+[[ -z "${task168_stage}" ]] || V1_API_HANDOFF=0
+configure_api_handoff "${V1_API_HANDOFF}" 0 "${PROD_LIVE_DIR}/deploy"
 
 export COMPOSE_PARALLEL_LIMIT=1
 # --preserve-env 가 반드시 필요하다. docker-compose.prod.yml 은 이미지를

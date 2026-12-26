@@ -54,7 +54,7 @@ function renderClient(ui: ReactElement) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
 }
-const draftKey = 'teameet:v1:team-match-draft:v3';
+const draftKey = 'teameet:v1:team-match-draft:v4';
 function storedDraft(grade = '', gender = '성별 무관') {
   return { ...getTeamMatchCreateViewModel('condition').draft,
     title: '합성 범위·혼성 팀매치', grade, gender,

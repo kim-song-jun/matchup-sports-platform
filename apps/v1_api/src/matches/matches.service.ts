@@ -9,6 +9,7 @@ import { Prisma, V1Match, V1MatchApplication, V1MatchParticipant } from '@prisma
 import { V1AuthUser } from '../auth/v1-auth-user';
 import { ChatService } from '../chat/chat.service';
 import { decodeReferenceTimeCursor, encodeReferenceTimeCursor } from '../common/pagination/reference-time-cursor';
+import { genderRuleColumnFilter, normalizeGenderRule } from '../common/gender-rule';
 import { kstParts } from '../common/quiet-hours';
 import { recruitingNowWhere, startsTodayWhere, toSportFacets, totalFromSportFacets } from '../common/pagination/list-facets';
 import { dropCursorRow, resumeAfterCursorArgs } from '../common/pagination/resume-after-cursor';
@@ -252,7 +253,7 @@ export class MatchesService {
       ...(query.regionId
         ? { region: { OR: [{ id: query.regionId }, { parentId: query.regionId }] } }
         : {}),
-      ...(query.genderRule ? { genderRule: getGenderRuleWhere(query.genderRule) } : {}),
+      ...(query.genderRule ? { genderRule: genderRuleColumnFilter(query.genderRule) } : {}),
       ...(constraints.length ? { AND: constraints } : {}),
     };
   }
@@ -376,7 +377,7 @@ export class MatchesService {
       // genderRule·costNote는 각각 성별 조건/참가비로 이미 구조화 필드가 있다 — 여기 합쳐
       // 보내면 상세 화면의 "규칙" 카드에 참가비·성별이 한 번 더 찍힌다(2026-09-22 리뷰).
       rulesText: match.levelNote,
-      genderRule: match.genderRule,
+      genderRule: normalizeGenderRule(match.genderRule),
       costNote: match.costNote,
       approvalRequired: true,
       paymentRequired: false,
@@ -775,7 +776,7 @@ export class MatchesService {
         rulesText: match.levelNote,
         minLevelCode: match.minSportLevel?.code ?? null,
         maxLevelCode: match.maxSportLevel?.code ?? null,
-        genderRule: match.genderRule,
+        genderRule: normalizeGenderRule(match.genderRule),
         costNote: match.costNote,
       },
       status: this.getApiStatus(match, participantCount, activeHostParticipantCount),
@@ -1677,7 +1678,7 @@ export class MatchesService {
       // genderRule·costNote는 각각 성별 조건/참가비로 이미 구조화 필드가 있다 — 여기 합쳐
       // 보내면 상세 화면의 "규칙" 카드에 참가비·성별이 한 번 더 찍힌다(2026-09-22 리뷰).
       rulesText: match.levelNote,
-      genderRule: match.genderRule,
+      genderRule: normalizeGenderRule(match.genderRule),
       costNote: match.costNote,
       approvalRequired: true,
       paymentRequired: false,
@@ -1937,12 +1938,6 @@ export class MatchesService {
       where: { matchId, userId, role: 'host', status: 'active' },
     });
   }
-}
-
-function getGenderRuleWhere(genderRule: NonNullable<MatchesQueryDto['genderRule']>) {
-  return genderRule === '무관' || genderRule === '성별 무관'
-    ? { in: ['성별 무관', '무관'] }
-    : genderRule;
 }
 
 function getReasonMessage(reasonCode: string) {

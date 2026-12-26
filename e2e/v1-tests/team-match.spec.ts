@@ -114,7 +114,7 @@ test.describe('[host] 팀매치 목록 플로우', () => {
     await expect
       .poll(() =>
         page.evaluate(() => {
-          const raw = window.localStorage.getItem('teameet:v1:team-match-draft:v3');
+          const raw = window.localStorage.getItem('teameet:v1:team-match-draft:v4');
           return raw ? (JSON.parse(raw) as { date?: string; startTime?: string; endTime?: string }) : null;
         }),
       )

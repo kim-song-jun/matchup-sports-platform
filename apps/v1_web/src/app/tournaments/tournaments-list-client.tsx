@@ -5,7 +5,7 @@ import { tournamentListTitle } from './tournament-list-copy';
 import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ClipboardEdit, Wallet, ListChecks, Grid2x2, GitFork, Trophy, Sparkles } from 'lucide-react';
+import { ClipboardEdit, Wallet, ListChecks, Grid2x2, GitFork, Trophy } from 'lucide-react';
 import {
   CompetitionKindSegment,
   parseCompetitionKind,
@@ -32,38 +32,6 @@ import { TOURNAMENT_LIST_PAGE_SIZE, tournamentPromoSeedPath, type TournamentList
 import { v1Keys } from '@/lib/query-keys';
 import { TournamentCard } from './tournament-card';
 import type { V1TournamentListItem } from '@/types/api';
-
-/** 이벤트 허브 진입 카드. */
-function TournamentEventHubEntry() {
-  return (
-    <div className="tm-tournament-event-hub-entry">
-      <Link
-        href="/events"
-        // 지면에 색을 까므로 그 위 보조 텍스트를 함께 올린다(globals.css .tm-on-tint).
-        className="tm-on-tint"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          background: 'var(--blue50)',
-          border: '1px solid var(--blue100)',
-          borderRadius: 'var(--radius-field)',
-          padding: '12px 16px',
-          minHeight: 44,
-          textDecoration: 'none',
-        }}
-        aria-label="팀밋이 여는 대회 바로가기"
-        {...gaClick('events_hub')}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Sparkles size={18} style={{ color: 'var(--blue700)', flexShrink: 0 }} aria-hidden="true" />
-          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--blue700)' }}>팀밋이 여는 대회</div>
-        </div>
-        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--blue700)', whiteSpace: 'nowrap' }}>바로가기 →</span>
-      </Link>
-    </div>
-  );
-}
 
 const TOURNAMENT_LIST_ERROR_FALLBACK = '대회 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
 
@@ -146,6 +114,9 @@ function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListS
   const activeKind: CompetitionKind = filters.kind;
   const rawSportId = filters.sportId ?? null;
   const filterSheetOpen = searchParams.get('filter') === '1';
+  const [searchDraft, setSearchDraft] = useState(filters.query ?? '');
+  useEffect(() => { setSearchDraft(filters.query ?? ''); }, [filters.query]);
+  const effectiveQuery = searchDraft.replace(/\u0000/g, '').trim().slice(0, 50) || undefined;
 
   /* D3: 데이터드리븐 종목 필터 — DB seed 기준 유효한 종목만 노출 (하드코딩 제거) */
   const { data: sportsData } = useV1MasterSports({ seed: seed?.sports });
@@ -299,18 +270,16 @@ function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListS
         onRetry={() => void promoTournaments.refetch()}
       />
 
-      {/* ── 이벤트 허브 배너 — 캠페인 발견 진입점 ── */}
-      <TournamentEventHubEntry />
-
       {/* ── Tournament list (리스트 우선 — 대회 탭의 핵심) ── */}
       <section id="tournament-list" aria-labelledby="tournament-list-heading" className="tm-tournament-list-section">
         <SectionTitle title="대회 목록" />
         <div id="tournament-list-heading" className="sr-only">대회 목록</div>
 
-        <CompetitionKindSegment active={activeKind} filters={{ ...filters, sportId: querySportId }} />
+        <CompetitionKindSegment active={activeKind} filters={{ ...filters, sportId: querySportId, query: effectiveQuery }} />
         {searchParams.get('notice') === 'type-filters-cleared' && <p role="status" className="tm-text-caption">유형을 바꿔 대회 전용 필터를 해제했어요. 공통 조건은 유지해요.</p>}
         <CompetitionDiscoveryControls filters={{ ...filters, sportId: querySportId }} sports={filterSports}
           sheetOpen={filterSheetOpen} page={page}
+          searchDraft={searchDraft} onSearchDraftChange={setSearchDraft}
           total={isError ? undefined : data?.pageInfo?.total} pending={isPending} />
         <ListRegionNotice notice={regionPreference.notice} />
 

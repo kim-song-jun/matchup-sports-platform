@@ -151,7 +151,7 @@ function renderPage(ui: React.ReactNode) {
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
   window.localStorage.clear();
-  writeExpiringDraft('teameet:v1:team-match-draft:v3', {
+  writeExpiringDraft('teameet:v1:team-match-draft:v4', {
     ...getTeamMatchCreateViewModel('confirm').draft,
     title: '주말 팀매치',
     place: { kind: 'manual', name: '한강 풋살장' },

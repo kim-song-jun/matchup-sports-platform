@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SearchExperience } from './search-experience';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 
 const analytics = vi.hoisted(() => ({ trackEvent: vi.fn() }));
 vi.mock('@/lib/analytics', () => ({ trackEvent: analytics.trackEvent }));

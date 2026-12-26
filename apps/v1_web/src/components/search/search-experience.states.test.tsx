@@ -9,7 +9,10 @@ import { queryImageBySrc } from '@/test/next-image';
 import { SearchExperience } from './search-experience';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
 
 const apiMocks = vi.hoisted(() => ({

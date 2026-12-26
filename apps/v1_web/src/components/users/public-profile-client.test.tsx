@@ -198,3 +198,34 @@ describe('PublicProfilePageClient — 카드 아래 신원', () => {
     expect(second.container.querySelector('.tm-pcard-identity-meta')).toHaveTextContent('@striker');
   });
 });
+
+describe('PublicProfilePageClient — 후기가 모자란 상태의 안내', () => {
+  beforeEach(() => {
+    navigation.pathname = '/users/user-1';
+    navigation.search = '';
+    useV1AuthMeMock.mockReturnValue({ data: undefined } as never);
+  });
+
+  function renderSample(reviewCount: number) {
+    const mannerScore = reviewCount ? 4 : null;
+    useV1PublicProfileMock.mockReturnValue({
+      isLoading: false, isError: false,
+      data: profile({ reputation: { trustState: 'sample', mannerScore, activityCount: reviewCount, reviewCount, highlight: null } }),
+    } as never);
+    return render(<PublicProfilePageClient userId="user-1" />);
+  }
+
+  it('후기가 0건이면 아직 없다고 말한다', () => {
+    renderSample(0);
+
+    expect(screen.getByText(/아직 공개된 후기가 없어요/)).toBeInTheDocument();
+    expect(screen.queryByText(/후기가 더 모이면/)).not.toBeInTheDocument();
+  });
+
+  it('후기가 1건 이상이면 없다고 말하지 않고 더 모이면 계산된다고 말한다', () => {
+    renderSample(1);
+
+    expect(screen.getByText(/후기가 더 모이면/)).toBeInTheDocument();
+    expect(screen.queryByText(/후기가 없어/)).not.toBeInTheDocument();
+  });
+});

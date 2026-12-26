@@ -385,7 +385,7 @@ export function OnboardingClient({ step }: { step: OnboardingRouteStep }) {
         ) : null}
         {step === 'region' ? (
           <>
-            <button className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" disabled={locationStatus === 'requesting'} onClick={requestCurrentLocation} type="button">
+            <button className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block tm-onboarding-locate" disabled={locationStatus === 'requesting'} onClick={requestCurrentLocation} type="button">
               {locationStatus === 'requesting' ? '현재 위치 확인 중' : '현재 위치로 찾기'}
             </button>
             <p className="tm-text-caption" style={{ margin: '8px 0 0' }}>

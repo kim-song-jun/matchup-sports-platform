@@ -25,8 +25,10 @@ function tournament(id: string, title: string, status: string, scheduledAt: stri
   return { id, title, status, venue: null, scheduledAt, scheduledEndAt, registrationDeadlineAt: null, registrationCount: 8, entryFee: 0 };
 }
 
-function league(leagueId: string, title: string, state: 'draft' | 'active' | 'completed', startsOn: string, endsOn: string) {
-  return { leagueId, title, state, teamCount: 2, fixtureCount: 2, startsOn, endsOn, seriesId: null, seriesTitle: null, tierLabel: null, seasonNo: null };
+const LEAGUE_STATE = { draft: 'draft', open: 'draft', in_progress: 'active', on_hold: 'on_hold' } as const;
+
+function league(leagueId: string, title: string, lifecycleStatus: keyof typeof LEAGUE_STATE, startsOn: string, endsOn: string) {
+  return { leagueId, title, state: LEAGUE_STATE[lifecycleStatus], lifecycleStatus, teamCount: 2, fixtureCount: 2, startsOn, endsOn, seriesId: null, seriesTitle: null, tierLabel: null, seasonNo: null };
 }
 
 type Row = ReturnType<typeof tournament>;
@@ -34,7 +36,7 @@ const TODAY_TOURNAMENT = tournament('t-today', '겨울 풋살컵', 'in_progress'
 const OPEN_TOURNAMENT = tournament('t-open', '봄 풋살컵', 'open', kst('2027-03-01', '10:00'));
 const SPAN_TOURNAMENT = tournament('t-span', '장기 대회', 'in_progress', kst('2026-12-18', '09:00'), kst('2026-12-22', '18:00'));
 const DRAFT_TOURNAMENT = tournament('t-draft', '초안 대회', 'draft', kst('2026-12-20', '09:00'));
-const ACTIVE_LEAGUE = league('l-active', '마포 주말 리그', 'active', '2026-09-30T00:00:00.000Z', '2027-03-01T00:00:00.000Z');
+const ACTIVE_LEAGUE = league('l-active', '마포 주말 리그', 'in_progress', '2026-09-30T00:00:00.000Z', '2027-03-01T00:00:00.000Z');
 const DRAFT_LEAGUE = league('l-draft', '준비 중 리그', 'draft', '2026-11-01T00:00:00.000Z', '2027-03-01T00:00:00.000Z');
 
 type Boards = Record<string, string[] | 'error'>;
@@ -215,6 +217,39 @@ describe('TournamentOpsPickerClient', () => {
 
     await user.click(screen.getByRole('button', { name: '전체' }));
     expect(within(allSection()).getAllByText('초안 대회').length).toBeGreaterThan(0);
+  });
+
+  it('모집 중인 리그는 「예정」이 아니라 「모집 중」이고, 보류 리그는 「보류」로 찾는다', async () => {
+    mockLeagues([
+      league('l-open', '모집 리그', 'open', '2026-11-01T00:00:00.000Z', '2027-03-01T00:00:00.000Z'),
+      league('l-hold', '보류 리그', 'on_hold', '2026-11-01T00:00:00.000Z', '2027-03-01T00:00:00.000Z'),
+    ]);
+    const user = userEvent.setup();
+    renderPicker();
+    await screen.findByRole('region', { name: '오늘 경기 있는 대회·리그 1' });
+
+    await user.click(screen.getByRole('button', { name: '모집 중' }));
+    expect(within(allSection()).getAllByText('모집 리그').length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: '예정' }));
+    expect(within(allSection()).queryByText('모집 리그')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '보류' }));
+    expect(within(allSection()).getAllByText('보류 리그').length).toBeGreaterThan(0);
+    expect(within(allSection()).queryByText('모집 리그')).not.toBeInTheDocument();
+  });
+
+  it('취소된 대회는 운영 보드처럼 「완료」에 넣지 않는다', async () => {
+    tournamentRows = [
+      ...tournamentRows,
+      tournament('t-done', '지난 대회', 'completed', kst('2026-10-01', '10:00')),
+      tournament('t-cancelled', '취소 대회', 'cancelled', kst('2026-10-01', '10:00')),
+    ];
+    const user = userEvent.setup();
+    renderPicker();
+    await screen.findByRole('region', { name: '오늘 경기 있는 대회·리그 1' });
+
+    await user.click(screen.getByRole('button', { name: '완료' }));
+    expect(within(allSection()).getAllByText('지난 대회').length).toBeGreaterThan(0);
+    expect(within(allSection()).queryByText('취소 대회')).not.toBeInTheDocument();
   });
 
   it('리그 행도 대회와 같은 링크 모양이다', async () => {

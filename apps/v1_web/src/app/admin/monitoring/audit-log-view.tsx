@@ -194,7 +194,8 @@ function ActionLogDetailModal({ log, onClose }: { log: V1AdminLog | null; onClos
         <DetailRow label="대상 ID" value={<span className="font-mono">{log.targetId ?? '—'}</span>} />
         <DetailRow label="실행자" value={<span className="font-mono">{log.adminUserId ?? log.actorUserId ?? '—'}</span>} />
         <DetailRow label="액션" value={<span className="font-mono">{log.actionType}</span>} />
-        <DetailRow label={log.actionType === 'GAME_REVERT_START' ? '경기명' : '사유'} value={log.reason ?? '—'} />
+        {log.gameName ? <DetailRow label="경기명" value={log.gameName} /> : null}
+        <DetailRow label="사유" value={log.reason ?? '—'} />
       </dl>
       <StateBlock label="변경 전" value={log.beforeState} />
       <StateBlock label="변경 후" value={log.afterState} />
@@ -288,6 +289,9 @@ function ActionLogPanel({ targetType, gameStartReverts = false, operationAudits 
             <p className="truncate text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
               {adminActionLabel(row.actionType)}
             </p>
+            {row.gameName ? (
+              <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-body)]">{row.gameName}</p>
+            ) : null}
             {row.reason ? (
               <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">{row.reason}</p>
             ) : null}
@@ -329,11 +333,13 @@ function ActionLogPanel({ targetType, gameStartReverts = false, operationAudits 
             width: 'w-[120px]',
             render: (row) => <IdCell id={row.adminUserId ?? row.actorUserId} href={adminAuditActorHref(row.actorUserId)} />,
           },
-          {
-            key: 'reason',
-            header: gameStartReverts ? '경기명' : '사유',
-            render: (row) => <ReasonCell reason={row.reason} />,
-          },
+          ...(gameStartReverts || operationAudits
+            ? [{ key: 'gameName', header: '경기명', render: (row: V1AdminLog) => <ReasonCell reason={row.gameName} /> }]
+            : []),
+          // 경기 시작 취소 명령은 사유를 받지 않아 그 탭에는 채울 값이 없다.
+          ...(gameStartReverts
+            ? []
+            : [{ key: 'reason', header: '사유', render: (row: V1AdminLog) => <ReasonCell reason={row.reason} /> }]),
         ]}
         loading={isPending && rows.length === 0}
         empty={

@@ -482,9 +482,9 @@ The admin web team-match list sends `kind=friendly` when its URL has no `kind`, 
 - 회원 목록은 상태 변경 선택지에서 deleted를 제거한다. 기존 상태만 deleted인 계정은 상세에서 최종 삭제할 수 있고, deletedAt이 기록된 최종 삭제 계정은 복구/중복 삭제할 수 없다. 목록에도 deletedAt과 adminAccessStatus를 반환해 삭제 상태와 활성 관리자 여부를 구분한다. 과거 클라이언트의 상태 전이 API 계약은 보존한다.
 - DB 스키마·migration 변경 없음. MSW는 실제 연결 필요 오류를 반환하며 대리 접속 성공을 흉내 내지 않는다. UI는 기존 표·상세·확인 모달을 확장하며 상단에 조회 전용 안내/복귀 버튼을 유지한다.
 
-활성 관리자는 `GET /api/v1/admin/game-start-reverts`로 대회·리그의 경기 시작 취소 이력을 조회한다. page/limit 또는 cursor로 페이지를 넘기며 최신순이다. 경기 운영 감사 원본에서 실행자 회원 ID, 경기 ID·경기명, 처리 시각, 전후 상태를 조회한다. 신규 취소의 afterState.cancelledEventCount는 해당 명령으로 무효화된 원본 이벤트 수다.
+활성 관리자는 `GET /api/v1/admin/game-start-reverts`로 대회·리그의 경기 시작 취소 이력을 조회한다. page/limit 또는 cursor로 페이지를 넘기며 최신순이다. 경기 운영 감사 원본에서 실행자 회원 ID, 경기 ID, 경기명(`gameName`), 기록된 사유(`reason`, 시작 취소 명령은 사유를 받지 않아 `null`), 처리 시각, 전후 상태를 조회한다. 신규 취소의 afterState.cancelledEventCount는 해당 명령으로 무효화된 원본 이벤트 수다.
 
-활성 관리자는 `GET /api/v1/admin/operation-audits`로 전체 경기·대회·운영자·스태프·명단 `V1OperationAudit` 감사 로그를 최신순으로 조회한다. `targetType`(대소문자 무관, `resourceType` 매핑), `targetId`(`resourceId`), `actorUserId`, `page`/`limit`/`cursor` 필터를 지원한다.
+활성 관리자는 `GET /api/v1/admin/operation-audits`로 전체 경기·대회·운영자·스태프·명단 `V1OperationAudit` 감사 로그를 최신순으로 조회한다. `targetType`(대소문자 무관, `resourceType` 매핑), `targetId`(`resourceId`), `actorUserId`, `page`/`limit`/`cursor` 필터를 지원한다. 각 항목의 `reason` 은 감사 행에 기록된 사유이고, 팀매치에 연결된 행의 경기 이름은 `gameName` 으로 따로 내려온다(없으면 `null`).
 
 ## 사용자 지표 (2026-12-19, Task 20261219 P3-2)
 

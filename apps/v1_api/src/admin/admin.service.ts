@@ -910,7 +910,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     ]);
     const items = rows.slice(0, limit).map(row => ({
       actionLogId: row.id, adminUserId: null, actorUserId: row.actorUserId, actionType: row.action,
-      targetType: 'game', targetId: row.resourceId, reason: row.teamMatch?.title ?? null,
+      targetType: 'game', targetId: row.resourceId, reason: row.reason, gameName: row.teamMatch?.title ?? null,
       beforeState: row.before, afterState: row.after, createdAt: row.createdAt,
     }));
     const hasNext = rows.length > limit;
@@ -943,7 +943,8 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       actionType: row.action,
       targetType: row.resourceType.toLowerCase(),
       targetId: row.resourceId,
-      reason: row.teamMatch?.title ?? null,
+      reason: row.reason,
+      gameName: row.teamMatch?.title ?? null,
       beforeState: row.before,
       afterState: row.after,
       createdAt: row.createdAt,

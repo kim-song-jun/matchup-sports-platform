@@ -51,6 +51,7 @@ import type {
 } from '@/types/api';
 import {
   v1AdminLogsFixture,
+  v1AdminOperationAuditsFixture,
   v1AdminNoticesFixture,
   v1AdminPopupsFixture,
   v1AdminOverviewFixture,
@@ -1303,6 +1304,7 @@ export const v1MswHandlers = [
   }),
   http.get(`${api}/admin/overview`, () => ok(v1AdminOverviewFixture)),
   http.get(`${api}/admin/action-logs`, () => ok(v1AdminLogsFixture)),
+  http.get(`${api}/admin/operation-audits`, () => ok(v1AdminOperationAuditsFixture)),
   http.get(api + '/admin/popups', ({ request }) => {
     const params = new URL(request.url).searchParams;
     const status = params.get('status');

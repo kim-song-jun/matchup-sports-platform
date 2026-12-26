@@ -880,3 +880,35 @@ describe('AdminService.changeTeamMatchStatus — competition ownership', () => {
     expect(prisma.v1TeamMatch.update).not.toHaveBeenCalled();
   });
 });
+
+describe('operation audit lists', () => {
+  const row = {
+    id: 'audit-1',
+    actorUserId: 'actor-1',
+    action: 'TOURNAMENT_FIXTURE_RESET',
+    resourceType: 'TEAM_MATCH',
+    resourceId: 'fixture-1',
+    reason: '점수를 잘못 입력했어요',
+    before: null,
+    after: null,
+    createdAt: new Date('2026-05-18T09:00:00.000Z'),
+    teamMatch: { title: 'A팀 vs B팀' },
+  };
+
+  function setup() {
+    const prisma = {
+      v1AdminUser: { findUnique: jest.fn().mockResolvedValue(actorAdminRecord) },
+      v1OperationAudit: { findMany: jest.fn().mockResolvedValue([row]), count: jest.fn().mockResolvedValue(1) },
+    };
+    return new AdminService(prisma as never);
+  }
+
+  it.each(['operationAudits', 'gameStartReverts'] as const)(
+    '%s returns the recorded reason and the game name as separate fields',
+    async (method) => {
+      const result = await setup()[method](actorAuthUser, {});
+
+      expect(result.items[0]).toMatchObject({ reason: '점수를 잘못 입력했어요', gameName: 'A팀 vs B팀' });
+    },
+  );
+});

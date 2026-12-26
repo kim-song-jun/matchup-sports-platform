@@ -8,7 +8,7 @@ import { PassThrough } from 'node:stream';
 import { IsRestoringProvider, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NextRequest } from 'next/server';
 import { getPathMatch } from 'next/dist/shared/lib/router/utils/path-match';
-import { Suspense, type ComponentType, type ReactNode } from 'react';
+import { Suspense, type ComponentType, type ReactElement, type ReactNode } from 'react';
 import { renderToPipeableStream } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { publicSeoApi } from '@/test/public-seo-fixtures';
@@ -99,7 +99,7 @@ async function loadDefault<P>(file: string): Promise<ComponentType<P>> {
 async function streamHtml(pathname: string, userAgent: string): Promise<{ beforeData: string; full: string }> {
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => screenApi(apiPath(input))));
   const route = await servedRoute(pathname, userAgent);
-  const Page = await loadDefault(join(route.dirs.at(-1)!, 'page.tsx')) as (props: object) => Promise<ReactNode>;
+  const Page = await loadDefault(join(route.dirs.at(-1)!, 'page.tsx')) as (props: object) => Promise<ReactElement>;
   const boundaries = await Promise.all(loadingFiles(route).map((file) => loadDefault<object>(file)));
 
   let answer = () => {};
@@ -109,7 +109,7 @@ async function streamHtml(pathname: string, userAgent: string): Promise<{ before
     return screenApi(apiPath(input));
   }));
 
-  const page: ReactNode = Page({ params: Promise.resolve(route.params), searchParams: Promise.resolve({}) });
+  const page = Page({ params: Promise.resolve(route.params), searchParams: Promise.resolve({}) });
   const tree = boundaries.reduceRight<ReactNode>((child, Loading) => <Suspense fallback={<Loading />}>{child}</Suspense>, page);
   const out = new PassThrough({ encoding: 'utf8' });
   let html = '';

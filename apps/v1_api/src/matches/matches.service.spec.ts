@@ -1468,6 +1468,25 @@ describe('MatchesService', () => {
     expect(detailResult.costNote).toBe('10,000원/1인');
   });
 
+  it.each([
+    ['any', '성별 무관'],
+    ['무관', '성별 무관'],
+    ['남녀 혼성', null],
+  ])('list/detail: 저장된 성별 조건 %s 은 원문 대신 정본으로 내보낸다', async (stored, expected) => {
+    const row = matchRow({
+      genderRule: stored,
+      sport: { id: 'sport-1', name: '풋살' },
+      region: null,
+      participants: [],
+      hostUser: { id: host.id, profile: null, reputationSummary: null },
+    });
+    prisma.v1Match.findMany.mockResolvedValue([row]);
+    prisma.v1Match.findFirst.mockResolvedValue(row);
+
+    expect((await service.list(null, {})).items[0].genderRule).toBe(expected);
+    expect((await service.detail(null, 'match-1')).genderRule).toBe(expected);
+  });
+
   it('list/detail: levelNote가 없으면 rulesText는 genderRule·costNote를 대신 채우지 않고 null이다', async () => {
     const row = matchRow({
       hostUserId: 'host-1',

@@ -14,7 +14,7 @@ import { describeDetailLoadError } from '@/lib/detail-load-error';
 // description/applicantTeams를 여기 값으로 폴백시켰다가 서로 다른 매치가 전부 동일한
 // "상대팀 부담금 140,000원 · 매너 4.8"을 보여주는 실사고가 있었다(alpha 실측). API가 해당 값을
 // 안 주면 그 정보를 감추거나(설명/주소/신청팀) 안전한 중립값(비용 0원, 매너/승수 0)을 쓰고,
-// 이 배열의 숫자를 다시 끌어오지 않는다 — team-matches-client.tsx의 toTeamMatch()/parseCosts()/
+// 이 배열의 숫자를 다시 끌어오지 않는다 — team-matches-client.tsx의 toTeamMatch()/parseCostNote()/
 // toApplicantTeamsWithActions() 참고.
 const teamMatches = [
   { id: 'team-match-1', title: 'FC 발빠른놈들 vs 상대팀 구합니다', imageUrl: '/mock/generated/team-huddle.webp', sport: '축구', hostTeam: 'FC 발빠른놈들', venue: '상암 월드컵 A구장', region: '서울 마포', date: '5월 11일 일', time: '09:00', startsAt: '2025-05-11T00:00:00.000Z', endTime: '11:00', format: '11:11', grade: 'A', style: '친선', cost: 280000, opponentCost: 140000, uniform: '빨강', gender: '성별 무관', manner: 4.8, wins: 23, opponentTeam: null, status: 'open' as const, closed: false },
@@ -80,8 +80,8 @@ const draft = {
   gender: '성별 무관',
   imageUrl: '',
   listImageUrl: '',
-  cost: 0,
-  opponentCost: 0,
+  cost: null,
+  opponentCost: null,
   place: null,
   date: '',
   startTime: '',

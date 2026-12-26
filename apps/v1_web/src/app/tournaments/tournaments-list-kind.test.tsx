@@ -59,14 +59,12 @@ beforeEach(() => {
   });
 });
 
-describe('대회 목록 — 팀밋이 여는 대회 진입 카드', () => {
-  it('제목과 바로가기만 있고 꾸밈말 줄은 없다. 누르면 /events 로 간다', () => {
+describe('대회 목록 — 팀밋이 여는 대회 진입 카드 제거', () => {
+  it('상단 배너를 렌더하지 않아 바로 검색·목록으로 진입한다', () => {
     render(<TournamentsPage />);
 
-    const entry = screen.getByRole('link', { name: '팀밋이 여는 대회 바로가기' });
-    expect(entry).toHaveAttribute('href', '/events');
-    expect(entry).toHaveTextContent(/^팀밋이 여는 대회바로가기 →$/);
-    expect(screen.queryByText(/모았어요/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '팀밋이 여는 대회 바로가기' })).not.toBeInTheDocument();
+    expect(screen.queryByText('팀밋이 여는 대회')).not.toBeInTheDocument();
   });
 });
 

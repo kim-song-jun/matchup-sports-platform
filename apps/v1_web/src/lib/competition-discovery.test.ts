@@ -69,4 +69,12 @@ describe('대회·리그 필터 URL 계약', () => {
     expect(competitionDiscoveryHref(read('genderCategory=unspecified&feeMax=0', 'tournament'))).toBe('/tournaments?kind=tournament&feeMax=0');
     expect(read('genderCategory=unspecified')).toEqual({ kind: 'all' });
   });
+  it('검색어 query를 정규화해 URL·유형 전환에서 보존한다', () => {
+    const parsed = read('query=%20%EA%B0%95%EB%82%A8%00%20', 'tournament');
+    expect(parsed.query).toBe('강남');
+    expect(competitionDiscoveryHref(parsed)).toBe('/tournaments?kind=tournament&query=%EA%B0%95%EB%82%A8');
+    expect(switchCompetitionKind(parsed, 'league').query).toBe('강남');
+    expect(read('query=%20%20%20').query).toBeUndefined();
+    expect(read(`query=${'가'.repeat(60)}`).query).toHaveLength(50);
+  });
 });

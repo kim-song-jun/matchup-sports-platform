@@ -349,8 +349,9 @@ export type TeamMatchCreateViewModel = {
     gender: string;
     imageUrl: string;
     listImageUrl?: string;
-    cost: number;
-    opponentCost: number;
+    /** null = 안 적음(비용 미정). 0 은 직접 적은 0원이다. */
+    cost: number | null;
+    opponentCost: number | null;
     place: PlaceValue | null;
     date: string;
     startTime: string;

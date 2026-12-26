@@ -131,6 +131,28 @@ describe('AdminTeamMatchNewPage', () => {
     expect(screen.getByRole('button', { name: '팀 신청 모집 시작하기' })).toBeEnabled();
   });
 
+  it.each([
+    ['', '', null],
+    ['0', '0', '무료초청'],
+    ['90000', '', '총 90,000원'],
+    ['', '0', '상대팀 0원'],
+  ])('총비용 "%s" · 상대팀 "%s" 는 안 적은 칸을 0원으로 채우지 않는다', async (total, opponent, costNote) => {
+    const mutateAsync = vi.fn().mockResolvedValue({ detailRoute: '/admin/team-matches/tm-1' });
+    useCreate.mockReturnValue({ mutateAsync, isPending: false } as never);
+    render(<AdminTeamMatchNewPage />);
+
+    fireEvent.change(screen.getByLabelText('종목'), { target: { value: 'sport-futsal' } });
+    fireEvent.change(screen.getByLabelText('지역'), { target: { value: 'region-gangnam' } });
+    fireEvent.change(screen.getByLabelText('매치 제목'), { target: { value: '모집전' } });
+    await enterManualPlace('잠실 풋살장');
+    fireEvent.change(screen.getByLabelText('경기 시작'), { target: { value: '2026-10-20T19:00' } });
+    fireEvent.change(screen.getByLabelText('총비용'), { target: { value: total } });
+    fireEvent.change(screen.getByLabelText('상대팀 부담금'), { target: { value: opponent } });
+    fireEvent.click(screen.getByRole('button', { name: '팀 신청 모집 시작하기' }));
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ costNote })));
+  });
+
   it('음수 비용은 0원으로 보고 저장되는 값과 같은 기준으로 부담금을 비교한다', async () => {
     const mutateAsync = vi.fn().mockResolvedValue({ teamMatchId: 'tm-1', status: 'recruiting', detailRoute: '/admin/team-matches/tm-1', replayed: false });
     useCreate.mockReturnValue({ mutateAsync, isPending: false } as never);

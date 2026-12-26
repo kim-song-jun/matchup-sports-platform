@@ -7,6 +7,7 @@
  */
 import { formatCardDate as formatDate, formatCardTime as formatTime } from '@/lib/date-utils';
 import { genderRuleLabel, matchGenderRuleLabel } from '@/lib/v1-status-labels';
+import { parseCostNote } from './team-match-cost-note';
 import { toKstDateString } from '@/lib/kst-calendar';
 import type { TeamMatchListViewModel, TeamMatchModel } from './team-matches.types';
 import type { ListFacets, V1Sport, V1TeamMatch, V1TeamMatchApiStatus, V1TeamMatchViewerState } from '@/types/api';
@@ -31,7 +32,7 @@ export function toTeamMatch(match: V1TeamMatch, fallback: TeamMatchModel): TeamM
   const apiStatus = getStatus(match);
   const status = statusToCardStatus(apiStatus, getViewerState(match));
   const schedulePhase = getFriendlyTeamMatchSchedulePhase(match);
-  const costs = parseCosts(match.costNote);
+  const costs = parseCostNote(match.costNote);
   const hasStructuredConditions = Boolean(match.matchFormat) || (match.matchStyle?.length ?? 0) > 0 || Boolean(match.uniformColor);
   const legacyNote = !hasStructuredConditions ? match.rulesText ?? '' : '';
 
@@ -212,21 +213,6 @@ export function statusToCardStatus(status: V1TeamMatchApiStatus, viewerState: V1
   if (viewerState === 'approved') return 'approved';
   if (isClosedApiStatus(status)) return 'closed';
   return 'open';
-}
-
-export function parseCosts(value: string | null | undefined) {
-  if (typeof value === 'string' && value.trim() === '무료초청') {
-    return { cost: 0, opponentCost: 0 };
-  }
-  const amounts = value?.match(/\d[\d,]*/g)?.map((item) => Number(item.replace(/,/g, ''))) ?? [];
-  // costNote가 없으면(호스트가 비용을 안 적었으면) 이 매치의 실제 비용은 "모른다"이지, 다른
-  // 목업 매치의 280,000원/140,000원이 아니다. 0으로 채우면 '무료초청' 배지가 붙어 "공짜다"라는
-  // 또 다른 거짓말이 되므로(리그 대진처럼 costNote가 항상 비는 매치가 통째로 무료초청으로
-  // 표시된다), 모르는 값은 null 로 두고 화면이 그 자리를 감추게 한다.
-  return {
-    cost: amounts[0] ?? null,
-    opponentCost: amounts[1] ?? null,
-  };
 }
 
 /**

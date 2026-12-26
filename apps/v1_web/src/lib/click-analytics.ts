@@ -51,7 +51,6 @@ const UI_CONTROLS = {
   load_more: {},
   page: {},
   empty_cta: {},
-  events_hub: {},
   // Detail screens
   detail_chat: {},
   detail_share: {},

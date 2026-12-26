@@ -220,7 +220,7 @@ gh workflow run rollback-prod.yml -f expected_active_sha=<되돌리기 직전 ac
 - DB 연결: 프로세스마다 최대 `vCPU × 2 + 1` 개(vCPU 2개면 5)라, 겹치는 동안 API·워커·임시를 합쳐 15개까지 쓴다.
 - 운영에서 켜기: alpha 배포 로그의 `nginx 의 API: … → …` 두 줄과 배포 중 502 가 없는 것을 확인한 뒤, 운영 `deploy/.env` 에 `V1_WEB_REPLICAS=2` 와 `V1_API_HANDOFF=1` 을 넣고 다음 배포를 한다. 웹을 처음 두 개로 늘리는 그 배포는 nginx 가 아직 웹 하나만 알고 있어 페이지가 한 번 더 끊기고, 그다음 배포부터 API·페이지 모두 끊기지 않는다.
 - 끄기: `V1_API_HANDOFF` 를 지우거나 `0` 으로 바꾸고 다음 배포를 한다. 남은 임시가 있으면 그 배포가 치운다.
-- 그래도 남는 끊김: nginx 를 돌린 뒤 5초 안에 본문을 다 보내지 못한 요청(느린 회선의 사진 올리기)은 옛 API 로 가다 실패할 수 있다.
+- 그래도 남는 끊김: nginx 를 돌린 뒤 5초 안에 본문을 다 보내지 못한 요청(느린 회선의 사진 올리기)은 옛 API 로 가다 실패할 수 있다. 웹의 서버 렌더는 nginx 를 거치지 않으므로, API 컨테이너가 연결을 닫는 바로 그 순간에 보낸 요청은 `ECONNRESET` 으로 끊길 수 있다(로컬 재현: 초당 12건을 보낼 때 정지 70번에 3건). 제자리 교체에도 있는 경합이고, 켜져 있으면 정지가 두 번이다.
 - 확인: `scripts/qa/test-api-handoff.sh`(호출 순서·실패·복구), `scripts/qa/test-api-handoff-live.sh`(실제 compose·nginx 로 교체하는 내내 요청 실패 0건, 죽는 웹을 배포한 뒤의 복구).
 
 `v1_web`의 브라우저 API URL은 이미지 빌드 시 `/api/v1`로 고정한다. 배포 환경에 별도 Web base path를 설정하지 않는다.

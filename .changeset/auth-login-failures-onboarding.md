@@ -2,4 +2,4 @@
 "v1_web": minor
 ---
 
-fix(auth,onboarding): prevent 409 conflict loop, fix iOS in-app Kakao auth and storage guards, separate GA4 login_failed false positives, add Apple login analytics, and improve login/onboarding UX
+카카오·Apple 409 계정 충돌 루프를 차단하고, iOS 인앱 브라우저에서 카카오 웹 로그인으로 우회하도록 수정했습니다. 저장소 접근을 `try/catch`로 보호하고, GA4 `login_failed` 오탐 분리·Apple 로그인 계측을 추가했으며, `/login` CTA 위계·대비와 온보딩 지역 미선택 완료 흐름을 개선했습니다.

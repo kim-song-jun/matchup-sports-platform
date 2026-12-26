@@ -2,9 +2,11 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
+import type { V1NavTab } from './shell';
 
 export type ShellOverride = {
   title?: ReactNode;
+  activeTab?: V1NavTab;
   floatingSlot?: ReactNode;
   topbarActions?: ReactNode;
   // `desktopHead` 가 켜진 화면의 데스크톱 헤더 오른쪽 끝. 모바일 머리줄은 `topbarActions` 가 맡는다.

@@ -36,7 +36,7 @@ export function AppShellFrame({ children }: { children: ReactNode }) {
   return (
     <AppChrome
       title={override.title ?? chrome.title}
-      activeTab={chrome.activeTab}
+      activeTab={override.activeTab ?? chrome.activeTab}
       // override.backHref가 테이블 값(정적 문자열이든 params 함수든)을 이긴다 — 검색
       // 파라미터에 따라 뒤로가기가 달라지는 라우트가 override로 넘긴 최종 문자열을 그대로
       // 쓰기 위함(shell-override.ts backHref 주석 참조). 나머지 5개 override 필드와 동일한

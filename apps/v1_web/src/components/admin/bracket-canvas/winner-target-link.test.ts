@@ -8,7 +8,7 @@ const groups = [
   makeGroup({ id: 'g-final', name: '결승', phase: 'final' }),
   makeGroup({ id: 'g-third', name: '3·4위전', phase: 'third_place' }),
 ];
-const linkable = { game: { id: 'game', state: 'SCHEDULED', version: 1, hasLiveRecords: false, hasOfficialResult: false, latestRevision: null } } as const;
+const linkable = { game: { id: 'game', state: 'SCHEDULED', version: 1, hasLiveRecords: false, hasOnlyCancelledRecords: false, hasOfficialResult: false, latestRevision: null } } as const;
 const fx = (id: string, groupId: string, fixtureNumber: number, bracketSources: V1BracketSource[] = [], extra: Partial<V1AdminBracketFixture> = {}) =>
   makeFixture({ id, groupId, fixtureNumber, bracketSources, ...linkable, ...extra });
 const titleOf = (fixture: V1AdminBracketFixture) => `${fixture.fixtureNumber}번 경기`;

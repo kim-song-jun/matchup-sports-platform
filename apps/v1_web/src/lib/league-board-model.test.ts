@@ -173,7 +173,7 @@ describe('buildLeagueBoard', () => {
       id: 'g1',
       state: 'ENDED',
       version: 3,
-      hasLiveRecords: false,
+      hasLiveRecords: false, hasOnlyCancelledRecords: false,
       hasOfficialResult: true,
       latestRevision: { id: 'rev1', state: 'OFFICIAL', score: { home: 2, away: 1 }, entryMethod: 'quick' },
     };
@@ -259,7 +259,7 @@ describe('리그 무효 경기 상태', () => {
   it('startAt 이 null 인 미정 경기는 unscheduled 열로 모이고 날짜가 있는 주 뒤에 온다', () => {
     const { columns } = buildLeagueBoard({
       fixtures: [
-        fixture({ teamMatchId: 'tbd-1', title: '미정 경기', startAt: null as unknown as string }),
+        fixture({ teamMatchId: 'tbd-1', title: '미정 경기', startAt: null }),
         fixture({ teamMatchId: 'dated-1', title: '정규 1R', startAt: '2026-11-20T10:00:00+09:00' }),
       ],
       slots: [],

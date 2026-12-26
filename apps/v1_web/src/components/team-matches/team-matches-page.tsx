@@ -782,7 +782,7 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
               {/* ── 그룹 1: 일정 · 장소 ── */}
               <div className="tm-info-group">
                 <div className="tm-info-group-label">일정 · 장소</div>
-                <InfoRow label="날짜와 시간" value={`${match.date} ${timeRange}`} />
+                <InfoRow label="날짜와 시간" value={[match.date, timeRange].filter(Boolean).join(' ')} />
                 <DetailPlace place={match.place} fallbackName={match.venue} />
                 <InfoRow label="지역" value={match.region} />
               </div>

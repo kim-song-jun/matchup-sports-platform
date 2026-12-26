@@ -182,6 +182,29 @@ describe('buildTournamentStages — 한국어 라운드 라벨', () => {
     expect(shape(stages).map(([label]) => label)).toEqual(['조별리그', '결승', '시상']);
   });
 
+  it.each(['5·6위전', 'fifth_place'])('순위 결정전(%s)은 4강과 결승 사이에 단계로 끼어들지 않는다', (round) => {
+    const stages = buildTournamentStages(
+      tournament({
+        format: 'group_knockout',
+        status: 'in_progress',
+        fixtures: [
+          fixture({ round: '조별 1라운드', fixtureNumber: 1, liveStatus: 'ended' }),
+          fixture({ round: '4강', fixtureNumber: 2, liveStatus: 'ended' }),
+          fixture({ round, fixtureNumber: 3, liveStatus: 'live' }),
+          fixture({ round: '3·4위전', fixtureNumber: 4, liveStatus: 'scheduled' }),
+          fixture({ round: '결승', fixtureNumber: 5, liveStatus: 'scheduled' }),
+        ],
+      }),
+    );
+
+    expect(shape(stages)).toEqual([
+      ['조별리그', 'done'],
+      ['4강', 'done'],
+      ['결승', 'upcoming'],
+      ['시상', 'upcoming'],
+    ]);
+  });
+
   it('영문 키(QA 시드 어휘)도 그대로 한국어 라벨로 세운다', () => {
     const stages = buildTournamentStages(
       tournament({

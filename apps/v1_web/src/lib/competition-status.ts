@@ -104,7 +104,8 @@ export function leagueFixturePhase(fixture: LeagueFixturePhaseInput, nowMs: numb
   if (fixture.gameState === 'LIVE') return 'live';
   if (fixture.gameState === 'PAUSED') return 'paused';
   if (fixture.gameState === 'ENDED') return 'awaiting_result';
-  if (fixture.status === 'completed' || new Date(fixture.startAt).getTime() <= nowMs) return 'awaiting_result';
+  // 시간 미정(null)은 지난 경기가 아니다.
+  if (fixture.status === 'completed' || (fixture.startAt !== null && Date.parse(fixture.startAt) <= nowMs)) return 'awaiting_result';
   return 'scheduled';
 }
 

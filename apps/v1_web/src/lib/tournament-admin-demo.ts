@@ -407,7 +407,7 @@ function buildBracket(state: AdminDemoState) {
       status: 'scheduled', createdAt: stamp, updatedAt: stamp, result: null, videos: [],
       homeSlotId: i < 2 ? `sample-slot-${i * 2 + 1}` : null, awaySlotId: i < 2 ? `sample-slot-${i * 2 + 2}` : null,
       bracketSources: i === 2 ? [{ fixtureId: 'sample-fixture-1', outcome: 'WINNER', side: 'HOME' }, { fixtureId: 'sample-fixture-2', outcome: 'WINNER', side: 'AWAY' }] : [],
-      game: { id: `sample-game-${i + 1}`, state: 'SCHEDULED', version: 1, hasLiveRecords: false, hasOfficialResult: false, latestRevision: null },
+      game: { id: `sample-game-${i + 1}`, state: 'SCHEDULED', version: 1, hasLiveRecords: false, hasOnlyCancelledRecords: false, hasOfficialResult: false, latestRevision: null },
     })), standings: [],
   };
 }

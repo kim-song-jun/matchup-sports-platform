@@ -7693,7 +7693,7 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
   position: fixed;
   left: 0;
   right: 0;
-  bottom: calc(var(--spacing-8) * 3 + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--spacing-8) * 3 + var(--v1-shell-safe-bottom));
   z-index: var(--z-layer);
   margin: 0 auto;
   width: fit-content;

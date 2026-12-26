@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { kstWeekKey, leagueFixtureWeekNumber, withDerivedWeek } from './league-fixture-week';
 
-const at = (startAt: string) => ({ startAt });
+const at = (startAt: string | null) => ({ startAt });
 
 describe('leagueFixtureWeekNumber', () => {
   const fixtures = [
@@ -34,6 +34,13 @@ describe('leagueFixtureWeekNumber', () => {
   it('주의 경계는 KST 월요일 0시다', () => {
     expect(kstWeekKey(new Date('2026-11-22T14:30:00.000Z'))).toBe('2026-11-16'); // 일요일 23:30 KST
     expect(kstWeekKey(new Date('2026-11-22T15:30:00.000Z'))).toBe('2026-11-23'); // 월요일 00:30 KST
+  });
+
+  it('시간 미정 경기는 주차로 세지 않고, 시간 미정 경기의 주차는 null 이다', () => {
+    const list = [at(null), ...fixtures];
+    expect(leagueFixtureWeekNumber(list, fixtures[0])).toBe(1);
+    expect(leagueFixtureWeekNumber(list, fixtures[3])).toBe(3);
+    expect(leagueFixtureWeekNumber(list, list[0])).toBeNull();
   });
 
   it('목록에 없는 날짜면 null', () => {

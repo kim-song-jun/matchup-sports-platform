@@ -29,6 +29,7 @@ import {
   V1OutboxStatus,
   V1TeamMatchStatus,
 } from '@prisma/client';
+import { loadLiveRecordGameIds } from '../../games/core/live-game-records';
 import {
   OperationAuditWriterService,
   type CreateOperationAuditInput,
@@ -1064,8 +1065,8 @@ export class TournamentResultReviewService {
       throw quickResultConflict('QUICK_RESULT_FIXTURE_CANCELLED', '취소된 경기는 점수를 확정할 수 없어요.');
     }
 
-    // 3. 득점 기록이 있으면 라이브 기록이 정본이다.
-    if ((await tx.v1GameEvent.count({ where: { gameId: game.id } })) > 0) {
+    // 3. 득점 기록이 있으면 라이브 기록이 정본이다. 「경기 시작 취소」로 되돌린 기록은 세지 않는다.
+    if (await this.gameHasLiveRecords(tx, game.id)) {
       throw quickResultConflict(
         'QUICK_RESULT_HAS_LIVE_RECORDS',
         '득점 기록이 있는 경기는 결과 정정 화면에서 고쳐 주세요.',
@@ -1680,7 +1681,7 @@ export class TournamentResultReviewService {
         : { earlyStop: true };
       // 기록할 이벤트가 없는 경기(어드민 빠른 입력)는 킥 수를 대조할 대상이 없어 요구하지 않는다.
       const requireKickCounts =
-        !inheritedFromBase && !needsPolicy && (await this.gameHasEvents(tx, game.id));
+        !inheritedFromBase && !needsPolicy && (await this.gameHasLiveRecords(tx, game.id));
       assertPenaltyShootoutPersistable(carriedOver, policy, { requireKickCounts });
       return applied;
     }
@@ -1704,8 +1705,8 @@ export class TournamentResultReviewService {
     return assertPenaltiesNotAllowed(regulation, carried, facts);
   }
 
-  private async gameHasEvents(tx: Transaction, gameId: string): Promise<boolean> {
-    return (await tx.v1GameEvent.count({ where: { gameId } })) > 0;
+  private async gameHasLiveRecords(tx: Transaction, gameId: string): Promise<boolean> {
+    return (await loadLiveRecordGameIds(tx, [gameId])).has(gameId);
   }
 
   /** Canonical tournament bracket facts live on Details, not the legacy fixture. */

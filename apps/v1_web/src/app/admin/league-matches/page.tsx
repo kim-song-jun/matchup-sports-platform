@@ -316,7 +316,7 @@ function LeagueListTable({
                 {row.tierLabel ? `${row.seriesTitle} · ${row.tierLabel}` : row.seriesTitle}
               </span>
             ) : (
-              <span className="inline-flex rounded-md bg-[var(--surface-muted)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
+              <span className="tm-on-tint inline-flex rounded-md bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
                 독립 리그
               </span>
             ),

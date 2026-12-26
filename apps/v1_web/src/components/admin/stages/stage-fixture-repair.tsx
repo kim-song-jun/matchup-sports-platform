@@ -28,7 +28,7 @@ export function StageFixtureRepair({ tournamentId, view, pool, fixtures }: { tou
 
   const choices = fixtures.filter(fixture => pool.fixtureIds.includes(fixture.id)).flatMap(fixture => {
     const replay = fixture.status === 'cancelled' || fixture.game?.state === 'CANCELLED' || fixture.game?.latestRevision?.state === 'VOID';
-    const removable = fixture.game?.state === 'SCHEDULED' && !fixture.game.hasLiveRecords && !fixture.game.hasOfficialResult && !fixture.game.latestRevision;
+    const removable = fixture.game?.state === 'SCHEDULED' && !fixture.game.hasLiveRecords && !fixture.game.hasOnlyCancelledRecords && !fixture.game.hasOfficialResult && !fixture.game.latestRevision;
     return replay || removable ? [{ value: `${replay ? 'replay' : 'remove'}:${fixture.id}`, label: `${fixture.fixtureNumber}경기 · ${fixture.homeTeamName} vs ${fixture.awayTeamName} · ${replay ? '재경기 만들기' : '미시작 경기 삭제'}` }] : [];
   });
   (pool.removedFixtures ?? []).forEach(fixture => choices.push({ value: `restore:${fixture.id}`, label: `${fixture.fixtureNumber}경기 · ${fixture.round} · 삭제한 경기 복원` }));

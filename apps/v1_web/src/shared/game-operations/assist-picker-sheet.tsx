@@ -229,7 +229,7 @@ export function AssistPickerSheet({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="선수 이름·등번호 검색"
                 aria-label="선수 이름·등번호 검색"
-                className="mb-2 min-h-[44px] w-full shrink-0 rounded-[var(--radius-input)] border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:bg-[var(--card-surface)] focus:outline-none"
+                className="mb-2 min-h-[44px] w-full shrink-0 rounded-[var(--radius-field)] border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:bg-[var(--card-surface)] focus:outline-none"
               />
             ) : null}
             <div

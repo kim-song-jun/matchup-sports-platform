@@ -90,6 +90,28 @@ describe('공개 단계별 순위 범위', () => {
     render(<StagePublicView tournament={tournament} mode="results" scheduleEntries={entries} />);
     expect(screen.getByText('ended-game').closest('a')).toHaveTextContent('2 : 1');
   });
+  it('결과 화면은 편성마다 경기를 시작 시간순, 같은 시각은 경기 번호순, 시간 미정은 끝에 보여준다', () => {
+    const fixture = (id: string, groupId: string, fixtureNumber: number, scheduledAt: string | null) => ({
+      id, displayTitle: id, groupId, fixtureNumber, scheduledAt, round: 'league_r1', liveStatus: 'ended', homeTeamName: '홈', awayTeamName: '원정',
+    });
+    const at = (hour: string) => `2026-12-04T${hour}:00:00Z`;
+    const tournament = { id: 't', status: 'in_progress', stagePlan: rankedLeagueStagePlan(),
+      groups: [0, 1].map(n => ({ id: `g${n}`, poolKey: `pre-${n}`, stageKey: 'preliminary', phase: 'group', groupTeams: [], standings: [] })),
+      fixtures: [fixture('a-late', 'g0', 1, at('12')), fixture('a-undated', 'g0', 2, null), fixture('b-late', 'g1', 3, at('11')),
+        fixture('a-tie', 'g0', 9, at('09')), fixture('a-early', 'g0', 8, at('09')), fixture('b-early', 'g1', 4, at('08'))] } as unknown as V1TournamentDetail;
+    const entries = new Map(tournament.fixtures.map(f => [f.id, {
+      fixtureId: f.id, displayTitle: f.displayTitle, round: f.round, fixtureNumber: f.fixtureNumber, legNumber: 1,
+      groupId: f.groupId, groupName: null, scheduledAt: f.scheduledAt, venue: null, fieldId: null, fieldName: null,
+      home: null, away: null, homeSlotLabel: null, awaySlotLabel: null, visibilityMode: 'live', status: f.liveStatus,
+      resultState: 'official', scoreStatus: 'official', score: { home: 2, away: 1, penalties: null },
+      clock: null, periodCount: 2, periodBreak: null, scorers: [], cards: [], outcome: null, hasVideo: false,
+    } satisfies PublicScheduleEntry]));
+
+    render(<StagePublicView tournament={tournament} mode="results" scheduleEntries={entries} />);
+
+    expect(screen.getAllByRole('link').map(link => link.getAttribute('href')).filter(href => href?.includes('/matches/')))
+      .toEqual(['a-early', 'a-tie', 'a-late', 'a-undated', 'b-early', 'b-late'].map(id => `/tournaments/t/matches/${id}`));
+  });
   it('경기 전 임시 순번에는 진출을 표시하지 않고 본선 확정 명단에 있는 팀만 표시한다', () => {
     const registration = { registrationId: 'a', teamName: '참가팀' };
     const groups = [

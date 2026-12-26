@@ -220,14 +220,15 @@ function liveTournaments(items: readonly V1TournamentListItem[], now: Date): Lan
 }
 
 function liveTeamMatches(items: readonly V1TeamMatch[], now: Date): LandingLiveTeamMatch[] {
-  const eligible: { item: V1TeamMatch; host: NonNullable<V1TeamMatch['hostTeam']>; opponent: NonNullable<V1TeamMatch['approvedOpponentTeam']> }[] = [];
+  const eligible: { item: V1TeamMatch & { startsAt: string }; host: NonNullable<V1TeamMatch['hostTeam']>; opponent: NonNullable<V1TeamMatch['approvedOpponentTeam']> }[] = [];
   for (const item of items) {
     if (getStatus(item) !== 'matched') continue;
     const host = item.hostTeam;
     const opponent = item.approvedOpponentTeam;
     if (!host?.name || !opponent?.name) continue;
-    if (new Date(item.startsAt).getTime() <= now.getTime()) continue;
-    eligible.push({ item, host, opponent });
+    const { startsAt } = item;
+    if (startsAt === null || new Date(startsAt).getTime() <= now.getTime()) continue;
+    eligible.push({ item: { ...item, startsAt }, host, opponent });
   }
   return eligible
     .sort((a, b) => new Date(a.item.startsAt).getTime() - new Date(b.item.startsAt).getTime())

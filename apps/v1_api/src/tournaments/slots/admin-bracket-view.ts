@@ -64,7 +64,10 @@ export type AdminBracketGame = {
   id: string;
   state: V1GameState;
   version: number;
+  /** 취소되지 않은 경기 기록이 있다 — 있으면 결과는 결과 화면에서만 고친다. */
   hasLiveRecords: boolean;
+  /** 「경기 시작 취소」로 되돌린 기록만 남았다 — 점수 입력·홈↔원정은 되지만 다른 팀을 넣는 교환 등은 서버가 막는다. */
+  hasOnlyCancelledRecords: boolean;
   /** True while the official pointer revision is OFFICIAL, even if a newer correction draft is in progress. */
   hasOfficialResult: boolean;
   latestRevision: {
@@ -87,13 +90,14 @@ function revisionScore(score: Prisma.JsonValue): NonNullable<AdminBracketGame['l
   };
 }
 
-export function serializeAdminBracketGame(game: AdminBracketGameInput): AdminBracketGame {
+export function serializeAdminBracketGame(game: AdminBracketGameInput, liveRecordGameIds: ReadonlySet<string>): AdminBracketGame {
   const latest = game.resultRevisions[0];
   return {
     id: game.id,
     state: game.state,
     version: game.version,
-    hasLiveRecords: game._count.events > 0,
+    hasLiveRecords: liveRecordGameIds.has(game.id),
+    hasOnlyCancelledRecords: game._count.events > 0 && !liveRecordGameIds.has(game.id),
     hasOfficialResult: game.currentOfficialRevision?.state === V1GameResultRevisionState.OFFICIAL,
     latestRevision: latest === undefined
       ? null

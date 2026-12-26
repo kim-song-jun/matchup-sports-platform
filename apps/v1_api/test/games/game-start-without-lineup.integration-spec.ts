@@ -209,7 +209,7 @@ describe('[P1-c] 라인업 미제출 상태에서도 대회 경기를 시작할 
     const user = authUser(ids.operatorUser);
     const lease = await service.requestTakeover(user, resetGameId, { clientInstanceId: randomUUID(), lastSequence: 0 });
     const version = async () => (await prisma.v1Game.findUniqueOrThrow({ where: { id: resetGameId } })).version;
-    const command = async (name: 'start' | 'revert-start', confirmation?: string) => {
+    const command = async (name: 'start' | 'revert-start' | 'end-period' | 'start-period', confirmation?: string) => {
       const clientCommandId = randomUUID();
       return service.executeCommand(user, resetGameId, name, clientCommandId, { expectedVersion: await version(),
         clientCommandId, takeoverToken: lease.takeoverToken, occurredAt: new Date().toISOString(),
@@ -218,10 +218,13 @@ describe('[P1-c] 라인업 미제출 상태에서도 대회 경기를 시작할 
     await command('start');
     await expect(command('revert-start')).rejects.toMatchObject({ response: { code: 'START_REVERT_CONFIRMATION_REQUIRED' } });
     const side = await prisma.v1GameSide.findFirstOrThrow({ where: { gameId: resetGameId } });
-    const clientEventId = randomUUID();
-    const goal = await service.appendEvent(user, resetGameId, clientEventId, { expectedVersion: await version(),
-      clientEventId, takeoverToken: lease.takeoverToken, type: 'GOAL' as never, sideId: side.id,
-      period: 1, clockMs: 100, occurredAt: new Date().toISOString(), payload: { anonymous: true } });
+    const scoreGoal = async (period: number) => {
+      const clientEventId = randomUUID();
+      return service.appendEvent(user, resetGameId, clientEventId, { expectedVersion: await version(),
+        clientEventId, takeoverToken: lease.takeoverToken, type: 'GOAL' as never, sideId: side.id,
+        period, clockMs: 100, occurredAt: new Date().toISOString(), payload: { anonymous: true } });
+    };
+    const goal = await scoreGoal(1);
     await expect(command('revert-start', '취소한다 ')).rejects.toMatchObject({ response: { code: 'START_REVERT_CONFIRMATION_REQUIRED' } });
     expect((await command('revert-start', '취소한다')).state).toBe('SCHEDULED');
     expect(await prisma.v1GameEvent.findFirst({ where: { gameId: resetGameId, reversesEventId: goal.event!.id } })).toBeTruthy();
@@ -231,6 +234,15 @@ describe('[P1-c] 라인업 미제출 상태에서도 대회 경기를 시작할 
     expect((await command('start')).state).toBe('LIVE');
     expect((await command('revert-start', '취소한다')).state).toBe('SCHEDULED');
     expect(await prisma.v1GameEvent.count({ where: { gameId: resetGameId, type: 'CORRECTION' } })).toBe(1);
+
+    // 후반 골까지 되돌린 뒤 다시 시작하면 전반 기록을 다시 받는다.
+    await command('start');
+    await command('end-period');
+    await command('start-period');
+    await scoreGoal(2);
+    await command('revert-start', '취소한다');
+    await command('start');
+    expect((await scoreGoal(1)).event).toMatchObject({ period: 1 });
   });
 
   it.each([

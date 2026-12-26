@@ -64,7 +64,7 @@ export function createTeamMatchRulesStore(initial: readonly V1TeamMatch[]) {
         hostTeamId: detail.hostTeamId ?? '',
         sportId: detail.sport?.sportId ?? v1SportsFixture.find(sport => sport.name === detail.sportName)?.id ?? '',
         regionId: detail.region?.regionId ?? '', title: detail.title,
-        startsAt: detail.startsAt, manualPlaceName: detail.placeName,
+        startsAt: detail.startsAt ?? '', manualPlaceName: detail.placeName,
         description: detail.description, endsAt: detail.endsAt, deadlineAt: detail.deadlineAt,
         rulesText: detail.rulesText, costNote: detail.costNote,
         matchFormat: detail.matchFormat, matchStyle: detail.matchStyle, uniformColor: detail.uniformColor,

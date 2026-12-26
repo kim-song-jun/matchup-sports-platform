@@ -224,7 +224,7 @@ export function PromotionRuleForm({ value, tierCount, onChange, disabled = false
         </div>
       </div>
 
-      <div className="mt-4 rounded-xl bg-[var(--surface-muted)] p-3">
+      <div className="mt-4 rounded-xl bg-[var(--surface-soft)] p-3">
         <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">이 규칙이면 이렇게 움직여요</p>
         <ul className="mt-2 space-y-2">
           {previews.map((preview) => (

@@ -15,24 +15,13 @@ import { isLeagueCompetition } from '@/lib/competition-kind';
 import { competitionFixtureName } from '@/lib/tournament-round-label';
 import { bracketStageLabel } from '@/lib/bracket-stage-label';
 import { bracketTrackLabel, effectiveBracketTrack, orderedBracketTracks } from '@/lib/bracket-track';
+import { getWinnerSide, PLACEMENT_PHASES, placementRanks } from '@/lib/placement-ranks';
 import { threeTeamBracketThird } from '@/lib/three-team-bracket';
 import type {
   V1LeagueOverallStandingsResponse,
   V1TournamentDetail,
   V1TournamentFixture,
-  V1TournamentFixtureResult,
 } from '@/types/api';
-
-function getWinnerSide(result: V1TournamentFixtureResult): 'home' | 'away' | null {
-  const { homeScore, awayScore, hasPenalty, homePenaltyScore, awayPenaltyScore } = result;
-  if (hasPenalty && homePenaltyScore !== null && awayPenaltyScore !== null) {
-    if (homePenaltyScore === awayPenaltyScore) return null;
-    return homePenaltyScore > awayPenaltyScore ? 'home' : 'away';
-  }
-  if (homeScore > awayScore) return 'home';
-  if (awayScore > homeScore) return 'away';
-  return null;
-}
 
 function computeTeamRecord(teamName: string, fixtures: V1TournamentFixture[]) {
   let w = 0, d = 0, l = 0, gf = 0, ga = 0;
@@ -55,7 +44,6 @@ interface FinalRankRow { pos: number; name: string; record?: { w: number; gf: nu
 
 function buildKnockoutFinalRanking(fixtures: V1TournamentFixture[], winners: Record<string, string> = {}): FinalRankRow[] {
   const finalFix = fixtures.find((f) => f.round === 'final' || f.round === '결승');
-  const thirdFix = fixtures.find((f) => f.round === 'third_place' || f.round === '3·4위전');
   const rows: FinalRankRow[] = [];
   if (finalFix?.result) {
     const selectedWinner = winners[finalFix.id];
@@ -65,12 +53,8 @@ function buildKnockoutFinalRanking(fixtures: V1TournamentFixture[], winners: Rec
     if (champion) rows.push({ pos: 1, name: champion });
     if (runner)   rows.push({ pos: 2, name: runner });
   }
-  if (thirdFix?.result) {
-    const w = getWinnerSide(thirdFix.result);
-    const third  = w === 'home' ? thirdFix.homeTeamName : w === 'away' ? thirdFix.awayTeamName : null;
-    const fourth = w === 'home' ? thirdFix.awayTeamName : w === 'away' ? thirdFix.homeTeamName : null;
-    if (third)  rows.push({ pos: 3, name: third });
-    if (fourth) rows.push({ pos: 4, name: fourth });
+  for (const { pos, name } of placementRanks(fixtures)) {
+    if (name) rows.push({ pos, name });
   }
   return rows;
 }
@@ -92,7 +76,7 @@ function buildSplitFinalResults(tournament: V1TournamentDetail) {
     const trackIds = new Set(trackGroups.map(group => group.id));
     const trackFixtures = tournament.fixtures.filter(fixture => trackIds.has(fixture.groupId ?? ''));
     const phases = new Map(trackGroups
-      .filter(group => ['final', 'third_place'].includes(group.phase))
+      .filter(group => group.phase === 'final' || PLACEMENT_PHASES.includes(group.phase))
       .map(group => [group.id, group.phase]));
     const fixtures = tournament.fixtures
       .filter(fixture => phases.has(fixture.groupId ?? '') && fixture.status === 'completed' && fixture.result !== null)

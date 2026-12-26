@@ -70,7 +70,7 @@ Contact for review: <연락처 — 저장소 밖에서 전달>
 | 유니버설 링크 | `Navigation/UniversalLink.swift`, entitlements `applinks:$(TEAMEET_APP_LINK_HOST)` |
 | 오프라인·오류 화면 | `WebShell/LoadFailureView.swift`, `WebShell/NetworkReachability.swift`, `WebShell/WebShellFailurePolicy.swift` |
 | 공유 시트 저장 | `WebShell/DownloadHandler.swift:98` `UIActivityViewController` |
-| 스와이프 뒤로·안전영역·세션 복원 | `WebShellViewController.swift:209`, `WebShell/SafeAreaBridge.swift`, `WebShell/WebShellSessionStore.swift` |
+| 스와이프 뒤로·안전영역 | `WebShellViewController.swift`, `WebShell/SafeAreaBridge.swift`, `Navigation/ColdLaunchPolicy.swift` |
 | 외부 링크는 Safari 로 | `Navigation/AllowedNavigation.swift` (허용 목록 밖은 `UIApplication.shared.open`) |
 
 ## 위험 항목

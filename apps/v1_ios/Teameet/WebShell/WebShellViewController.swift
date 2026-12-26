@@ -5,14 +5,12 @@ import os
 /// Hosts the `WKWebView` that is the entire Teameet experience on iOS.
 ///
 /// This is the counterpart of `MainActivity`. The shell owns navigation policy, the safe
-/// area contract, downloads and session restoration; every pixel of interface comes from
-/// the deployed web app.
+/// area contract and downloads; every pixel of interface comes from the deployed web app.
 @MainActor
 final class WebShellViewController: UIViewController {
 
     private let config: AppConfig
     private let model: WebShellModel
-    private let sessionStore: WebShellSessionStore
     private let promptStore = PushPromptStore()
     /// Created on demand: most sessions never sign in with Apple, and the controller holds a
     /// pending continuation while a sheet is up.
@@ -30,6 +28,7 @@ final class WebShellViewController: UIViewController {
     private var keyboardOverlap: CGFloat = 0
     private var appUpdateTasks: [String: Task<Void, Never>] = [:]
     private var documentGeneration = 0
+    private var pendingRoute: String?
     private let appUpdateLogger = Logger(subsystem: "kr.co.teameet", category: "NativeAppUpdate")
     /// Supplied by the app delegate, which owns the APNs callbacks. Absent only in a build
     /// with no push at all, where the bridge honestly reports "not subscribed".
@@ -39,12 +38,10 @@ final class WebShellViewController: UIViewController {
     init(
         config: AppConfig,
         model: WebShellModel,
-        sessionStore: WebShellSessionStore,
         push: PushCoordinator?
     ) {
         self.config = config
         self.model = model
-        self.sessionStore = sessionStore
         self.push = push
         super.init(nibName: nil, bundle: nil)
     }
@@ -80,12 +77,10 @@ final class WebShellViewController: UIViewController {
         if UIApplication.shared.applicationState == .active { appDidBecomeActive() }
         observeInPageNavigation()
 
-        restoreOrLoadInitialRoute()
+        ColdLaunchPolicy.clearLegacySession(in: .standard)
+        loadInitialRoute()
     }
 
-    /// The session is written on the way out, so a termination the app is never told about
-    /// still leaves the user where they were. The web view owns the state, so it owns the
-    /// moment it is saved.
     /// Re-runs the post-load work when the page changes without loading a document.
     ///
     /// `didFinish` fires for document loads only, and the web app is a single-page app: a
@@ -192,7 +187,6 @@ final class WebShellViewController: UIViewController {
 
     @objc private func appWillResignActive() {
         if #available(iOS 16.2, *) { MatchActivityCoordinator.shared.setForeground(false) }
-        persistSession()
         cancelAppUpdateChecks()
     }
 
@@ -325,21 +319,21 @@ final class WebShellViewController: UIViewController {
 
     // MARK: - Loading
 
-    private func restoreOrLoadInitialRoute() {
-        if let state = sessionStore.load() {
-            // Assigning restored state can only be trusted for state this build wrote; the
-            // store has already refused anything else, so a mismatch lands on /home rather
-            // than handing WebKit bytes it may not understand.
-            webView.interactionState = state
-            return
-        }
-        load(route: DeepLinkRoute.safeRoute("/home"))
+    private func loadInitialRoute() {
+        let route = ColdLaunchPolicy.initialRoute(pendingRoute: pendingRoute)
+        pendingRoute = nil
+        load(route: route)
     }
 
     /// Opens a route inside the shell. Used for the initial load and, from S7, for a
     /// notification tap.
     func load(route: String) {
-        guard let url = config.url(forRoute: DeepLinkRoute.safeRoute(route)) else { return }
+        let safe = DeepLinkRoute.safeRoute(route)
+        guard isViewLoaded, webView != nil else {
+            pendingRoute = safe
+            return
+        }
+        guard let url = config.url(forRoute: safe) else { return }
         model.clearFailure()
         webView.load(URLRequest(url: url))
     }
@@ -361,13 +355,6 @@ final class WebShellViewController: UIViewController {
     private func retryAfterConnectivityReturned() {
         guard let failure = model.failure, failure.isRetriableOnReconnect else { return }
         reloadFromFailure()
-    }
-
-    // MARK: - Session persistence
-
-    func persistSession() {
-        guard WebShellSession.isRestorableLocation(webView.url) else { return }
-        sessionStore.save(webView.interactionState as? Data)
     }
 
     private func present(failure reason: WebShellFailureReason) {
@@ -419,7 +406,6 @@ extension WebShellViewController: WKNavigationDelegate {
         // even when the measured inset has not changed.
         publishSafeAreaInset(force: true)
         adoptPageBackgroundColour()
-        persistSession()
         // Mirrors Android's onPageFinished: a registration needs the session cookie, and
         // this is the first moment it is guaranteed to exist.
         Task {

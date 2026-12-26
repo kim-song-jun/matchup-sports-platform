@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useState, type DragEvent } from 'react';
 import { AlertTriangle, EyeOff } from 'lucide-react';
 import { AdminButton } from '@/components/admin';
+import { STICKY_BELOW_ADMIN_TABS } from '@/components/admin/admin-tab-nav';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { EmptyState } from '@/components/v1-ui/primitives';
 import {
@@ -400,7 +401,8 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
               : 'grid-cols-1 min-[1440px]:grid-cols-[minmax(0,1fr)_340px]'
             : openNode === null || !sidePanel
               ? 'xl:grid-cols-[16rem_minmax(0,1fr)]'
-              : 'xl:grid-cols-[16rem_minmax(0,1fr)] min-[1440px]:grid-cols-[16rem_minmax(0,1fr)_340px]'
+              : // Tailwind 는 px 분기점을 rem 분기점(xl) 앞에 내보내, 같이 쓰면 2열이 3열을 덮는다.
+                'min-[1440px]:grid-cols-[16rem_minmax(0,1fr)_340px]'
         }`}
       >
         {!wideTray || trayOpen ? (
@@ -516,7 +518,7 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
         </ol>
         </div>
         {panel !== null && sidePanel ? (
-          <div className="sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain">
+          <div className={`${STICKY_BELOW_ADMIN_TABS} overflow-y-auto overscroll-contain`}>
             {panel}
           </div>
         ) : null}

@@ -14,10 +14,6 @@ struct TeameetApp: App {
     @StateObject private var model = WebShellModel()
 
     private let config = AppConfig.main
-    private let sessionStore = WebShellSessionStore(
-        defaults: .standard,
-        appBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0",
-        osMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
 
     var body: some Scene {
         WindowGroup {
@@ -29,11 +25,10 @@ struct TeameetApp: App {
             } else if ProcessInfo.processInfo.arguments.contains("--widget-preview") {
                 WidgetPreviewGallery()
             } else {
-                RootView(config: config, model: model, sessionStore: sessionStore, appDelegate: appDelegate)
+                RootView(config: config, model: model, appDelegate: appDelegate)
             }
             #else
-            RootView(
-                config: config, model: model, sessionStore: sessionStore, appDelegate: appDelegate)
+            RootView(config: config, model: model, appDelegate: appDelegate)
             #endif
         }
     }
@@ -43,12 +38,10 @@ struct RootView: View {
 
     let config: AppConfig
     @ObservedObject var model: WebShellModel
-    let sessionStore: WebShellSessionStore
     let appDelegate: AppDelegate
 
     var body: some View {
-        WebShellView(
-            config: config, model: model, sessionStore: sessionStore, appDelegate: appDelegate)
+        WebShellView(config: config, model: model, appDelegate: appDelegate)
             // The controller measures the safe area itself and publishes the bottom inset
             // to the page, so the scene hands it the whole screen.
             .ignoresSafeArea()

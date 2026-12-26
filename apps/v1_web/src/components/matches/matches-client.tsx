@@ -491,7 +491,7 @@ function MatchApplyDialog({ open, message, error, pending, onMessageChange, onCl
           <textarea className="tm-input tm-create-input-multiline" value={message} maxLength={500} placeholder="경험이나 전달할 내용을 적어 주세요." onChange={(event) => onMessageChange(event.target.value)} autoFocus />
           <span className="tm-text-caption" style={{ textAlign: 'right' }}>{message.length}/500</span>
         </label>
-        {error ? <p className="tm-text-caption" role="alert" style={{ color: 'var(--danger)', marginTop: 8 }}>{error}</p> : null}
+        {error ? <p className="tm-text-caption" role="alert" style={{ color: 'var(--red700)', marginTop: 8 }}>{error}</p> : null}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 20 }}>
           <button className="tm-btn tm-btn-lg tm-btn-neutral" type="button" disabled={pending} onClick={onClose}>닫기</button>
           <button className="tm-btn tm-btn-lg tm-btn-primary" type="button" disabled={pending} onClick={onSubmit}>{pending ? '신청 중…' : '신청 보내기'}</button>

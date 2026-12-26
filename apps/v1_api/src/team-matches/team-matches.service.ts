@@ -37,7 +37,7 @@ import { isResumableStatePriorityCursor, paginateIdsByStatePriority } from '../l
 import { baseListStatusGroup, groupIdsByListStatus, listGroupOrderBy, listStatusGroupsFor, placementByListId, type ListGroupPlacement } from '../common/pagination/list-status-groups';
 import { isInPreferredRegion, PREFERRED_REGION_SELECT } from '../common/region/preferred-region';
 import { teamMatchListGroup } from './team-match-list-group';
-import { friendlyTeamMatchWhere, teamMatchPublicWhere } from './team-match-public-where';
+import { excludeUnscheduledLeagueFixturesWhere, friendlyTeamMatchWhere, teamMatchPublicWhere } from './team-match-public-where';
 import { PlaceProvider, PlaceView, resolvePlaceSnapshot, toPlaceColumns, toPlaceView } from '../places/place-snapshot';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -300,6 +300,7 @@ export class TeamMatchesService {
         },
         // 취소·보관된 모집은 status 필터를 직접 지정해도 공개 검색에 노출하지 않는다.
         { status: { notIn: ['cancelled', 'archived'] } },
+        excludeUnscheduledLeagueFixturesWhere(),
         ...staleFriendlyTeamMatchWhere(now),
         ...levelCodeConstraints(parseLevelCodes(query.levelCodes)),
         leagueTeamsVisibleMatchWhere(userId),
@@ -607,6 +608,7 @@ export class TeamMatchesService {
           { OR: [{ tournamentId: null }, { leagueId: { not: null } }] },
           PUBLIC_COMPETITION_TEAM_MATCH_WHERE,
           excludeUnfilledSlotFixturesWhere(),
+          excludeUnscheduledLeagueFixturesWhere(),
           // In the AND list so they combine with the `expired` filter (startAt) and the membership OR at the top level.
           ...(query.kind === 'friendly' ? [friendlyTeamMatchWhere()] : []),
           ...(query.from ? [{ startAt: { gte: new Date(query.from) } }] : []),
@@ -2525,10 +2527,9 @@ function assertTeamMatchHasHostRelation<T extends TeamMatchHostFields>(
   }
 }
 
-function assertTeamMatchReadInvariant<T extends TeamMatchReadFields>(
-  teamMatch: T,
-): asserts teamMatch is T & { startAt: Date } {
-  if (teamMatch.startAt === null) {
+/** 리그·대회 대진은 시간을 정하기 전에도 공개된다(목록의 '일정 미정' 묶음). 시작 시각이 꼭 있어야 하는 건 친선 매치뿐이다. */
+function assertTeamMatchReadInvariant(teamMatch: TeamMatchReadFields): void {
+  if (teamMatch.startAt === null && teamMatch.leagueId === null && teamMatch.tournamentId === null) {
     throw new ConflictException({
       code: 'TEAM_MATCH_OPERATIONAL_DATA_INVALID',
       message: '팀 매치의 경기 시작 시간이 없습니다.',
@@ -2550,7 +2551,7 @@ function assertTeamMatchReadInvariant<T extends TeamMatchReadFields>(
 
 function assertTeamMatchPublicInvariant<T extends TeamMatchPublicFields>(
   teamMatch: T,
-): asserts teamMatch is T & { startAt: Date; region: NonNullable<T['region']> } {
+): asserts teamMatch is T & { region: NonNullable<T['region']> } {
   assertTeamMatchReadInvariant(teamMatch);
   if (teamMatch.region === null) {
     throw new ConflictException({

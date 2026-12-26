@@ -262,7 +262,7 @@ import { bracketTrackLabel, orderedBracketTracks } from '@/lib/bracket-track';
  * **전부 빈 배열**이 됐고, 그래서 조별리그·4강이 영원히 "예정"(번호)으로 남고 결승만
  * 대회 status 로 체크됐다(오너 지적: "결승 갔을 때 조별리그, 4강이 check가 안되는").
  */
-type RoundKind = 'group' | 'third_place' | 'knockout' | 'unknown';
+type RoundKind = 'group' | 'placement' | 'knockout' | 'unknown';
 
 /**
  * 라운드 이름이 비었으면 어느 단계로도 세지 않는다(`unknown`). 이름이 없는 픽스처를
@@ -274,9 +274,9 @@ function classifyRound(round: string | null | undefined): RoundKind {
   if (typeof round !== 'string') return 'unknown';
   const r = round.trim();
   if (r === '') return 'unknown';
-  // 3·4위전은 진행 단계가 아니다 — 결승과 같은 시점에 치르는 곁가지라 스텝에 넣으면
-  // "결승 다음 단계"처럼 읽힌다.
-  if (r === 'third_place' || (r.includes('3') && r.includes('위'))) return 'third_place';
+  // 순위 결정전(3·4위전, 5·6위전)은 진행 단계가 아니다 — 결승과 비슷한 시점에 치르는 곁가지라
+  // 스텝에 넣으면 결승으로 가는 단계처럼 읽힌다.
+  if (r === 'third_place' || r === 'fifth_place' || /[3-9]\s*위/.test(r)) return 'placement';
   if (r === 'group' || r.startsWith('조별') || r.startsWith('league_r')) return 'group';
   return 'knockout';
 }

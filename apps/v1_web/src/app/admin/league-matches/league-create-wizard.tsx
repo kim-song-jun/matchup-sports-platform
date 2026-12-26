@@ -611,7 +611,7 @@ export function LeagueCreateWizard({
                 {selectedRegionLabel ?? '지역 미선택'}
               </span>
               {genderCategory !== '' ? (
-                <span className="inline-flex rounded-md bg-[var(--tint-emerald)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--emerald700)]">
+                <span className="inline-flex rounded-md bg-[var(--green50)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--green700)]">
                   {genderCategoryLabel(genderCategory)}
                 </span>
               ) : null}
@@ -682,7 +682,7 @@ export function LeagueCreateWizard({
                     <span
                       className={`rounded px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-semibold ${
                         ready
-                          ? 'bg-[var(--tint-emerald)] text-[var(--emerald700)]'
+                          ? 'bg-[var(--green50)] text-[var(--green700)]'
                           : current
                             ? 'bg-[var(--tint-blue)] text-[var(--blue700)]'
                             : 'border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-muted)]'

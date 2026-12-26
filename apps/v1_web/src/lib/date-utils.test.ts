@@ -296,4 +296,9 @@ describe('formatCardDate / formatCardTime (목록 카드 공용)', () => {
     expect(formatCardDate('not-a-date')).toBe('not-a-date');
     expect(formatCardTime('not-a-date')).toBe('');
   });
+
+  it('시간을 정하지 않은 경기(null)는 1970년이 아니라 일정 미정이고 시각은 비운다', () => {
+    expect(formatCardDate(null)).toBe('일정 미정');
+    expect(formatCardTime(null)).toBe('');
+  });
 });

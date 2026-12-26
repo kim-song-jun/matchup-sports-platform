@@ -97,6 +97,46 @@ describe('getAwardRankings', () => {
     ]);
   });
 
+  it.each([
+    ['third_place', 'fifth_place'],
+    ['3·4위전', '5·6위전'],
+  ])('순위 결정전(%s, %s)의 승패로 3~6위를 매기고 승부차기 승자를 앞에 둔다', (third, fifth) => {
+    const penalties = { ...result(1, 1), hasPenalty: true, homePenaltyScore: 2, awayPenaltyScore: 4 };
+    const tournament = {
+      format: 'group_knockout',
+      groups: [],
+      fixtures: [
+        { round: fifth, homeTeamName: '6위팀', awayTeamName: '5위팀', result: penalties },
+        { round: third, homeTeamName: '3위팀', awayTeamName: '4위팀', result: result(2, 0) },
+        { round: '결승', homeTeamName: '우승팀', awayTeamName: '준우승팀', result: result(1, 0) },
+      ],
+    } as unknown as V1TournamentDetail;
+
+    expect(getAwardRankings(tournament)).toEqual([
+      { pos: 1, name: '우승팀' },
+      { pos: 2, name: '준우승팀' },
+      { pos: 3, name: '3위팀' },
+      { pos: 4, name: '4위팀' },
+      { pos: 5, name: '5위팀' },
+      { pos: 6, name: '6위팀' },
+    ]);
+  });
+
+  it('5·6위전 결과가 없거나 비겼으면 5·6위를 만들지 않고 나머지 순위는 유지한다', () => {
+    const fixtures = [
+      { round: '결승', homeTeamName: '우승팀', awayTeamName: '준우승팀', result: result(1, 0) },
+      { round: '3·4위전', homeTeamName: '3위팀', awayTeamName: '4위팀', result: result(2, 0) },
+    ];
+    const rankingsWith = (fifthResult: V1TournamentFixtureResult | null) => getAwardRankings({
+      format: 'group_knockout',
+      groups: [],
+      fixtures: [...fixtures, { round: '5·6위전', homeTeamName: 'E팀', awayTeamName: 'F팀', result: fifthResult }],
+    } as unknown as V1TournamentDetail).map((row) => row.pos);
+
+    expect(rankingsWith(null)).toEqual([1, 2, 3, 4]);
+    expect(rankingsWith(result(1, 1))).toEqual([1, 2, 3, 4]);
+  });
+
   it('fails closed (returns []) for a multi-group league instead of merging cross-group standings into a fake podium', () => {
     // 조 A 1위(그룹 최상위)와 조 B 1위는 서로 맞붙은 적이 없다. `standing.position`은
     // 조 단위 순위라 조 구분 없이 병합·position 정렬하면 [A1,B1,A2,B2]가 "우승·준우승·..."으로

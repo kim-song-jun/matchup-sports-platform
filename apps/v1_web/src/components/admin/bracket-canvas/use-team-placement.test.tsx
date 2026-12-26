@@ -105,7 +105,7 @@ describe('useTeamPlacement', () => {
         makeSlot({ id: 's2', groupId: 'g-final', kind: 'ENTRY', registrationId: null }),
       ],
       fixtures: [
-        makeFixture({ id: 'fx-live', groupId: 'g-final', fixtureNumber: 1, homeSlotId: 's1', game: { id: 'g', state: 'LIVE', version: 1, hasLiveRecords: false, hasOfficialResult: false, latestRevision: null } }),
+        makeFixture({ id: 'fx-live', groupId: 'g-final', fixtureNumber: 1, homeSlotId: 's1', game: { id: 'g', state: 'LIVE', version: 1, hasLiveRecords: false, hasOnlyCancelledRecords: false, hasOfficialResult: false, latestRevision: null } }),
         makeFixture({ id: 'fx-open', groupId: 'g-final', fixtureNumber: 2, homeSlotId: 's2' }),
       ],
     });

@@ -588,6 +588,21 @@ describe('TournamentDetailPageClient — 리그 방식 일정', () => {
     expect(screen.queryByText('아직 등록된 경기가 없어요')).not.toBeInTheDocument();
   });
 
+  it('단계형 대회는 진행 방식이 league 여도 통합 순위·경기 구역을 그리지 않는다', async () => {
+    renderLeagueFormat({
+      kind: 'regular_tournament',
+      groups: [{ id: 'group-1', name: 'A조', phase: 'group', sortOrder: 0, advanceCount: null, groupTeams: [], standings: [], qualification: null }],
+      fixtures: [{ ...tournamentFixture, status: 'completed', liveStatus: 'ended' }],
+      leagueFixtures: [],
+      stagePlan: { version: 1, stages: [{ key: 'preliminary', name: '예선', pools: [{ key: 'a', name: 'A조', format: 'league', capacity: 4, legs: 1, sources: [] }] }] },
+    });
+
+    await screen.findByRole('heading', { level: 1, name: '테스트 대회' });
+    expect(screen.queryByText('일정 · 대진')).not.toBeInTheDocument();
+    expect(screen.queryByText('성수 FC')).not.toBeInTheDocument();
+    expect(screen.queryByText('아직 순위가 없어요')).not.toBeInTheDocument();
+  });
+
   it('대조군: 경기가 없는 리그 방식 대회는 빈 상태 안내를 그린다', async () => {
     renderLeagueFormat({ kind: 'regular_tournament', fixtures: [], leagueFixtures: [] });
 

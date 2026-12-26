@@ -184,6 +184,9 @@ export async function loadGroupRankSources(
   return sourceByGroup;
 }
 
+/** 조 없이 만든 5·6위전은 단계(phase)가 없어 경기 이름으로만 알아볼 수 있다. */
+const FIFTH_PLACE_ROUNDS = ['fifth_place', '5·6위전'];
+
 export type GroupStandingSummaryOptions = {
   /** false 면 결선 대진 조회를 건너뛰고 qualification 을 계산하지 않는다(공동 순위만 필요한 일정 탭용). */
   includeQualification?: boolean;
@@ -191,7 +194,8 @@ export type GroupStandingSummaryOptions = {
 
 /**
  * 공개 순위표용 조별 요약(공동 순위·진출 팀). 조별 단계(phase=group) 조만 대상이고,
- * 결선 경기(조별 단계가 아닌 경기)에 실제로 배정된 팀을 진출 팀의 근거로 쓴다.
+ * 결선 경기(조별 단계가 아닌 경기)에 실제로 배정된 팀을 진출 팀의 근거로 쓴다. 5·6위전은 결선에 오르지 못한
+ * 팀끼리의 경기라 근거가 아니다.
  */
 export async function loadGroupStandingSummaries(
   client: Prisma.TransactionClient,
@@ -217,7 +221,7 @@ export async function loadGroupStandingSummaries(
     const knockoutDetails = await client.v1TournamentMatchDetails.findMany({
       where: {
         tournamentId,
-        OR: [{ groupId: null }, { group: { is: { phase: { not: 'group' } } } }],
+        OR: [{ groupId: null, round: { notIn: FIFTH_PLACE_ROUNDS } }, { group: { is: { phase: { notIn: ['group', 'fifth_place'] } } } }],
         teamMatch: { is: { deletedAt: null, status: { notIn: ['cancelled', 'archived'] } } },
       },
       select: { homeRegistrationId: true, awayRegistrationId: true, group: { select: { bracketTrack: true } } },

@@ -147,7 +147,7 @@ export function resetMobileEditorFixture() {
         ...mobileEditorFixture.league,
         slots: [1, 2, 3].map((position) => makeSlot({ id: `synthetic-slot-${position}`, position, label: `${position}번 자리` })),
         // detail() GET은 deletedAt:null만 반환하므로 숨긴 대진은 현재 fixtures에 포함하지 않아요.
-        fixtures: createdFixtures.sort((left, right) => left.startAt.localeCompare(right.startAt)),
+        fixtures: createdFixtures.sort((left, right) => (left.startAt ?? '').localeCompare(right.startAt ?? '')),
       };
       return success({ slots: 3, fixtures: 3 });
     }),

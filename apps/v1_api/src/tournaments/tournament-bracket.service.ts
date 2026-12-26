@@ -7,7 +7,6 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
 import {
   Prisma,
   V1CompetitionKind,
@@ -82,6 +81,8 @@ import { competitionMatchLabel } from './tournament-round-label';
 import { updateFixtureDisplayLabelsInTx } from './fixture-display-label';
 import { lockCompetitionForBracketMutationInTx } from './slots/competition-bracket-lock';
 import { lockGameRows } from '../games/roster/game-row-lock';
+import { loadLiveRecordGameIdsOf } from '../games/core/live-game-records';
+import { swapGameSidesInTx } from '../games/roster/swap-game-sides';
 import { updateTournamentMatchInTx } from './tournament-match-update';
 import { acceptsBracketSource } from './tournament-bracket-phases';
 import { assertBracketTrackRegistrationEligible } from './slots/bracket-track-eligibility';
@@ -1208,7 +1209,7 @@ export class TournamentBracketService {
       if (game.currentOfficialRevisionId !== null) {
         throw new ConflictException({ code: 'FIXTURE_HAS_RESULT', message: '결과가 확정된 경기는 홈·원정을 바꿀 수 없어요.' });
       }
-      if (game.state !== 'SCHEDULED' || (game._count?.events ?? 0) > 0) {
+      if (game.state !== 'SCHEDULED' || (await loadLiveRecordGameIdsOf(tx, [game])).has(game.id)) {
         throw new ConflictException({ code: 'FIXTURE_ALREADY_STARTED', message: '진행 중이거나 기록이 있는 경기는 홈·원정을 바꿀 수 없어요.' });
       }
 
@@ -1267,80 +1268,7 @@ export class TournamentBracketService {
         },
       });
 
-      const txAny = tx as unknown as {
-        v1GameSide?: { findMany?: Prisma.TransactionClient['v1GameSide']['findMany']; update: Prisma.TransactionClient['v1GameSide']['update'] };
-        v1GameLineup?: { updateMany?: Prisma.TransactionClient['v1GameLineup']['updateMany'] };
-        v1GameParticipant?: { updateMany?: Prisma.TransactionClient['v1GameParticipant']['updateMany'] };
-        v1GameRosterAdjustment?: { findMany?: Prisma.TransactionClient['v1GameRosterAdjustment']['findMany']; update?: Prisma.TransactionClient['v1GameRosterAdjustment']['update'] };
-        v1GameRosterRole?: { findMany?: Prisma.TransactionClient['v1GameRosterRole']['findMany']; update?: Prisma.TransactionClient['v1GameRosterRole']['update'] };
-        v1TeamTacticsBoard?: { findMany?: Prisma.TransactionClient['v1TeamTacticsBoard']['findMany']; update?: Prisma.TransactionClient['v1TeamTacticsBoard']['update'] };
-        v1TeamTacticsBoardEntry?: { findMany?: Prisma.TransactionClient['v1TeamTacticsBoardEntry']['findMany']; updateMany?: Prisma.TransactionClient['v1TeamTacticsBoardEntry']['updateMany'] };
-      };
-      const sides = txAny.v1GameSide?.findMany
-        ? await txAny.v1GameSide.findMany({ where: { gameId: game.id }, select: { id: true, sideKey: true, teamId: true, displayNameSnapshot: true } })
-        : game.sides;
-      const homeSide = sides.find((side) => side.sideKey === V1GameSideKey.HOME);
-      const awaySide = sides.find((side) => side.sideKey === V1GameSideKey.AWAY);
-      if (homeSide && awaySide && txAny.v1GameSide?.update) {
-        const prevHomeTeamId = homeSide.teamId;
-        const prevAwayTeamId = awaySide.teamId;
-        const homeSnapshot = (homeSide as { displayNameSnapshot?: string }).displayNameSnapshot;
-        const awaySnapshot = (awaySide as { displayNameSnapshot?: string }).displayNameSnapshot;
-        await txAny.v1GameSide.update({
-          where: { id: homeSide.id },
-          data: { teamId: prevAwayTeamId, displayNameSnapshot: prevAwayTeamId === null ? '홈 팀 미정' : (awaySnapshot ?? '어웨이 팀 미정') },
-        });
-        await txAny.v1GameSide.update({
-          where: { id: awaySide.id },
-          data: { teamId: prevHomeTeamId, displayNameSnapshot: prevHomeTeamId === null ? '어웨이 팀 미정' : (homeSnapshot ?? '홈 팀 미정') },
-        });
-        const tempSideId = `swap:${randomUUID()}`;
-        if (txAny.v1GameLineup?.updateMany) {
-          await txAny.v1GameLineup.updateMany({ where: { gameId: game.id, sideId: homeSide.id }, data: { sideId: tempSideId } });
-          await txAny.v1GameLineup.updateMany({ where: { gameId: game.id, sideId: awaySide.id }, data: { sideId: homeSide.id } });
-          await txAny.v1GameLineup.updateMany({ where: { gameId: game.id, sideId: tempSideId }, data: { sideId: awaySide.id } });
-        }
-        if (txAny.v1GameParticipant?.updateMany) {
-          await txAny.v1GameParticipant.updateMany({ where: { gameId: game.id, sideId: homeSide.id }, data: { sideId: tempSideId } });
-          await txAny.v1GameParticipant.updateMany({ where: { gameId: game.id, sideId: awaySide.id }, data: { sideId: homeSide.id } });
-          await txAny.v1GameParticipant.updateMany({ where: { gameId: game.id, sideId: tempSideId }, data: { sideId: awaySide.id } });
-        }
-        if (txAny.v1GameRosterAdjustment?.findMany && txAny.v1GameRosterAdjustment.update) {
-          const adjustments = await txAny.v1GameRosterAdjustment.findMany({ where: { gameId: game.id, sideId: { in: [homeSide.id, awaySide.id] } }, select: { id: true, sideId: true } });
-          for (const adj of adjustments) {
-            await txAny.v1GameRosterAdjustment.update({ where: { id: adj.id }, data: { sideId: adj.sideId === homeSide.id ? awaySide.id : homeSide.id } });
-          }
-        }
-        if (txAny.v1GameRosterRole?.findMany && txAny.v1GameRosterRole.update) {
-          const roles = await txAny.v1GameRosterRole.findMany({ where: { gameId: game.id, sideId: { in: [homeSide.id, awaySide.id] } }, select: { sideId: true, teamId: true, userId: true } });
-          for (const role of roles) {
-            await txAny.v1GameRosterRole.update({
-              where: { gameId_sideId_teamId_userId: { gameId: game.id, sideId: role.sideId, teamId: role.teamId, userId: role.userId } },
-              data: { sideId: role.sideId === homeSide.id ? awaySide.id : homeSide.id },
-            });
-          }
-        }
-        if (txAny.v1TeamTacticsBoard?.findMany && txAny.v1TeamTacticsBoard.update) {
-          const boards = await txAny.v1TeamTacticsBoard.findMany({
-            where: { gameId: game.id, sideId: { in: [homeSide.id, awaySide.id] } },
-            select: { id: true, sideId: true, teamId: true, formation: true, updatedByUserId: true },
-          });
-          if (boards.length === 1) {
-            await txAny.v1TeamTacticsBoard.update({ where: { id: boards[0].id }, data: { sideId: boards[0].sideId === homeSide.id ? awaySide.id : homeSide.id } });
-          } else if (boards.length === 2 && txAny.v1TeamTacticsBoardEntry?.findMany && txAny.v1TeamTacticsBoardEntry.updateMany) {
-            const [first, second] = boards;
-            const [firstEntries, secondEntries] = await Promise.all([
-              txAny.v1TeamTacticsBoardEntry.findMany({ where: { boardId: first.id }, select: { id: true } }),
-              txAny.v1TeamTacticsBoardEntry.findMany({ where: { boardId: second.id }, select: { id: true } }),
-            ]);
-            await txAny.v1TeamTacticsBoard.update({ where: { id: first.id }, data: { teamId: second.teamId, formation: second.formation, updatedByUserId: second.updatedByUserId, version: { increment: 1 } } });
-            await txAny.v1TeamTacticsBoard.update({ where: { id: second.id }, data: { teamId: first.teamId, formation: first.formation, updatedByUserId: first.updatedByUserId, version: { increment: 1 } } });
-            if (firstEntries.length > 0) await txAny.v1TeamTacticsBoardEntry.updateMany({ where: { id: { in: firstEntries.map((e) => e.id) } }, data: { boardId: second.id } });
-            if (secondEntries.length > 0) await txAny.v1TeamTacticsBoardEntry.updateMany({ where: { id: { in: secondEntries.map((e) => e.id) } }, data: { boardId: first.id } });
-          }
-        }
-      }
-      await tx.v1Game.update({ where: { id: game.id }, data: { version: { increment: 1 } } });
+      await swapGameSidesInTx(tx, game.id);
       await this.adminContext.logAdminAction(admin, {
         action: 'tournament.bracket.fixture.swap_sides',
         targetType: 'team_match',
@@ -1365,8 +1293,9 @@ export class TournamentBracketService {
       const updatedGame = updated.teamMatch.game;
       const hydratedByGameId = updatedGame ? await hydrateTournamentGameRecords(tx, [updatedGame]) : new Map();
       const hydratedGame = updatedGame ? attachHydratedGameRecords(updatedGame, hydratedByGameId) : null;
+      const liveRecordGameIds = await loadLiveRecordGameIdsOf(tx, [updatedGame]);
       return {
-        ...serializeTournamentTeamMatchBracket(updated),
+        ...serializeTournamentTeamMatchBracket(updated, liveRecordGameIds),
         result: hydratedGame ? this.serializeOfficialResult(fixtureId, hydratedGame) : null,
         videos: updated.teamMatch.videos,
       };
@@ -1870,6 +1799,7 @@ export class TournamentBracketService {
       }),
     );
 
+    const liveRecordGameIds = await loadLiveRecordGameIdsOf(this.prisma, canonicalMatches.map((match) => match.teamMatch.game));
     const fixtureRows = new Map<string, AdminBracketFixture>();
     for (const match of canonicalMatches) {
       const game = match.teamMatch.game;
@@ -1884,7 +1814,7 @@ export class TournamentBracketService {
       }
       const hydratedGame = attachHydratedGameRecords(game, hydratedByGameId);
       fixtureRows.set(match.teamMatchId, {
-        ...serializeTournamentTeamMatchBracket(match),
+        ...serializeTournamentTeamMatchBracket(match, liveRecordGameIds),
         result: this.serializeOfficialResult(match.teamMatchId, hydratedGame),
         videos: match.teamMatch.videos,
       });

@@ -2445,7 +2445,7 @@ describe('LeagueMatchAdminService.swapFixturePair', () => {
     const rows = ['a', 'b'].map((id, index) => ({
       id, leagueId: 'league', status: 'matched', hostTeamId: filled ? id + 'H' : null, approvedApplicantTeamId: filled ? id + 'A' : null,
       homeSlotId: id + '1', awaySlotId: id + '2',
-      game: { state: index ? state : 'SCHEDULED', currentOfficialRevisionId: null, resultRevisions: [] },
+      game: { state: index ? state : 'SCHEDULED', currentOfficialRevisionId: null, resultRevisions: [], _count: { events: 0 } },
     }));
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([]),
@@ -2458,8 +2458,14 @@ describe('LeagueMatchAdminService.swapFixturePair', () => {
     const admin = { getMutationAdmin: jest.fn().mockResolvedValue({ userId: adminUser.id }), logAdminAction: jest.fn() };
     const service = new LeagueMatchAdminService({ $transaction: (run: (db: typeof tx) => unknown) => run(tx) } as never,
       admin as never, {} as never, {} as never);
-    return { service, tx, admin };
+    return { service, tx, admin, rows };
   };
+  it('「경기 시작 취소」로 되돌린 기록이 남은 경기는 다른 경기와 팀을 바꾸지 않는다', async () => {
+    const { service, tx, rows } = setup();
+    rows[1].game._count.events = 2;
+    await expect(service.swapFixturePair(adminUser, 'league', 'a', 'b')).rejects.toMatchObject({ response: { code: 'FIXTURE_NOT_SWAPPABLE' } });
+    expect(tx.v1TeamMatch.update).not.toHaveBeenCalled();
+  });
   it('경기 번호와 일정을 두고 두 경기의 연결 자리만 맞바꾼다', async () => {
     const { service, tx, admin } = setup();
     await service.swapFixturePair(adminUser, 'league', 'a', 'b');

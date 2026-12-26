@@ -28,6 +28,14 @@ export function teamMatchPublicWhere(options: { includeCancelledLeague?: boolean
 }
 
 /**
+ * Keeps a league fixture out of the team-match lists until its time is set: the public league pages
+ * (`publicLeagueFixtureListWhere`) do not show such a fixture, so its card and sitemap link would open a "not found" screen.
+ */
+export function excludeUnscheduledLeagueFixturesWhere(): Prisma.V1TeamMatchWhereInput {
+  return { NOT: { leagueId: { not: null }, startAt: null } };
+}
+
+/**
  * Friendly team matches whose detail opens: no league, no tournament. The chat share resolver and card overlay accept exactly
  * these, and `GET /me/team-matches?kind=friendly` lists exactly these, so the share sheet never offers a match that is refused.
  */

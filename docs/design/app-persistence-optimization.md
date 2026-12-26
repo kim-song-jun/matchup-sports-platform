@@ -866,7 +866,7 @@ if (WebViewFeature.isFeatureSupported(WebViewFeature.BACK_FORWARD_CACHE)) {
 |---|---|---|
 | URLCache 용량 지정 | **스킵 — 공개 API 없음** | `WKWebViewConfiguration`에는 `urlCache` 프로퍼티가 없다(Android의 `WebSettings`와 달리). `WKWebsiteDataStore`는 데이터 **삭제**(`removeData(ofTypes:modifiedSince:)`) API만 제공하고 용량 **지정** API는 없다 — WebKit이 NetworkProcess 안에서 자동 관리한다. 페이지 리소스 캐싱에 대해 앱이 직접 제어할 수 있는 유일한 지점은 §3의 Service Worker다(WKWebView는 iOS 14+에서 SW를 지원). |
 | 프로세스 풀(`processPool`) | **낮은 우선순위 — 이번 웨이브 보류** | `grep` 결과 iOS 프로젝트 전체에 `WKWebView(` 인스턴스 생성이 `WebShellViewController.swift` 단 한 곳뿐이고, `ASWebAuthenticationSession`/`SFSafariViewController` 등 별도 WebView 계열 컴포넌트도 없다(OAuth도 같은 WKWebView 안에서 처리). `processPool` 공유는 **여러 WKWebView 인스턴스** 사이의 렌더러 프로세스·쿠키 공유를 위한 것이라, 지금처럼 WKWebView가 하나뿐인 구조에서는 명시적으로 설정해도 체감 효과가 없다. 향후 두 번째 WKWebView(예: 인앱 브라우저)가 생기면 재검토. |
-| 수명주기 처리 | **현재 구현이 이미 올바름 — 네이티브 변경 없음** | `observeBackgrounding()`(`WebShellViewController.swift:60-68`)은 `willResignActive`에서만 `persistSession()`을 호출한다. 이는 iOS 수명주기의 표준 지점(백그라운드 전환·인터럽트·Control Center 등 "곧 비활성"이 되는 모든 경로에서 호출됨)이라 이미 올바르다. 앱이 완전히 종료되지 않는 일반적인 백그라운드↔포그라운드 전환에서는 WKWebView 자체가 살아있는 UIView라 JS 힙·DOM·React Query 인메모리 캐시가 그대로 유지되므로, 포그라운드 복귀 시 별도 네이티브 개입이 필요 없다. |
+| 수명주기 처리 | **콜드 스타트 `/home` 시작, 웜 복귀 유지** | 앱을 완전히 종료했다가 다시 켜면(콜드 스타트) Android와 동일하게 `/home`으로 시작한다(`ColdLaunchPolicy`, 알림·유니버설 링크 진입이 있으면 해당 경로 우선). 기존 영구 `interactionState` 복원은 제거했고, 앱이 메모리에 살아있는 일반 백그라운드↔포그라운드 전환에서는 `WKWebView`가 유지돼 현재 화면·JS 힙·DOM·React Query 인메모리 캐시가 그대로 남는다. |
 
 **웹 레이어에서 보완**: §3.3의 `pageshow`/`event.persisted` 추가는 Safari/WebKit의 표준
 bfcache 지원(Chromium 전용 Navigation API와 달리 오래전부터 두 엔진 모두 지원)에 기대는

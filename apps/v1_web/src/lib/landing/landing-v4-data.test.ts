@@ -74,6 +74,11 @@ describe('summarizeLandingData', () => {
     expect(data.teamMatches.map((c) => c.id)).toEqual(['upcoming']);
   });
 
+  it('시간을 정하지 않은 팀매치는 빼고 나머지는 그대로 둔다', () => {
+    const data = summarizeLandingData(cursorPage([teamMatch({ id: 'tbd', startsAt: null }), teamMatch({ id: 'timed', startsAt: FUTURE })]), null, null, NOW);
+    expect(data.teamMatches.map((c) => c.id)).toEqual(['timed']);
+  });
+
   it('팀매치는 startsAt 오름차순으로 정렬한다', () => {
     const later = teamMatch({ id: 'later', startsAt: '2026-10-05T09:00:00.000Z' });
     const sooner = teamMatch({ id: 'sooner', startsAt: '2026-10-02T09:00:00.000Z' });

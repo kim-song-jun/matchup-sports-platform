@@ -614,6 +614,7 @@ function createWave15Harness(options?: {
         return { count };
       }),
     },
+    v1GameEvent: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     v1GameRosterAdjustment: {
       findMany: jest.fn(async ({ where }: { where: { gameId: string; sideId: { in: string[] } } }) =>
         state.rosterAdjustments

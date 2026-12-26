@@ -36,6 +36,7 @@ import { isLeagueCompetition } from '@/lib/competition-kind';
 import { displayInitials } from '@/lib/display-initials';
 import { AvatarFallback } from '@/components/v1-ui/avatar-fallback';
 import { bracketTrackLabel, orderedBracketTracks, sortByBracketTrackOrder } from '@/lib/bracket-track';
+import { getWinnerSide, placementRanks } from '@/lib/placement-ranks';
 import { threeTeamBracketThird } from '@/lib/three-team-bracket';
 
 const REVIEW_PHOTO_MAX = 3;
@@ -44,24 +45,12 @@ import type {
   V1LeagueOverallStandingsResponse,
   V1TournamentDetail,
   V1TournamentFixture,
-  V1TournamentFixtureResult,
   V1TournamentGroup,
   V1TournamentReview,
   V1TournamentStanding,
 } from '@/types/api';
 
 /* ── 챔피언 결정 ── */
-function getWinnerSide(result: V1TournamentFixtureResult): 'home' | 'away' | null {
-  const { homeScore, awayScore, hasPenalty, homePenaltyScore, awayPenaltyScore } = result;
-  if (hasPenalty && homePenaltyScore !== null && awayPenaltyScore !== null) {
-    if (homePenaltyScore === awayPenaltyScore) return null;
-    return homePenaltyScore > awayPenaltyScore ? 'home' : 'away';
-  }
-  if (homeScore > awayScore) return 'home';
-  if (awayScore > homeScore) return 'away';
-  return null;
-}
-
 export function getAwardRankings(tournament: V1TournamentDetail): Array<{ pos: number; name: string }> {
   if (tournament.stagePlan) return [];
   const allStandings = tournament.groups
@@ -87,11 +76,8 @@ export function getAwardRankings(tournament: V1TournamentDetail): Array<{ pos: n
     return [];
   }
 
-  // knockout: final + third_place 픽스처에서 추출
+  // knockout: 결승과 순위 결정전(3·4위전, 5·6위전) 픽스처에서 추출
   const finalFixture = tournament.fixtures.find((f) => f.round === 'final' || f.round === '결승');
-  const thirdFixture = tournament.fixtures.find(
-    (f) => f.round === 'third_place' || f.round === '3·4위전',
-  );
 
   const result: Array<{ pos: number; name: string }> = [];
 
@@ -104,12 +90,8 @@ export function getAwardRankings(tournament: V1TournamentDetail): Array<{ pos: n
     if (runner) result.push({ pos: 2, name: runner });
   }
 
-  if (thirdFixture?.result) {
-    const w = getWinnerSide(thirdFixture.result);
-    const third = w === 'home' ? thirdFixture.homeTeamName : w === 'away' ? thirdFixture.awayTeamName : null;
-    if (third) result.push({ pos: 3, name: third });
-    const fourth = w === 'home' ? thirdFixture.awayTeamName : w === 'away' ? thirdFixture.homeTeamName : null;
-    if (fourth) result.push({ pos: 4, name: fourth });
+  for (const { pos, name } of placementRanks(tournament.fixtures)) {
+    if (name) result.push({ pos, name });
   }
 
   return result;
@@ -251,16 +233,9 @@ function getTrackTopThree(tournament: V1TournamentDetail, track: string): Array<
       rows.push({ pos: 2, name: (winner === 'home' ? final.awayTeamName : final.homeTeamName) ?? '비공개' });
     }
   }
-  const third = fixtureByPhase('third_place');
-  if (third?.result) {
-    const winner = third.result.hasPenalty && third.result.homePenaltyScore !== null && third.result.awayPenaltyScore !== null
-      ? (third.result.homePenaltyScore === third.result.awayPenaltyScore ? null : third.result.homePenaltyScore > third.result.awayPenaltyScore ? 'home' : 'away')
-      : third.result.homeScore === third.result.awayScore ? null : third.result.homeScore > third.result.awayScore ? 'home' : 'away';
-    if (winner) {
-      rows.push({ pos: 3, name: (winner === 'home' ? third.homeTeamName : third.awayTeamName) ?? '비공개' });
-      rows.push({ pos: 4, name: (winner === 'home' ? third.awayTeamName : third.homeTeamName) ?? '비공개' });
-    }
-  }
+  const phaseById = new Map(groups.map((group) => [group.id, group.phase]));
+  rows.push(...placementRanks(tournament.fixtures, (fixture) => phaseById.get(fixture.groupId ?? ''))
+    .map((row) => ({ pos: row.pos, name: row.name ?? '비공개' })));
   // 3팀 토너먼트는 3·4위전이 없다 — 결승 결과가 나온 뒤 준결승에서 진 팀이 3위다.
   if (rows.length > 0 && !rows.some((row) => row.pos === 3)) {
     const groupById = new Map(groups.map((group) => [group.id, group]));

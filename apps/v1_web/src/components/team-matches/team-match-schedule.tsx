@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import Link from 'next/link';
 import { formatAmountNumber, formatTournamentDateShort } from '@/lib/date-utils';
 import { gaClick } from '@/lib/click-analytics';
@@ -42,7 +43,7 @@ function TeamMatchScheduleRow({
   const league = match.league;
   const isLeagueFixture = league != null;
   const scheduled = kstDateKey(match.startsAt) !== null;
-  const conditions = [match.sport, match.grade ? `${match.grade}등급` : '', match.format, match.gender].filter(Boolean).join(' · ');
+  const conditions = [match.sport, match.grade ? `${match.grade}등급` : '', match.format, match.gender].filter(Boolean);
   const day = showDate && scheduled ? formatTournamentDateShort(match.startsAt) : null;
   return (
     <Link className={`tm-team-match-sched-row tm-pressable${closed ? ' tm-card-closed' : ''}`} href={`/team-matches/${match.id}`} {...gaClick('list_card', { position, section: 'list' })}>
@@ -69,11 +70,20 @@ function TeamMatchScheduleRow({
         </div>
         <div className="tm-match-row-foot">
           <span className="tm-text-caption tm-team-match-row-cond">
-            {conditions ? <span>{conditions}</span> : null}
+            {conditions.length > 0 ? (
+              <span>
+                {conditions.map((condition, index) => (
+                  <Fragment key={index}>
+                    {index > 0 ? ' ' : null}
+                    <span className="whitespace-nowrap">{index > 0 ? `· ${condition}` : condition}</span>
+                  </Fragment>
+                ))}
+              </span>
+            ) : null}
             {/* The dot stays with the league name so a wrapped line never starts with it. */}
             {league ? (
               <span className="tm-team-match-row-cond-league">
-                {conditions ? <span aria-hidden="true">{' · '}</span> : null}
+                {conditions.length > 0 ? <span aria-hidden="true">{' · '}</span> : null}
                 {league.title}
               </span>
             ) : null}

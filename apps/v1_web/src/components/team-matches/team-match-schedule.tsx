@@ -18,6 +18,12 @@ function RowBadge({ badge }: { badge: TeamMatchRowBadge }) {
   );
 }
 
+function isRedundantGroupBadge(groupLabel: string, badgeLabel: string): boolean {
+  if (groupLabel.startsWith(badgeLabel)) return true;
+  if (groupLabel.startsWith('끝난 경기') && badgeLabel === '경기 종료') return true;
+  return false;
+}
+
 function TeamMatchScheduleRow({
   match,
   position,
@@ -31,7 +37,7 @@ function TeamMatchScheduleRow({
 }) {
   const { state, extra, closed } = buildTeamMatchRowBadges(match);
   const visibleState = groupLabel
-    ? state.filter((badge) => !groupLabel.startsWith(badge.label))
+    ? state.filter((badge) => !isRedundantGroupBadge(groupLabel, badge.label))
     : state;
   const league = match.league;
   const isLeagueFixture = league != null;

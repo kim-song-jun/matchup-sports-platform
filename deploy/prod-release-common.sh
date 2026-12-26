@@ -344,7 +344,7 @@ restore_active_release() {
   pull_release_images || return 1
   write_release_metadata "${active_tmp}" || return 1
   sync_prod_nginx_config seed || return 1
-  up_app_containers || return 1
+  restore_app_containers || return 1
   apply_prod_nginx_config || return 1
   wait_for_prod_health_contract || return 1
   assert_running_release_digests || return 1

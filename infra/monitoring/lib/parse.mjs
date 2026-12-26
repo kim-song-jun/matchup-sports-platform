@@ -139,6 +139,7 @@ export const DEPLOY_WINDOW_MS = 3 * 60_000;
 /**
  * Same container id with a new StartedAt = restart; a new id under the same name = redeploy.
  * (RestartCount resets on `docker restart`, so it cannot be used.) First sight of a name is a baseline.
+ * `label` publishes a container's restarts under another one's name while its id is still tracked by its own.
  */
 export function diffContainers(prev, current, nowMs) {
   const restarts = {};
@@ -151,7 +152,8 @@ export function diffContainers(prev, current, nowMs) {
     if (!before) continue;
     if (before.id !== c.id) deploys += 1;
     else if (before.startedAt !== c.startedAt) {
-      restarts[c.name] = (restarts[c.name] ?? 0) + 1;
+      const label = c.label ?? c.name;
+      restarts[label] = (restarts[label] ?? 0) + 1;
       if (c.oomKilled) oomKilledRestarts += 1;
     }
   }

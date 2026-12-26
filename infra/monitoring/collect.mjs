@@ -8,7 +8,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { buildMetricData, CONTAINER_LABELS } from './lib/metrics.mjs';
+import { API_HANDOFF_CONTAINER, buildMetricData, CONTAINER_LABELS } from './lib/metrics.mjs';
 import { NAMESPACES } from './lib/thresholds.mjs';
 import {
   countNewHeapOom, diffContainers, linesAfter, parseArchiveSuccess, parseCertDaysLeft, parseDfUsedPct, parseMemPerc,
@@ -57,16 +57,22 @@ export async function collectSample({ exec, readText, nowMs, state, env, certPat
   // The certificate directory is whatever nginx actually has mounted, so no host path is assumed.
   let certDir = null;
   const containers = await step('docker-inspect', async () => {
-    const { stdout } = await exec('docker', ['inspect', ...Object.keys(CONTAINER_LABELS)]);
+    // Not having it is normal, and `docker inspect` fails as a whole for one missing name: ask first.
+    const handoff = (await exec('docker', ['ps', '-a', '--filter', `name=^${API_HANDOFF_CONTAINER}$`, '--format', '{{.Names}}'])).stdout.trim();
+    const { stdout } = await exec('docker', ['inspect', ...Object.keys(CONTAINER_LABELS), ...(handoff ? [handoff] : [])]);
     const inspected = JSON.parse(stdout);
     certDir = inspected.find((c) => c.Name === '/teameet_nginx')?.Mounts
       ?.find((m) => m.Destination === CERT_MOUNT)?.Source ?? null;
-    return inspected.map((c) => ({
-      name: CONTAINER_LABELS[c.Name.replace(/^\//, '')],
-      id: c.Id,
-      startedAt: c.State.StartedAt,
-      oomKilled: Boolean(c.State.OOMKilled),
-    }));
+    return inspected.map((c) => {
+      const name = c.Name.replace(/^\//, '');
+      return {
+        name: CONTAINER_LABELS[name] ?? name,
+        label: name === API_HANDOFF_CONTAINER ? CONTAINER_LABELS.teameet_v1_api : undefined,
+        id: c.Id,
+        startedAt: c.State.StartedAt,
+        oomKilled: Boolean(c.State.OOMKilled),
+      };
+    });
   });
   const diff = containers ? diffContainers(state, containers, nowMs) : null;
   if (diff) {

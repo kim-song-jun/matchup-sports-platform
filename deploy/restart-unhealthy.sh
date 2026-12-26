@@ -9,7 +9,8 @@ set -Eeuo pipefail
 # 프로세스가 살아 있어서, 죽기 전 수십 분 동안 504 가 났다.
 #
 # 규칙:
-#   - 대상은 앱 컨테이너(웹·API·워커)만이다. nginx 와 postgres 는 건드리지 않는다.
+#   - 대상은 앱 컨테이너(웹·API·워커)만이다. nginx 와 postgres 는 건드리지 않는다. teameet_v1_api_next 는 배포가
+#     도중에 죽었을 때만 남아 요청을 받는 임시 API 라 평소에는 없다. 없거나 멈춘 컨테이너는 조용히 넘어간다.
 #   - unhealthy 가 UNHEALTHY_GRACE_SECONDS 이상 이어진 컨테이너만 `docker restart` 한다.
 #     처음 본 시각을 STATE_DIR 에 적어 두고, 다시 healthy/starting 이 되면 지운다.
 #   - 같은 컨테이너는 (성공한 재시작 뒤) RESTART_COOLDOWN_SECONDS 안에 두 번 다시 띄우지 않는다. DB 가 죽어서 API 가
@@ -21,7 +22,7 @@ set -Eeuo pipefail
 
 DOCKER_BIN="${DOCKER_BIN:-docker}"
 FLOCK_BIN="${FLOCK_BIN:-flock}"
-CONTAINERS="${CONTAINERS:-teameet_v1_web teameet_v1_web_b teameet_v1_api teameet_v1_game_operations_worker}"
+CONTAINERS="${CONTAINERS:-teameet_v1_web teameet_v1_web_b teameet_v1_api teameet_v1_api_next teameet_v1_game_operations_worker}"
 DEPLOY_LOCK_FILE="${DEPLOY_LOCK_FILE:-}"
 STATE_DIR="${STATE_DIR:-/run/teameet-restart-unhealthy}"
 UNHEALTHY_GRACE_SECONDS="${UNHEALTHY_GRACE_SECONDS:-120}"

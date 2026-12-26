@@ -103,12 +103,24 @@ run 5000
 expect_restarts "" "starting · stopped 는 다시 띄우지 않는다"
 
 reset
-for name in teameet_v1_web teameet_v1_web_b teameet_v1_api teameet_v1_game_operations_worker teameet_nginx teameet_v1_postgres; do
+for name in teameet_v1_web teameet_v1_web_b teameet_v1_api teameet_v1_api_next teameet_v1_game_operations_worker teameet_nginx teameet_v1_postgres; do
   set_status "${name}" unhealthy
 done
 run 1000
 run 1200
-expect_restarts "teameet_v1_web,teameet_v1_web_b,teameet_v1_api,teameet_v1_game_operations_worker" "앱 컨테이너 4개만 대상이다(nginx · postgres 제외)"
+expect_restarts "teameet_v1_web,teameet_v1_web_b,teameet_v1_api,teameet_v1_api_next,teameet_v1_game_operations_worker" "앱 컨테이너와 임시 API 만 대상이다(nginx · postgres 제외)"
+
+# 임시 API 는 배포가 도중에 죽었을 때만 남는다. 없는 것이 정상이고, 배포가 멈춰 둔 임시는 되살리면 안 된다.
+for state in 없음 stopped; do
+  reset
+  for name in teameet_v1_web teameet_v1_web_b teameet_v1_api teameet_v1_game_operations_worker; do set_status "${name}" healthy; done
+  [[ "${state}" == 없음 ]] || set_status teameet_v1_api_next "${state}"
+  run 1000
+  run 5000
+  expect_restarts "" "임시 API ${state}: 다시 띄우지 않는다"
+  [[ "${RC}" == 0 ]] || fail "임시 API ${state}: 종료 코드 ${RC}"
+  ! grep -q teameet_v1_api_next "${WORK}/out.log" || fail "임시 API ${state}: 정상인데 로그에 알렸다"
+done
 
 reset
 set_status teameet_v1_web unhealthy

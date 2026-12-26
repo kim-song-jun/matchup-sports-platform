@@ -41,7 +41,7 @@ Route 53 헬스 체크 2개(us-east-1) ─▶ 경보 ─▶ 같은 Lambda
 
 컨테이너가 다시 시작됐어요(같은 컨테이너 ID 의 `StartedAt` 이 바뀜). 배포로 새로 만든 건 재시작으로 세지 않아요. 운영에만 있는 경보예요.
 
-1. `docker ps --format '{{.Names}} {{.Status}}'` 로 어느 컨테이너가 방금 떴는지 봐요.
+1. `docker ps --format '{{.Names}} {{.Status}}'` 로 어느 컨테이너가 방금 떴는지 봐요. 배포가 도중에 죽어 남은 임시 API(`teameet_v1_api_next`)의 재시작은 api 로 세요. 손으로 지우지 말고 다음 배포에 맡겨요(`deploy/DEPLOY_GUIDE.md` 「API 를 끊지 않고 바꾸기」).
 2. `docker logs --tail 80 teameet_v1_web` 의 마지막 줄들. `FATAL ERROR ... heap out of memory` 면 아래 「heap 부족」이에요.
 3. 외부 헬스: `curl -sS -o /dev/null -w '%{http_code}\n' https://teameet.co.kr/api/v1/health`.
 

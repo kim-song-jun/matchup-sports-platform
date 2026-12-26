@@ -368,6 +368,12 @@ jobs:
           bash scripts/qa/test-web-pair-config.sh
           bash scripts/qa/test-nginx-live-reload.sh
 
+      # API 를 끊지 않고 바꾸기(V1_API_HANDOFF) — 호출 순서·실패·복구를 고정하고, 실제 compose·nginx 로 교체하는 내내 요청을 보내 실패가 0건인지 본다.
+      - name: API handoff rollout tests
+        run: |
+          bash scripts/qa/test-api-handoff.sh
+          bash scripts/qa/test-api-handoff-live.sh
+
       # AI 수집기 속도 제한 — 실제 nginx 에 운영·alpha 설정을 올려 수집기 UA 는 한도 초과 시 429, 사람·검색 엔진 UA 는 전부 통과하는지 본다.
       - name: nginx AI crawler rate limit tests
         run: bash scripts/qa/test-nginx-crawler-limit.sh

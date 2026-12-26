@@ -30,6 +30,7 @@ set -a
 source "${ENV_FILE}"
 set +a
 configure_web_replicas "${V1_WEB_REPLICAS:-}" 2 1800000
+configure_api_handoff "${V1_API_HANDOFF:-}" 1 "${ALPHA_LIVE_DIR}/deploy"
 
 compose=(
   docker compose
@@ -106,7 +107,7 @@ activate_alpha_release_source "${previous_source_key}"
 write_release_metadata "${PREVIOUS_MANIFEST}"
 sync_alpha_nginx_config seed
 
-up_app_containers --force-recreate
+restore_app_containers --force-recreate
 apply_alpha_nginx_config
 wait_for_alpha_health_contract
 assert_running_release_digests

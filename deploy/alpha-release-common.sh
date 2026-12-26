@@ -306,7 +306,7 @@ restore_active_release() {
   alpha_restore_step pull_images pull_release_images || return 1
   alpha_restore_step write_metadata write_release_metadata "${active_tmp}" || return 1
   alpha_restore_step seed_nginx_config sync_alpha_nginx_config seed || return 1
-  alpha_restore_step compose_up_app up_app_containers --force-recreate || return 1
+  alpha_restore_step compose_up_app restore_app_containers --force-recreate || return 1
   alpha_restore_step apply_nginx_config apply_alpha_nginx_config || return 1
   alpha_restore_step health_contract wait_for_alpha_health_contract || return 1
   alpha_restore_step assert_digests assert_running_release_digests || return 1

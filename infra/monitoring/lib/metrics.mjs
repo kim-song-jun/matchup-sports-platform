@@ -8,6 +8,9 @@ export const CONTAINER_LABELS = {
   teameet_nginx: 'nginx',
 };
 
+/** Exists only during an API swap, or after a deploy died in one and left it serving (deploy/web-replicas-common.sh). */
+export const API_HANDOFF_CONTAINER = 'teameet_v1_api_next';
+
 // Alpha publishes only what its alarms read: heartbeat, restarts, heap deaths, disk and log-archive successes.
 const ALPHA_METRICS = new Set(['ErrorLogWriteFailures', 'Heartbeat', 'Restarts', 'HeapOom', 'DiskUsedPct', 'NginxLogArchiveSuccess']);
 

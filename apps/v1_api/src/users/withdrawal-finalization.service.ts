@@ -56,6 +56,8 @@ export class WithdrawalFinalizationService implements OnModuleInit, OnModuleDest
   ) {}
 
   onModuleInit() {
+    // The per-run cap only holds if one process runs the job: the temporary API of a deploy turns it off.
+    if (process.env.V1_WITHDRAWAL_FINALIZATION_ENABLED === 'false') return;
     this.timer = setInterval(() => {
       void this.runScheduled();
     }, RUN_INTERVAL_MS);

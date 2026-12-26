@@ -16,6 +16,7 @@ import { randomUuid } from '@/lib/uuid';
 import { MultiPresetChipSelector } from '@/components/v1-ui/create-form-fields';
 import { teamMatchDateErrors } from '@/lib/team-match-dates';
 import { parseTeamMatchLevelRange } from '@/lib/team-match-level-range';
+import { formatCostNote } from '@/components/team-matches/team-match-cost-note';
 import { GENDER_RULE_OPTIONS, matchGenderRuleLabel } from '@/lib/v1-status-labels';
 import { toDistrictRegionOptions } from '@/lib/v1-regions';
 import { toMatchPlacePayload, type PlaceValue, PLACE_NAME_MAX_LENGTH } from '@/lib/place';
@@ -36,18 +37,9 @@ function formatOptions(sport?: { code?: string; name: string }) {
   return [];
 }
 
-function normalizedCosts(totalCost: string, opponentCost: string) {
-  return {
-    total: Math.max(0, Number(totalCost) || 0),
-    opponent: Math.max(0, Number(opponentCost) || 0),
-  };
-}
-
-function moneyNote(totalCost: string, opponentCost: string) {
-  const { total, opponent } = normalizedCosts(totalCost, opponentCost);
-  return total || opponent
-    ? `총 ${total.toLocaleString('ko-KR')}원 · 상대팀 ${opponent.toLocaleString('ko-KR')}원`
-    : null;
+/** 빈칸은 null(비용 미정)이다. 0 은 직접 적은 0원만이다. */
+function toCost(text: string): number | null {
+  return text.trim() === '' ? null : Math.max(0, Math.floor(Number(text) || 0));
 }
 
 export default function AdminTeamMatchNewPage() {
@@ -70,8 +62,8 @@ export default function AdminTeamMatchNewPage() {
   const [matchStyle, setMatchStyle] = useState<string[]>([]);
   const [uniformColor, setUniformColor] = useState('');
   const [genderRule, setGenderRule] = useState('성별 무관');
-  const [totalCost, setTotalCost] = useState('0');
-  const [opponentCost, setOpponentCost] = useState('0');
+  const [totalCost, setTotalCost] = useState('');
+  const [opponentCost, setOpponentCost] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
 
   const { data: sports } = useV1MasterSports();
@@ -87,8 +79,8 @@ export default function AdminTeamMatchNewPage() {
   const dateErrors = teamMatchDateErrors({ startsAt, endsAt, deadlineAt });
   const levelRange = parseTeamMatchLevelRange(grade);
   const datesValid = startsAt !== '' && Object.keys(dateErrors).length === 0;
-  const normalized = normalizedCosts(totalCost, opponentCost);
-  const costExceeded = normalized.opponent > normalized.total;
+  const costs = { cost: toCost(totalCost), opponentCost: toCost(opponentCost) };
+  const costExceeded = costs.cost !== null && costs.opponentCost !== null && costs.opponentCost > costs.cost;
   const canSubmit =
     canWrite &&
     sportId !== '' &&
@@ -121,7 +113,7 @@ export default function AdminTeamMatchNewPage() {
         endsAt: kstDatetimeLocalToIso(endsAt),
         deadlineAt: kstDatetimeLocalToIso(deadlineAt),
         ...toMatchPlacePayload(place),
-        costNote: moneyNote(totalCost, opponentCost),
+        costNote: formatCostNote(costs),
         rulesText: null,
         ...levelRange,
         genderRule,
@@ -245,19 +237,19 @@ export default function AdminTeamMatchNewPage() {
               <label className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
                 총비용
                 <div className="relative mt-1">
-                  <input aria-label="총비용" type="number" min="0" step="1000" value={totalCost} onChange={(event) => setTotalCost(event.target.value)} className={inputClass + " pr-10"} />
+                  <input aria-label="총비용" placeholder="안 적으면 미정" type="number" min="0" step="1000" value={totalCost} onChange={(event) => setTotalCost(event.target.value)} className={inputClass + " pr-10"} />
                   <span className="pointer-events-none absolute right-3 top-3 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">원</span>
                 </div>
               </label>
               <label className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
                 상대팀 부담금
                 <div className="relative mt-1">
-                  <input aria-label="상대팀 부담금" type="number" min="0" step="1000" value={opponentCost} onChange={(event) => setOpponentCost(event.target.value)} className={inputClass + " pr-10"} />
+                  <input aria-label="상대팀 부담금" placeholder="안 적으면 미정" type="number" min="0" step="1000" value={opponentCost} onChange={(event) => setOpponentCost(event.target.value)} className={inputClass + " pr-10"} />
                   <span className="pointer-events-none absolute right-3 top-3 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">원</span>
                 </div>
               </label>
             </div>
-            <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">상대팀 부담금이 0원이면 무료 초청으로 안내돼요.</p>
+            <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">상대팀 부담금을 0원으로 적으면 무료 초청으로 안내돼요. 비워 두면 비용 미정이에요.</p>
             {costExceeded && <p role="alert" className="text-[length:var(--font-size-body-sm)] text-[var(--red700)]">상대팀 부담금은 총비용보다 클 수 없어요.</p>}
           </section>
 

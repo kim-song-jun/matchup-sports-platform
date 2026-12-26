@@ -28,8 +28,8 @@ describe('sanitizeWonInput', () => {
 });
 
 describe('wonFromInput', () => {
-  it('reads an empty field as 0 won', () => {
-    expect(wonFromInput('')).toBe(0);
+  it('reads an empty field as null, not 0 won', () => {
+    expect(wonFromInput('')).toBeNull();
     expect(wonFromInput('7000')).toBe(7000);
   });
 });

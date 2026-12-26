@@ -2,10 +2,12 @@ import type { CompetitionKind } from '@/components/v1-ui/competition-kind-segmen
 import { COMPETITION_STAGE_LABEL, COMPETITION_STAGES, type CompetitionStage } from '@/lib/v1-status-labels';
 import type { V1TournamentListItem, V1TournamentListPage } from '@/types/api';
 
-export const DISCOVERY_FILTER_KEYS = ['stage', 'sportId', 'genderCategory', 'dateFrom', 'dateTo', 'format', 'feeMin', 'feeMax'] as const;
+export const DISCOVERY_FILTER_KEYS = ['query', 'stage', 'sportId', 'genderCategory', 'dateFrom', 'dateTo', 'format', 'feeMin', 'feeMax'] as const;
 export const DISCOVERY_QUERY_KEYS = [...DISCOVERY_FILTER_KEYS, 'status'] as const;
 export type CompetitionDiscoveryFilters = {
   kind: CompetitionKind;
+  /** 대회·리그 이름 또는 장소 검색어(최대 50자). */
+  query?: string;
   /** 카드 오른쪽 위 상태 배지와 1:1인 상태 필터. 목록 순서는 서버가 같은 상태 그룹으로 고정한다. */
   stage?: CompetitionStage;
   sportId?: string;
@@ -30,6 +32,11 @@ function date(raw: string | null): string | undefined {
 function amount(raw: string | null): number | undefined {
   return raw !== null && /^\d+$/.test(raw) && Number(raw) <= 2147483647 ? Number(raw) : undefined;
 }
+function searchQuery(raw: string | null): string | undefined {
+  if (!raw) return undefined;
+  const cleaned = raw.replace(/\u0000/g, '').trim().slice(0, 50);
+  return cleaned || undefined;
+}
 
 /** 기존 status 링크를 상태 필터로 옮기고 알려진 입력만 서버에 전달한다. 옛 phase·registration·sort 값은 읽지 않는다. */
 export function readCompetitionDiscovery(params: URLSearchParams, kind: CompetitionKind): CompetitionDiscoveryFilters {
@@ -44,6 +51,7 @@ export function readCompetitionDiscovery(params: URLSearchParams, kind: Competit
   const stage = choice(params.get('stage'), COMPETITION_STAGES) ?? legacyStage;
   return {
     kind: effectiveKind,
+    query: searchQuery(params.get('query')),
     // 대회 초안은 공개하지 않으므로 대회 탭에는 '준비 중' 상태가 없다.
     stage: effectiveKind === 'tournament' && stage === 'preparing' ? undefined : stage,
     sportId: params.get('sportId') || undefined,

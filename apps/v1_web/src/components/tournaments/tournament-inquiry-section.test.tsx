@@ -144,6 +144,30 @@ describe('TournamentInquirySection', () => {
     );
   });
 
+  it('협찬 문의 링크는 비회원·회원 모두 로그인 없이 /contact#hosting 으로 이동한다', () => {
+    hookMocks.authMode = 'guest';
+    renderSection();
+    expect(screen.getByRole('heading', { name: '대회 · 협찬 문의' })).toBeInTheDocument();
+    const sponsorLink = screen.getByRole('link', { name: '협찬 문의' });
+    expect(sponsorLink).toHaveAttribute('href', '/contact#hosting');
+  });
+
+  it('경기 결과 화면(targetLabel="경기")에는 협찬 문의 UI를 노출하지 않는다', () => {
+    hookMocks.authMode = 'guest';
+    render(
+      <TournamentInquirySection
+        tournamentId="tournament-1"
+        tournamentTitle="알파 풋살 컵"
+        relatedType="team_match"
+        relatedId="fixture-1"
+        targetLabel="경기"
+      />,
+    );
+    expect(screen.queryByRole('heading', { name: /협찬 문의/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '협찬 문의' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '로그인 후 문의하기' })).toBeInTheDocument();
+  });
+
   it('하단에 하드코딩된 인스타그램과 이메일 문의 연락처를 제공한다', () => {
     renderSection();
 

@@ -26,7 +26,8 @@ import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error
 import { V1ApiError } from '@/lib/api-client';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
-import { readTeamMatchRuleDraft, ruleDraftForOptions, ruleDraftForEdit, ruleDraftMatches, validTeamMatchPeriods, teamMatchEditDraftKey, readTeamMatchEditDraft } from './team-match-rules-draft';
+import { readTeamMatchRuleDraft, ruleDraftForOptions, ruleDraftForEdit, ruleDraftMatches, validTeamMatchPeriods, teamMatchEditDraftKey, zeroCostTeamMatchEditDraftKey, readTeamMatchEditDraft } from './team-match-rules-draft';
+import { parseCostNote } from './team-match-cost-note';
 import { TEAM_MATCH_PERIOD_MINUTES_ERROR } from '@/lib/team-match-periods';
 import { parseTeamFoulThresholdInput, TEAM_FOUL_THRESHOLD_ERROR } from '@/lib/team-foul-counter';
 import { placeFromEditForm, type PlaceValue } from '@/lib/place';
@@ -55,7 +56,9 @@ const CREATE_STEP_ORDER: TeamMatchCreateStep[] = ['team', 'sport', 'info', 'cond
 // CREATE_STEP_ORDER(스텝 게이팅 대상)에는 없지만 이동 순서상 마지막 스텝이다.
 const FULL_STEP_ORDER: TeamMatchCreateStep[] = [...CREATE_STEP_ORDER, 'confirm'];
 
-const storageKey = 'teameet:v1:team-match-draft:v3';
+const storageKey = 'teameet:v1:team-match-draft:v4';
+// v3 는 안 적은 비용을 0 으로 저장했다.
+const zeroCostStorageKey = 'teameet:v1:team-match-draft:v3';
 const selectionKey = 'teameet:v1:team-match-selection';
 
 type TeamMatchDraft = TeamMatchCreateViewModel['draft'];
@@ -476,6 +479,7 @@ export function TeamMatchEditPageClient({ teamMatchId, rulesStep = false }: { te
     if (!edit || edit.teamMatchId !== teamMatchId) return;
     const identity = edit.teamMatchId + ':' + edit.version + ':' + edit.competitionConfigVersionId;
     if (editIdentityRef.current === identity) return;
+    migrateZeroCostEditDraft(edit);
     const stored = readExpiringDraft<unknown>(editStorageKey);
     const restored = readTeamMatchEditDraft(stored, edit);
     if (stored !== null && !restored) clearExpiringDraft(editStorageKey);
@@ -597,7 +601,7 @@ export function TeamMatchEditPageClient({ teamMatchId, rulesStep = false }: { te
         return;
       }
       const payloadDraft = editRulesChanged ? draft : { ...draft, rules: undefined };
-      const payloadResult = buildTeamMatchPayloadResult(payloadDraft, selectedTeamId, selectedSportId, regionId, editQuery.data.form.deadlineAt);
+      const payloadResult = buildTeamMatchPayloadResult(payloadDraft, selectedTeamId, selectedSportId, regionId, editQuery.data.form.deadlineAt, false, editQuery.data.form.costNote);
       if (payloadResult.missingFields || !version) {
         // #2: 실제 결측 필드만 지목 — 각 CreateField 아래 인라인 에러로 표시되고,
         // 상단 배너는 몇 개가 비어 있는지만 간단히 안내한다(중복 문구 방지).
@@ -781,6 +785,7 @@ function usePersistedDraft() {
   useEffect(() => {
     // 하루가 지난 드래프트는 readExpiringDraft가 알아서 버린다 — 예전에는 만료가 없어
     // 며칠 전 작성하다 만 내용이 새 팀매치 작성 화면에 그대로 되살아났다.
+    migrateZeroCostDraft();
     const stored = readExpiringDraft<StoredTeamMatchDraft>(storageKey);
     if (stored === null) return;
     // 저장소의 JSON은 타입 선언과 무관하다. 누락된 예전 필드는 기본값으로 두되,
@@ -807,6 +812,26 @@ function usePersistedDraft() {
   };
 
   return [draft, setPersistedDraft] as const;
+}
+
+function migrateZeroCostDraft() {
+  const stored = readExpiringDraft<StoredTeamMatchDraft>(zeroCostStorageKey);
+  if (stored === null) return;
+  const unset = stored.cost === 0 && stored.opponentCost === 0;
+  writeExpiringDraft(storageKey, unset ? { ...stored, cost: null, opponentCost: null } : stored);
+  clearExpiringDraft(zeroCostStorageKey);
+}
+
+// 옛 0 이 직접 적은 값인지 알 수 없어 비용만 저장된 매치의 값으로 되돌린다.
+function migrateZeroCostEditDraft(edit: V1TeamMatchEdit) {
+  const legacyKey = zeroCostTeamMatchEditDraftKey(edit.teamMatchId);
+  const stored = readExpiringDraft<{ draft?: Partial<TeamMatchDraft> }>(legacyKey);
+  if (stored === null) return;
+  writeExpiringDraft(teamMatchEditDraftKey(edit.teamMatchId), {
+    ...stored,
+    draft: { ...stored.draft, ...parseCostNote(edit.form.costNote) },
+  });
+  clearExpiringDraft(legacyKey);
 }
 
 function buildDefaultDraft(): TeamMatchDraft {
@@ -884,16 +909,6 @@ export function draftFromTeamMatchEdit(edit: V1TeamMatchEdit): TeamMatchDraft {
 // 이관됐다(위저드 스텝 게이팅 리팩터, PR #293) — matchFormat/matchStyle/uniformColor 구조화
 // 컬럼 기록은 그 함수에 포팅돼 있다. normalizeGenderRule도 같은 파일에서 import해 쓴다
 // (defaultGenderRule은 이제 이 파일이 아니라 team-matches.validation.ts가 소유).
-function parseCostNote(costNote?: string | null) {
-  const amounts = costNote?.match(/\d[\d,]*/g)?.map((value) => Number(value.replace(/,/g, ''))) ?? [];
-  const fallback = buildDefaultDraft();
-
-  return {
-    cost: amounts[0] ?? fallback.cost,
-    opponentCost: amounts[1] ?? fallback.opponentCost,
-  };
-}
-
 // 레거시 폴백 전용: 백필 CLI 실행 전, 구조화 컬럼이 비어 있는 미마이그레이션 row의 rulesText를
 // create-client의 예전 [grade, format, style, uniform].filter(Boolean).join(' · ') 관례대로
 // 되짚는다.

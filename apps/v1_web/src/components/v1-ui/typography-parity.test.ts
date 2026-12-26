@@ -26,22 +26,22 @@ describe('tm-text-body-lg line-height 정합', () => {
     expect(stripComments(rule as string)).toMatch(/line-height:\s*28px/);
   });
 
-  it('대회 카드 제목이 인라인 lineHeight 로 토큰을 덮지 않는다', () => {
+  it('대회 카드 제목은 전용 15px 규칙을 쓰고 인라인 lineHeight 로 덮지 않는다', () => {
     const src = stripComments(read('src/components/v1-ui/competition-card.tsx'));
 
     // 제목 요소 블록만 본다. 같은 파일의 배지(`tm-text-caption`)는 `lineHeight: 1` 을
     // 정당하게 쓰므로 파일 전체를 훑으면 그것까지 잡힌다.
-    const at = src.indexOf('className="tm-competition-card-title tm-text-body-lg"');
+    const at = src.indexOf('className="tm-competition-card-title"');
     expect(at).toBeGreaterThan(-1);
     const titleBlock = src.slice(at, src.indexOf('>', src.indexOf('}}', at)) + 1);
 
     expect(titleBlock).not.toMatch(/lineHeight/);
     // 있어야 할 것은 그대로 남아 있는지 — 지우다 같이 지우지 않았는지 확인한다.
     expect(titleBlock).toMatch(/wordBreak:\s*'keep-all'/);
-    // 배치를 맡은 클래스도 줄 높이를 덮으면 안 된다.
     const layoutRules = [...stripComments(read('src/app/globals.css')).matchAll(/\.tm-competition-card-title\s*\{([^}]*)\}/g)];
     expect(layoutRules.length).toBeGreaterThan(0);
-    for (const [, body] of layoutRules) expect(body).not.toMatch(/line-height/);
+    expect(layoutRules[0][1]).toMatch(/font-size:\s*15px/);
+    expect(layoutRules[0][1]).toMatch(/line-height:\s*22px/);
   });
 
   it('프로모 섹션 제목이 line-height 를 명시한다 — normal 상속을 막는다', () => {

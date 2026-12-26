@@ -75,7 +75,7 @@ function TeamMatchScheduleRow({
                 {conditions.map((condition, index) => (
                   <Fragment key={index}>
                     {index > 0 ? ' ' : null}
-                    <span className="whitespace-nowrap">{index > 0 ? `· ${condition}` : condition}</span>
+                    <span className="inline-block max-w-full">{index > 0 ? `· ${condition}` : condition}</span>
                   </Fragment>
                 ))}
               </span>

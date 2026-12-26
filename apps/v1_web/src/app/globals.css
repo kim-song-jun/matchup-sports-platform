@@ -3864,6 +3864,7 @@ label.tm-btn:focus-within {
 /* 팀매치 일정표 — 날짜 머리줄 아래에 시작 시각을 앞 열로 둔 행. 개인 매치 행(.tm-match-row)과는 별개다. */
 .tm-team-match-schedule {
   margin-top: 4px;
+  padding-bottom: calc(88px + var(--v1-shell-safe-bottom));
 }
 
 .tm-team-match-schedule-head {

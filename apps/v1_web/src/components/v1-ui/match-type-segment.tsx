@@ -5,6 +5,8 @@ type MatchType = 'personal' | 'team';
 
 interface MatchTypeSegmentProps {
   active: MatchType;
+  teamCount?: number;
+  personalCount?: number;
 }
 
 /**
@@ -22,12 +24,12 @@ interface MatchTypeSegmentProps {
  * 넘겨 트랙에 붙인다 — 값은 옮기기 전과 동일(globals.css). 터치 타깃 44px 는 `size` 를
  * 생략한 기본값(`'md'`)이 보장한다.
  */
-export function MatchTypeSegment({ active }: MatchTypeSegmentProps) {
+export function MatchTypeSegment({ active, teamCount, personalCount }: MatchTypeSegmentProps) {
   return (
     <SegmentedTabs
       items={[
-        { id: 'team', label: '팀', href: '/team-matches', tracking: gaClick('match_type_segment', { option: 'team' }) },
-        { id: 'personal', label: '개인', href: '/matches', tracking: gaClick('match_type_segment', { option: 'personal' }) },
+        { id: 'team', label: teamCount !== undefined ? `팀 ${teamCount}` : '팀', href: '/team-matches', tracking: gaClick('match_type_segment', { option: 'team' }) },
+        { id: 'personal', label: personalCount !== undefined ? `개인 ${personalCount}` : '개인', href: '/matches', tracking: gaClick('match_type_segment', { option: 'personal' }) },
       ]}
       activeId={active}
       ariaLabel="매치 유형"

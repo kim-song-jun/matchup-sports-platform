@@ -470,6 +470,12 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
             {/* 참가비는 자유 입력(costNote) — 호스트가 안 적었으면 행 자체를 감춘다(비용을
                 0원으로 단정하지 않는다, team-matches의 '비용 미정' 관례와 같은 이유). */}
             {match.costNote ? <InfoRow label="참가비" value={match.costNote} /> : null}
+            {match.description?.trim() ? (
+              <Card pad={16} style={{ marginTop: 12 }}>
+                <div className="tm-text-body-lg">매치 소개</div>
+                <p className="tm-text-body" style={{ marginTop: 8, color: 'var(--text-body)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{match.description}</p>
+              </Card>
+            ) : null}
             {lifecycleCard}
             {endedNoticeCard}
             {mode === 'pending' && !isPostStartLifecycle ? (
@@ -563,6 +569,12 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
           {/* 위 상세와 같은 이유 — 공유 InfoRow 는 빈 값을 그대로 그린다. */}
           <InfoRow label="성별 조건" value={match.gender} />
           {match.costNote ? <InfoRow label="참가비" value={match.costNote} /> : null}
+          {match.description?.trim() ? (
+            <Card pad={16} style={{ marginTop: 12 }}>
+              <div className="tm-text-body-lg">매치 소개</div>
+              <p className="tm-text-body" style={{ marginTop: 8, color: 'var(--text-body)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{match.description}</p>
+            </Card>
+          ) : null}
           {lifecycleCard}
           {endedNoticeCard}
           {mode === 'pending' && !isPostStartLifecycle ? (

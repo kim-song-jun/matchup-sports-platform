@@ -30,7 +30,8 @@ export class TeamMatchesQueryDto {
   sportId?: string;
 
   @IsOptional()
-  @IsUUID()
+  @IsString()
+  @MaxLength(100)
   regionId?: string;
 
   /** Filter to a single host team's matches (used by the team detail "이 팀의 열린 매치" section). */

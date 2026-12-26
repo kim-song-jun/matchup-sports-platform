@@ -77,6 +77,18 @@ function SearchScreen({ state, initialQuery }: { state: SearchState; initialQuer
   const router = useRouter();
   const [query, setQuery] = useState(initialQuery);
   const [submittedQuery, setSubmittedQuery] = useState(initialQuery);
+  const [expanded, setExpanded] = useState<ExpandedGroups>(COLLAPSED);
+  // 화면 안 제출은 상태가 먼저 바뀌어 뒤따르는 주소와 같다. 다르면 바깥에서 바뀐 것이라 주소를 따른다.
+  // 연달아 제출해도 대체된 이동은 라우터가 버려서 앞 검색어 주소가 뒤늦게 오지 않는다.
+  const [urlQuery, setUrlQuery] = useState(initialQuery);
+  if (urlQuery !== initialQuery) {
+    setUrlQuery(initialQuery);
+    if (initialQuery !== submittedQuery) {
+      setQuery(initialQuery);
+      setSubmittedQuery(initialQuery);
+      setExpanded(COLLAPSED);
+    }
+  }
   const shouldSearch = state === 'results' && submittedQuery.trim().length > 0;
   const filters = useMemo(() => ({ query: submittedQuery.trim(), limit: FETCH_LIMIT_PER_GROUP, sort: 'recommended' }), [submittedQuery]);
   // 팀·리그 목록 API 는 recommended 정렬을 모른다(팀은 최근 등록순, 리그는 진행 중 → 시작 전 → 종료 순).
@@ -105,7 +117,6 @@ function SearchScreen({ state, initialQuery }: { state: SearchState; initialQuer
   const shownGroups = groups.filter((group) => group.status !== 'ready' || group.items.length > 0);
   // 새 검색을 시작하는 모든 길(제출·최근 검색어·지우기)이 펼침을 접는다 — 나중에 같은 검색어로 돌아와도 3개씩 접힌 채여야 한다.
   // 「더 보기」 버튼은 눌리면 사라지므로 포커스는 새로 나타난 첫 결과로 옮긴다.
-  const [expanded, setExpanded] = useState<ExpandedGroups>(COLLAPSED);
   const { sections: expandedSections, focusHref } = expanded;
   const headingIdPrefix = useId();
   let nextPosition = 1;
@@ -139,9 +150,10 @@ function SearchScreen({ state, initialQuery }: { state: SearchState; initialQuer
   // 값 목록은 docs/superpowers/specs/2026-07-18-logging-ga-analytics-design.md 의 domain 과 같아야 한다.
   const respondingDomains = groups.filter((group) => group.items.length > 0).map((group) => group.section).join(',');
   useEffect(() => {
-    if (!shouldSearch || loading || errored) return;
     const trimmedQuery = submittedQuery.trim();
-    if (!trimmedQuery || trackedSearchRef.current === trimmedQuery) return;
+    // 검색어를 비운 뒤 같은 말로 돌아오면 새 검색으로 센다.
+    if (!trimmedQuery) trackedSearchRef.current = null;
+    if (!shouldSearch || loading || errored || trackedSearchRef.current === trimmedQuery) return;
     trackedSearchRef.current = trimmedQuery;
     const source: SearchSource = pendingSearch?.query === trimmedQuery && Date.now() - pendingSearch.at < PENDING_SEARCH_TTL_MS
       ? pendingSearch.source

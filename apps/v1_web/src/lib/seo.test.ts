@@ -257,6 +257,20 @@ describe('buildTournamentDescription', () => {
     });
   });
 
+  it('장소 옆에 시·군·구를, 종목 앞에 여성·혼성 부문을 적는다', () => {
+    const description = buildTournamentDescription({ ...open, title: '가을컵', venueAddress: '경기 수원시 영통구 광교산로 1', genderCategory: 'mixed' });
+    expect(description).toContain('경기대 케이풋살파크(경기 수원시 영통구) · 혼성 풋살 조별리그 + 토너먼트');
+  });
+
+  it('남성부, 이름에 있는 부문, 형식을 모르는 주소는 덧붙이지 않는다', () => {
+    for (const input of [
+      { title: '가을컵', genderCategory: 'male' as const },
+      { title: '가을컵(여성부)', genderCategory: 'female' as const },
+    ]) {
+      expect(buildTournamentDescription({ ...open, ...input, venueAddress: '광교산로 1' })).toContain('경기대 케이풋살파크 · 풋살 조별리그');
+    }
+  });
+
   it('정규 리그는 형식 값이 기본값이어도 리그로 적는다', () => {
     expect(buildTournamentDescription({ ...open, kind: 'regular_league' })).toContain('풋살 리그 방식');
   });
@@ -410,7 +424,33 @@ describe('buildTournamentTitle', () => {
     ['수영', 'regular_tournament', '시민 수영대회', '시민 수영대회 · 수영 대회'],
     ['축구', 'regular_league', '서울 축구 리그', '서울 축구 리그'],
   ] as const)('실제 %s 종목과 %s 유형을 보존한다', (sport, kind, title, expected) => {
-    expect(buildTournamentTitle({ title, sport: { name: sport } as never, kind })).toBe(expected);
+    expect(buildTournamentTitle({ title, sport: { name: sport } as never, kind, genderCategory: null })).toBe(expected);
+  });
+
+  it.each([
+    ['The QUEENS CUP(퀸즈컵)', '서울 양천구 안양천로 711', 'female', 'The QUEENS CUP(퀸즈컵) · 서울 양천구 여성 풋살 대회'],
+    ['제2회 7080 고트스포츠 여성풋살대회', '경기 화성시 효행구 봉담읍 최루백로 72', 'female', '제2회 7080 고트스포츠 여성풋살대회 · 화성'],
+    ['제3회 팀밋풋살컵(여성부)', '경기 수원시 영통구 광교산로 154-42', 'female', '제3회 팀밋풋살컵(여성부) · 수원 풋살 대회'],
+    ['2027 V-MATE FUTSAL in 구미(남성부)', '경북 구미시 인동가산로 337-22', 'male', '2027 V-MATE FUTSAL in 구미(남성부) · 풋살 대회'],
+    ['팀밋 풋살컵(혼성)', null, 'mixed', '팀밋 풋살컵(혼성) · 풋살 대회'],
+    ['가을컵', '서울특별시 노원구 공릉로 1', 'mixed', '가을컵 · 서울 노원구 혼성 풋살 대회'],
+    ['서울 노원 가을컵', '서울 노원구 공릉로 1', null, '서울 노원 가을컵 · 풋살 대회'],
+    ['서울 중앙컵', '서울 중구 을지로 1', null, '서울 중앙컵 · 서울 중구 풋살 대회'],
+    ['여자 친선전', '인천광역시 강화군 강화읍 1', 'female', '여자 친선전 · 인천 강화군 풋살 대회'],
+    ['가을컵', '강원특별자치도 강릉시 죽헌길 7', 'male', '가을컵 · 강릉 풋살 대회'],
+    ['가을컵', '경기 광주시 초월읍 1', null, '가을컵 · 경기 광주 풋살 대회'],
+    ['가을컵', '경상남도 고성군 고성읍 1', null, '가을컵 · 경남 고성 풋살 대회'],
+    ['가을컵', '세종특별자치시 한누리대로 1', null, '가을컵 · 세종 풋살 대회'],
+    ['가을컵', '광교산로 154-42', null, '가을컵 · 풋살 대회'],
+    ['가을컵', '경기 광교산로 154-42', null, '가을컵 · 풋살 대회'],
+    ['가을컵', '서울 테헤란로 1', null, '가을컵 · 풋살 대회'],
+  ] as const)('%s (%s) 는 이름에 없는 지역·부문만 붙인다', (title, venueAddress, genderCategory, expected) => {
+    expect(buildTournamentTitle({ title, sport: { name: '풋살' } as never, kind: 'regular_tournament', venueAddress, genderCategory })).toBe(expected);
+  });
+
+  it('이름이 지역·부문·종목 유형을 모두 말하면 그대로 쓴다', () => {
+    const title = '[26/27 WINTER 수원 TWL] 화요일 여성부 풋살리그';
+    expect(buildTournamentTitle({ title, sport: { name: '풋살' } as never, kind: 'regular_league', venueAddress: '경기 수원시 영통구 광교산로 1', genderCategory: 'female' })).toBe(title);
   });
 });
 

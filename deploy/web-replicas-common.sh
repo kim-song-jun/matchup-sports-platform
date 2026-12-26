@@ -259,13 +259,18 @@ nginx_apply_action() {
 # 마운트·포트)가 바뀌었다고 볼 때와 위 recreate 경우에만 다시 만들고, 그 밖에는 nginx -t 로 확인한 뒤 reload 한다.
 apply_nginx_config() {
   local deploy_dir="$1"
-  local before after status=missing seen=false action
+  local before after leftover status=missing seen=false action
 
   if ! nginx_live_layout "${deploy_dir}"; then
-    # 이 소스의 설정은 v1_api 를 가리켜, 임시가 남아 있으면 새 nginx 가 그 주소까지 읽는다.
-    remove_api_handoff_container || return 1
     "${compose[@]}" up -d --force-recreate --no-deps nginx || return 1
     "${compose[@]}" exec -T nginx nginx -t || return 1
+    leftover="$("${WEB_DOCKER[@]}" ps -aq --filter "name=^${API_HANDOFF_CONTAINER}\$")" || return 1
+    if [[ -n "${leftover}" ]]; then
+      # 이 소스의 설정은 v1_api 를 가리켜 새 nginx 가 임시의 주소도 읽었다. 지운 뒤 다시 읽혀 그 주소를 뺀다.
+      remove_api_handoff_container ||
+        echo "[${0##*/}] WARNING: 임시 API ${API_HANDOFF_CONTAINER} 를 치우지 못했습니다 — 다음 배포가 다시 치웁니다" >&2
+      reload_nginx_upstreams
+    fi
     return 0
   fi
   before="$("${compose[@]}" ps -q nginx)" || return 1

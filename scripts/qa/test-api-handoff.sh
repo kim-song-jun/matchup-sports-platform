@@ -257,6 +257,18 @@ nginx → teameet_v1_api
 docker stop teameet_v1_api_next
 docker rm teameet_v1_api_next'
 
+echo '[api-handoff] nginx-live 를 쓰지 않는 옛 릴리스로 되돌릴 때도 nginx 를 바꾼 뒤에 임시를 지운다'
+mkdir -p "${WORK}/old-release/deploy"
+reset_state; : > "${WORK}/handoff"
+apply_nginx_config "${WORK}/old-release/deploy" >/dev/null
+expect_log '임시를 보고 있을지 모르는 옛 nginx 가 물러난 뒤 지우고, 지운 주소를 빼도록 다시 읽힌다' 'compose up -d --force-recreate --no-deps nginx
+docker stop teameet_v1_api_next
+docker rm teameet_v1_api_next
+nginx reload (v1_api)'
+reset_state
+apply_nginx_config "${WORK}/old-release/deploy" >/dev/null
+expect_log '임시가 없으면 nginx 만 다시 만든다' 'compose up -d --force-recreate --no-deps nginx'
+
 echo '[api-handoff] 배포·롤백 스크립트의 기본값'
 defaults="$(grep -hE '^configure_api_handoff ' "${ROOT_DIR}"/deploy/{deploy-prod,rollback-prod,deploy-alpha,rollback-alpha}.sh | awk '{ print $3 }' | tr '\n' ' ')"
 [[ "${defaults}" == '0 0 1 1 ' ]] && pass '운영은 꺼짐, alpha 는 켜짐' || fail "기본값이 다르다: ${defaults}"

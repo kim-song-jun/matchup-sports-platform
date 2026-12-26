@@ -122,7 +122,7 @@ activate_prod_release_source "${previous_sha}"
 write_release_metadata "${PREVIOUS_MANIFEST}"
 sync_prod_nginx_config seed
 
-up_app_containers
+restore_app_containers
 apply_prod_nginx_config
 wait_for_prod_health_contract
 assert_running_release_digests

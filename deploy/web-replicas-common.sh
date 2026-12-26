@@ -447,7 +447,7 @@ replace_api_behind_handoff() {
 # API 를 바꾼다. 추가 인자(--force-recreate 등)는 compose up 에 그대로 넘긴다. API 는 실시간 소켓 방과 콘솔 점유를 프로세스
 # 메모리에 두어 상시 두 개로 돌릴 수 없으므로, 임시와 겹치는 동안에도 nginx 는 한쪽에만 보낸다.
 # 임시로 넘기는 것은 끊김을 없애는 최적화일 뿐이라, 못 넘기면 제자리에서 바꿔 배포·복구가 웹까지 가게 한다. 배포를 멈추는 것은
-# 새 이미지가 첫 임시나 정식에서 healthy 가 되지 않을 때뿐이고(지금 API 를 지킨다), 복구에서는 첫 임시가 실패해도 멈추지 않는다.
+# 새 이미지가 첫 임시나 정식에서 healthy 가 되지 않을 때뿐이고(지금 API 를 지킨다), 복구·롤백에서는 첫 임시가 실패해도 멈추지 않는다.
 replace_api_container() {
   local reason moved=0
 
@@ -529,7 +529,7 @@ up_app_containers() {
   roll_web_services "$@"
 }
 
-# 실패한 배포를 되돌릴 때 up_app_containers 대신 쓴다. 임시 API 를 띄우지 못해도 멈추지 않고 되돌린다.
+# 실패한 배포의 복구와 롤백 스크립트가 up_app_containers 대신 쓴다. 임시 API 를 띄우지 못해도 멈추지 않고 되돌린다.
 restore_app_containers() {
   local API_HANDOFF_RESTORING=1
 

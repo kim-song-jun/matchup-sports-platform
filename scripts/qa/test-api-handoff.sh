@@ -173,6 +173,13 @@ if restore_app_containers >/dev/null 2>&1 && ! handoff_exists && grep -qx 'compo
   pass '복구에서는 임시가 뜨지 않아도 제자리에서 끝까지 되돌린다'
 else fail '임시가 뜨지 않아 복구가 멈췄다'; cat "${LOG}"; fi
 
+for script in rollback-prod rollback-alpha; do
+  reset_state; FAKE_UNHEALTHY='teameet_v1_api_next'
+  if eval "$(grep -E '^[a-z_]+_app_containers' "${ROOT_DIR}/deploy/${script}.sh")" >/dev/null 2>&1 && grep -qx 'compose up -d .*--no-deps v1_web_b' "${LOG}"; then
+    pass "${script}.sh: 임시가 뜨지 않아도 제자리에서 끝까지 되돌린다"
+  else fail "${script}.sh: 임시가 뜨지 않아 롤백이 멈췄다"; cat "${LOG}"; fi
+done
+
 echo '[api-handoff] 첫 임시로 확인된 이미지면, 이름을 붙인 둘째 임시가 실패해도 제자리에서 바꾸고 배포를 계속한다'
 for kind in run unhealthy; do
   reset_state; FAKE_NAMED_HANDOFF="${kind}"

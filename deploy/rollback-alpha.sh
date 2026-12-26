@@ -107,7 +107,7 @@ activate_alpha_release_source "${previous_source_key}"
 write_release_metadata "${PREVIOUS_MANIFEST}"
 sync_alpha_nginx_config seed
 
-up_app_containers --force-recreate
+restore_app_containers --force-recreate
 apply_alpha_nginx_config
 wait_for_alpha_health_contract
 assert_running_release_digests

@@ -105,6 +105,7 @@ GA4 명명 규칙(snake_case) 준수. 카테고리별 이벤트 카탈로그:
 - `review_submit { targetType }`
 - `notification_click { type }`
 - `push_subscribe_complete {}`
+- Android 앱 알림 안내 창: `push_prompt_view` · `push_prompt_accept` · `push_prompt_defer` · `push_prompt_open_settings` `{ attempt, permission }`, `push_prompt_result { attempt, permission, outcome }` (`attempt` 몇 번째로 물었는지, `permission` default|granted|denied, `outcome` enabled|denied|failed)
 
 #### 버튼 클릭 (2026-12-20 사용자 결정: B안 · 이름=C · 값=b)
 

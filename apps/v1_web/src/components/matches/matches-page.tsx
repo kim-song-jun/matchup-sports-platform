@@ -121,7 +121,7 @@ export function MatchListPageView({ model }: { model: MatchListViewModel }) {
         </Link>
       </div>
       <MatchSearchBar query={model.query} filterCount={model.filterCount} search={model.search} filterHref={model.filterHref} />
-      <MatchTypeSegment active="personal" />
+      <MatchTypeSegment active="personal" personalCount={!model.isLoading ? model.summary.count : undefined} />
       {/* 결과가 0건일 때만 tm-list-empty — 카드가 있는 평소 레이아웃은 건드리지 않는다. */}
       <div className={`tm-match-list${!model.isLoading && model.matches.length === 0 ? ' tm-list-empty' : ''}`}>
         <SportSelector sports={model.sports} />

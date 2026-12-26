@@ -395,3 +395,18 @@ describe('팀 파울 기준(친선 매치) — 선택값, 입력했다면 1~20 �
     expect(payloadOf(ctx).payload).toBeUndefined();
   });
 });
+
+describe('buildTeamMatchPayloadResult — 안 적은 비용과 0원', () => {
+  it.each([
+    [null, null, null],
+    [0, 0, '무료초청'],
+    [50000, null, '총 50,000원'],
+    [null, 20000, '상대팀 20,000원'],
+    [0, null, '총 0원'],
+    [50000, 0, '총 50,000원 · 상대팀 0원'],
+  ])('총비용 %s · 상대팀 %s → %s', (cost, opponentCost, costNote) => {
+    const ctx = baseCtx({ draft: { ...baseCtx().draft, cost, opponentCost } });
+    const result = buildTeamMatchPayloadResult(ctx.draft, ctx.hostTeamId, ctx.sportId, ctx.regionId);
+    expect(result.payload?.costNote).toBe(costNote);
+  });
+});

@@ -9,7 +9,7 @@ import type { TeamMatchRulesHostFixture } from '@/test/msw/team-match-rules.fixt
 import type { V1TeamMatchEdit, V1TeamMatchPeriod, V1TeamMatchPeriodInput } from '@/types/api';
 import { getTeamMatchCreateViewModel } from './team-matches.view-model';
 
-export const rulesDraftKey = 'teameet:v1:team-match-draft:v3';
+export const rulesDraftKey = 'teameet:v1:team-match-draft:v4';
 export const rulesHostId = 'mdqa141-host';
 export const rulesMatchId = 'mdqa141-match';
 const api = '*/api/v1';

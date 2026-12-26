@@ -206,3 +206,15 @@ describe('CreateField optional description contract used by applicant cost', () 
     expect(childButton).toHaveFocus();
   });
 });
+
+describe('costNote 읽기 — 라벨이 붙은 금액만 읽는다', () => {
+  it.each([
+    ['상대팀 20,000원', null, 20000],
+    ['총 50,000원', 50000, null],
+    ['구장비 N분의 1', null, null],
+    ['현장 정산', null, null],
+  ])('%s', (costNote, cost, opponentCost) => {
+    const model = getTeamMatchDetailViewModel();
+    expect(toTeamMatch(apiMatch(costNote), model.match)).toMatchObject({ cost, opponentCost });
+  });
+});

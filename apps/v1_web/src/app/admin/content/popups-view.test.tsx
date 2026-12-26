@@ -194,6 +194,29 @@ describe('AdminPopupsPage', () => {
     );
   });
 
+  it('drops retired target screens when editing, and asks for a new one when none is left', async () => {
+    const saved = popup.targetScreens;
+    popup.targetScreens = ['lessons', 'venues'] as unknown as V1AdminPopupRow['targetScreens'];
+    try {
+      const user = userEvent.setup();
+      render(<AdminPopupsPage />);
+      await user.click(screen.getAllByRole('button', { name: '서비스 점검 안내 상세 보기' })[0]);
+      await user.click(within(screen.getByLabelText('팝업 상세 조회')).getByRole('button', { name: '수정하기' }));
+
+      await user.click(screen.getByRole('button', { name: '수정 저장' }));
+      expect(updateMutate).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole('checkbox', { name: /홈/ }));
+      await user.click(screen.getByRole('button', { name: '수정 저장' }));
+      expect(updateMutate).toHaveBeenCalledWith(
+        expect.objectContaining({ body: expect.objectContaining({ targetScreens: ['home'] }) }),
+        expect.any(Object),
+      );
+    } finally {
+      popup.targetScreens = saved;
+    }
+  });
+
   it('requires at least one target screen', async () => {
     const user = userEvent.setup();
     render(<AdminPopupsPage />);

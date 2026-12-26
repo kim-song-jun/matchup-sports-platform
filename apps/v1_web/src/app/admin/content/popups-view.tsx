@@ -200,7 +200,8 @@ function AdminPopupsPageContent() {
     setTitle(row.title);
     setContent(resolveRichContent(row.content, row.body));
     setStatus(row.status);
-    setTargetScreens(row.targetScreens);
+    // 없어진 노출 위치가 저장돼 있으면 해제할 칸이 없고, 그대로 보내면 서버가 400 을 낸다.
+    setTargetScreens(row.targetScreens.filter((screen) => POPUP_TARGET_OPTIONS.some((option) => option.value === screen)));
     setTargetPath(row.targetPaths?.[0] ?? '');
     setLinkUrl(row.linkUrl ?? '');
     setLinkLabel(row.linkLabel ?? '');

@@ -85,24 +85,26 @@ describe('마이 첫 화면', () => {
     expect(screen.queryByRole('button', { name: '로그아웃' })).not.toBeInTheDocument();
   });
 
-  it('처리할 것이 없으면 「알림」을 그리지 않는다', () => {
+  it('처리할 것이 없으면 「할 일」을 그리지 않는다', () => {
     render(<MyHomePageClient />);
 
-    expect(screen.queryByRole('heading', { name: /알림/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /할 일/ })).not.toBeInTheDocument();
   });
 
   it('넓은 화면에서는 처리할 것이 없어도 그 자리에 없다고 알린다', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(min-width: 1024px)', addEventListener: () => {}, removeEventListener: () => {},
     }));
+    try {
+      render(<MyHomePageClient />);
 
-    render(<MyHomePageClient />);
-
-    expect(screen.getByText('알림이 없어요')).toBeInTheDocument();
-    vi.unstubAllGlobals();
+      expect(screen.getByText('할 일이 없어요')).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
-  it('「알림」은 급한 순으로 3개만 보이고, 더보기로 나머지를 펼친다', () => {
+  it('「할 일」은 급한 순으로 3개만 보이고, 더보기로 나머지를 펼친다', () => {
     apiMocks.useV1AuthMe.mockReturnValue({ data: { verification: { phoneVerified: false } } });
     apiMocks.useV1ReceivedInvitations.mockReturnValue({ data: { items: [{ invitationId: 'i1', team: { name: '서초 유나이티드' } }] } });
     // 6일 전에 끝난 경기의 후기는 내일 마감이라, 3일 뒤 일정 응답보다 급하다.
@@ -130,7 +132,7 @@ describe('마이 첫 화면', () => {
     expect(Date.parse(todoFilters.to) - Date.now()).toBeLessThanOrEqual(14 * 86_400_000);
     expect(Date.parse(todoFilters.to) - Date.now()).toBeGreaterThan(13 * 86_400_000);
 
-    const heading = screen.getByRole('heading', { name: /알림/ });
+    const heading = screen.getByRole('heading', { name: /할 일/ });
     expect(heading).toHaveTextContent('4');
     const rows = () => Array.from(heading.closest('section')!.querySelectorAll('li')).map((li) => li.textContent);
     expect(rows()).toEqual([
@@ -201,7 +203,7 @@ describe('마이 첫 화면 — 자리 지키기', () => {
     apiMocks.useV1Reviews.mockReturnValue({ data: undefined, isPending: true });
     apiMocks.useV1MySchedule.mockClear();
     const { update } = clientRender();
-    const sectionHeadings = /이번 주 일정|알림/;
+    const sectionHeadings = /이번 주 일정|할 일/;
 
     expect(screen.queryByRole('heading', { name: sectionHeadings })).not.toBeInTheDocument();
     expect(screen.getByText('내 일정을 불러오는 중이에요.')).toBeInTheDocument();
@@ -215,7 +217,7 @@ describe('마이 첫 화면 — 자리 지키기', () => {
     apiMocks.useV1Reviews.mockReturnValue({ data: { items: [{ remainingCount: 1, completedAt: new Date().toISOString() }] }, isPending: false });
     update();
 
-    const todo = screen.getByRole('heading', { name: /알림/ }).closest('section')!;
+    const todo = screen.getByRole('heading', { name: /할 일/ }).closest('section')!;
     const week = screen.getByRole('heading', { name: '이번 주 일정' }).closest('section')!;
     expect(todo.compareDocumentPosition(week) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByText('내 일정을 불러오는 중이에요.')).not.toBeInTheDocument();

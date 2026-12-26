@@ -1129,7 +1129,7 @@ describe('리그전 배지', () => {
     const first = renderPage(<TeamMatchListPageView model={withGender} />);
     expect(first.container.querySelector('.tm-team-match-row-cond')!.textContent).toContain('풋살 · 성별 무관');
     // 줄이 바뀔 때 구분점이 줄 끝에 남지 않게 점과 다음 조건은 한 덩어리다.
-    expect([...first.container.querySelectorAll('.tm-team-match-row-cond .whitespace-nowrap')].map((chunk) => chunk.textContent)).toContain('· 성별 무관');
+    expect([...first.container.querySelectorAll('.tm-team-match-row-cond .inline-block')].map((chunk) => chunk.textContent)).toContain('· 성별 무관');
     first.unmount();
 
     const withoutGender = getTeamMatchListViewModel();

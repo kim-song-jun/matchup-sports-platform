@@ -922,8 +922,15 @@ describe('operation audit lists', () => {
     );
     const stored = tx.$executeRaw.mock.calls[0].find((value: unknown) => String(value).endsWith('claim-1'));
 
-    const result = await setup({ ...row, reason: stored as string }).operationAudits(actorAuthUser, {});
+    const repaired = { ...row, action: 'GAME_PROJECTION_REPAIRED', reason: stored as string };
+    const result = await setup(repaired).operationAudits(actorAuthUser, {});
 
     expect(result.items[0].reason).toBe('자동 처리');
+  });
+
+  it('keeps a reason a person typed even when it starts like the repair code', async () => {
+    const result = await setup({ ...row, reason: 'outbox: 재처리 요청' }).operationAudits(actorAuthUser, {});
+
+    expect(result.items[0].reason).toBe('outbox: 재처리 요청');
   });
 });

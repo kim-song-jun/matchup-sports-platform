@@ -944,7 +944,10 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       actionType: row.action,
       targetType: row.resourceType.toLowerCase(),
       targetId: row.resourceId,
-      reason: row.reason?.startsWith(OUTBOX_AUDIT_REASON_PREFIX) ? '자동 처리' : row.reason,
+      reason:
+        row.action === 'GAME_PROJECTION_REPAIRED' && row.reason?.startsWith(OUTBOX_AUDIT_REASON_PREFIX)
+          ? '자동 처리'
+          : row.reason,
       gameName: row.teamMatch?.title ?? null,
       beforeState: row.before,
       afterState: row.after,

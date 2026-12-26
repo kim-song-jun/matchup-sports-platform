@@ -536,9 +536,9 @@ export function AuditLogView() {
           ) : tab.key === 'operation' ? (
             activeTab === 'operation' && <ActionLogPanel targetType={targetType} operationAudits />
           ) : tab.key === 'action' ? (
-            <ActionLogPanel targetType={targetType} />
+            activeTab === 'action' && <ActionLogPanel targetType={targetType} />
           ) : (
-            <StatusLogPanel targetType={targetType} />
+            activeTab === 'status' && <StatusLogPanel targetType={targetType} />
           )}
         </div>
       ))}

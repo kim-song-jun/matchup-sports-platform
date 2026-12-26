@@ -922,7 +922,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     await this.getActiveAdmin(user.id);
     const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
     const where = {
-      ...(query.targetType ? { resourceType: query.targetType.toUpperCase() } : {}),
+      ...(query.targetType ? { resourceType: { equals: query.targetType, mode: 'insensitive' as const } } : {}),
       ...(query.targetId ? { resourceId: query.targetId } : {}),
       ...(query.actorUserId ? { actorUserId: query.actorUserId } : {}),
     };

@@ -440,7 +440,7 @@ describe('KakaoCallbackClient 이미 로그인된 화면에 늦게 도착한 답
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/home'));
     expect(api.v1Post).not.toHaveBeenCalled();
-    expect(analytics.trackEvent).toHaveBeenCalledWith('login_failed', { method: 'kakao', reason: 'already_signed_in' });
+    expect(analytics.trackEvent).not.toHaveBeenCalledWith('login_failed', expect.anything());
     expect(window.localStorage.getItem('teameet.v1.userId')).toBe('someone-else');
   });
 
@@ -452,7 +452,7 @@ describe('KakaoCallbackClient 이미 로그인된 화면에 늦게 도착한 답
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/home'));
     expect(screen.queryByText('로그인을 완료하지 못했어요')).not.toBeInTheDocument();
-    expect(analytics.trackEvent).toHaveBeenCalledWith('login_failed', { method: 'kakao', reason: 'already_signed_in' });
+    expect(analytics.trackEvent).not.toHaveBeenCalledWith('login_failed', expect.anything());
   });
 
   it('대조군: 로그인 표시가 없으면 같은 답으로 교환한다', async () => {
@@ -577,13 +577,13 @@ describe('KakaoCallbackClient 취소·시간 초과는 오류 화면 없이 로�
     expect(window.sessionStorage.getItem(SAVED_REDIRECT_KEY)).toBe('/teams/1');
   });
 
-  it.each(['access_denied', 'timeout'])('돌아갈 때도 login_failed 는 카카오가 준 %s 로 한 번 센다', async (error) => {
+  it.each(['access_denied', 'timeout'])('돌아갈 때도 login_failed 대신 login_cancelled 로 카카오가 준 %s 를 한 번 센다', async (error) => {
     primeReturn(error);
     render(<KakaoCallbackClient />);
 
     await waitFor(() => expect(router.replace).toHaveBeenCalled());
     expect(analytics.trackEvent).toHaveBeenCalledTimes(1);
-    expect(analytics.trackEvent).toHaveBeenCalledWith('login_failed', { method: 'kakao', reason: error });
+    expect(analytics.trackEvent).toHaveBeenCalledWith('login_cancelled', { method: 'kakao', reason: error });
   });
 
   // 대조군: 아래는 모두 지금의 오류 화면 그대로여야 한다.

@@ -76,6 +76,30 @@ type OpsRow = {
 
 const KIND_LABEL: Record<OpsRow['kind'], string> = { tournament: '대회', league: '리그' };
 
+type OpsStatusFilter = '' | 'in_progress' | 'open' | 'scheduled' | 'completed';
+
+const OPS_STATUS_FILTER_OPTIONS: Array<{ value: OpsStatusFilter; label: string }> = [
+  { value: '', label: '전체' },
+  { value: 'in_progress', label: '진행 중' },
+  { value: 'open', label: '모집 중' },
+  { value: 'scheduled', label: '예정' },
+  { value: 'completed', label: '완료' },
+];
+
+function matchesStatusFilter(row: OpsRow, filter: OpsStatusFilter): boolean {
+  if (filter === '') return true;
+  if (row.kind === 'tournament') {
+    if (filter === 'in_progress') return row.status === 'in_progress';
+    if (filter === 'open') return row.status === 'open';
+    if (filter === 'scheduled') return row.status === 'draft' || row.status === 'closed';
+    return row.status === 'completed' || row.status === 'cancelled';
+  }
+  if (filter === 'in_progress') return row.status === 'active';
+  if (filter === 'open') return false;
+  if (filter === 'scheduled') return row.status === 'draft';
+  return row.status === 'completed';
+}
+
 function startsAtMs(row: OpsRow): number {
   if (row.startsAt === null) return Number.NEGATIVE_INFINITY;
   const ms = new Date(row.startsAt).getTime();
@@ -204,6 +228,7 @@ export function TournamentOpsPickerClient() {
   const allHeadingId = useId();
   const [todayKey] = useState(() => kstDayKey(new Date().toISOString()));
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<OpsStatusFilter>('');
   const [serverNeedle, setServerNeedle] = useState('');
   const autoOpened = useRef(false);
 
@@ -314,7 +339,7 @@ export function TournamentOpsPickerClient() {
   const needle = trimmedSearch.toLowerCase();
   const matches = (row: OpsRow) => needle === '' || row.title.toLowerCase().includes(needle);
   const shownToday = todayRows.filter(matches);
-  const shownAll = rows.filter(matches);
+  const shownAll = rows.filter((row) => matches(row) && matchesStatusFilter(row, statusFilter));
 
   if (listFailed) {
     const failed = listFailedQuery !== undefined ? listFailedQuery.error : leagues.error;
@@ -452,6 +477,10 @@ export function TournamentOpsPickerClient() {
           searchPlaceholder="대회·리그 이름으로 찾기"
           searchValue={search}
           onSearchChange={setSearch}
+          statusGroupLabel="상태 필터"
+          statusOptions={OPS_STATUS_FILTER_OPTIONS}
+          activeStatus={statusFilter}
+          onStatusChange={(value) => setStatusFilter(value as OpsStatusFilter)}
         />
         {recentTruncated ? (
           <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">

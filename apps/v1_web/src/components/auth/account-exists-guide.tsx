@@ -71,17 +71,20 @@ export function AccountExistsGuide({ provider, redirectPath }: { provider: V1Lin
   const findAccountHref = redirectQuery ? `/auth/find-account?${redirectQuery}` : '/auth/find-account';
   const resetPasswordHref = `/auth/find-account?mode=reset-password${redirectQuery ? `&${redirectQuery}` : ''}`;
   const kakaoHref = buildKakaoAuthUrl();
+  const backHref = redirectQuery ? `/login?${redirectQuery}` : '/login';
 
   return (
     <AuthFrame
       topTitle="로그인 확인"
-      backHref="/login"
+      backHref={backHref}
       stage={AUTH_NOTICE_STAGE}
       fixedAction={(
         <div className="tm-auth-provider-group">
           <Link className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block" href={emailHref}>이메일로 로그인하기</Link>
-          <AppleLoginButton className="tm-btn tm-btn-lg tm-btn-block tm-auth-apple" />
-          {kakaoHref ? (
+          {provider !== 'apple' ? (
+            <AppleLoginButton className="tm-btn tm-btn-lg tm-btn-block tm-auth-apple" />
+          ) : null}
+          {provider !== 'kakao' && kakaoHref ? (
             <KakaoLoginButton className="tm-btn tm-btn-lg tm-btn-block tm-auth-kakao tm-pressable" href={kakaoHref} />
           ) : null}
           <div className="tm-auth-guide-links">

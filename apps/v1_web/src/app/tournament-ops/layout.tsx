@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import { AdminScopeWrapper } from '@/components/admin/admin-scope-wrapper';
 import { RequireAuth } from '@/components/auth/require-auth';
 
 export const metadata: Metadata = { title: '대회 운영' };
@@ -27,5 +28,9 @@ export const metadata: Metadata = { title: '대회 운영' };
  * `[id]` segment knows which tournament to check assignments against.
  */
 export default function TournamentOpsLayout({ children }: { children: ReactNode }) {
-  return <RequireAuth>{children}</RequireAuth>;
+  return (
+    <RequireAuth>
+      <AdminScopeWrapper>{children}</AdminScopeWrapper>
+    </RequireAuth>
+  );
 }

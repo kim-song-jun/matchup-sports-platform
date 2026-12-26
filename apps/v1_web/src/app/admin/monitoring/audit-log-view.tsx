@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
-import { useV1AdminActionLogs } from '@/hooks/admin/use-v1-admin-console';
+import { useV1AdminActionLogs, useV1AdminOperationAudits } from '@/hooks/admin/use-v1-admin-console';
 import { useV1AdminStatusChangeLogs } from '@/hooks/admin/use-v1-admin-moderation';
 import type { AdminListFilters, V1AdminLog, V1AdminStatusChangeLog } from '@/types/api';
 import { adminActionLabel, adminTargetTypeLabel } from '@/lib/admin-labels';
@@ -39,7 +39,7 @@ interface FilterOption {
   label: string;
 }
 
-type TabKey = 'action' | 'status' | 'game';
+type TabKey = 'action' | 'operation' | 'status' | 'game';
 
 interface Tab {
   key: TabKey;
@@ -67,6 +67,7 @@ const TARGET_TYPE_OPTIONS: FilterOption[] = [
 
 const TABS: Tab[] = [
   { key: 'action', label: '운영 활동' },
+  { key: 'operation', label: '운영 감사' },
   { key: 'game', label: '경기 시작 취소' },
   { key: 'status', label: '상태 변경' },
 ];
@@ -239,7 +240,7 @@ function StatusLogDetailModal({
 }
 
 // ── Action log panel ──────────────────────────────────────────────────────
-function ActionLogPanel({ targetType, gameStartReverts = false }: { targetType: TargetTypeFilter; gameStartReverts?: boolean }) {
+function ActionLogPanel({ targetType, gameStartReverts = false, operationAudits = false }: { targetType: TargetTypeFilter; gameStartReverts?: boolean; operationAudits?: boolean }) {
   // 커서 누적("더 보기") 대신 페이지 단위 교체다. 로그는 "어디쯤 보고 있는지"와 총량을
   // 알아야 조사가 되는데, 누적 목록은 그 감각을 주지 못한다.
   // 페이지 상태·리셋·pagination 조립은 공용 훅 소관 — 두 패널이 각자 재구현하던 로직.
@@ -256,7 +257,9 @@ function ActionLogPanel({ targetType, gameStartReverts = false }: { targetType: 
     limit: PAGE_SIZE,
   };
 
-  const { data, isPending, isFetching, isError, refetch } = useV1AdminActionLogs(filters, gameStartReverts);
+  const actionQuery = useV1AdminActionLogs(filters, gameStartReverts, !operationAudits);
+  const operationQuery = useV1AdminOperationAudits(filters, operationAudits);
+  const { data, isPending, isFetching, isError, refetch } = operationAudits ? operationQuery : actionQuery;
   const rows = data?.items ?? [];
   const pageInfo = data?.pageInfo;
 
@@ -528,10 +531,14 @@ export function AuditLogView() {
           aria-labelledby={`audit-tab-${tab.key}`}
           hidden={activeTab !== tab.key}
         >
-          {tab.key === 'game' ? (activeTab === 'game' && <ActionLogPanel targetType="" gameStartReverts />) : tab.key === 'action' ? (
-            <ActionLogPanel targetType={targetType} />
+          {tab.key === 'game' ? (
+            activeTab === 'game' && <ActionLogPanel targetType="" gameStartReverts />
+          ) : tab.key === 'operation' ? (
+            activeTab === 'operation' && <ActionLogPanel targetType={targetType} operationAudits />
+          ) : tab.key === 'action' ? (
+            activeTab === 'action' && <ActionLogPanel targetType={targetType} />
           ) : (
-            <StatusLogPanel targetType={targetType} />
+            activeTab === 'status' && <StatusLogPanel targetType={targetType} />
           )}
         </div>
       ))}

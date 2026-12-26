@@ -62,12 +62,25 @@ describe('어드민 크기 변수(admin-density.css)', () => {
     }
   });
 
-  it('사용자 화면이 이 스타일을 가져오지 않는다 — 가져오는 곳은 어드민 셸 하나뿐이다', () => {
-    const importers = walk(SRC)
-      .filter((file) => /\.(tsx?|css)$/.test(file) && !/\.test\./.test(file))
-      .filter((file) => readFileSync(file, 'utf8').includes('admin-density.css'))
-      .map((file) => path.relative(SRC, file));
-    expect(importers).toEqual(['components/admin/admin-shell.tsx']);
+  it('사용자 화면이 이 스타일을 가져오지 않는다 — 가져오는 곳은 어드민 셸과 운영 래퍼뿐이다', () => {
+    const sources = walk(SRC).filter((file) => /\.(tsx?|css)$/.test(file) && !/\.test\./.test(file));
+    const importers: string[] = [];
+    const scopeUsers: string[] = [];
+    for (const file of sources) {
+      const content = readFileSync(file, 'utf8');
+      const rel = path.relative(SRC, file).replace(/\\/g, '/');
+      if (content.includes('admin-density.css')) importers.push(rel);
+      if (/\.tsx?$/.test(file) && content.includes('AdminScopeWrapper')) scopeUsers.push(rel);
+    }
+    expect(importers.sort()).toEqual([
+      'components/admin/admin-scope-wrapper.tsx',
+      'components/admin/admin-shell.tsx',
+    ]);
+    expect(scopeUsers.sort()).toEqual([
+      'app/tournament-management/layout.tsx',
+      'app/tournament-ops/layout.tsx',
+      'components/admin/admin-scope-wrapper.tsx',
+    ]);
   });
 
   it('어드민 글자 단계는 큰 쪽이 작아지지 않고, 같은 값은 DESIGN.md 에 적은 한 쌍(label = body-sm)뿐이다', () => {
@@ -112,7 +125,7 @@ describe('어드민 크기 변수(admin-density.css)', () => {
     expect(users.length).toBeGreaterThan(1);
     for (const { file, text } of users) {
       // AdminButton adds `relative` itself unless the caller positions it (see admin-button.test.tsx).
-      if (file === 'components/admin/admin-button.tsx') continue;
+      if (file.replace(/\\/g, '/') === 'components/admin/admin-button.tsx') continue;
       for (const line of text.split('\n').filter((l) => l.includes('tm-admin-hit'))) {
         expect(line, `${file}: tm-admin-hit 옆에 relative·absolute 등이 없다`).toMatch(POSITIONED);
       }

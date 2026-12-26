@@ -80,7 +80,7 @@ describe('PopupsService', () => {
     const prisma = { v1Popup: { findFirst: jest.fn().mockResolvedValue(null) } };
     const service = new PopupsService(prisma as never);
 
-    await expect(service.findActive('marketplace')).resolves.toBeNull();
+    await expect(service.findActive('league_matches')).resolves.toBeNull();
   });
 
   describe('본문 그림 크기', () => {

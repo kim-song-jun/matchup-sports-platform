@@ -62,7 +62,6 @@ export function KakaoCallbackClient() {
 
       // 카카오톡에 다녀오는 사이 다른 방법으로 이미 로그인했다면, 늦게 온 답(오류 포함)이 세션을 바꾸지 못하게 한다.
       if (attempt?.mode === 'login' && hasStoredV1Session()) {
-        trackEvent('login_failed', { method: 'kakao', reason: 'already_signed_in' });
         router.replace('/home');
         return;
       }
@@ -72,12 +71,13 @@ export function KakaoCallbackClient() {
           router.replace(buildLinkResultPath({ linkResult: 'failed', provider: 'kakao' }, returnTo));
           return;
         }
-        trackEvent('login_failed', { method: 'kakao', reason: providerError || 'missing_code' });
-        // 이 탭이 시작한 로그인의 답일 때만 취소로 본다. 그 밖의 error 는 그대로 오류 화면이다.
-        if (attempt?.mode === 'login' && (providerError === KAKAO_CANCELLED_ERROR || providerError === KAKAO_TIMED_OUT_ERROR)) {
+        const isCancelled = attempt?.mode === 'login' && (providerError === KAKAO_CANCELLED_ERROR || providerError === KAKAO_TIMED_OUT_ERROR);
+        if (isCancelled) {
+          trackEvent('login_cancelled', { method: 'kakao', reason: providerError });
           router.replace(loginPathFor(getSavedRedirectPath()));
           return;
         }
+        trackEvent('login_failed', { method: 'kakao', reason: providerError || 'missing_code' });
         setError('카카오 로그인을 완료하지 못했어요.');
         return;
       }
@@ -128,13 +128,13 @@ export function KakaoCallbackClient() {
         })
         .catch((nextError) => {
           const reason = nextError instanceof V1ApiError ? nextError.code : 'unknown';
-          trackEvent('login_failed', { method: 'kakao', reason });
-
           const recovery = routeSocialLoginRecovery(nextError, getSavedRedirectPath());
           if (recovery?.type === 'navigate') {
+            trackEvent('login_recovery_redirect', { method: 'kakao', reason });
             router.replace(recovery.path);
             return;
           }
+          trackEvent('login_failed', { method: 'kakao', reason });
           if (recovery) {
             setError(recovery.message);
             return;

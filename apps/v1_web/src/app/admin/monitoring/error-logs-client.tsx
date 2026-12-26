@@ -278,7 +278,7 @@ export function ErrorLogsClient() {
               value={statusCode}
               onChange={(e) => setStatusCode(e.target.value)}
               placeholder="예: 500"
-              className="w-[78px] h-[34px] md:h-[32px] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--surface-soft)] border border-transparent rounded-lg text-[var(--text-strong)] focus:outline-none focus:bg-[var(--card-surface)] focus:border-[var(--blue500)] focus:ring-2 focus:ring-blue-500/15 transition-colors"
+              className="w-[78px] h-[var(--admin-field-h,36px)] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--surface-soft)] border border-transparent rounded-lg text-[var(--text-strong)] focus:outline-none focus:bg-[var(--card-surface)] focus:border-[var(--blue500)] focus:ring-2 focus:ring-blue-500/15 transition-colors"
             />
           </label>
           <label className="flex items-center gap-1.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">
@@ -288,7 +288,7 @@ export function ErrorLogsClient() {
               max={DATE_INPUT_MAX}
               value={from}
               onChange={(e) => setFrom(e.target.value)}
-              className="h-[34px] md:h-[32px] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--surface-soft)] border border-transparent rounded-lg text-[var(--text-strong)] focus:outline-none focus:bg-[var(--card-surface)] focus:border-[var(--blue500)] focus:ring-2 focus:ring-blue-500/15 transition-colors"
+              className="h-[var(--admin-field-h,36px)] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--surface-soft)] border border-transparent rounded-lg text-[var(--text-strong)] focus:outline-none focus:bg-[var(--card-surface)] focus:border-[var(--blue500)] focus:ring-2 focus:ring-blue-500/15 transition-colors"
             />
           </label>
           <label className="flex items-center gap-1.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">
@@ -298,7 +298,7 @@ export function ErrorLogsClient() {
               max={DATE_INPUT_MAX}
               value={to}
               onChange={(e) => setTo(e.target.value)}
-              className="h-[34px] md:h-[32px] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--surface-soft)] border border-transparent rounded-lg text-[var(--text-strong)] focus:outline-none focus:bg-[var(--card-surface)] focus:border-[var(--blue500)] focus:ring-2 focus:ring-blue-500/15 transition-colors"
+              className="h-[var(--admin-field-h,36px)] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--surface-soft)] border border-transparent rounded-lg text-[var(--text-strong)] focus:outline-none focus:bg-[var(--card-surface)] focus:border-[var(--blue500)] focus:ring-2 focus:ring-blue-500/15 transition-colors"
             />
           </label>
         </div>

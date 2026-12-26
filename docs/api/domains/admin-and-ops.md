@@ -267,7 +267,7 @@ type AdminListSummary = {
 ## 팝업 계약
 
 - 생성·수정 body: `audience=public|users|admins`, `title`(max 120), `body`(max 5000), `targetScreens[]`, `targetPaths[]`, `status=draft|published|archived`, 선택 `linkUrl`, `linkLabel`, `displayStartAt`, `displayEndAt`.
-- `targetScreens`: `home`, `matches`, `team_matches`, `teams`, `tournaments`, `lessons`, `marketplace`, `mercenary`, `venues`, `community`, `chat`, `notifications`, `profile`, `my`.
+- `targetScreens`: `home`, `matches`, `team_matches`, `teams`, `tournaments`, `league_matches`, `events`, `chat`, `notifications`, `my`.
 - `targetPaths`: query/hash 없는 정확한 내부 사용자 경로만 허용한다. `/admin`, 외부 URL, 공백, 역슬래시는 거부한다. `targetScreens`와 `targetPaths` 중 하나 이상이 필요하다.
 - 활성 팝업 조회는 `path` 정확 일치를 먼저 찾고, 없을 때 `screen` 대상 최신 팝업으로 fallback한다. 따라서 특정 대회 상세와 `tournaments` 화면 그룹 팝업이 동시에 활성화돼도 한 건만 반환한다.
 - `linkUrl`은 `/`로 시작하는 내부 경로 또는 `https://` URL만 허용한다. `linkLabel`만 보내면 `400 INVALID_POPUP_LINK`다.
@@ -483,6 +483,8 @@ The admin web team-match list sends `kind=friendly` when its URL has no `kind`, 
 - DB 스키마·migration 변경 없음. MSW는 실제 연결 필요 오류를 반환하며 대리 접속 성공을 흉내 내지 않는다. UI는 기존 표·상세·확인 모달을 확장하며 상단에 조회 전용 안내/복귀 버튼을 유지한다.
 
 활성 관리자는 `GET /api/v1/admin/game-start-reverts`로 대회·리그의 경기 시작 취소 이력을 조회한다. page/limit 또는 cursor로 페이지를 넘기며 최신순이다. 경기 운영 감사 원본에서 실행자 회원 ID, 경기 ID·경기명, 처리 시각, 전후 상태를 조회한다. 신규 취소의 afterState.cancelledEventCount는 해당 명령으로 무효화된 원본 이벤트 수다.
+
+활성 관리자는 `GET /api/v1/admin/operation-audits`로 전체 경기·대회·운영자·스태프·명단 `V1OperationAudit` 감사 로그를 최신순으로 조회한다. `targetType`(대소문자 무관, `resourceType` 매핑), `targetId`(`resourceId`), `actorUserId`, `page`/`limit`/`cursor` 필터를 지원한다.
 
 ## 사용자 지표 (2026-12-19, Task 20261219 P3-2)
 

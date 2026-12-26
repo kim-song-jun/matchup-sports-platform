@@ -88,7 +88,7 @@ export function AdminFilterBar({
                 aria-pressed={active}
                 aria-label={typeof opt.count === 'number' ? `${opt.label} ${opt.count}` : opt.label}
                 className={[
-                  'inline-flex shrink-0 items-center gap-1.5 min-h-[40px] py-2 border-b-2 -mb-[1px] text-[length:var(--font-size-body-sm)] transition-colors whitespace-nowrap',
+                  'tm-admin-hit relative inline-flex shrink-0 items-center gap-1.5 min-h-[40px] py-2 border-b-2 -mb-[1px] text-[length:var(--font-size-body-sm)] transition-colors whitespace-nowrap',
                   'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]',
                   active
                     ? 'border-[var(--text-strong)] font-bold text-[var(--text-strong)]'

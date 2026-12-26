@@ -12,6 +12,7 @@ Keep the explicit notification opt-in action in onboarding, while removing repea
 
 - Keep the onboarding `알림 받기` action.
 - Remove the duplicate home notification nudge.
+  - 2026-12-26 Android 앱 알림 안내는 예외(A안): 알림이 꺼진 Android 앱 회원에게 홈에서 안내 창으로 최대 3번 물어요.
 - Present one adaptive device-push control on notification settings; an OS-blocked state opens Android settings instead of rendering a disabled switch plus a second button.
 - Treat opening Android notification settings from that recovery control as an explicit enable intent. If permission is granted on return, continue FCM registration without another tap.
 - Reduce visible category switches to four: 경기·대회, 팀 활동, 채팅, 서비스 공지. Keep stored compatibility fields, group match/team-match/tournament fields in the first switch, and hide marketing until a real producer/consent contract exists.

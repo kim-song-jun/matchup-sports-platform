@@ -30,6 +30,8 @@ interface BottomSheetBaseProps {
   pending?: boolean;
   /** title 머리의 닫기(✕) 버튼을 그리지 않는다 — 바깥(scrim)·드래그·ESC·뒤로가기로 닫는다(팀원 모집 시트, 2026-12-19). */
   hideClose?: boolean;
+  /** 사용자 입력 없이 저절로 열리는 시트는 'dialog' — `useModalA11y` 의 같은 옵션. */
+  initialFocus?: 'control' | 'dialog';
   children: ReactNode;
 }
 
@@ -89,7 +91,7 @@ const INTERACTIVE_SELECTOR = 'button, a, input, select, textarea, label, [role="
  * 없으므로 임계치 미만이면 무조건 원위치, 초과면 무조건 닫는다.
  */
 export function BottomSheet(props: BottomSheetProps) {
-  const { open, pending = false, hideClose = false, closeHref, onClose, children, title, ariaLabel } = props;
+  const { open, pending = false, hideClose = false, initialFocus, closeHref, onClose, children, title, ariaLabel } = props;
   const router = useRouter();
   const scopeClass = useOverlayScopeClass();
 
@@ -146,6 +148,7 @@ export function BottomSheet(props: BottomSheetProps) {
     open: onClose ? open : true,
     onClose: onRequestClose,
     pending,
+    initialFocus,
     closeOnBack: Boolean(onClose), // URL 시트는 열림이 URL 항목이라 뒤로가기가 이미 닫는다.
   });
 
@@ -225,6 +228,7 @@ export function BottomSheet(props: BottomSheetProps) {
         aria-modal="true"
         aria-label={title ? undefined : ariaLabel}
         aria-labelledby={titleId}
+        tabIndex={initialFocus === 'dialog' ? -1 : undefined}
         style={dragOffset > 0 ? { transform: `translateY(${dragOffset}px)` } : undefined}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}

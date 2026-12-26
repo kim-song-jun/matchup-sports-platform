@@ -5,7 +5,10 @@ import { NotificationSocketBridge } from './notification-socket-bridge';
 const { socketHook } = vi.hoisted(() => ({ socketHook: vi.fn() }));
 
 vi.mock('@/hooks/use-v1-realtime-socket', () => ({ useV1NotificationSocket: socketHook }));
-vi.mock('@/lib/session-storage', () => ({ hasStoredV1Session: () => true }));
+vi.mock('@/lib/session-storage', () => ({
+  hasStoredV1Session: () => true,
+  V1_SESSION_CHANGE_EVENT: 'teameet:v1-session-change',
+}));
 vi.mock('@/hooks/use-member-access', () => ({ hasMemberAccessHint: () => false }));
 
 describe('NotificationSocketBridge', () => {

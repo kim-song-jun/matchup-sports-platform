@@ -8,6 +8,7 @@ import { useV1AcceptTeamInvitation, useV1DeclineTeamInvitation, useV1ReceivedInv
 import { usePendingIds } from '@/hooks/use-pending-ids';
 import { formatMonthDay } from '@/lib/date-utils';
 import type { V1ReceivedInvitation } from '@/types/api';
+import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { MyInvitationsPageView } from './my-invitations-page-view';
 import type { MyInvitationItem } from './my.types';
 
@@ -76,13 +77,19 @@ export function MyInvitationsPageClient() {
     });
   };
 
+  const onRetry = () => void query.refetch();
+
+  if (query.isPending) {
+    return <PageSkeleton variant="list" />;
+  }
+
   const model = {
     invitations: (query.data?.items ?? []).map((item) => toMyInvitationItem(item, pendingInvitations.has(item.invitationId), cardErrors[item.invitationId] ?? null)),
     error: query.isError,
     notice,
     onAccept,
     onDecline,
-    onRetry: () => void query.refetch(),
+    onRetry,
   };
 
   return (

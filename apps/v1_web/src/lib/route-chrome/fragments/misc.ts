@@ -22,7 +22,7 @@ export const MISC_ROUTES: RouteChromeEntry[] = [
     chrome: { title: '검색', topBar: false, showSearch: false, showNotifications: false, bottomNav: true },
   },
 
-  { pattern: '/users/:id', chrome: { title: '프로필', activeTab: 'teams', bottomNav: false, backHref: '/teams', desktopHead: true } },
+  { pattern: '/users/:id', chrome: { title: '프로필', activeTab: 'teams', bottomNav: false, backHref: '/teams', desktopHead: true, pageOwnsHeading: true } },
   {
     pattern: '/users/:id/card',
     chrome: {

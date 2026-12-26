@@ -71,10 +71,16 @@ function toMyTeam(item: V1MyTeam): MyTeam {
 }
 
 function buildTeamSummary(teams: MyTeam[]) {
+  const numericManners = teams
+    .map((team) => Number(team.manner))
+    .filter((score) => Number.isFinite(score) && score > 0);
+  const averageManner = numericManners.length > 0
+    ? (numericManners.reduce((sum, score) => sum + score, 0) / numericManners.length).toFixed(1)
+    : '-';
   return [
     { label: '소속 팀', value: teams.length, unit: '팀' },
     { label: '운영 중인 팀', value: teams.filter((team) => isTeamOperatorRole(team.role)).length, unit: '팀' },
-    { label: '평균 매너', value: '-' },
+    { label: '평균 매너', value: averageManner, ...(averageManner !== '-' ? { unit: '점' } : {}) },
   ];
 }
 

@@ -1,5 +1,6 @@
+import { V1NotificationTargetType } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 
 export class NotificationsQueryDto {
   @IsOptional()
@@ -7,8 +8,8 @@ export class NotificationsQueryDto {
   status?: 'created' | 'read' | 'unread';
 
   @IsOptional()
-  @IsString()
-  type?: string;
+  @IsEnum(V1NotificationTargetType)
+  type?: V1NotificationTargetType;
 
   @IsOptional()
   @IsString()
@@ -24,8 +25,8 @@ export class NotificationsQueryDto {
 
 export class ReadAllNotificationsDto {
   @IsOptional()
-  @IsString()
-  type?: string | null;
+  @IsEnum(V1NotificationTargetType)
+  type?: V1NotificationTargetType | null;
 }
 
 export class UpdateNotificationPreferencesDto {

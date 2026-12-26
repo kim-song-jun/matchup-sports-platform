@@ -627,21 +627,21 @@ export function NotificationsPageClient() {
       if (notification.unread) read.mutate(notification.id, { onError: flashReadError });
     },
     onNavigate: (notification) => router.push(notification.href),
-    onGo: async (notification) => {
+    onGo: (notification) => {
       if (leavingRef.current) return;
       leavingRef.current = true;
       trackEvent('notification_click', { type: notification.type });
       trackControl('notification_go');
-      const readFailed = notification.unread && (await readOutcome(read.mutateAsync(notification.id))) === 'failed';
-      // The reader may have gone elsewhere (tab bar, back) while the read was in flight; do not override that.
-      if (!mountedRef.current) return;
-      if (readFailed) {
-        // Still on this page, so the failure can be shown here and the next tap retries.
+      try {
+        if (notification.unread) {
+          void read.mutateAsync(notification.id).catch(() => {
+            if (mountedRef.current) flashReadError();
+          });
+        }
+        router.push(notification.href);
+      } finally {
         leavingRef.current = false;
-        flashReadError();
-        return;
       }
-      router.push(notification.href);
     },
     hasNext: query.hasNextPage,
     loadMorePending: query.isFetchingNextPage,

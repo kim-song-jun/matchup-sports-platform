@@ -67,6 +67,10 @@ export function teamMatchSavedRuleSummary(periods: readonly V1TeamMatchPeriod[] 
   }
   return periods.map((period) => period.label + ' ' + period.durationMinutes + '분').join(' · ');
 }
+// v1 초안은 안 적은 비용을 0 으로 저장했다.
+export function zeroCostTeamMatchEditDraftKey(teamMatchId: string): string {
+  return 'teameet:v1:team-match-edit-draft:v1:' + teamMatchId;
+}
 export function teamMatchEditDraftKey(teamMatchId: string): string {
   return 'teameet:v1:team-match-edit-draft:v2:' + teamMatchId;
 }

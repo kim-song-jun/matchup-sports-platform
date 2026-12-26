@@ -26,7 +26,7 @@ import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error
 import { V1ApiError } from '@/lib/api-client';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
-import { readTeamMatchRuleDraft, ruleDraftForOptions, ruleDraftForEdit, ruleDraftMatches, validTeamMatchPeriods, teamMatchEditDraftKey, readTeamMatchEditDraft } from './team-match-rules-draft';
+import { readTeamMatchRuleDraft, ruleDraftForOptions, ruleDraftForEdit, ruleDraftMatches, validTeamMatchPeriods, teamMatchEditDraftKey, zeroCostTeamMatchEditDraftKey, readTeamMatchEditDraft } from './team-match-rules-draft';
 import { parseCostNote } from './team-match-cost-note';
 import { TEAM_MATCH_PERIOD_MINUTES_ERROR } from '@/lib/team-match-periods';
 import { parseTeamFoulThresholdInput, TEAM_FOUL_THRESHOLD_ERROR } from '@/lib/team-foul-counter';
@@ -479,6 +479,7 @@ export function TeamMatchEditPageClient({ teamMatchId, rulesStep = false }: { te
     if (!edit || edit.teamMatchId !== teamMatchId) return;
     const identity = edit.teamMatchId + ':' + edit.version + ':' + edit.competitionConfigVersionId;
     if (editIdentityRef.current === identity) return;
+    migrateZeroCostEditDraft(edit);
     const stored = readExpiringDraft<unknown>(editStorageKey);
     const restored = readTeamMatchEditDraft(stored, edit);
     if (stored !== null && !restored) clearExpiringDraft(editStorageKey);
@@ -819,6 +820,18 @@ function migrateZeroCostDraft() {
   const unset = stored.cost === 0 && stored.opponentCost === 0;
   writeExpiringDraft(storageKey, unset ? { ...stored, cost: null, opponentCost: null } : stored);
   clearExpiringDraft(zeroCostStorageKey);
+}
+
+// 옛 0 이 직접 적은 값인지 알 수 없어 비용만 저장된 매치의 값으로 되돌린다.
+function migrateZeroCostEditDraft(edit: V1TeamMatchEdit) {
+  const legacyKey = zeroCostTeamMatchEditDraftKey(edit.teamMatchId);
+  const stored = readExpiringDraft<{ draft?: Partial<TeamMatchDraft> }>(legacyKey);
+  if (stored === null) return;
+  writeExpiringDraft(teamMatchEditDraftKey(edit.teamMatchId), {
+    ...stored,
+    draft: { ...stored.draft, ...parseCostNote(edit.form.costNote) },
+  });
+  clearExpiringDraft(legacyKey);
 }
 
 function buildDefaultDraft(): TeamMatchDraft {

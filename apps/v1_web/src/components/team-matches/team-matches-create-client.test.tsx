@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { writeExpiringDraft } from '@/lib/expiring-draft';
+import { readExpiringDraft, writeExpiringDraft } from '@/lib/expiring-draft';
 import { trackEvent } from '@/lib/analytics';
 import { toKstDateString } from '@/lib/kst-calendar';
 import type { TeamMatchCreateViewModel } from './team-matches.types';
@@ -674,5 +674,46 @@ describe('TeamMatchEditPageClient — 비용은 건드리지 않으면 저장된
 
     await waitFor(() => expect(updateTeamMatchMutate).toHaveBeenCalled());
     expect(updateTeamMatchMutate.mock.calls[0][0]).toMatchObject({ title: '제목만 수정', costNote });
+  });
+});
+
+describe('옛 임시 초안의 비용 이전', () => {
+  const form = teamMatchEditData.form as typeof teamMatchEditData.form & { costNote?: string | null };
+  afterEach(() => {
+    cleanup();
+    delete form.costNote;
+  });
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
+
+  it.each([
+    [0, 0, null, null],
+    [50000, 0, 50000, 0],
+  ])('생성 초안 %s/%s → %s/%s 로 옮기고 옛 키를 지운다', async (cost, opponentCost, nextCost, nextOpponent) => {
+    writeExpiringDraft('teameet:v1:team-match-draft:v3', { ...getTeamMatchCreateViewModel('info').draft, title: '작성 중', cost, opponentCost });
+    render(<TeamMatchCreatePageClient step="info" />);
+
+    expect(await screen.findByDisplayValue('작성 중')).toBeInTheDocument();
+    expect(readExpiringDraft('teameet:v1:team-match-draft:v4')).toMatchObject({ title: '작성 중', cost: nextCost, opponentCost: nextOpponent });
+    expect(localStorage.getItem('teameet:v1:team-match-draft:v3')).toBeNull();
+  });
+
+  it('수정 초안은 입력한 내용을 살리고 비용만 저장된 매치의 값으로 되돌린다', async () => {
+    form.costNote = null;
+    const oldKey = 'teameet:v1:team-match-edit-draft:v1:team-match-edit-1';
+    writeExpiringDraft(oldKey, {
+      teamMatchId: 'team-match-edit-1', version: 'v1', competitionConfigVersionId: null,
+      regionId: 'region-gangnam', rulesChanged: false, touched: true,
+      draft: { ...draftFromTeamMatchEdit({ ...teamMatchEditData, status: 'recruiting' as const }), title: '고치던 제목', cost: 0, opponentCost: 0 },
+    });
+    render(<TeamMatchEditPageClient teamMatchId="team-match-edit-1" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '팀매치 만들기' }));
+
+    await waitFor(() => expect(updateTeamMatchMutate).toHaveBeenCalled());
+    expect(updateTeamMatchMutate.mock.calls[0][0]).toMatchObject({ title: '고치던 제목', costNote: null });
+    expect(localStorage.getItem(oldKey)).toBeNull();
   });
 });

@@ -1008,6 +1008,25 @@ export const v1AdminOverviewFixture: V1AdminOverview = {
   ],
 };
 
+export const v1AdminOperationAuditsFixture: CursorPage<V1AdminLog> = {
+  items: [
+    {
+      actionLogId: 'operation-audit-1',
+      adminUserId: null,
+      actorUserId: 'user-1',
+      actionType: 'TOURNAMENT_FIXTURE_RESET',
+      targetType: 'team_match',
+      targetId: 'fixture-1',
+      reason: '점수를 잘못 입력했어요',
+      gameName: 'A팀 vs B팀',
+      beforeState: null,
+      afterState: null,
+      createdAt: '2026-05-18T09:00:00.000Z',
+    },
+  ],
+  nextCursor: null,
+};
+
 export const v1AdminLogsFixture: CursorPage<V1AdminLog> = {
   items: [
     {

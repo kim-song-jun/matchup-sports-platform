@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -205,6 +205,34 @@ describe('NotificationSettingsPageClient push toggle', () => {
       expect.objectContaining({ type: 'open-notification-settings' }),
     ]);
     expect(screen.queryByRole('button', { name: '기기 알림 설정 열기' })).not.toBeInTheDocument();
+  });
+
+  it('휴대폰 설정에서 켜고 돌아오면 예전에 껐던 기록을 푼다', async () => {
+    window.localStorage.setItem('teameet:v1:push-prompt', JSON.stringify({ accepted: true, turnedOff: true }));
+    window.TeameetNative = {
+      postMessage: vi.fn((raw) => {
+        const request = JSON.parse(raw) as { requestId: string };
+        window.dispatchEvent(new CustomEvent('teameet:native-push-result', {
+          detail: { requestId: request.requestId, permission: 'granted', subscribed: true },
+        }));
+      }),
+    };
+    vi.mocked(useV1PushRegistration).mockReturnValue({
+      subscribe: vi.fn(),
+      unsubscribe: vi.fn(),
+      permission: 'denied',
+      isSubscribed: false,
+      isSubscriptionKnown: true,
+      isPending: false,
+    });
+    renderWithClient(<NotificationSettingsPageClient />);
+
+    await userEvent.setup().click(screen.getByRole('button', { name: '휴대폰 알림 켜기' }));
+
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem('teameet:v1:push-prompt') ?? '{}')).toMatchObject({ turnedOff: false });
+    });
+    window.localStorage.removeItem('teameet:v1:push-prompt');
   });
 
   it('알림 종류는 네 개만 보여주고 경기·대회 변경을 세 저장 필드에 함께 반영한다', async () => {

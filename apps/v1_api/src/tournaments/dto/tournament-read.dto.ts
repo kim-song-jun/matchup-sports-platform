@@ -137,7 +137,7 @@ export class TournamentListQueryDto {
   @MaxLength(100)
   preferRegionId?: string;
 
-  /** 대회·리그 이름 또는 장소 부분 일치(대소문자 무시). 매치·팀·리그 목록의 `query` 와 같은 길이 제한이다. 공개 범위·상태 조건 위에 더해 거른다. */
+  /** 대회·리그(체계) 이름, 구장 이름·주소, 지역 부분 일치(대소문자 무시). 공백으로 나눈 낱말이 모두 맞아야 한다. 매치·팀·리그 목록의 `query` 와 같은 길이 제한이다. 공개 범위·상태 조건 위에 더해 거른다. */
   @IsOptional()
   @IsString()
   @MaxLength(50)

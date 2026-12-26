@@ -3260,6 +3260,8 @@ export type V1AdminLog = {
   targetType: string;
   targetId: string;
   reason: string | null;
+  /** 경기 운영 감사(`/admin/operation-audits`·`/admin/game-start-reverts`)에만 실려요. */
+  gameName?: string | null;
   beforeState: unknown;
   afterState: unknown;
   createdAt: string;
@@ -4269,6 +4271,13 @@ export type V1AnnouncementCategory =
   | 'results'
   | 'review';
 
+/** 대회·리그의 지역. `regionId` 가 없으면 서버가 장소 주소에서 읽는다. 지역표에 없는 시·군·구는 null. */
+export type V1CompetitionRegion = {
+  code: string;
+  sidoName: string;
+  sigunguName: string | null;
+};
+
 /** Serialized by TournamentsReadService.serializeCard — list view */
 export type V1TournamentListItem = {
   sixTeamMode?: boolean;
@@ -4289,6 +4298,7 @@ export type V1TournamentListItem = {
   scheduledAt: string | null;
   scheduledEndAt: string | null;
   venue: string | null;
+  region?: V1CompetitionRegion | null;
   coverImageUrl: string | null;
   listImageUrl?: string | null;
   /**
@@ -4778,6 +4788,7 @@ export type V1TournamentDetail = {
   scheduledAt: string | null;
   scheduledEndAt: string | null;
   venue: string | null;
+  region?: V1CompetitionRegion | null;
   /** 대회 상세 장소 아래에 노출하는 관리자 입력 주차 안내. null이면 서브 텍스트를 숨긴다. */
   parkingInfo?: string | null;
   /** venue를 카카오 로컬 API로 지오코딩한 좌표. 키 미설정/검색 실패 시 null(지도 임베드는 스킵, 네이버 지도 검색 링크로 폴백). */

@@ -4,6 +4,7 @@ import { extractErrorMessage } from '@/lib/error-message';
 import { reportClientError } from '@/lib/client-error-reporter';
 import { trackEvent } from '@/lib/analytics';
 import { isNativePushAvailable, requestNativePush, type NativePushRevokeReason } from '@/lib/native-push';
+import { rememberPushAccepted, rememberPushOn, rememberPushRefused, rememberPushTurnedOff } from '@/lib/push-prompt-memory';
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -65,6 +66,7 @@ export function useV1PushRegistration({ enabled = true }: UseV1PushRegistrationO
       .then((result) => {
         setPermission(result.permission);
         setSubscription(result.subscribed);
+        if (result.subscribed) rememberPushAccepted();
       })
       .catch((err) => {
         reportClientError({
@@ -121,7 +123,12 @@ export function useV1PushRegistration({ enabled = true }: UseV1PushRegistrationO
         const result = await requestNativePush('request-notification-permission');
         setPermission(result.permission);
         setSubscription(result.subscribed);
-        if (result.subscribed) trackEvent('push_subscribe_complete', { channel: 'native_fcm' });
+        if (result.subscribed) {
+          rememberPushOn();
+          trackEvent('push_subscribe_complete', { channel: 'native_fcm' });
+        } else if (result.permission === 'denied') {
+          rememberPushRefused();
+        }
         return result.subscribed;
       } catch (err) {
         reportClientError({
@@ -178,6 +185,7 @@ export function useV1PushRegistration({ enabled = true }: UseV1PushRegistrationO
 
   const unsubscribe = useCallback(async (options: UnsubscribeOptions = {}): Promise<boolean> => {
     if (nativeSupported) {
+      if (options.reason !== 'sign-out') rememberPushTurnedOff();
       setIsPending(true);
       try {
         const result = await requestNativePush('revoke-push-device', { reason: options.reason });

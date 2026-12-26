@@ -18,7 +18,7 @@ export interface V1AdminLeagueListItem {
   isPublic: boolean;
   state: 'draft' | 'active' | 'completed' | 'on_hold';
   /** 저장된 리그 상태. 화면 이름은 `leagueLifecycleLabel`(초안·접수 중·마감·시즌 진행 중·종료·보류). */
-  lifecycleStatus?: V1LeagueLifecycleStatus;
+  lifecycleStatus: V1LeagueLifecycleStatus;
   registrationOpen?: boolean;
   teamCount: number;
   fixtureCount: number;

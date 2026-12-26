@@ -1,6 +1,6 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NativeAppUpdateGate } from './native-app-update-gate';
+import { NativeAppUpdateGate, useNativeAppUpdateGateOpen, useNativeAppUpdateGateSettled } from './native-app-update-gate';
 import { ANDROID_PLAY_STORE_URL, IOS_APP_STORE_URL } from '@/lib/app-store-links';
 import { reportClientError } from '@/lib/client-error-reporter';
 
@@ -31,6 +31,21 @@ afterEach(() => {
 });
 
 describe('mandatory store update gate', () => {
+  it.each(['update-required', 'up-to-date', 'unavailable'])('is unsettled until the first check answers %s', async (status) => {
+    result.status = status;
+    posted.mockImplementationOnce(() => true);
+    const seen: Array<[boolean, boolean]> = [];
+    renderHook(() => { seen.push([useNativeAppUpdateGateSettled(), useNativeAppUpdateGateOpen()]); });
+    render(<NativeAppUpdateGate />);
+    expect(seen.at(-1)).toEqual([false, false]);
+
+    const { requestId } = JSON.parse(posted.mock.calls[0][0] as string) as { requestId: string };
+    act(() => { window.dispatchEvent(new CustomEvent('teameet:native-app-update-result', { detail: { ...result, requestId } })); });
+
+    await waitFor(() => expect(seen.at(-1)).toEqual([true, status === 'update-required']));
+    if (status === 'update-required') expect(seen).not.toContainEqual([true, false]);
+  });
+
   it('disables browser close requests, guards legacy Escape handling, and uses the fixed Play URL', async () => {
     let initialCancelPrevented = false;
     vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockImplementation(function (this: HTMLDialogElement) {

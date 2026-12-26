@@ -19,16 +19,29 @@ function setUpdateGateOpen(open: boolean) {
   updateGateListeners.forEach((listener) => listener());
 }
 
+let firstCheckDone = false;
+function setFirstCheckDone(done: boolean) {
+  if (firstCheckDone === done) return;
+  firstCheckDone = done;
+  updateGateListeners.forEach((listener) => listener());
+}
+
+function subscribeToUpdateGate(listener: () => void) {
+  updateGateListeners.add(listener);
+  return () => { updateGateListeners.delete(listener); };
+}
+
 /** True while the mandatory update dialog is up. Other overlays wait for it instead of stacking under it. */
 export function useNativeAppUpdateGateOpen() {
-  return useSyncExternalStore(
-    (listener) => {
-      updateGateListeners.add(listener);
-      return () => updateGateListeners.delete(listener);
-    },
-    () => updateGateOpen,
-    () => false,
-  );
+  return useSyncExternalStore(subscribeToUpdateGate, () => updateGateOpen, () => false);
+}
+
+/**
+ * False while this shell's first update check is still unanswered. An overlay that must never end up under the
+ * update dialog waits for it; a shell that cannot check has nothing to wait for.
+ */
+export function useNativeAppUpdateGateSettled() {
+  return useSyncExternalStore(subscribeToUpdateGate, () => firstCheckDone || !canCheckNativeAppUpdate(), () => false);
 }
 
 /** Store-confirmed native binary updates; separate from the web asset release watcher. */
@@ -36,6 +49,7 @@ export function NativeAppUpdateGate() {
   const [required, setRequired] = useState<NativeAppUpdateResult | null>(null);
   const [checking, setChecking] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [answered, setAnswered] = useState(false);
   const checkRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
@@ -53,14 +67,19 @@ export function NativeAppUpdateGate() {
       try {
         const result = await requestNativeAppUpdate(controller.signal);
         if (disposed) return;
-        if (result.channel === 'alpha') return;
+        if (result.channel === 'alpha') {
+          setAnswered(true);
+          return;
+        }
         if (result.status === 'unavailable') throw new Error(result.error || 'native-update-unavailable');
         setFailed(false);
         setRequired(result.status === 'update-required' ? result : null);
+        setAnswered(true);
       } catch (error) {
         if (disposed || controller.signal.aborted) return;
         // A failed lookup cannot revoke a previously confirmed mandatory update.
         setFailed(true);
+        setAnswered(true);
         const reason = error instanceof Error ? error.message : 'unknown';
         // Unsupported stores/sideloads can remain unavailable indefinitely. Keep retrying,
         // but report each reason once per page lifetime instead of logging every focus.
@@ -105,9 +124,14 @@ export function NativeAppUpdateGate() {
   }, []);
 
   useEffect(() => {
+    // Open before done: a waiter must never see "checked" without the dialog that the check asked for.
     setUpdateGateOpen(required !== null);
-    return () => setUpdateGateOpen(false);
-  }, [required]);
+    if (answered) setFirstCheckDone(true);
+  }, [required, answered]);
+  useEffect(() => () => {
+    setUpdateGateOpen(false);
+    setFirstCheckDone(false);
+  }, []);
 
   if (!required) return null;
   return <RequiredUpdateDialog result={required} checking={checking} failed={failed} onCheck={() => checkRef.current()} />;

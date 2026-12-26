@@ -22,6 +22,11 @@ export const POPUP_TARGET_LABELS = Object.fromEntries(
   POPUP_TARGET_OPTIONS.map((option) => [option.value, option.label]),
 ) as Record<V1PopupTargetScreen, string>;
 
+/** 없어진 노출 위치가 저장된 팝업이 있어, 화면에는 지금 있는 위치만 써요. */
+export function knownPopupTargetScreens(screens: V1PopupTargetScreen[]): V1PopupTargetScreen[] {
+  return screens.filter((screen) => POPUP_TARGET_OPTIONS.some((option) => option.value === screen));
+}
+
 export function resolvePopupTargetScreen(pathname: string | null | undefined): V1PopupTargetScreen | null {
   if (typeof pathname !== 'string') return null;
   const match = POPUP_TARGET_OPTIONS.find((option) =>

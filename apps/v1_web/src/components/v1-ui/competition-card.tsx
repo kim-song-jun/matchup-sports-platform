@@ -164,6 +164,18 @@ export function CompetitionSportChip({ sportCode }: { sportCode: string }) {
   );
 }
 
+const META_DOT_SLOT = 16;
+
+/** 구분점과 낱말을 한 덩어리로 둬서 점만 다른 줄에 남지 않게 한다. */
+export function CompetitionCardMetaItem({ children }: { children: React.ReactNode }) {
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', minWidth: 0 }}>
+      <span aria-hidden="true" className="tm-text-caption" style={{ flexShrink: 0, width: META_DOT_SLOT, textAlign: 'center', color: 'var(--text-caption)' }}>·</span>
+      {children}
+    </span>
+  );
+}
+
 /**
  * 카드 상단 — 썸네일 + [제목·상태 배지 / 메타 행].
  *
@@ -181,7 +193,7 @@ export function CompetitionCardHeader({
   imageUrl?: string | null;
   title: React.ReactNode;
   statusBadge: { label: string; badgeClass: string };
-  /** 종목 뒤에 이어붙일 메타 요소들(대회/리그·성별·일정·장소). */
+  /** 종목 뒤에 이어붙일 메타 요소들(대회/리그·성별·일정·장소). 각각 `CompetitionCardMetaItem` 으로 감싼다. */
   meta?: React.ReactNode;
 }) {
   const sportAccent = getSportAccent(sportCode);
@@ -204,11 +216,14 @@ export function CompetitionCardHeader({
             {statusBadge.label}
           </span>
         </div>
-        <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 6px', color: 'var(--text-muted)' }}>
-          <span className="tm-text-caption" style={{ color: 'var(--text-body)', fontWeight: 600 }} aria-label={`종목: ${sportAccent.label}`}>
-            {sportAccent.label}
-          </span>
-          {meta}
+        {/* 줄을 구분점 칸만큼 왼쪽으로 빼고 자른다 — 줄이 바뀐 첫 낱말의 점은 잘린 칸에 들어가 보이지 않는다. */}
+        <div style={{ marginTop: 6, overflow: 'hidden' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', rowGap: 2, marginLeft: -META_DOT_SLOT, color: 'var(--text-muted)' }}>
+            <span className="tm-text-caption" style={{ marginLeft: META_DOT_SLOT, color: 'var(--text-body)', fontWeight: 600 }} aria-label={`종목: ${sportAccent.label}`}>
+              {sportAccent.label}
+            </span>
+            {meta}
+          </div>
         </div>
       </div>
     </div>

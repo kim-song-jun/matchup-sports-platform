@@ -95,6 +95,18 @@
   overflow-wrap: anywhere;
 }
 
+/* 문의 이메일 한 줄(162px)이 기본 여백으로는 378px 부터 들어간다 — 그보다 좁은 휴대폰은 여백을 줄인다. */
+@media (max-width: 389px) {
+  .section {
+    padding: 16px;
+  }
+
+  .contactItem {
+    gap: 4px;
+    padding-inline: 12px;
+  }
+}
+
 .contactItem:focus-visible {
   outline: 2px solid var(--blue500);
   outline-offset: 2px;

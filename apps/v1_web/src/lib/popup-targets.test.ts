@@ -6,7 +6,18 @@ describe('resolvePopupTargetScreen', () => {
     expect(resolvePopupTargetScreen('/home')).toBe('home');
     expect(resolvePopupTargetScreen('/matches/match-1')).toBe('matches');
     expect(resolvePopupTargetScreen('/team-matches/new')).toBe('team_matches');
-    expect(resolvePopupTargetScreen('/settings/account')).toBe('profile');
+    expect(resolvePopupTargetScreen('/league-matches/league-1')).toBe('league_matches');
+    expect(resolvePopupTargetScreen('/events')).toBe('events');
+    expect(resolvePopupTargetScreen('/my/settings')).toBe('my');
+  });
+
+  it('ignores removed legacy v0 popup screens', () => {
+    expect(resolvePopupTargetScreen('/lessons')).toBeNull();
+    expect(resolvePopupTargetScreen('/marketplace')).toBeNull();
+    expect(resolvePopupTargetScreen('/mercenary')).toBeNull();
+    expect(resolvePopupTargetScreen('/venues')).toBeNull();
+    expect(resolvePopupTargetScreen('/community')).toBeNull();
+    expect(resolvePopupTargetScreen('/profile')).toBeNull();
   });
 
   it('does not show user popups on auth, public, or admin routes', () => {

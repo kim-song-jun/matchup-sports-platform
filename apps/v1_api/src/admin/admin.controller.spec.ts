@@ -21,6 +21,8 @@ describe('AdminController', () => {
     changeTeamStatus: jest.fn(),
     changeTeamMatchStatus: jest.fn(),
     actionLogs: jest.fn(),
+    gameStartReverts: jest.fn(),
+    operationAudits: jest.fn(),
     statusChangeLogs: jest.fn(),
     listUsers: jest.fn(),
     getUser: jest.fn(),
@@ -70,6 +72,14 @@ describe('AdminController', () => {
     adminService.overview.mockResolvedValue({ users: { active: 10 } });
     await expect(controller.overview(user, query)).resolves.toEqual({ users: { active: 10 } });
     expect(adminService.overview).toHaveBeenCalledWith(user, query);
+  });
+
+  it('delegates operationAudits to adminService', async () => {
+    const query = { targetType: 'game', limit: 20 };
+    const expected = { items: [], pageInfo: { hasNext: false, nextCursor: null } };
+    adminService.operationAudits.mockResolvedValue(expected);
+    await expect(controller.operationAudits(user, query)).resolves.toEqual(expected);
+    expect(adminService.operationAudits).toHaveBeenCalledWith(user, query);
   });
 
   it('changes user status', async () => {

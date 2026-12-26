@@ -195,14 +195,25 @@ describe('TournamentOpsPickerClient', () => {
     expect(await screen.findByText('오래된 대회는 이름으로 찾아요.')).toBeInTheDocument();
   });
 
-  it('상태 필터 칩이 없고, 접수 중이며 오늘 경기 없는 대회도 전체에서 열 수 있다', async () => {
+  it('상태 필터 칩으로 대회·리그를 걸러 볼 수 있고, 접수 중이며 오늘 경기 없는 대회도 전체에서 열 수 있다', async () => {
+    const user = userEvent.setup();
     renderPicker();
     await screen.findByRole('region', { name: '오늘 경기 있는 대회·리그 1' });
 
-    expect(screen.queryByRole('button', { name: '진행 중' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '접수 중' })).not.toBeInTheDocument();
     expect(linkTargets(/봄 풋살컵 운영 보드 열기/).every((href) => href === '/admin/live/t-open/operations')).toBe(true);
     expect(linkTargets(/봄 풋살컵 운영 보드 열기/).length).toBeGreaterThan(0);
+    expect(within(allSection()).getAllByText('초안 대회').length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole('button', { name: '모집 중' }));
+    expect(within(allSection()).getAllByText('봄 풋살컵').length).toBeGreaterThan(0);
+    expect(within(allSection()).queryByText('초안 대회')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '진행 중' }));
+    expect(within(allSection()).getAllByText('겨울 풋살컵').length).toBeGreaterThan(0);
+    expect(within(allSection()).getAllByText('마포 주말 리그').length).toBeGreaterThan(0);
+    expect(within(allSection()).queryByText('봄 풋살컵')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '전체' }));
     expect(within(allSection()).getAllByText('초안 대회').length).toBeGreaterThan(0);
   });
 

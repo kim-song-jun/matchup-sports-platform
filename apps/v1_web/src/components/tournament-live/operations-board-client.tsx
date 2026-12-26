@@ -60,6 +60,22 @@ import { useOperationsBoardAll } from './use-operations-board-all';
 const TEAM_TBD = '팀 미정';
 const MAX_FIELD_COLUMNS = 3;
 
+type BoardStatusFilter = '' | 'scheduled' | 'live' | 'result-pending' | 'done';
+
+const BOARD_STATUS_OPTIONS: Array<{ value: BoardStatusFilter; label: string }> = [
+  { value: '', label: '전체' },
+  { value: 'scheduled', label: '예정' },
+  { value: 'live', label: '진행 중' },
+  { value: 'result-pending', label: '결과 대기' },
+  { value: 'done', label: '완료' },
+];
+
+function matchesBoardStatusFilter(card: BoardCard, filter: BoardStatusFilter): boolean {
+  if (filter === '') return true;
+  if (filter === 'done') return card.state === 'result-done' || card.state === 'result-void';
+  return card.state === filter;
+}
+
 function shiftDayKey(dayKey: string, deltaDays: number): string {
   const [y, m, d] = dayKey.split('-').map(Number);
   const next = new Date(Date.UTC(y, m - 1, d + deltaDays));
@@ -114,6 +130,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
   const [view, setView] = useState<'timeline' | 'list'>('timeline');
   const [pickedDay, setPickedDay] = useState<string | null>(null);
   const [fieldPick, setFieldPick] = useState<string[] | null>(null);
+  const [statusFilter, setStatusFilter] = useState<BoardStatusFilter>('');
   const [onlyChecks, setOnlyChecks] = useState(false);
   const [infoFixtureId, setInfoFixtureId] = useState<string | null>(null);
   const [timeFixtureId, setTimeFixtureId] = useState<string | null>(null);
@@ -208,7 +225,9 @@ export function OperationsBoardClient({ tournamentId }: Props) {
     }
     return keys;
   }, [cards, activeDay]);
-  const shown = onlyChecks ? scopeCards.filter((card) => card.checks.length > 0) : scopeCards;
+  const shown = scopeCards.filter(
+    (card) => (!onlyChecks || card.checks.length > 0) && matchesBoardStatusFilter(card, statusFilter),
+  );
   const dayShown = shown.filter((card) => card.dayKey !== null);
   const unscheduledShown = shown.filter((card) => card.dayKey === null);
 
@@ -512,6 +531,27 @@ export function OperationsBoardClient({ tournamentId }: Props) {
                 ariaLabel="구장 고르기"
               />
             ) : null}
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="경기 상태 필터">
+              {BOARD_STATUS_OPTIONS.map((option) => {
+                const active = statusFilter === option.value;
+                return (
+                  <button
+                    key={option.value || 'all'}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setStatusFilter(option.value)}
+                    className={[
+                      'tm-admin-hit relative inline-flex min-h-[36px] md:min-h-[32px] items-center rounded-lg border px-2.5 text-[length:var(--font-size-caption)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
+                      active
+                        ? 'border-[var(--blue500)] bg-[var(--tint-blue)] text-[var(--blue700)]'
+                        : 'border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)]',
+                    ].join(' ')}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <AdminButton
                 variant="secondary"
@@ -563,14 +603,21 @@ export function OperationsBoardClient({ tournamentId }: Props) {
             </div>
           ) : null}
 
-          {shown.length === 0 && (onlyChecks || selectedKeys.length > 0 || view === 'list') ? (
+          {shown.length === 0 && (onlyChecks || statusFilter !== '' || selectedKeys.length > 0 || view === 'list') ? (
             <div className="overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]">
-              {onlyChecks ? (
+              {onlyChecks || statusFilter !== '' ? (
                 <AdminEmpty
-                  title="확인할 것이 없어요"
-                  description="이 날짜·구장에서는 따로 챙길 경기가 없어요."
+                  title={statusFilter !== '' ? '선택한 상태의 경기가 없어요' : '확인할 것이 없어요'}
+                  description={statusFilter !== '' ? '다른 상태를 고르거나 필터를 초기화해 보세요.' : '이 날짜·구장에서는 따로 챙길 경기가 없어요.'}
                   action={
-                    <AdminButton variant="secondary" size="sm" onClick={() => setOnlyChecks(false)}>
+                    <AdminButton
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setOnlyChecks(false);
+                        setStatusFilter('');
+                      }}
+                    >
                       모든 경기 보기
                     </AdminButton>
                   }

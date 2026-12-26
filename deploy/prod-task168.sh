@@ -274,7 +274,22 @@ _receipt_reusable() {
 # restart between attempts brings the old writers back. Every stage entry
 # stops them again and proves they are down before touching the database.
 _stop_writers() {
-  local api_running worker_running
+  local api_running worker_running oneoff_running
+  # `compose stop`/`ps` skip one-off containers, so an API handoff leftover
+  # (web-replicas-common.sh) would keep writing. Checked before anything is
+  # stopped: refusing here leaves the service up.
+  _prod_task168_docker_argv
+  oneoff_running="$("${_PROD_TASK168_DOCKER_ARGV[@]}" ps --format '{{.Names}}' \
+    --filter label=com.docker.compose.project=deploy \
+    --filter label=com.docker.compose.service=v1_api \
+    --filter label=com.docker.compose.oneoff=True)" || {
+    echo "[prod-task168] docker ps for one-off v1_api containers failed" >&2
+    return 1
+  }
+  [[ -z "${oneoff_running}" ]] || {
+    echo "[prod-task168] a one-off v1_api container is still running (${oneoff_running//$'\n'/ }) -- refusing; an ordinary deploy retires an API handoff leftover" >&2
+    return 1
+  }
   "${compose[@]}" stop v1_api v1_game_operations_worker || {
     echo "[prod-task168] compose stop failed" >&2
     return 1

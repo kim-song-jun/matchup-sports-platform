@@ -160,6 +160,10 @@ case "$*" in
   *'network ls --filter name=^deploy_default$ --format {{.Name}}'*)
     printf 'deploy_default'
     ;;
+  'ps --format {{.Names}} --filter label=com.docker.compose.project=deploy --filter label=com.docker.compose.service=v1_api --filter label=com.docker.compose.oneoff=True')
+    [[ "${ONEOFF_PS_SHOULD_FAIL:-false}" != true ]] || { echo "fake docker: injected ps failure" >&2; exit 1; }
+    [[ "${ONEOFF_API_RUNNING:-false}" != true ]] || echo 'teameet_v1_api_next'
+    ;;
   *'postgres:16-alpine sh -c exec psql'*)
     if [[ "${PSQL_SHOULD_FAIL:-false}" == true ]]; then
       echo "fake docker: injected psql failure" >&2
@@ -1339,9 +1343,15 @@ test_stage_b_refuses_when_writers_not_stopped() {
   run_stage_b_reject_case "writers-${desc}" "${expected}"
   unset "${inject}"
   if grep -q 'BACKFILL_CALLED' "${CALL_LOG}"; then bad "stage-b-writers-${desc}: backfill ran despite the refusal"; fi
+  # A leftover one-off API is found before anything is stopped: the refusal must not cause an outage.
+  if [[ "${desc}" == oneoff-* ]] && grep -q '^compose stop' "${CALL_LOG}"; then
+    bad "stage-b-writers-${desc}: writers were stopped before the refusal"
+  fi
 }
 test_stage_b_refuses_when_writers_not_stopped still-running COMPOSE_PS_RUNNING 'writers did not quiesce'
 test_stage_b_refuses_when_writers_not_stopped stop-fails COMPOSE_STOP_SHOULD_FAIL 'compose stop failed'
+test_stage_b_refuses_when_writers_not_stopped oneoff-running ONEOFF_API_RUNNING 'one-off v1_api container is still running (teameet_v1_api_next)'
+test_stage_b_refuses_when_writers_not_stopped oneoff-ps-fails ONEOFF_PS_SHOULD_FAIL 'docker ps for one-off v1_api containers failed'
 
 # ── I2: the whole ledger (not just the 11 task168 names) must be clean before
 # any Stage B receipt is written or the backfill runs ────────────────────────

@@ -6,7 +6,7 @@
 #
 # 개수가 1 이면 지금까지와 같은 명령을 그대로 낸다. 2 이면 v1_web, v1_web_b 를 하나씩 다시 만들고
 # healthy 가 된 뒤에 다음으로 넘어가서 한쪽은 항상 요청을 받는다(nginx 가 죽은 쪽을 건너뛴다).
-# 개수가 2 이고 V1_API_HANDOFF 가 켜져 있으면 API 도 끊지 않고 바꾼다(아래 hand_off_api).
+# 개수가 2 이고 V1_API_HANDOFF 가 켜져 있으면 API 도 끊지 않고 바꾼다(아래 replace_api_container).
 
 WEB_DOCKER=(docker)
 WEB_REPLICAS=1
@@ -24,6 +24,7 @@ WEB_HEALTH_POLL_SECONDS="${WEB_HEALTH_POLL_SECONDS:-2}"
 WEB_HEALTH_ATTEMPTS="${WEB_HEALTH_ATTEMPTS:-90}"
 
 API_HANDOFF=0
+API_HANDOFF_RESTORING=0
 API_HANDOFF_DEPLOY_DIR=''
 API_CONTAINER="${API_CONTAINER:-teameet_v1_api}"
 API_HANDOFF_CONTAINER="${API_HANDOFF_CONTAINER:-teameet_v1_api_next}"
@@ -261,9 +262,10 @@ apply_nginx_config() {
   local before after status=missing seen=false action
 
   if ! nginx_live_layout "${deploy_dir}"; then
+    # 이 소스의 설정은 v1_api 를 가리켜, 임시가 남아 있으면 새 nginx 가 그 주소까지 읽는다.
+    remove_api_handoff_container || return 1
     "${compose[@]}" up -d --force-recreate --no-deps nginx || return 1
     "${compose[@]}" exec -T nginx nginx -t || return 1
-    remove_api_handoff_leftover || return 1
     return 0
   fi
   before="$("${compose[@]}" ps -q nginx)" || return 1
@@ -285,7 +287,8 @@ apply_nginx_config() {
   if [[ "${action}" == reload ]]; then
     "${compose[@]}" exec -T nginx nginx -s reload || return 1
   fi
-  remove_api_handoff_leftover || return 1
+  retire_api_handoff_leftover ||
+    echo "[${0##*/}] WARNING: 임시 API ${API_HANDOFF_CONTAINER} 를 치우지 못했습니다 — 다음 배포가 다시 치웁니다" >&2
 }
 
 # nginx 설정 파일의 v1_api upstream 이 지금 가리키는 호스트. 그런 줄이 없으면 빈 값이다.
@@ -306,22 +309,28 @@ write_nginx_api_host() {
 # (물러나는 작업자의 이름은 "worker process is shutting down" 이라 잡히지 않는다).
 NGINX_RELOAD_CONFIRMED='before=" $(pgrep -f "^nginx: worker process *$" | tr "\n" " ")"; nginx -s reload || exit 1; for i in $(seq 1 50); do for pid in $(pgrep -f "^nginx: worker process *$"); do case "$before" in *" $pid "*) ;; *) exit 0 ;; esac; done; sleep 0.2; done; echo "reload 뒤 새 nginx 작업자가 뜨지 않았습니다" >&2; exit 1'
 
-# point_nginx_api_at <API 호스트> — nginx 의 v1_api 를 그 컨테이너로 돌린다. 실패하면 앞 주소로 되돌린다.
+# point_nginx_api_at <API 컨테이너> — nginx 의 API 를 그 컨테이너로 돌린다. 0 = 넘어갔다, 1 = 앞 주소 그대로다,
+# 2 = 어느 쪽을 보는지 모른다(둘 다 지우면 안 된다). v1_api 는 임시도 함께 갖는 이름이라, 되돌릴 때도 컨테이너 이름으로 적는다.
 point_nginx_api_at() {
   local host="$1"
   local conf="${API_HANDOFF_DEPLOY_DIR}/nginx-live/conf.d/default.conf"
   local previous
 
   previous="$(nginx_api_host "${conf}")" || return 1
+  [[ "${previous}" == "${API_HANDOFF_CONTAINER}" ]] || previous="${API_CONTAINER}"
   write_nginx_api_host "${conf}" "${host}" || return 1
-  if "${compose[@]}" exec -T nginx nginx -t && "${compose[@]}" exec -T nginx sh -c "${NGINX_RELOAD_CONFIRMED}"; then
+  if ! "${compose[@]}" exec -T nginx nginx -t; then
+    write_nginx_api_host "${conf}" "${previous}" || return 2
+    return 1
+  fi
+  if "${compose[@]}" exec -T nginx sh -c "${NGINX_RELOAD_CONFIRMED}"; then
     echo "[${0##*/}] nginx 의 API: ${previous} → ${host}"
     sleep "${API_HANDOFF_SETTLE_SECONDS}"
     return 0
   fi
-  echo "[${0##*/}] nginx 를 ${host} 로 돌리지 못해 ${previous} 로 되돌립니다" >&2
-  write_nginx_api_host "${conf}" "${previous}" || return 1
-  reload_nginx_upstreams
+  # 신호가 늦게 처리될 수 있으므로, 앞 주소로 다시 읽힌 것까지 확인돼야 앞 주소 그대로라고 말할 수 있다.
+  write_nginx_api_host "${conf}" "${previous}" || return 2
+  "${compose[@]}" exec -T nginx sh -c "${NGINX_RELOAD_CONFIRMED}" || return 2
   return 1
 }
 
@@ -336,26 +345,45 @@ remove_api_handoff_container() {
   echo "[${0##*/}] 임시 API 컨테이너를 지웠습니다"
 }
 
-# 도중에 멈춘 배포가 남긴 임시 API 를 치운다. nginx 가 임시를 가리키지 않을 때만 부른다.
-# 임시 컨테이너도 v1_api 라는 이름을 갖고 있어 nginx 가 그 주소까지 읽었을 수 있으므로, 치운 뒤 한 번 더 읽힌다.
-remove_api_handoff_leftover() {
+# 남아 있는 임시 API 를 치운다. nginx 가 정식만 보는 것을 확인한 뒤에만 지워, 없는 주소로 보내는 일이 없게 한다.
+retire_api_handoff_leftover() {
   local leftover
 
   leftover="$("${WEB_DOCKER[@]}" ps -aq --filter "name=^${API_HANDOFF_CONTAINER}\$")" || return 1
   [[ -n "${leftover}" ]] || return 0
-  sleep "${API_HANDOFF_SETTLE_SECONDS}"
-  remove_api_handoff_container || return 1
-  reload_nginx_upstreams
+  point_nginx_api_at "${API_CONTAINER}" || return 1
+  remove_api_handoff_container
+}
+
+nginx_points_to_handoff() {
+  local conf="${API_HANDOFF_DEPLOY_DIR}/nginx-live/conf.d/default.conf"
+
+  [[ -f "${conf}" && "$(nginx_api_host "${conf}")" == "${API_HANDOFF_CONTAINER}" ]]
+}
+
+# 설정이 가리키는 임시가 죽어 있으면 그 이름이 풀리지 않아 모든 reload 가 거절된다. 정식 이름으로 되돌려 둔다.
+forget_dead_api_handoff() {
+  local health
+
+  nginx_points_to_handoff || return 0
+  health="$("${WEB_DOCKER[@]}" inspect --format '{{.State.Health.Status}}' "${API_HANDOFF_CONTAINER}" 2>/dev/null || true)"
+  [[ "${health}" != healthy ]] || return 0
+  write_nginx_api_host "${API_HANDOFF_DEPLOY_DIR}/nginx-live/conf.d/default.conf" "${API_CONTAINER}"
 }
 
 # API 를 끊지 않고 바꿀 수 없는 까닭을 출력한다. 아무것도 출력하지 않으면 할 수 있다.
 api_handoff_blocker() {
-  local host available
+  local host available nginx_test
 
   if ! nginx_live_layout "${API_HANDOFF_DEPLOY_DIR}" || ! nginx_sees_live_dir "${API_HANDOFF_DEPLOY_DIR}"; then
     echo 'nginx 가 지금 설정 폴더를 읽고 있지 않습니다'
     return 0
   fi
+  # 죽은 웹 컨테이너는 이름이 풀리지 않아 nginx 가 어떤 설정도 다시 읽지 못한다. 웹을 고치는 단계까지 가야 풀린다.
+  nginx_test="$("${compose[@]}" exec -T nginx nginx -t 2>&1)" || {
+    echo "nginx 가 설정을 다시 읽을 수 없습니다: $(grep -m1 emerg <<<"${nginx_test}" || true)"
+    return 0
+  }
   host="$(nginx_api_host "${API_HANDOFF_DEPLOY_DIR}/nginx-live/conf.d/default.conf")" || return 1
   if [[ ! "${host}" =~ ^[A-Za-z0-9_.-]+$ ]]; then
     echo 'nginx 설정에서 v1_api 주소 한 줄을 찾지 못했습니다'
@@ -369,47 +397,74 @@ api_handoff_blocker() {
   fi
 }
 
-# 임시 API(새 이미지)가 healthy 면 nginx 를 임시로 돌리고, 정식 컨테이너를 바꾼 뒤 되돌린다. API 는 실시간 소켓 방과 콘솔
-# 점유를 프로세스 메모리에 두어 상시 두 개로 돌릴 수 없으므로 nginx 는 언제나 한쪽에만 보낸다. 임시는 compose 의 ps·up 이
-# 세지 않는 일회용이고, --use-aliases 로 v1_api 이름도 받아 웹 서버가 nginx 를 거치지 않고 보내는 요청도 받는다.
-# 실패하면 요청을 받고 있던 쪽은 그대로 둔다.
-hand_off_api() {
-  local conf="${API_HANDOFF_DEPLOY_DIR}/nginx-live/conf.d/default.conf"
-
-  if [[ "$(nginx_api_host "${conf}")" == "${API_HANDOFF_CONTAINER}" ]]; then
-    echo "[${0##*/}] nginx 가 앞선 교체의 임시 API 를 보고 있습니다 — 정식 컨테이너부터 바꿉니다"
-  else
-    remove_api_handoff_leftover || return 1
-    # 위젯 푸시는 중복을 메모리로 막아서 한 곳에서만 돌린다.
-    if ! "${compose[@]}" run -d -T --no-deps --use-aliases --name "${API_HANDOFF_CONTAINER}" \
-        -e V1_WIDGET_PUSH_ENABLED=false v1_api >/dev/null ||
-      ! wait_for_service_healthy v1_api "${API_HANDOFF_CONTAINER}" ||
-      # 일회용은 재시작 정책이 없다. nginx 가 보는 동안 서버가 재부팅돼도 이름이 사라지지 않게 한다.
-      ! "${WEB_DOCKER[@]}" update --restart unless-stopped "${API_HANDOFF_CONTAINER}" >/dev/null ||
-      ! point_nginx_api_at "${API_HANDOFF_CONTAINER}"; then
-      echo "[${0##*/}] 새 API 를 준비하지 못했습니다 — 지금 API 가 계속 요청을 받습니다" >&2
-      remove_api_handoff_container || echo "[${0##*/}] WARNING: 임시 API 컨테이너 ${API_HANDOFF_CONTAINER} 를 지우지 못했습니다" >&2
-      return 1
-    fi
+# start_api_handoff_container [compose run 인자...] — healthy 가 되지 않으면 지우고 실패한다.
+# 임시는 compose 의 ps·up 이 세지 않는 일회용이다. 위젯 푸시는 중복을 메모리로 막아서 임시에서는 끈다.
+start_api_handoff_container() {
+  if "${compose[@]}" run -d -T --no-deps "$@" --name "${API_HANDOFF_CONTAINER}" -e V1_WIDGET_PUSH_ENABLED=false v1_api >/dev/null &&
+    wait_for_service_healthy v1_api "${API_HANDOFF_CONTAINER}"; then
+    return 0
   fi
-  "${compose[@]}" up -d "$@" --no-deps v1_api || return 1
-  wait_for_service_healthy v1_api || return 1
-  # 임시도 v1_api 라는 이름을 갖고 있으므로 컨테이너 이름으로 가리킨다.
-  point_nginx_api_at "${API_CONTAINER}" || return 1
-  remove_api_handoff_container
+  remove_api_handoff_container || echo "[${0##*/}] WARNING: 임시 API ${API_HANDOFF_CONTAINER} 를 지우지 못했습니다" >&2
+  return 1
 }
 
-# 추가 인자(--force-recreate 등)는 compose up 에 그대로 넘긴다.
-replace_api_container() {
-  local blocker=''
+# 새 이미지의 임시 API 로 nginx 를 돌린다. 0 = 임시가 받는다, 1 = 새 API 가 healthy 가 되지 않았다, 2 = 전환만 못 했다.
+move_api_to_handoff() {
+  local moved=0
 
+  retire_api_handoff_leftover || return 2
+  # 웹 서버는 nginx 를 거치지 않고 v1_api 라는 이름으로 API 를 부른다. 정식을 바꾸는 동안 임시도 그 이름을 가져야 하는데,
+  # Docker 는 떠 있는 컨테이너에 이름을 더 붙이지 못한다. 그래서 이름 없이 띄워 healthy 를 확인한 이미지만 이름을 붙여 다시 띄운다.
+  start_api_handoff_container || return 1
+  remove_api_handoff_container || return 2
+  start_api_handoff_container --use-aliases || return 1
+  # 일회용은 재시작 정책이 없다. nginx 가 보는 동안 서버가 재부팅돼도 이름이 사라지지 않게 한다.
+  if "${WEB_DOCKER[@]}" update --restart unless-stopped "${API_HANDOFF_CONTAINER}" >/dev/null; then
+    point_nginx_api_at "${API_HANDOFF_CONTAINER}" || moved=$?
+    (( moved != 0 )) || return 0
+  fi
+  # nginx 가 임시를 볼 수도 있으면 남겨 둔다. 이어지는 nginx 설정 적용이 정식만 보는 것을 확인하고 치운다.
+  (( moved == 2 )) || remove_api_handoff_container || return 2
+  return 2
+}
+
+# nginx 가 임시를 보는 동안 정식 컨테이너를 바꾸고 되돌린다.
+replace_api_behind_handoff() {
+  "${compose[@]}" up -d "$@" --no-deps v1_api || return 1
+  wait_for_service_healthy v1_api || return 1
+  retire_api_handoff_leftover ||
+    echo "[${0##*/}] WARNING: nginx 를 정식 API 로 되돌리지 못해 임시가 계속 받습니다 — 이어지는 nginx 설정 적용이 되돌립니다" >&2
+}
+
+# API 를 바꾼다. 추가 인자(--force-recreate 등)는 compose up 에 그대로 넘긴다. API 는 실시간 소켓 방과 콘솔 점유를 프로세스
+# 메모리에 두어 상시 두 개로 돌릴 수 없으므로, 임시와 겹치는 동안에도 nginx 는 한쪽에만 보낸다.
+# 임시로 넘기는 것은 끊김을 없애는 최적화일 뿐이라, 못 넘기면 제자리에서 바꿔 배포·복구가 웹까지 가게 한다. 배포를 멈추는 것은
+# 새 API 가 healthy 가 되지 않을 때뿐이고(지금 API 를 지킨다), 복구에서는 그때도 멈추지 않는다.
+replace_api_container() {
+  local reason moved=0
+
+  if ! forget_dead_api_handoff; then
+    echo "[${0##*/}] WARNING: nginx 설정의 죽은 임시 API 를 정식으로 되돌리지 못했습니다" >&2
+  fi
   if (( API_HANDOFF == 1 )); then
-    blocker="$(api_handoff_blocker)" || return 1
-    if [[ -z "${blocker}" ]]; then
-      hand_off_api "$@" || return 1
-      return 0
+    reason="$(api_handoff_blocker)" || reason='nginx 상태를 확인하지 못했습니다'
+    if [[ -z "${reason}" ]]; then
+      if nginx_points_to_handoff; then
+        echo "[${0##*/}] nginx 가 앞선 교체의 임시 API 를 보고 있습니다 — 정식 컨테이너부터 바꿉니다"
+      else
+        move_api_to_handoff || moved=$?
+      fi
+      if (( moved == 0 )); then
+        replace_api_behind_handoff "$@" || return 1
+        return 0
+      fi
+      if (( moved == 1 && API_HANDOFF_RESTORING == 0 )); then
+        echo "[${0##*/}] 새 API 가 healthy 가 되지 않아 멈춥니다 — 지금 API 가 계속 요청을 받습니다" >&2
+        return 1
+      fi
+      reason='임시 API 로 넘기지 못했습니다'
     fi
-    echo "[${0##*/}] WARNING: 이번 API 교체는 잠깐 끊깁니다 — ${blocker}" >&2
+    echo "[${0##*/}] WARNING: 이번 API 교체는 잠깐 끊깁니다 — ${reason}" >&2
   fi
   "${compose[@]}" up -d "$@" --no-deps v1_api || return 1
   # 새 API 가 다른 IP 를 받으면 nginx 는 다음 reload 까지 옛 IP 로 보낸다. 웹 교체 뒤의 reload 까지 기다리지 않는다.
@@ -462,6 +517,13 @@ up_app_containers() {
   "${compose[@]}" up -d "$@" --no-deps v1_game_operations_worker || return 1
   wait_for_service_healthy v1_api || return 1
   roll_web_services "$@"
+}
+
+# 실패한 배포를 되돌릴 때 up_app_containers 대신 쓴다. 임시 API 를 띄우지 못해도 멈추지 않고 되돌린다.
+restore_app_containers() {
+  local API_HANDOFF_RESTORING=1
+
+  up_app_containers "$@"
 }
 
 # prod 의 `up -d`(이미지가 바뀐 서비스를 compose 가 알아서 다시 만든다)를 대신한다.

@@ -4,8 +4,10 @@
 # 교체하는 내내 API GET·POST, 오래 걸리는 API 요청, 서버 렌더 페이지(웹이 nginx 를 거치지 않고 http://v1_api:8121 을 부른다)를 보낸다.
 #  1. 스위치를 끈 교체에서는 실패가 잡힌다(이 시험이 끊김을 볼 수 있다는 근거).
 #  2. 켠 교체는 실패 0건이고 임시 컨테이너가 남지 않는다.
-#  3. 새 API 가 끝내 healthy 가 안 되면 옛 API 가 계속 받는다.
+#  3. 새 API 가 끝내 healthy 가 안 되면 옛 API 가 계속 받는다. 그 이미지는 서버 렌더 요청도 받지 않는다.
 #  4. 정식 컨테이너를 바꾸다 실패하면 임시가 계속 받고, 옛 릴리스로 복구하는 동안에도 끊기지 않는다.
+#  5·6. 뜨자마자 죽는 웹을 배포한 뒤 옛 릴리스로 복구하거나 고친 릴리스를 배포할 수 있다. 죽은 웹의 이름이 풀리지 않아
+#       nginx 가 설정을 다시 읽지 못하므로 API 는 제자리에서 바뀐다 — 그동안의 실패 수를 적고, 끝난 뒤 0건인지를 본다.
 # docker(compose v2.24 이상)·jq 가 필요하다. 컨테이너·이미지·볼륨 이름은 실행마다 다르고 끝나면 지운다.
 set -Eeuo pipefail
 
@@ -40,6 +42,7 @@ cat > "${WORK}/image/server.js" <<'JS'
 const http = require('node:http');
 const { RELEASE, FAULT, INTERNAL_API_ORIGIN, V1_WIDGET_PUSH_ENABLED, PORT, API_PORT, WORKER_PORT } = process.env;
 const port = Number(API_PORT || PORT || WORKER_PORT);
+if (FAULT === 'crash') process.exit(1);
 const healthy = !FAULT || (FAULT === 'formal' && V1_WIDGET_PUSH_ENABLED === 'false');
 const server = http.createServer(async (req, res) => {
   for await (const chunk of req) void chunk;
@@ -68,7 +71,8 @@ const https = require('node:https');
 const counts = {};
 const failed = [];
 // 넘어가는 순간에는 먼저 보낸 요청이 나중에 끝나기도 하므로 순서 전체가 아니라 처음·마지막·받은 적 있는 릴리스를 본다.
-const served = { first: null, last: null, seen: [] };
+// page-ssr 의 릴리스는 웹이 아니라 웹이 부른 API 의 것이다.
+const served = Object.fromEntries(['api-get', 'page-ssr'].map((kind) => [kind, { first: null, last: null, seen: [] }]));
 let inflight = 0;
 let ip = 0;
 function send(kind, method, path, body) {
@@ -78,10 +82,11 @@ function send(kind, method, path, body) {
   const settle = (error, payload) => {
     inflight -= 1;
     if (error) return failed.push(`${at} ${kind} ${error}`);
-    if (kind !== 'api-get') return;
-    served.first ??= payload.release;
-    served.last = payload.release;
-    if (!served.seen.includes(payload.release)) served.seen.push(payload.release);
+    const by = served[kind];
+    if (!by) return;
+    by.first ??= payload.release;
+    by.last = payload.release;
+    if (!by.seen.includes(payload.release)) by.seen.push(payload.release);
   };
   // 접속 주소를 요청마다 바꾼다 — nginx 의 IP 기준 요청 한도에 걸리지 않게.
   ip += 1;
@@ -138,6 +143,7 @@ build_image api broken always
 build_image api half-broken formal
 build_image web r1
 build_image web r2
+build_image web crash crash
 
 cat > "${WORK}/override.yml" <<YML
 services:
@@ -192,9 +198,11 @@ expect_no_failure() {
   fi
 }
 expect_served() { # <설명> <처음 → 마지막 (받은 적 있는 릴리스)>
-  local served
-  served="$(jq -r '.served | "\(.first) → \(.last) (\(.seen | join(",")))"' <<<"${RESULT}")"
-  [[ "${served}" == "$2" ]] && pass "$1: 응답한 릴리스 ${served}" || fail "$1: 응답한 릴리스가 '$2' 가 아니라 '${served}'"
+  local served kind
+  for kind in api-get page-ssr; do
+    served="$(jq -r --arg kind "${kind}" '.served[$kind] | "\(.first) → \(.last) (\(.seen | join(",")))"' <<<"${RESULT}")"
+    [[ "${served}" == "$2" ]] && pass "$1: ${kind} 에 응답한 API ${served}" || fail "$1: ${kind} 에 응답한 API 가 '$2' 가 아니라 '${served}'"
+  done
 }
 expect_one_api() { # <설명> <기대하는 릴리스>
   local running
@@ -243,12 +251,31 @@ handoff_spec="$(docker inspect --format '{{.Config.StopTimeout}} {{.HostConfig.M
 [[ "${handoff_spec}" == '60 536870912 unless-stopped' ]] &&
   pass '임시도 정식과 같은 종료 유예·메모리 한도를 갖고, 재부팅돼도 다시 뜬다' || fail "임시 컨테이너 설정이 다르다: ${handoff_spec}"
 use_release r1 r1
-up_app_containers
+restore_app_containers
 apply_prod_nginx_config
 stop_load
 expect_no_failure '실패와 복구 내내'
 expect_served '실패와 복구 내내' 'r1 → r1 (r1,half-broken)'
 expect_one_api '복구 뒤' r1
+
+step=5
+for next in '옛 릴리스로 복구' '고친 릴리스 배포'; do
+  echo "[api-handoff-live] ${step}. 뜨자마자 죽는 웹을 배포한 뒤: ${next}"
+  use_release r2 crash
+  start_load
+  if up_app_containers 2>/dev/null; then fail '웹이 죽었는데 성공했다'; else pass '고장 난 웹 배포는 실패로 끝난다'; fi
+  if [[ "${next}" == '옛 릴리스로 복구' ]]; then use_release r1 r1; target=r1 replace=restore_app_containers; else use_release r2 r2; target=r2 replace=up_app_containers; fi
+  if "${replace}" && apply_prod_nginx_config; then pass "${next}: 성공한다"; else fail "${next}: 실패했다"; fi
+  stop_load
+  echo "  참고  고장부터 ${next}까지: 요청 $(jq -r '[.counts[]] | add' <<<"${RESULT}")건 중 실패 $(jq -r '.failed | length' <<<"${RESULT}")건 ($(jq -r '[.failed[] | split(" ")[1:] | join(" ")] | group_by(.) | map("\(.[0]) \(length)") | join(", ")' <<<"${RESULT}"))"
+  start_load
+  sleep 3
+  stop_load
+  expect_no_failure "${next} 뒤"
+  expect_served "${next} 뒤" "${target} → ${target} (${target})"
+  expect_one_api "${next} 뒤" "${target}"
+  step=$((step + 1))
+done
 
 [[ "$(docker inspect --format '{{.State.StartedAt}}' "${T}-nginx")" == "${nginx_started}" ]] && pass 'nginx 컨테이너는 다시 시작하지 않았다' || fail 'nginx 컨테이너가 다시 시작됐다'
 

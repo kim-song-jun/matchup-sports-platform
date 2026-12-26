@@ -169,7 +169,7 @@ restore_legacy_runtime() {
   ALPHA_RELEASE_VERSION="${legacy_release_version}"
   ALPHA_RELEASE_SHA="${legacy_release_sha}"
   export ALPHA_API_IMAGE ALPHA_WEB_IMAGE ALPHA_RELEASE_VERSION ALPHA_RELEASE_SHA
-  alpha_restore_step legacy_compose_up_app up_app_containers --force-recreate || return 1
+  alpha_restore_step legacy_compose_up_app restore_app_containers --force-recreate || return 1
   alpha_restore_step legacy_compose_up_nginx "${compose[@]}" up -d --force-recreate --no-deps nginx || return 1
   local restored_api_container
   local restored_web_container

@@ -966,6 +966,28 @@ describe('WithdrawalFinalizationService', () => {
       expect(run).toHaveBeenCalledTimes(2);
     });
 
+    it.each([
+      ['false', 0],
+      ['true', 1],
+      ['', 1],
+    ])('with V1_WITHDRAWAL_FINALIZATION_ENABLED=%j it deletes %i due accounts', async (value, deleted) => {
+      const db = createDatabase(withdrawing('past', PAST_GRACE));
+      const { service } = createService(db);
+      const previous = process.env.V1_WITHDRAWAL_FINALIZATION_ENABLED;
+      process.env.V1_WITHDRAWAL_FINALIZATION_ENABLED = value;
+      jest.setSystemTime(NOW);
+      try {
+        service.onModuleInit();
+        await jest.advanceTimersByTimeAsync(2 * 60 * 60_000);
+        await service.onModuleDestroy();
+      } finally {
+        if (previous === undefined) delete process.env.V1_WITHDRAWAL_FINALIZATION_ENABLED;
+        else process.env.V1_WITHDRAWAL_FINALIZATION_ENABLED = previous;
+      }
+
+      expect(db.state.users.filter((user) => user.accountStatus === 'deleted')).toHaveLength(deleted);
+    });
+
     it('logs a failed run instead of letting it escape', async () => {
       const db = createDatabase();
       const { service, logger } = createService(db);

@@ -30,6 +30,8 @@ FAKE_NGINX_SEEN='marker-1'   # nginx 컨테이너 안에서 읽히는 채우기 
 FAKE_NGINX_TEST_FAILS_AT=''  # 이 호스트를 가리키는 설정의 nginx -t 만 실패
 FAKE_NGINX_NO_NEW_WORKER=''  # 이 호스트들로 돌리는 reload 뒤 새 작업자가 안 뜸
 FAKE_WEB_CRASHES=''          # 지금 올리는 웹 이미지가 뜨자마자 죽음
+FAKE_NAMED_HANDOFF=''        # v1_api 이름을 붙인 둘째 임시만: run(띄우기 실패) · unhealthy
+FAKE_DOCKER_PS_FAILS=''      # docker ps 가 실패
 handoff_exists() { [[ -e "${WORK}/handoff" ]]; }
 # 실제 nginx 처럼, 설정에 적힌 이름 하나라도 풀리지 않으면(죽은 웹·없는 임시) 설정을 읽지 못한다.
 nginx_can_load() {
@@ -42,7 +44,14 @@ fake_compose() {
   case "$1" in
     config) printf '%s\n' v1_uploads_init v1_api v1_game_operations_worker v1_web v1_web_b nginx ;;
     ps) printf 'cid-%s\n' "$3" ;;
-    run) echo "compose $*" >> "${LOG}"; : > "${WORK}/handoff" ;;
+    run)
+      echo "compose $*" >> "${LOG}"
+      : > "${WORK}/handoff"
+      rm -f "${WORK}/handoff-sick"
+      if [[ "$*" == *' --use-aliases '* && -n "${FAKE_NAMED_HANDOFF}" ]]; then
+        : > "${WORK}/handoff-sick"
+        [[ "${FAKE_NAMED_HANDOFF}" != run ]] || return 1
+      fi ;;
     exec)
       case "$*" in
         *'cat /etc/nginx/conf.d/.teameet-sync-id') echo "${FAKE_NGINX_SEEN}" ;;
@@ -69,8 +78,11 @@ fake_docker() {
       if [[ "$*" == *State.Status* ]]; then echo running
       elif [[ " ${FAKE_UNHEALTHY} " == *" ${4#cid-} "* || ( "$4" == cid-v1_web && -e "${WORK}/web-dead" ) ]]; then echo starting
       elif [[ "$4" == teameet_v1_api_next ]] && ! handoff_exists; then return 1
+      elif [[ "$4" == teameet_v1_api_next && -e "${WORK}/handoff-sick" ]]; then echo starting
       else echo healthy; fi ;;
-    ps) [[ "$*" != *teameet_v1_api_next* ]] || ! handoff_exists || echo cid-next ;;
+    ps)
+      [[ -z "${FAKE_DOCKER_PS_FAILS}" ]] || return 1
+      [[ "$*" != *teameet_v1_api_next* ]] || ! handoff_exists || echo cid-next ;;
     rm) echo "docker $*" >> "${LOG}"; rm -f "${WORK}/handoff" ;;
     update | stop) echo "docker $*" >> "${LOG}" ;;
   esac
@@ -87,11 +99,12 @@ export WEB_REPLICAS_MEM_TOTAL_KIB=4000000 API_HANDOFF_MEM_AVAILABLE_KIB=2400000
 
 reset_state() { # [nginx 가 보고 있는 API]
   : > "${LOG}"
-  rm -f "${WORK}/handoff" "${WORK}/web-dead"
+  rm -f "${WORK}/handoff" "${WORK}/handoff-sick" "${WORK}/web-dead"
   cp "${ROOT_DIR}/deploy/nginx.conf" "${CONF}"
   echo marker-1 > "${DEPLOY}/nginx-live/conf.d/.teameet-sync-id"
   if [[ -n "${1:-}" ]]; then write_nginx_api_host "${CONF}" "$1"; fi
   FAKE_UNHEALTHY='' FAKE_NGINX_SEEN='marker-1' FAKE_NGINX_TEST_FAILS_AT='' FAKE_NGINX_NO_NEW_WORKER='' FAKE_WEB_CRASHES=''
+  FAKE_NAMED_HANDOFF='' FAKE_DOCKER_PS_FAILS=''
 }
 
 echo '[api-handoff] 스위치 판정'
@@ -125,10 +138,10 @@ configure_api_handoff 1 0 "${DEPLOY}"
 echo '[api-handoff] 정상 교체'
 reset_state
 up_app_containers --force-recreate >/dev/null
-normal_log='compose run -d -T --no-deps --name teameet_v1_api_next -e V1_WIDGET_PUSH_ENABLED=false v1_api
+normal_log='compose run -d -T --no-deps --name teameet_v1_api_next -e V1_WIDGET_PUSH_ENABLED=false -e V1_WITHDRAWAL_FINALIZATION_ENABLED=false v1_api
 docker stop teameet_v1_api_next
 docker rm teameet_v1_api_next
-compose run -d -T --no-deps --use-aliases --name teameet_v1_api_next -e V1_WIDGET_PUSH_ENABLED=false v1_api
+compose run -d -T --no-deps --use-aliases --name teameet_v1_api_next -e V1_WIDGET_PUSH_ENABLED=false -e V1_WITHDRAWAL_FINALIZATION_ENABLED=false v1_api
 docker update --restart unless-stopped teameet_v1_api_next
 nginx → teameet_v1_api_next
 compose up -d --force-recreate --no-deps v1_api
@@ -142,11 +155,16 @@ compose up -d --force-recreate --no-deps v1_web_b
 nginx reload (teameet_v1_api)'
 expect_log 'healthy 를 확인한 이미지에만 v1_api 이름을 붙이고, 임시가 받는 동안 정식을 바꾼 뒤 임시를 지운다' "${normal_log}"
 if handoff_exists; then fail '임시 컨테이너가 남았다'; else pass '임시 컨테이너가 남지 않는다'; fi
+# API 가 읽지 않는 이름을 넘기면 임시에서도 그 일이 돈다.
+for name in $(head -1 <<<"${normal_log}" | grep -oE '[A-Z0-9_]+=false' | cut -d= -f1); do
+  grep -rqF "process.env.${name}" "${ROOT_DIR}/apps/v1_api/src" --include='*.service.ts' &&
+    pass "임시에서 끄는 ${name} 을 API 가 읽는다" || fail "임시에서 끄는 ${name} 을 API 가 읽지 않는다"
+done
 
 echo '[api-handoff] 새 API 가 끝내 healthy 가 되지 않음'
 reset_state; FAKE_UNHEALTHY='teameet_v1_api_next'
 if up_app_containers >/dev/null 2>&1; then fail '새 API 가 healthy 가 아닌데 성공했다'; else pass '배포가 실패로 끝난다'; fi
-expect_log '옛 API 와 nginx 는 건드리지 않고 임시만 치운다(임시는 v1_api 이름을 얻지 못한다)' 'compose run -d -T --no-deps --name teameet_v1_api_next -e V1_WIDGET_PUSH_ENABLED=false v1_api
+expect_log '옛 API 와 nginx 는 건드리지 않고 임시만 치운다(임시는 v1_api 이름을 얻지 못한다)' 'compose run -d -T --no-deps --name teameet_v1_api_next -e V1_WIDGET_PUSH_ENABLED=false -e V1_WITHDRAWAL_FINALIZATION_ENABLED=false v1_api
 docker stop teameet_v1_api_next
 docker rm teameet_v1_api_next'
 [[ "$(nginx_api_host "${CONF}")" == v1_api ]] && pass 'nginx 설정은 옛 API 그대로' || fail 'nginx 설정이 바뀌었다'
@@ -154,6 +172,22 @@ reset_state; FAKE_UNHEALTHY='teameet_v1_api_next'
 if restore_app_containers >/dev/null 2>&1 && ! handoff_exists && grep -qx 'compose up -d --no-deps v1_web_b' "${LOG}"; then
   pass '복구에서는 임시가 뜨지 않아도 제자리에서 끝까지 되돌린다'
 else fail '임시가 뜨지 않아 복구가 멈췄다'; cat "${LOG}"; fi
+
+echo '[api-handoff] 첫 임시로 확인된 이미지면, 이름을 붙인 둘째 임시가 실패해도 제자리에서 바꾸고 배포를 계속한다'
+for kind in run unhealthy; do
+  reset_state; FAKE_NAMED_HANDOFF="${kind}"
+  if up_app_containers >/dev/null 2>&1; then pass "${kind}: 배포가 끝까지 간다"; else fail "${kind}: 정상인 이미지인데 배포가 멈췄다"; fi
+  expect_log "${kind}: 둘째 임시를 치우고, nginx 를 돌리지 않은 채 정식을 제자리에서 바꾼다" "$(sed -n '1,4p' <<<"${normal_log}")
+docker stop teameet_v1_api_next
+docker rm teameet_v1_api_next
+compose up -d --no-deps v1_api
+nginx reload (v1_api)
+compose up -d --no-deps v1_game_operations_worker
+compose up -d --no-deps v1_web
+nginx reload (v1_api)
+compose up -d --no-deps v1_web_b
+nginx reload (v1_api)"
+done
 
 echo '[api-handoff] nginx 가 임시로 넘어가지 못하면 제자리에서 바꾸고 배포를 계속한다'
 for kind in 'nginx -t 실패' '새 작업자가 뜨지 않음'; do
@@ -201,7 +235,8 @@ if up_app_containers >/dev/null 2>&1; then fail '정식이 healthy 가 아닌데
 : > "${LOG}"; FAKE_UNHEALTHY=''
 # 남은 메모리가 모자라도 이미 떠 있는 임시를 쓰므로 막지 않는다.
 API_HANDOFF_MEM_AVAILABLE_KIB=100 up_app_containers >/dev/null
-expect_log '복구: 새 임시를 띄우지 않고 정식을 바꾼 뒤 넘긴다' 'compose up -d --no-deps v1_api
+expect_log '복구: 새 임시를 띄우지 않고, nginx 가 임시를 보는 것을 확인한 뒤 정식을 바꾸고 넘긴다' 'nginx → teameet_v1_api_next
+compose up -d --no-deps v1_api
 nginx → teameet_v1_api
 docker stop teameet_v1_api_next
 docker rm teameet_v1_api_next
@@ -210,6 +245,13 @@ compose up -d --no-deps v1_web
 nginx reload (teameet_v1_api)
 compose up -d --no-deps v1_web_b
 nginx reload (teameet_v1_api)'
+
+echo '[api-handoff] 설정 파일만 임시를 가리키고 nginx 가 임시를 본다고 확인되지 않으면 제자리에서 바꾼다'
+reset_state teameet_v1_api_next; : > "${WORK}/handoff"; FAKE_NGINX_NO_NEW_WORKER=teameet_v1_api_next
+output="$(up_app_containers 2>&1)" && [[ "${output}" == *'이번 API 교체는 잠깐 끊깁니다'* ]] &&
+  pass '배포는 끝까지 가고 끊김을 알린다' || { fail '배포가 멈췄거나 끊김을 알리지 않았다'; printf '%s\n' "${output}"; }
+handoff_exists && ! grep -q '^docker stop' "${LOG}" && pass 'nginx 가 보고 있을지 모르는 임시는 남긴다' || fail '확인 없이 임시를 지웠다'
+apply_nginx_config "${DEPLOY}" >/dev/null 2>&1 && ! handoff_exists && pass '이어지는 설정 적용이 확인하고 치운다' || fail '설정 적용이 임시를 치우지 못했다'
 
 echo '[api-handoff] 정식으로 되돌리지 못하면 임시가 계속 받고, 배포는 멈추지 않는다'
 reset_state; FAKE_NGINX_TEST_FAILS_AT=teameet_v1_api
@@ -268,6 +310,9 @@ nginx reload (v1_api)'
 reset_state
 apply_nginx_config "${WORK}/old-release/deploy" >/dev/null
 expect_log '임시가 없으면 nginx 만 다시 만든다' 'compose up -d --force-recreate --no-deps nginx'
+reset_state; FAKE_DOCKER_PS_FAILS=1
+output="$(apply_nginx_config "${WORK}/old-release/deploy" 2>&1)" && [[ "${output}" == *'임시 API teameet_v1_api_next 를 치우지 못했습니다'* ]] &&
+  pass '임시가 있는지 알 수 없어도 되돌리기는 끝나고 경고를 남긴다' || { fail 'docker ps 실패가 되돌리기를 멈췄거나 경고가 없다'; printf '%s\n' "${output}"; }
 
 echo '[api-handoff] 배포·롤백 스크립트의 기본값'
 defaults="$(grep -hE '^configure_api_handoff ' "${ROOT_DIR}"/deploy/{deploy-prod,rollback-prod,deploy-alpha,rollback-alpha}.sh | awk '{ print $3 }' | tr '\n' ' ')"

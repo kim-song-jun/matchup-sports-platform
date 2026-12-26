@@ -207,4 +207,15 @@ describe('한 벌의 목록 조작 — 폭에 따른 배치는 CSS 가 한다', 
     fireEvent.click(screen.getByRole('button', { name: '검색어 지우기' }));
     expect(navigation.replace).toHaveBeenCalledWith('/tournaments?kind=tournament', { scroll: false });
   });
+  it('디바운스 대기 중인 검색어가 있을 때 종목 탭을 눌러도 두 조건을 모두 유지한다', () => {
+    render(<CompetitionDiscoveryControls {...props} />);
+    const input = screen.getByRole('searchbox', { name: '대회 검색' });
+    fireEvent.change(input, { target: { value: '마포' } });
+    const sportNav = within(screen.getByRole('navigation', { name: '종목 필터' }));
+    fireEvent.click(sportNav.getByRole('button', { name: '풋살' }));
+    expect(navigation.replace).toHaveBeenCalledWith(
+      '/tournaments?kind=tournament&query=%EB%A7%88%ED%8F%AC&sportId=sport-1',
+      { scroll: false },
+    );
+  });
 });

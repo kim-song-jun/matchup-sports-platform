@@ -222,7 +222,19 @@ export function CompetitionDiscoveryControls({ filters, sports, sheetOpen, total
                 aria-pressed={active}
                 onClick={() => {
                   if (active) return;
-                  router.replace(competitionDiscoveryHref({ ...filters, sportId: sport.id || undefined }), { scroll: false });
+                  if (debounceRef.current !== null) {
+                    window.clearTimeout(debounceRef.current);
+                    debounceRef.current = null;
+                  }
+                  const pendingQuery = searchDraft.replace(/\u0000/g, '').trim().slice(0, 50) || undefined;
+                  router.replace(
+                    competitionDiscoveryHref({
+                      ...filtersRef.current,
+                      query: pendingQuery,
+                      sportId: sport.id || undefined,
+                    }),
+                    { scroll: false },
+                  );
                 }}
                 {...gaClick('filter_chip', { option: 'sport' })}
               >

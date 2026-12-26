@@ -6090,7 +6090,7 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
   flex: 1;
   min-width: 0;
   font-size: 15px;
-  line-height: 1.4;
+  line-height: 22px;
   font-weight: 700;
   letter-spacing: -0.015em;
 }

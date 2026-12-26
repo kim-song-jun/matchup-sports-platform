@@ -51,7 +51,7 @@ export function TournamentInquirySection({
       <div className={styles.header}>
         <h2 className={styles.heading}>{targetLabel} · 협찬 문의</h2>
         <p className={styles.lead}>
-          참가·일정 문의는 물론, 브랜드 협찬 및 공동 주관 제안도 로그인 없이 접수할 수 있어요.
+          참가·일정 문의는 로그인 후, 브랜드 협찬 및 공동 주관 제안은 로그인 없이 접수할 수 있어요.
         </p>
       </div>
 

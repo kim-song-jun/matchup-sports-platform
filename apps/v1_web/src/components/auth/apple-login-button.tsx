@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { isNativeAppleSignInAvailable, requestNativeAppleSignIn } from '@/lib/native-apple';
 import { extractErrorMessage } from '@/lib/error-message';
 import { isUnlinkedLoginError, unlinkedLoginMessage } from '@/lib/login-method';
+import { trackEvent } from '@/lib/analytics';
 import { V1ApiError, v1Post } from '@/lib/api-client';
 import { clearV1IdentityCache } from '@/lib/query-keys';
 import { clearSavedRedirectPath, getSavedRedirectPath, saveRedirectPath, saveStoredV1Session } from '@/lib/session-storage';
@@ -39,6 +40,7 @@ export function AppleLoginButton({ className, style }: { className?: string; sty
   const signIn = async () => {
     setBusy(true);
     setError(null);
+    trackEvent('login_start', { method: 'apple' });
     try {
       saveRedirectPath(new URLSearchParams(window.location.search).get('redirect'));
       const { nonce } = await v1Post<{ nonce: string }>('/auth/apple/nonce');
@@ -48,7 +50,10 @@ export function AppleLoginButton({ className, style }: { className?: string; sty
         // 진짜 실패에는 이유를 실어 보낸다 — 그 둘을 같이 삼키면 App ID 에 capability 가
         // 없어 시트가 오류 1000 으로 죽는 상황이 "눌러도 아무 일도 없는 버튼" 이 된다.
         if (result.ok || result.error) {
+          trackEvent('login_failed', { method: 'apple', reason: result.error || 'missing_token' });
           setError('Apple 로그인에 실패했어요. 잠시 후 다시 시도해 주세요.');
+        } else {
+          trackEvent('login_cancelled', { method: 'apple', reason: 'user_cancelled' });
         }
         return;
       }
@@ -64,23 +69,33 @@ export function AppleLoginButton({ className, style }: { className?: string; sty
       clearV1IdentityCache(queryClient);
       // 신규 가입이면 약관 단계로, 기존 회원이면 홈으로. 경로는 서버가 정한다.
       const route = session.next?.route ?? getSavedRedirectPath() ?? '/home';
-      if (!isSocialOnboardingRoute(route)) clearSavedRedirectPath();
+      if (isSocialOnboardingRoute(route)) {
+        trackEvent('sign_up_start', { method: 'apple' });
+      } else {
+        clearSavedRedirectPath();
+        trackEvent('login', { method: 'apple' });
+      }
       router.replace(route);
       router.refresh();
     } catch (err) {
+      const reason = err instanceof V1ApiError ? err.code : 'unknown';
       if (isUnlinkedLoginError(err)) {
+        trackEvent('login_failed', { method: 'apple', reason });
         setError(unlinkedLoginMessage('apple'));
         return;
       }
       if (err instanceof V1ApiError && err.code === 'PERMISSION_DENIED') {
+        trackEvent('login_failed', { method: 'apple', reason });
         router.replace('/auth/blocked');
         return;
       }
       const recovery = routeSocialLoginRecovery(err, getSavedRedirectPath());
       if (recovery?.type === 'navigate') {
+        trackEvent('login_recovery_redirect', { method: 'apple', reason });
         router.replace(recovery.path);
         return;
       }
+      trackEvent('login_failed', { method: 'apple', reason });
       setError(recovery?.message ?? extractErrorMessage(err, 'Apple 로그인에 실패했어요. 잠시 후 다시 시도해 주세요.'));
     } finally {
       setBusy(false);

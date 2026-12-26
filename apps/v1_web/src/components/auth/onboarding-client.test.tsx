@@ -312,13 +312,13 @@ describe('OnboardingClient 지역 단계', () => {
     );
   });
 
-  it('처음에는 어떤 시/도도 골라져 있지 않고 상세 지역은 닫혀 있으며 큰 버튼이 잠겨 있다', () => {
+  it('처음에는 어떤 시/도도 골라져 있지 않고 상세 지역은 닫혀 있으며 지역 없이도 완료할 수 있다', () => {
     render(<OnboardingClient step="region" />);
 
     expect(screen.getByRole('button', { name: '서울' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('button', { name: '부산' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.queryByText(/상세 지역/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '지역 선택 완료' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '지역 선택 완료' })).toBeEnabled();
   });
 
   // 부제는 지역 선택과 나중에 정하기 두 길만 말하고, 화면의 버튼을 다시 풀어 쓰지 않는다.
@@ -327,7 +327,7 @@ describe('OnboardingClient 지역 단계', () => {
 
     expect(screen.getByText('지역은 직접 골라도 되고, 나중에 정해도 돼요.')).toBeInTheDocument();
     expect(screen.queryByText(/위치 권한 없어도 괜찮아요/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '지역 선택 완료' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '지역 선택 완료' })).toBeEnabled();
     expect(screen.getByRole('button', { name: '나중에 설정하기' })).toBeEnabled();
   });
 
@@ -358,7 +358,7 @@ describe('OnboardingClient 지역 단계', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '서울' }));
     expect(screen.getByText('서울 상세 지역')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '지역 선택 완료' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '지역 선택 완료' })).toBeEnabled();
 
     fireEvent.click(screen.getByRole('button', { name: '마포구' }));
     const done = screen.getByRole('button', { name: '지역 선택 완료' });

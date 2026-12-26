@@ -31,7 +31,7 @@ function renderLogin() {
 // 두 출구(상단 뒤로가기·"로그인 없이 시작하기")는 같은 규칙을 따라야 한다.
 const exits: Array<[string, () => HTMLElement]> = [
   ['상단 뒤로가기', () => screen.getAllByRole('button', { name: '뒤로가기' })[0]],
-  ['로그인 없이 시작하기', () => screen.getByRole('link', { name: '로그인 없이 시작하기' })],
+  ['로그인 없이 둘러보기 ›', () => screen.getByRole('link', { name: '로그인 없이 둘러보기 ›' })],
 ];
 
 describe.each(exits)('로그인 화면 출구 — %s', (_label, exit) => {
@@ -159,8 +159,8 @@ describe('로그인 화면 뒤로가기 컨트롤', () => {
     expect(screen.getAllByRole('button', { name: '뒤로가기' })).toHaveLength(2);
   });
 
-  it('"로그인 없이 시작하기"는 새 탭·JS 없이도 홈 링크로 남는다', () => {
+  it('"로그인 없이 둘러보기 ›"는 새 탭·JS 없이도 홈 링크로 남는다', () => {
     renderLogin();
-    expect(screen.getByRole('link', { name: '로그인 없이 시작하기' })).toHaveAttribute('href', '/home');
+    expect(screen.getByRole('link', { name: '로그인 없이 둘러보기 ›' })).toHaveAttribute('href', '/home');
   });
 });

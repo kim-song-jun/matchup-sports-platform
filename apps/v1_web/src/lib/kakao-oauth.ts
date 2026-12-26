@@ -104,6 +104,13 @@ interface KakaoStatePair {
 const SDK_PREFLIGHT_TIMEOUT_MS = 8_000;
 const IOS_USER_AGENT = /(iphone|ipad|ipod)[\s\S]*os ([\w._-]+) like/;
 const ANDROID_META_IN_APP = /instagram|fb_iab|fbios|barcelona/;
+const IOS_IN_APP_BROWSER = /instagram|fban|fbav|fb_iab|naver|line\/|band\/|daumapps|barcelona/;
+
+export function isIosInAppBrowser(userAgent: string, maxTouchPoints = 0): boolean {
+  const ua = userAgent.toLowerCase();
+  const isIos = IOS_USER_AGENT.test(ua) || (maxTouchPoints > 1 && ua.includes('mac os x'));
+  return isIos && IOS_IN_APP_BROWSER.test(ua);
+}
 
 let preparedState: KakaoStatePair | null = null;
 let preparing: Promise<void> | null = null;
@@ -252,8 +259,9 @@ export async function startKakaoAuthorize(options: {
     if (!redirectUri) throw new Error('Kakao redirect_uri is missing from the authorize URL');
     const scope = authorizeUrl.searchParams.get('scope');
     const sdk = readySdk ?? (await loadSdkWithDeadline());
-    sdk.Auth.authorize({ redirectUri, state, ...(scope ? { scope } : {}), throughTalk: true });
-    const path = supportsKakaoTalkEasyLogin(window.navigator.userAgent, window.navigator.maxTouchPoints) ? 'talk' : 'sdk_account';
+    const throughTalk = !isIosInAppBrowser(window.navigator.userAgent, window.navigator.maxTouchPoints);
+    sdk.Auth.authorize({ redirectUri, state, ...(scope ? { scope } : {}), throughTalk });
+    const path = throughTalk && supportsKakaoTalkEasyLogin(window.navigator.userAgent, window.navigator.maxTouchPoints) ? 'talk' : 'sdk_account';
     return { status: 'redirecting', path, sdkReady };
   } catch (error) {
     reportClientError({

@@ -1,4 +1,5 @@
 import { findWebAddresses, parseWebAddress, type WebAddress } from '@/lib/web-address';
+import { detectNativeShell } from '@/lib/native-bridge';
 
 declare global {
   interface Window {
@@ -22,10 +23,11 @@ let currentUserId: string | null = null;
 const IN_APP_BROWSERS: ReadonlyArray<[RegExp, string]> = [
   [/Instagram/i, 'instagram'],
   [/FBAN|FBAV|FB_IAB/i, 'facebook'],
+  [/Barcelona/i, 'threads'],
   [/KAKAOTALK/i, 'kakaotalk'],
-  [/NAVER\(inapp/i, 'naver'],
+  [/NAVER/i, 'naver'],
   [/\bLine\//i, 'line'],
-  [/BAND\//i, 'band'],
+  [/BAND\/?/i, 'band'],
   [/DaumApps/i, 'daum'],
 ];
 
@@ -34,6 +36,15 @@ export function detectInAppBrowser(userAgent: string): string {
     if (pattern.test(userAgent)) return name;
   }
   return 'none';
+}
+
+export function getAuthEventContext(): { in_app_browser: string; app_shell: string } {
+  if (typeof window === 'undefined') return { in_app_browser: 'none', app_shell: 'web' };
+  const shell = detectNativeShell();
+  return {
+    in_app_browser: detectInAppBrowser(window.navigator.userAgent),
+    app_shell: shell ?? 'web',
+  };
 }
 
 // A team invite link is the credential itself (`/invite/<token>`), and the login/signup
@@ -157,11 +168,23 @@ function ensureGtag(measurementId: string): void {
   initializedId = measurementId;
 }
 
+const AUTH_CONTEXT_EVENTS = new Set([
+  'login',
+  'login_start',
+  'login_failed',
+  'login_cancelled',
+  'login_recovery_redirect',
+  'login_step_up_required',
+  'login_step_up_failed',
+  'sign_up_start',
+]);
+
 export function trackEvent(name: string, params?: Record<string, string | number | boolean>): void {
   const measurementId = getGaMeasurementId();
   if (typeof window === 'undefined' || !measurementId) return;
   ensureGtag(measurementId);
-  window.gtag!('event', name, params);
+  const payload = AUTH_CONTEXT_EVENTS.has(name) ? { ...getAuthEventContext(), ...params } : params;
+  window.gtag!('event', name, payload);
 }
 
 /** Called on every route change; page views themselves are sent by gtag.js. */

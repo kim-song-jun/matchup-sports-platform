@@ -89,13 +89,15 @@ export function EmailLoginClient({ redirectPath }: { redirectPath?: string | nul
           completeEmailLogin({ result, queryClient, replace: (path) => router.replace(path), requestedRedirect });
         },
         onError: (nextError) => {
-          trackEvent('login_failed', { method: 'email', reason: nextError instanceof V1ApiError ? nextError.code : 'unknown' });
+          const reason = nextError instanceof V1ApiError ? nextError.code : 'unknown';
           const requestedRedirect = new URLSearchParams(window.location.search).get('redirect');
           const withdrawal = routeToWithdrawalCancel(nextError, sanitizeRedirectPath(requestedRedirect) ?? getSavedRedirectPath());
           if (withdrawal?.type === 'navigate') {
+            trackEvent('login_recovery_redirect', { method: 'email', reason });
             router.push(withdrawal.path);
             return;
           }
+          trackEvent('login_failed', { method: 'email', reason });
           setError(withdrawal ? { message: withdrawal.message } : mapEmailLoginError(nextError));
         },
         onSettled: () => {

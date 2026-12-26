@@ -194,6 +194,11 @@ export class AdminController {
     return this.adminService.gameStartReverts(user, query);
   }
 
+  @Get('operation-audits')
+  operationAudits(@CurrentUser() user: V1AuthUser, @Query() query: AdminLogsQueryDto) {
+    return this.adminService.operationAudits(user, query);
+  }
+
   @Get('status-change-logs')
   statusChangeLogs(@CurrentUser() user: V1AuthUser, @Query() query: AdminLogsQueryDto) {
     return this.adminService.statusChangeLogs(user, query);

@@ -84,12 +84,22 @@ export function useV1AdminHubInbox() {
   });
 }
 
-export function useV1AdminActionLogs(filters?: ListFilters, gameStartReverts = false) {
+export function useV1AdminActionLogs(filters?: ListFilters, gameStartReverts = false, enabled = true) {
   return useQuery({
     queryKey: [...v1Keys.adminActionLogs(), ...(gameStartReverts ? ['game-start-reverts'] : []), filters ?? {}] as const,
     queryFn: () => v1Get<CursorPage<V1AdminLog>>(gameStartReverts ? '/admin/game-start-reverts' : '/admin/action-logs', filters),
+    enabled,
     // 페이지를 넘기는 동안 직전 페이지를 그대로 보여준다 — 표가 빈 화면으로 깜빡이면
     // 운영자가 위치를 잃는다. isFetching 이 하단 페이지 버튼의 잠금 상태를 담당한다.
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useV1AdminOperationAudits(filters?: ListFilters, enabled = true) {
+  return useQuery({
+    queryKey: [...v1Keys.adminActionLogs(), 'operation-audits', filters ?? {}] as const,
+    queryFn: () => v1Get<CursorPage<V1AdminLog>>('/admin/operation-audits', filters),
+    enabled,
     placeholderData: keepPreviousData,
   });
 }

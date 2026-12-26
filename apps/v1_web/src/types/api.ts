@@ -553,14 +553,10 @@ export type V1PopupTargetScreen =
   | 'team_matches'
   | 'teams'
   | 'tournaments'
-  | 'lessons'
-  | 'marketplace'
-  | 'mercenary'
-  | 'venues'
-  | 'community'
+  | 'league_matches'
+  | 'events'
   | 'chat'
   | 'notifications'
-  | 'profile'
   | 'my';
 
 export type V1Popup = {

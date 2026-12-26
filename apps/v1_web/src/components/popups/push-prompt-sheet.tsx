@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { CalendarDays, MessageCircle, UserCheck } from 'lucide-react';
 import { getPendingSocialSignupRoute } from '@/components/auth/social-signup-access';
-import { useNativeAppUpdateGateOpen } from '@/components/providers/native-app-update-gate';
+import { useNativeAppUpdateGateOpen, useNativeAppUpdateGateSettled } from '@/components/providers/native-app-update-gate';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { useToast } from '@/components/v1-ui/toast';
 import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
@@ -39,6 +39,18 @@ function report(error: unknown, message: string, flow: string) {
 }
 
 type Lookup = { permission: NotificationPermission; kind: PromptKind | null; attempt: number };
+
+function untilPageVisible(): Promise<void> {
+  if (document.visibilityState === 'visible') return Promise.resolve();
+  return new Promise((resolve) => {
+    const check = () => {
+      if (document.visibilityState !== 'visible') return;
+      document.removeEventListener('visibilitychange', check);
+      resolve();
+    };
+    document.addEventListener('visibilitychange', check);
+  });
+}
 
 /** A phone that already said yes is registered again (after a sign-out) without any screen. */
 async function lookUpPushState(): Promise<Lookup> {
@@ -94,6 +106,7 @@ export function usePushPromptTurn(pathname: string | null, front: {
   const { subscribe } = useV1PushRegistration({ enabled: memberId !== null });
   const { showToast, toast } = useToast();
   const updateGateOpen = useNativeAppUpdateGateOpen();
+  const updateChecked = useNativeAppUpdateGateSettled();
 
   const lookupKey = memberId ? `${memberId}:${onHome}` : null;
   const [lookup, setLookup] = useState<{ key: string; result: Lookup | null } | null>(null);
@@ -122,7 +135,7 @@ export function usePushPromptTurn(pathname: string | null, front: {
   const [closed, setClosed] = useState(false);
   const kind = result?.kind ?? null;
   const canPresent = onHome && memberId !== null && kind !== null && !presented && !rested && !frontShowing
-    && front.privacyDone && front.noticeClear;
+    && updateChecked && front.privacyDone && front.noticeClear;
 
   useEffect(() => {
     if (!canPresent || !memberId || !result?.kind) return;
@@ -146,6 +159,11 @@ export function usePushPromptTurn(pathname: string | null, front: {
     trackEvent('push_prompt_defer', params);
   };
 
+  const showTurnOnHint = (denied: boolean) => showToast(
+    denied ? '마이 → 알림 설정에서 언제든 켤 수 있어요' : '지금은 알림을 켜지 못했어요. 마이 → 알림 설정에서 켜 주세요',
+    'info',
+  );
+
   const accept = async () => {
     setClosed(true);
     rememberPushAccepted();
@@ -161,7 +179,7 @@ export function usePushPromptTurn(pathname: string | null, front: {
       report(error, '앱 알림 상태를 확인하지 못했어요.', 'push-prompt-result');
     }
     trackResult(denied ? 'denied' : 'failed');
-    showToast(denied ? '마이 → 알림 설정에서 언제든 켤 수 있어요' : '지금은 알림을 켜지 못했어요. 마이 → 알림 설정에서 켜 주세요', 'info');
+    showTurnOnHint(denied);
   };
 
   const openSettings = async () => {
@@ -173,11 +191,18 @@ export function usePushPromptTurn(pathname: string | null, front: {
       if (answer.subscribed) {
         rememberPushOn();
         trackEvent('push_subscribe_complete', { channel: 'native_fcm' });
+        trackResult('enabled');
+        return;
       }
-      trackResult(answer.subscribed ? 'enabled' : answer.permission === 'denied' ? 'denied' : 'failed');
+      const denied = answer.permission === 'denied';
+      trackResult(denied ? 'denied' : 'failed');
+      showTurnOnHint(denied);
     } catch (error) {
       report(error, '휴대폰 알림 설정을 열지 못했어요.', 'push-prompt-settings');
       trackResult('failed');
+      // The request can time out while the member is still in the phone's settings, where no toast is seen.
+      await untilPageVisible();
+      showToast('알림이 켜졌는지 마이 → 알림 설정에서 확인해 주세요', 'info');
     }
   };
 

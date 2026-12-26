@@ -17,7 +17,7 @@ import { GlobalPopup } from './global-popup';
 
 const { pathnameMock, updateGate, trackEvent } = vi.hoisted(() => ({
   pathnameMock: vi.fn<() => string>(),
-  updateGate: { open: false },
+  updateGate: { open: false, settled: true },
   trackEvent: vi.fn(),
 }));
 
@@ -26,7 +26,10 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
 }));
-vi.mock('@/components/providers/native-app-update-gate', () => ({ useNativeAppUpdateGateOpen: () => updateGate.open }));
+vi.mock('@/components/providers/native-app-update-gate', () => ({
+  useNativeAppUpdateGateOpen: () => updateGate.open,
+  useNativeAppUpdateGateSettled: () => updateGate.settled,
+}));
 vi.mock('@/lib/client-error-reporter', () => ({ reportClientError: vi.fn() }));
 vi.mock('@/lib/ad-events', () => ({ trackAdClick: vi.fn(), trackAdImpression: vi.fn() }));
 vi.mock('@/lib/analytics', async (importOriginal) => ({ ...(await importOriginal<object>()), trackEvent }));
@@ -43,19 +46,28 @@ const ADMIN_NOTICE = {
 const ad = createV1PublicPopupAdFixture({ campaignId: 'campaign-a', headline: '이번 주말, 새 축구화 20% 할인' });
 
 type Permission = 'default' | 'granted' | 'denied';
-const phone = { permission: 'default' as Permission, subscribed: false, dialogAnswer: 'granted' as Permission };
+const phone = {
+  permission: 'default' as Permission,
+  subscribed: false,
+  dialogAnswer: 'granted' as Permission,
+  registrationFails: false,
+  settingsOpens: true,
+  /** Messages the shell never answers. */
+  silent: [] as string[],
+};
 const posted: string[] = [];
 
 function postMessage(raw: string | object) {
   const message = (typeof raw === 'string' ? JSON.parse(raw) : raw) as { type: string; requestId: string };
   posted.push(message.type);
+  if (phone.silent.includes(message.type)) return;
   if (message.type === 'request-notification-permission') {
     if (phone.permission !== 'granted') phone.permission = phone.dialogAnswer;
-    phone.subscribed = phone.permission === 'granted';
+    phone.subscribed = phone.permission === 'granted' && !phone.registrationFails;
   }
-  if (message.type === 'open-notification-settings') {
+  if (message.type === 'open-notification-settings' && phone.settingsOpens) {
     phone.permission = 'granted';
-    phone.subscribed = true;
+    phone.subscribed = !phone.registrationFails;
   }
   if (message.type === 'revoke-push-device') phone.subscribed = false;
   const detail = { requestId: message.requestId, permission: phone.permission, subscribed: phone.subscribed };
@@ -117,14 +129,15 @@ beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
   window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
-  updateGate.open = false;
-  Object.assign(phone, { permission: 'default', subscribed: false, dialogAnswer: 'granted' });
+  Object.assign(updateGate, { open: false, settled: true });
+  Object.assign(phone, { permission: 'default', subscribed: false, dialogAnswer: 'granted', registrationFails: false, settingsOpens: true, silent: [] });
   posted.length = 0;
   window.TeameetNative = { postMessage };
   serve();
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   cleanup();
   await waitForOverlayHistory();
   server.resetHandlers();
@@ -231,6 +244,76 @@ describe('Android app notification ask', () => {
     await waitFor(() => expect(trackEvent).toHaveBeenCalledWith('push_prompt_result', { attempt: 1, permission: 'denied', outcome: 'enabled' }));
     expect(posted).toContain('open-notification-settings');
     expect(events()).toContain('push_prompt_open_settings');
+  });
+
+  it.each([
+    ['the settings screen did not open', () => { phone.settingsOpens = false; }, 'denied', '마이 → 알림 설정에서 언제든 켤 수 있어요'],
+    ['registration failed after the permission was given', () => { phone.registrationFails = true; }, 'failed', '지금은 알림을 켜지 못했어요. 마이 → 알림 설정에서 켜 주세요'],
+  ])('says where to turn it on when %s from 설정 열기, and never asks again', async (_name, arrange, outcome, hint) => {
+    phone.permission = 'denied';
+    arrange();
+    visit();
+    await userEvent.setup().click(within(await screen.findByRole('dialog', { name: GUIDE })).getByRole('button', { name: '설정 열기' }));
+    expect(await screen.findByText(hint)).toBeInTheDocument();
+    expect(trackEvent).toHaveBeenCalledWith('push_prompt_result', { attempt: 1, permission: 'denied', outcome });
+    expect(events()).not.toContain('push_subscribe_complete');
+    cleanup();
+
+    visit();
+    await settle();
+    expect(sheets()).toHaveLength(0);
+  });
+
+  it('connects silently on a later visit when registration failed the first time', async () => {
+    phone.registrationFails = true;
+    visit();
+    await userEvent.setup().click(within(await screen.findByRole('dialog', { name: ASK })).getByRole('button', { name: '알림 받기' }));
+    expect(await screen.findByText('지금은 알림을 켜지 못했어요. 마이 → 알림 설정에서 켜 주세요')).toBeInTheDocument();
+    expect(trackEvent).toHaveBeenCalledWith('push_prompt_result', { attempt: 1, permission: 'default', outcome: 'failed' });
+    cleanup();
+
+    phone.registrationFails = false;
+    visit();
+    await waitFor(() => expect(phone.subscribed).toBe(true));
+    await settle();
+    expect(sheets()).toHaveLength(0);
+  });
+
+  it.each([
+    ['알림 받기', 'default', ASK, 'request-notification-permission', '지금은 알림을 켜지 못했어요. 마이 → 알림 설정에서 켜 주세요'],
+    ['설정 열기', 'denied', GUIDE, 'open-notification-settings', '알림이 켜졌는지 마이 → 알림 설정에서 확인해 주세요'],
+  ] as const)('says where to check when %s gets no answer in time', async (button, permission, title, message, hint) => {
+    phone.permission = permission;
+    phone.silent = [message];
+    visit();
+    const sheet = await screen.findByRole('dialog', { name: title });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(within(sheet).getByRole('button', { name: button }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    expect(await screen.findByText(hint)).toBeInTheDocument();
+    expect(trackEvent).toHaveBeenCalledWith('push_prompt_result', { attempt: 1, permission, outcome: 'failed' });
+  });
+
+  it('waits for the app update check, and stays under the update dialog it asks for', async () => {
+    updateGate.settled = false;
+    const view = visit();
+    await settle();
+    expect(sheets()).toHaveLength(0);
+    expect(events()).not.toContain('push_prompt_view');
+
+    Object.assign(updateGate, { open: true, settled: true });
+    view.goTo('/home');
+    await settle();
+    expect(sheets()).toHaveLength(0);
+  });
+
+  it('asks once the update check has answered with nothing to update', async () => {
+    updateGate.settled = false;
+    const view = visit();
+    await settle();
+    updateGate.settled = true;
+    view.goTo('/home');
+    expect(await screen.findByRole('dialog', { name: ASK })).toBeInTheDocument();
   });
 
   it('registers a phone that had said yes again after a sign-out, on any screen, without asking', async () => {

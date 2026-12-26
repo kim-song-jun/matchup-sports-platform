@@ -13,7 +13,10 @@ export interface PushPromptState {
   deferrals: number;
   /** Last "나중에", or last refusal of the permission dialog elsewhere in the app. */
   lastDeferredAt: number | null;
-  /** 알림 받기·설정 열기 was pressed, or push was seen on. The member is never asked again. */
+  /**
+   * 알림 받기·설정 열기 was pressed, or push was seen on. The member is never asked again, and this is kept even when
+   * registration did not finish: the phone is then registered silently once the permission is there.
+   */
   accepted: boolean;
   /** Switched off in 마이 → 알림 설정. Outranks everything else. */
   turnedOff: boolean;

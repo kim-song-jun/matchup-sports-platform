@@ -21,7 +21,10 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
 }));
-vi.mock('@/components/providers/native-app-update-gate', () => ({ useNativeAppUpdateGateOpen: () => updateGate.open }));
+vi.mock('@/components/providers/native-app-update-gate', () => ({
+  useNativeAppUpdateGateOpen: () => updateGate.open,
+  useNativeAppUpdateGateSettled: () => true,
+}));
 vi.mock('@/lib/client-error-reporter', () => ({ reportClientError: vi.fn() }));
 vi.mock('@/lib/ad-events', () => ({ trackAdClick: vi.fn(), trackAdImpression: vi.fn() }));
 

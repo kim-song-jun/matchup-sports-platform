@@ -14,6 +14,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getLoggerToken } from 'nestjs-pino';
 import { KakaoUnlinkService } from '../auth/kakao-unlink.service';
+import { GameResultProjectionWatermarkService } from '../game-operations/game-result-projection-watermark.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { AdminService } from './admin.service';
@@ -878,5 +879,58 @@ describe('AdminService.changeTeamMatchStatus — competition ownership', () => {
     prisma.v1Game.findUnique.mockResolvedValue(game);
     await expect(service.changeTeamMatchStatus(actorAuthUser, 'fixture-1', { status: 'cancelled', reason: '운영 확인' })).rejects.toMatchObject({ response: { code } });
     expect(prisma.v1TeamMatch.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('operation audit lists', () => {
+  const row = {
+    id: 'audit-1',
+    actorUserId: 'actor-1',
+    action: 'TOURNAMENT_FIXTURE_RESET',
+    resourceType: 'TEAM_MATCH',
+    resourceId: 'fixture-1',
+    reason: '점수를 잘못 입력했어요',
+    before: null,
+    after: null,
+    createdAt: new Date('2026-05-18T09:00:00.000Z'),
+    teamMatch: { title: 'A팀 vs B팀' },
+  };
+
+  function setup(audit: Omit<typeof row, 'reason'> & { reason: string | null } = row) {
+    const prisma = {
+      v1AdminUser: { findUnique: jest.fn().mockResolvedValue(actorAdminRecord) },
+      v1OperationAudit: { findMany: jest.fn().mockResolvedValue([audit]), count: jest.fn().mockResolvedValue(1) },
+    };
+    return new AdminService(prisma as never);
+  }
+
+  it.each(['operationAudits', 'gameStartReverts'] as const)(
+    '%s returns the recorded reason and the game name as separate fields',
+    async (method) => {
+      const result = await setup()[method](actorAuthUser, {});
+
+      expect(result.items[0]).toMatchObject({ reason: '점수를 잘못 입력했어요', gameName: 'A팀 vs B팀' });
+    },
+  );
+
+  it('shows the code the projection repair stores as its reason in words', async () => {
+    const tx = { $executeRaw: jest.fn().mockResolvedValue(1) };
+    await new GameResultProjectionWatermarkService().writeRepairAudit(
+      tx as never,
+      { id: 'claim-1' } as never,
+      { revisionId: 'revision-1', sourceHash: 'hash-1' } as never,
+    );
+    const stored = tx.$executeRaw.mock.calls[0].find((value: unknown) => String(value).endsWith('claim-1'));
+
+    const repaired = { ...row, action: 'GAME_PROJECTION_REPAIRED', reason: stored as string };
+    const result = await setup(repaired).operationAudits(actorAuthUser, {});
+
+    expect(result.items[0].reason).toBe('자동 처리');
+  });
+
+  it('keeps a reason a person typed even when it starts like the repair code', async () => {
+    const result = await setup({ ...row, reason: 'outbox: 재처리 요청' }).operationAudits(actorAuthUser, {});
+
+    expect(result.items[0].reason).toBe('outbox: 재처리 요청');
   });
 });

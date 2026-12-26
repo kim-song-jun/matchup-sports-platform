@@ -588,7 +588,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
             </div>
           </div>
 
-          {!onlyChecks && selectedKeys.length === 0 && dayShown.length === 0 && cards.length > 0 && view === 'timeline' ? (
+          {!onlyChecks && selectedKeys.length === 0 && dayCards.length === 0 && view === 'timeline' ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 py-2 text-[length:var(--font-size-caption)] text-[var(--text-body)]">
               <span>{activeDay ? `${formatDayLabel(activeDay)}에는 배정된 경기가 없어요.` : '이 날짜에는 배정된 경기가 없어요.'}</span>
               {days.length > 0 ? (
@@ -607,7 +607,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
             <div className="overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]">
               {onlyChecks || statusFilter !== '' ? (
                 <AdminEmpty
-                  title={statusFilter !== '' ? '선택한 상태의 경기가 없어요' : '확인할 것이 없어요'}
+                  title={statusFilter !== '' ? '이 상태의 경기가 없어요' : '확인할 것이 없어요'}
                   description={statusFilter !== '' ? '다른 상태를 고르거나 필터를 초기화해 보세요.' : '이 날짜·구장에서는 따로 챙길 경기가 없어요.'}
                   action={
                     <AdminButton

@@ -459,6 +459,24 @@ describe('OperationsBoardClient — 확인할 것과 목록', () => {
   });
 });
 
+describe('OperationsBoardClient — 상태 필터', () => {
+  it('그날 경기가 있는데 그 상태만 없으면, 배정이 없다고 말하지 않고 필터를 푼다', async () => {
+    scenario.pages = [{ items: [fx(3, 'fld1', kst(D20, '11:00'))], nextCursor: null }];
+    const user = userEvent.setup();
+    renderBoard();
+    await screen.findByRole('article', { name: '홈3 vs 원정3' });
+
+    await user.click(within(screen.getByRole('group', { name: '경기 상태 필터' })).getByRole('button', { name: '진행 중' }));
+
+    expect(screen.getByText('이 상태의 경기가 없어요')).toBeInTheDocument();
+    expect(screen.queryByText(/배정된 경기가 없어요/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /가까운 경기일/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '모든 경기 보기' }));
+    expect(screen.getByRole('article', { name: '홈3 vs 원정3' })).toBeInTheDocument();
+  });
+});
+
 describe('OperationsBoardClient — 시작 지연', () => {
   // 시스템 시각은 KST 10:15. 서버가 경고를 준 경기(09:45 예정)만 확인할 것에 들어간다.
   function lateScenario() {

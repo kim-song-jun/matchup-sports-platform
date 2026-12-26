@@ -14,6 +14,7 @@ import { fetchOperationsBoardAll } from '@/components/tournament-live/use-operat
 import { formatDayLabel, kstDayKey } from '@/components/tournament-live/ops-board-model';
 import type { v1Get } from '@/lib/api-client';
 import type { V1AdminTournamentListPage, V1Tournament, V1TournamentStatus } from '@/types/api';
+import type { V1LeagueLifecycleStatus } from '@/types/league-match';
 import { tournamentStatusLabel, type LeagueStateKey } from '@/lib/v1-status-labels';
 
 /** 서버 어드민 대회 목록이 한 번에 줄 수 있는 최대 건수. */
@@ -57,8 +58,8 @@ async function fetchTournamentPages(get: typeof v1Get, filters: { status?: strin
 /**
  * 운영 진입 목록의 한 행 — 대회와 리그가 같은 표에 섞여 나온다.
  *
- * `status` 는 원천의 어휘를 그대로 들고(대회 `in_progress`, 리그 `active`), 알약이 같은 사실을
- * 같은 말로 그린다 — 대회는 `tournamentStatusLabel`, 리그는 `AdminLeagueStatePill`.
+ * `status` 는 저장 상태 그대로라 대회와 리그가 같은 필터를 쓴다. 알약은 대회가 `tournamentStatusLabel`,
+ * 리그가 `AdminLeagueStatePill` 로 그린다.
  */
 type OpsRow = {
   readonly key: string;
@@ -71,12 +72,12 @@ type OpsRow = {
   readonly runnable: boolean;
 } & (
   | { readonly kind: 'tournament'; readonly status: V1TournamentStatus }
-  | { readonly kind: 'league'; readonly status: LeagueStateKey }
+  | { readonly kind: 'league'; readonly status: V1LeagueLifecycleStatus; readonly state: LeagueStateKey }
 );
 
 const KIND_LABEL: Record<OpsRow['kind'], string> = { tournament: '대회', league: '리그' };
 
-type OpsStatusFilter = '' | 'in_progress' | 'open' | 'scheduled' | 'completed';
+type OpsStatusFilter = '' | 'in_progress' | 'open' | 'scheduled' | 'completed' | 'on_hold';
 
 const OPS_STATUS_FILTER_OPTIONS: Array<{ value: OpsStatusFilter; label: string }> = [
   { value: '', label: '전체' },
@@ -84,20 +85,15 @@ const OPS_STATUS_FILTER_OPTIONS: Array<{ value: OpsStatusFilter; label: string }
   { value: 'open', label: '모집 중' },
   { value: 'scheduled', label: '예정' },
   { value: 'completed', label: '완료' },
+  { value: 'on_hold', label: '보류' },
 ];
 
+/** 운영 보드처럼 「완료」는 취소를 뺀다. 리그 취소는 따로 없어 남은 행은 종료로 묶는다(`leagueLifecycleLabel`). */
 function matchesStatusFilter(row: OpsRow, filter: OpsStatusFilter): boolean {
   if (filter === '') return true;
-  if (row.kind === 'tournament') {
-    if (filter === 'in_progress') return row.status === 'in_progress';
-    if (filter === 'open') return row.status === 'open';
-    if (filter === 'scheduled') return row.status === 'draft' || row.status === 'closed';
-    return row.status === 'completed' || row.status === 'cancelled';
-  }
-  if (filter === 'in_progress') return row.status === 'active';
-  if (filter === 'open') return false;
-  if (filter === 'scheduled') return row.status === 'draft';
-  return row.status === 'completed';
+  if (filter === 'scheduled') return row.status === 'draft' || row.status === 'closed';
+  if (filter === 'completed') return row.status === 'completed' || (row.kind === 'league' && row.status === 'cancelled');
+  return row.status === filter;
 }
 
 function startsAtMs(row: OpsRow): number {
@@ -130,7 +126,7 @@ function OpsTable({ rows, empty }: { rows: OpsRow[]; empty: string }) {
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
-              {row.kind === 'league' ? <AdminLeagueStatePill state={row.status} /> : <AdminStatusPill status={row.status} label={tournamentStatusLabel(row.status)} />}
+              {row.kind === 'league' ? <AdminLeagueStatePill state={row.state} status={row.status} /> : <AdminStatusPill status={row.status} label={tournamentStatusLabel(row.status)} />}
               <span
                 className={[
                   'inline-flex shrink-0 rounded-md px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-semibold',
@@ -162,7 +158,7 @@ function OpsTable({ rows, empty }: { rows: OpsRow[]; empty: string }) {
           key: 'status',
           header: '상태',
           width: 'w-[104px]',
-          render: (row) => (row.kind === 'league' ? <AdminLeagueStatePill state={row.status} /> : <AdminStatusPill status={row.status} label={tournamentStatusLabel(row.status)} />),
+          render: (row) => (row.kind === 'league' ? <AdminLeagueStatePill state={row.state} status={row.status} /> : <AdminStatusPill status={row.status} label={tournamentStatusLabel(row.status)} />),
         },
         {
           key: 'title',
@@ -276,7 +272,8 @@ export function TournamentOpsPickerClient() {
         id: row.leagueId,
         title: row.title,
         venue: null,
-        status: row.state,
+        status: row.lifecycleStatus,
+        state: row.state,
         startsAt: row.startsOn,
         endsAt: row.endsOn,
         runnable: row.state === 'active',
@@ -436,7 +433,7 @@ export function TournamentOpsPickerClient() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="h-2 w-2 rounded-full bg-[var(--green600)] shrink-0" aria-hidden="true" />
-                    {row.kind === 'league' ? <AdminLeagueStatePill state={row.status} /> : <AdminStatusPill status={row.status} label={tournamentStatusLabel(row.status)} />}
+                    {row.kind === 'league' ? <AdminLeagueStatePill state={row.state} status={row.status} /> : <AdminStatusPill status={row.status} label={tournamentStatusLabel(row.status)} />}
                     <span
                       className={[
                         'inline-flex shrink-0 rounded-md px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-semibold',

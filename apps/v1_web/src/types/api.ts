@@ -3260,6 +3260,8 @@ export type V1AdminLog = {
   targetType: string;
   targetId: string;
   reason: string | null;
+  /** 경기 운영 감사(`/admin/operation-audits`·`/admin/game-start-reverts`)에만 실려요. */
+  gameName?: string | null;
   beforeState: unknown;
   afterState: unknown;
   createdAt: string;

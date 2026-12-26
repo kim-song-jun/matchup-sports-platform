@@ -116,6 +116,20 @@ describe('/contact', () => {
     expect(JSON.stringify(ld)).not.toMatch(/"Organization"|contactPoint/);
   });
 
+  it('창구 한 장이 접힌 뒤 #앵커 자리를 다시 맞춘다', async () => {
+    const scrollIntoView = vi.fn(function (this: Element) { return this.id; });
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    window.history.replaceState(null, '', '/contact#hosting');
+    try {
+      await renderPage();
+      await waitFor(() => expect(scrollIntoView.mock.results.map((result) => result.value)).toContain('hosting'));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
   it('#hosting 에 문의 폼이 있고 보관 기간은 사이트 정보 값이다', async () => {
     await renderPage();
     const hosting = document.getElementById('hosting');

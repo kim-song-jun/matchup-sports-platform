@@ -13,6 +13,7 @@ vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
 const {
   createTeamMatchMutate,
   routerPush,
+  routerReplace,
   uploadImagesMutateAsync,
   confirmMock,
   updateTeamMatchMutate,
@@ -41,6 +42,7 @@ const {
   },
   createTeamMatchMutate: vi.fn(),
   routerPush: vi.fn(),
+  routerReplace: vi.fn(),
   uploadImagesMutateAsync: vi.fn(),
   confirmMock: vi.fn(),
   updateTeamMatchMutate: vi.fn(),
@@ -67,7 +69,7 @@ const {
 }));
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: routerPush }),
+  useRouter: () => ({ push: routerPush, replace: routerReplace }),
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -619,6 +621,17 @@ describe('TeamMatchEditPageClient — cancel confirmation', () => {
     } finally {
       teamMatchEditData.editable = true;
     }
+  });
+
+  it('취소에 성공하면 404 가 되는 상세가 아니라 목록으로 바꿔 이동한다', async () => {
+    confirmMock.mockResolvedValue('');
+    cancelTeamMatchMutate.mockImplementationOnce((_body, options) => options.onSuccess());
+    render(<TeamMatchEditPageClient teamMatchId="team-match-edit-1" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '팀매치 취소' }));
+
+    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith('/team-matches'));
+    expect(routerPush).not.toHaveBeenCalled();
   });
 
   it('확인 모달에서 적은 사유를 취소 API 로 보낸다', async () => {

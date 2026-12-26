@@ -64,11 +64,22 @@ describe('selected C: keep the payer label and explain the applicant perspective
     model.match = { ...model.match, ...toTeamMatch(apiMatch(costNote), model.match) };
     renderPage(<TeamMatchDetailPageView model={model} />);
 
-    expect(screen.queryByText('상대팀 부담금')).not.toBeInTheDocument();
     expect(screen.queryByText(explanation)).not.toBeInTheDocument();
     expect(screen.queryByText('무료초청')).not.toBeInTheDocument();
-    if (costNote) expect(screen.getByText('50,000')).toBeInTheDocument();
-    else expect(screen.queryByText('총비용')).not.toBeInTheDocument();
+    if (costNote) {
+      expect(screen.getByText('50,000')).toBeInTheDocument();
+      expect(screen.getByText('상대팀 부담금').closest('.tm-info-row')).toHaveTextContent('비용 미정');
+    } else {
+      expect(screen.queryByText('총비용')).not.toBeInTheDocument();
+      expect(screen.queryByText('상대팀 부담금')).not.toBeInTheDocument();
+    }
+  });
+
+  it.each([50000, null])('does not explain the applicant cost on confirm when it is unknown (total=%s)', (cost) => {
+    const model = getTeamMatchCreateViewModel('confirm');
+    model.draft = { ...model.draft, cost, opponentCost: null };
+    renderPage(<TeamMatchCreatePageView model={model} />);
+    expect(screen.queryByText(explanation)).not.toBeInTheDocument();
   });
 
   it.each([25000, 10000, 0])('keeps list amounts and describes whose cost is shown: %i', (opponentCost) => {

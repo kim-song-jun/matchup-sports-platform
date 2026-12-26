@@ -67,6 +67,17 @@ describe('TournamentCard — 리그와 대회의 진행 상태', () => {
   });
 });
 
+describe('TournamentCard — 메타 줄의 구분점', () => {
+  it('구분점은 뒤따르는 낱말과 한 덩어리라 줄 끝에 홀로 남지 않아요', () => {
+    render(<TournamentCard item={buildItem({ venue: '합성 구장' })} />);
+
+    for (const word of [screen.getByText('대회', { exact: true }), screen.getByText('합성 구장')]) {
+      expect(word.parentElement).toHaveTextContent(`·${word.textContent}`, { normalizeWhitespace: false });
+      expect(word.previousElementSibling).toHaveTextContent('·');
+    }
+  });
+});
+
 describe('TournamentCard — 신청 마감 계약', () => {
   const deadline = '2026-10-08T00:00:00.000Z';
 

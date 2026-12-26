@@ -144,38 +144,52 @@ export function TournamentCard({
           statusBadge={{ label: status.label, badgeClass: status.badgeClass }}
           meta={
             <>
-              {registrationOpen && isNearlyFull && <span className="tm-text-caption">잔여 자리 적음</span>}
-              {/* 이름 아래 배지는 종목(헤더 칩) / 리그·대회 / 성별 조건, 이 셋이다(2026-11-03).
-                  `isLeague` 는 `kind` 로만 고른다 — `format==='league'` 인 리그 방식 대회에 "리그" 를 붙이면 대회를 리그라고 말하는 것이다. */}
-              <span className="tm-badge tm-badge-grey" aria-label={isLeague ? '정규 리그' : '정규 대회'}>
+              <span aria-hidden="true" className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>·</span>
+              <span className="tm-text-caption" style={{ color: 'var(--text-muted)' }} aria-label={isLeague ? '정규 리그' : '정규 대회'}>
                 {isLeague ? '리그' : '대회'}
               </span>
               {showGenderBadge && (
-                <span
-                  className="tm-badge tm-badge-grey"
-                  aria-label={`성별 카테고리: ${getGenderCategoryLabel(item.genderCategory)}`}
-                >
-                  {getGenderCategoryLabel(item.genderCategory)}
-                </span>
+                <>
+                  <span aria-hidden="true" className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>·</span>
+                  <span
+                    className="tm-text-caption"
+                    style={{ color: 'var(--text-muted)' }}
+                    aria-label={`성별 카테고리: ${getGenderCategoryLabel(item.genderCategory)}`}
+                  >
+                    {getGenderCategoryLabel(item.genderCategory)}
+                  </span>
+                </>
+              )}
+              {registrationOpen && isNearlyFull && (
+                <>
+                  <span aria-hidden="true" className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>·</span>
+                  <span className="tm-text-caption" style={{ color: 'var(--blue700)', fontWeight: 600 }}>잔여 자리 적음</span>
+                </>
               )}
               {item.scheduledAt ? (
-                <span className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
-                  {formatTournamentDateRangeShort(item.scheduledAt, item.scheduledEndAt) ?? '날짜 미정'}
-                </span>
+                <>
+                  <span aria-hidden="true" className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>·</span>
+                  <span className="tm-text-caption tab-num" style={{ color: 'var(--text-muted)' }}>
+                    {formatTournamentDateRangeShort(item.scheduledAt, item.scheduledEndAt) ?? '날짜 미정'}
+                  </span>
+                </>
               ) : null}
               {item.venue ? (
-                <span
-                  className="tm-text-caption"
-                  style={{
-                    color: 'var(--text-muted)',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                    maxWidth: 160,
-                  }}
-                >
-                  {item.venue}
-                </span>
+                <>
+                  <span aria-hidden="true" className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>·</span>
+                  <span
+                    className="tm-text-caption"
+                    style={{
+                      color: 'var(--text-muted)',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      maxWidth: 160,
+                    }}
+                  >
+                    {item.venue}
+                  </span>
+                </>
               ) : null}
             </>
           }

@@ -1502,12 +1502,11 @@ export function TournamentDetailView({
           padding: '16px 16px',
           background: 'var(--blue500)', borderRadius: 'var(--radius-field)',
           textDecoration: 'none',
-          boxShadow: '0 2px 14px rgba(49,130,246,0.28)',
           marginBottom: 16,
         }}
       >
         <span style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'rgba(255,255,255,0.18)', borderRadius: 20, padding: '3px 8px', flexShrink: 0 }}>
-          <span style={{ width: 6, height: 6, borderRadius: 'var(--radius-circle)', background: '#4ADE80', flexShrink: 0, boxShadow: '0 0 0 2px rgba(74,222,128,0.35)' }} aria-hidden="true" />
+          <span style={{ width: 6, height: 6, borderRadius: 'var(--radius-circle)', background: '#4ADE80', flexShrink: 0 }} aria-hidden="true" />
           <span style={{ fontSize: 'var(--font-size-caption)', fontWeight: 800, color: '#fff', letterSpacing: '0.02em' }}>LIVE</span>
         </span>
         {/* 라벨: getBracketEntryCtaLabel과 단일 소스 — 모바일 상단/하단 CTA와 동일 문구("진행 중인 대회 보기")를 쓴다. */}

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Instagram, Mail, MessageCircleQuestion } from 'lucide-react';
 import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
@@ -23,6 +24,7 @@ type TournamentInquirySectionProps = {
   readonly relatedType?: V1InquiryRelatedType;
   readonly relatedId?: string;
   readonly targetLabel?: '대회' | '리그' | '경기';
+  readonly showSponsorInquiry?: boolean;
 };
 
 export function TournamentInquirySection({
@@ -31,6 +33,7 @@ export function TournamentInquirySection({
   relatedType = 'tournament',
   relatedId = tournamentId,
   targetLabel = '대회',
+  showSponsorInquiry = targetLabel !== '경기',
 }: TournamentInquirySectionProps) {
   const router = useRouter();
   const authMe = useV1AuthMe({ retry: false });
@@ -45,24 +48,61 @@ export function TournamentInquirySection({
     return () => clearTimeout(timer);
   }, [toast]);
 
+  const handleInquiryClick = () => {
+    if (isGuest) {
+      router.push(getLoginPathForRedirect(getCurrentRedirectPath()));
+      return;
+    }
+    if (authMe.data) setOpen(true);
+  };
+
+  const inquiryLabel = authMe.isPending || authMe.isFetching
+    ? '로그인 확인 중...'
+    : isGuest
+      ? '로그인 후 문의하기'
+      : '문의하기';
+
   return (
-    <section aria-label={`${targetLabel} 문의`} className={styles.section}>
-      <button
-        type="button"
-        onClick={() => {
-          if (isGuest) {
-            router.push(getLoginPathForRedirect(getCurrentRedirectPath()));
-            return;
-          }
-          if (authMe.data) setOpen(true);
-        }}
-        disabled={authMe.isPending || authMe.isFetching || hasSessionError}
-        className="tm-btn tm-btn-lg tm-btn-outline tm-btn-block"
-        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-      >
-        <MessageCircleQuestion size={18} aria-hidden="true" />
-        {authMe.isPending || authMe.isFetching ? '로그인 확인 중...' : isGuest ? '로그인 후 문의하기' : '문의하기'}
-      </button>
+    <section
+      aria-label={`${targetLabel} 문의`}
+      className={showSponsorInquiry ? styles.section : styles.plainSection}
+    >
+      {showSponsorInquiry ? (
+        <>
+          <div className={styles.header}>
+            <h2 className={styles.heading}>{targetLabel} · 협찬 문의</h2>
+            <p className={styles.lead}>
+              참가·일정 문의는 로그인 후, 브랜드 협찬 및 공동 주관 제안은 로그인 없이 접수할 수 있어요.
+            </p>
+          </div>
+
+          <div className={styles.actionRow}>
+            <button
+              type="button"
+              onClick={handleInquiryClick}
+              disabled={authMe.isPending || authMe.isFetching || hasSessionError}
+              className={`tm-btn tm-btn-lg tm-btn-neutral ${styles.actionBtn}`}
+            >
+              <MessageCircleQuestion size={16} aria-hidden="true" />
+              {inquiryLabel}
+            </button>
+            <Link href="/contact#hosting" className={`tm-btn tm-btn-lg tm-btn-primary ${styles.actionBtn}`}>
+              협찬 문의
+            </Link>
+          </div>
+        </>
+      ) : (
+        <button
+          type="button"
+          onClick={handleInquiryClick}
+          disabled={authMe.isPending || authMe.isFetching || hasSessionError}
+          className="tm-btn tm-btn-lg tm-btn-outline tm-btn-block"
+          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+        >
+          <MessageCircleQuestion size={18} aria-hidden="true" />
+          {inquiryLabel}
+        </button>
+      )}
       {isGuest ? <p className={styles.memberNotice}>로그인하면 문의할 수 있어요.</p> : null}
 
       <div className={styles.contactList} aria-label={`${targetLabel} 문의 연락처`}>

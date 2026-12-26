@@ -192,4 +192,30 @@ describe('한 벌의 목록 조작 — 폭에 따른 배치는 CSS 가 한다', 
     fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
     expect(navigation.replace).toHaveBeenCalledWith('/tournaments?kind=tournament', { scroll: false });
   });
+  it('검색어 입력은 제출/지우기로 URL에 반영되고 밑줄 종목 탭 전환 시에도 검색어를 유지한다', () => {
+    const view = render(<CompetitionDiscoveryControls {...props} />);
+    const input = screen.getByRole('searchbox', { name: '대회 검색' });
+    fireEvent.change(input, { target: { value: '신년 풋살' } });
+    fireEvent.submit(input.closest('form')!);
+    expect(navigation.replace).toHaveBeenCalledWith('/tournaments?kind=tournament&query=%EC%8B%A0%EB%85%84+%ED%92%8B%EC%82%B4', { scroll: false });
+
+    view.rerender(<CompetitionDiscoveryControls {...props} filters={{ kind: 'tournament', query: '신년 풋살' }} />);
+    const sportNav = within(screen.getByRole('navigation', { name: '종목 필터' }));
+    fireEvent.click(sportNav.getByRole('button', { name: '풋살' }));
+    expect(navigation.replace).toHaveBeenCalledWith('/tournaments?kind=tournament&query=%EC%8B%A0%EB%85%84+%ED%92%8B%EC%82%B4&sportId=sport-1', { scroll: false });
+
+    fireEvent.click(screen.getByRole('button', { name: '검색어 지우기' }));
+    expect(navigation.replace).toHaveBeenCalledWith('/tournaments?kind=tournament', { scroll: false });
+  });
+  it('디바운스 대기 중인 검색어가 있을 때 종목 탭을 눌러도 두 조건을 모두 유지한다', () => {
+    render(<CompetitionDiscoveryControls {...props} />);
+    const input = screen.getByRole('searchbox', { name: '대회 검색' });
+    fireEvent.change(input, { target: { value: '마포' } });
+    const sportNav = within(screen.getByRole('navigation', { name: '종목 필터' }));
+    fireEvent.click(sportNav.getByRole('button', { name: '풋살' }));
+    expect(navigation.replace).toHaveBeenCalledWith(
+      '/tournaments?kind=tournament&query=%EB%A7%88%ED%8F%AC&sportId=sport-1',
+      { scroll: false },
+    );
+  });
 });

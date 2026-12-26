@@ -181,21 +181,17 @@ export function CompetitionCardHeader({
   imageUrl?: string | null;
   title: React.ReactNode;
   statusBadge: { label: string; badgeClass: string };
-  /** 종목 칩 뒤에 이어붙일 메타 요소들(일정·장소·부가 배지). */
+  /** 종목 뒤에 이어붙일 메타 요소들(대회/리그·성별·일정·장소). */
   meta?: React.ReactNode;
 }) {
+  const sportAccent = getSportAccent(sportCode);
   return (
     <div className="tm-competition-card-header" style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
       <CompetitionThumbnail sportCode={sportCode} imageUrl={imageUrl} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="tm-competition-card-title-row">
           <div
-            className="tm-competition-card-title tm-text-body-lg"
-            /* lineHeight 를 여기서 주지 않는다. tm-text-body-lg 의 28px 은
-               "[P1 4pt snap] 26→28 (4의 배수, ×1.65 — 한국어 +0.1 여유 포함)" 으로
-               의도해 맞춘 값인데, 인라인 1.35 가 특이도로 이겨 23px(17×1.35)로 덮고
-               있었다(alpha 실측 2026-09-08). 카드만 다르게 가야 한다면 전용 클래스로
-               정식 등록할 일이지 인라인으로 우회할 일이 아니다. */
+            className="tm-competition-card-title"
             style={{
               color: 'var(--text-strong)',
               overflowWrap: 'break-word',
@@ -208,8 +204,10 @@ export function CompetitionCardHeader({
             {statusBadge.label}
           </span>
         </div>
-        <div style={{ marginTop: 8, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px' }}>
-          <CompetitionSportChip sportCode={sportCode} />
+        <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 6px', color: 'var(--text-muted)' }}>
+          <span className="tm-text-caption" style={{ color: 'var(--text-body)', fontWeight: 600 }} aria-label={`종목: ${sportAccent.label}`}>
+            {sportAccent.label}
+          </span>
           {meta}
         </div>
       </div>

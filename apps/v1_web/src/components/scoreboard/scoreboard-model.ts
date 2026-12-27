@@ -278,7 +278,7 @@ export function teamNameWidthEm(name: string): number {
     else if (/[!-~]/.test(char)) em += 0.68;
     else em += 1.04;
   }
-  return em;
+  return Math.round(em * 100) / 100;
 }
 
 /**

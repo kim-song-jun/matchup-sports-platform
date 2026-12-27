@@ -92,6 +92,8 @@ export interface ActionTargetPickerProps {
   /** 카드 전용 — 이미 퇴장한 선수라 이 색 카드를 더 받지 않는가. */
   readonly cardBlocked?: (participantId: string, color: 'YELLOW' | 'RED') => boolean;
   readonly lineupPositions?: readonly V1LineupConfigPosition[];
+  readonly onRefreshLineups?: () => void;
+  readonly refreshingLineups?: boolean;
   readonly onCommit: (input: EventCaptureCommitInput) => void;
   readonly onCancel: () => void;
 }
@@ -139,6 +141,8 @@ export function ActionTargetPicker({
   yellowsHeld,
   cardBlocked,
   lineupPositions,
+  onRefreshLineups,
+  refreshingLineups = false,
   onCommit,
   onCancel,
 }: ActionTargetPickerProps) {
@@ -338,6 +342,26 @@ export function ActionTargetPicker({
     );
   };
 
+  const renderRefreshBanner = (targetSides: readonly GameSide[], className?: string) => {
+    if (onRefreshLineups === undefined) return null;
+    if (!targetSides.some((side) => side.teamId !== null && rosterForSide(lineups, side.id).length === 0)) return null;
+    return (
+      <div className={`flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2 ${className ?? ''}`.trim()}>
+        <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+          방금 배정된 팀 명단이 아직 보이지 않으면 다시 불러와 보세요.
+        </p>
+        <button
+          type="button"
+          disabled={refreshingLineups}
+          onClick={onRefreshLineups}
+          className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {refreshingLineups ? '명단 불러오는 중...' : '명단 다시 불러오기'}
+        </button>
+      </div>
+    );
+  };
+
   return (
     <div
       className="tm-modal-scrim fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim-dark-32)] p-0 sm:items-center sm:p-4"
@@ -419,14 +443,17 @@ export function ActionTargetPicker({
             />
           ) : isSubstitution ? (
             substitutionOut === null ? (
-              <LineupGrid
-                sides={sides}
-                lineups={lineups}
-                onSelectPlayer={setSubstitutionOut}
-                sentOffParticipantIds={sentOffParticipantIds}
-                lineupPositions={lineupPositions}
-                filterParticipantIds={onPitchParticipantIds}
-              />
+              <div className="flex flex-col gap-3">
+                {renderRefreshBanner(sides)}
+                <LineupGrid
+                  sides={sides}
+                  lineups={lineups}
+                  onSelectPlayer={setSubstitutionOut}
+                  sentOffParticipantIds={sentOffParticipantIds}
+                  lineupPositions={lineupPositions}
+                  filterParticipantIds={onPitchParticipantIds}
+                />
+              </div>
             ) : (
               <div className="flex flex-col gap-3">
                 {remainingSubstitutionsLabel(substitutionOut.sideId) ? (
@@ -434,6 +461,7 @@ export function ActionTargetPicker({
                     {remainingSubstitutionsLabel(substitutionOut.sideId)}
                   </p>
                 ) : null}
+                {renderRefreshBanner(sides.filter((side) => side.id === substitutionOut.sideId))}
                 <LineupGrid
                   sides={sides}
                   lineups={lineups}
@@ -466,6 +494,7 @@ export function ActionTargetPicker({
                   자책골 넣은 팀 선수를 선택하면 반대 팀에 +1점이 기록돼요
                 </p>
               ) : null}
+              {renderRefreshBanner(sides, 'mb-3')}
               <LineupGrid
                 layout="columns"
                 sides={sides}

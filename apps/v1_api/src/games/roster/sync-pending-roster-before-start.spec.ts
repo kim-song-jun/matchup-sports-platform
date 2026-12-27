@@ -1,7 +1,10 @@
 import { ConflictException } from '@nestjs/common';
-import { V1GameState, type Prisma } from '@prisma/client';
+import { V1GameState, V1OutboxStatus, type Prisma } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
-import { syncPendingCompetitionRostersBeforeStart } from './sync-pending-roster-before-start';
+import {
+  hasUnseenPendingCompetitionRosterResync,
+  syncPendingCompetitionRostersBeforeStart,
+} from './sync-pending-roster-before-start';
 
 function buildPrisma(
   game: {
@@ -10,22 +13,22 @@ function buildPrisma(
     teamMatch: { tournamentId: string | null; leagueId: string | null } | null;
     sides: Array<{ id: string; teamId: string | null }>;
   } | null,
-  pendingEvent: { id: string } | null = { id: 'evt-1' },
+  activeEvents: Array<{ id: string }> = [{ id: 'evt-1' }],
 ) {
   const tx = {} as Prisma.TransactionClient;
   const transaction = jest.fn(async (fn: (t: Prisma.TransactionClient) => Promise<boolean>) => fn(tx));
-  const findFirstOutbox = jest.fn().mockResolvedValue(pendingEvent);
+  const findManyOutbox = jest.fn().mockResolvedValue(activeEvents);
   const prisma = {
     v1Game: { findUnique: jest.fn().mockResolvedValue(game) },
-    v1OutboxEvent: { findFirst: findFirstOutbox },
+    v1OutboxEvent: { findMany: findManyOutbox },
     $transaction: transaction,
   } as unknown as PrismaService;
-  return { prisma, transaction, findFirstOutbox };
+  return { prisma, transaction, findManyOutbox };
 }
 
 describe('syncPendingCompetitionRostersBeforeStart', () => {
-  it('대기 중인 GAME 재동기화 이벤트가 있으면 배정 사이드만 시작 전에 동기화한다', async () => {
-    const { prisma, transaction, findFirstOutbox } = buildPrisma({
+  it('대기 중인 GAME 재동기화 이벤트가 있으면 배정 사이드만 시작 전에 동기화하고 처리된 outbox id를 돌려준다', async () => {
+    const { prisma, transaction, findManyOutbox } = buildPrisma({
       state: V1GameState.SCHEDULED,
       teamMatchId: 'tm-1',
       teamMatch: { tournamentId: 't-1', leagueId: null },
@@ -36,16 +39,17 @@ describe('syncPendingCompetitionRostersBeforeStart', () => {
     });
     const syncSide = jest.fn().mockResolvedValue(true);
 
-    const synced = await syncPendingCompetitionRostersBeforeStart(prisma, 'game-1', { syncSide });
+    const result = await syncPendingCompetitionRostersBeforeStart(prisma, 'game-1', { syncSide });
 
-    expect(synced).toBe(1);
-    expect(findFirstOutbox).toHaveBeenCalledTimes(1);
+    expect(result.syncedCount).toBe(1);
+    expect([...result.syncedOutboxIds]).toEqual(['evt-1']);
+    expect(findManyOutbox).toHaveBeenCalledTimes(1);
     expect(transaction).toHaveBeenCalledTimes(1);
     expect(syncSide).toHaveBeenCalledWith(expect.anything(), { gameId: 'game-1', sideId: 'side-home' });
   });
 
-  it('대기 중인 TEAM 재동기화 이벤트가 있으면 양 배정 사이드를 시작 전에 동기화한다', async () => {
-    const { prisma, transaction, findFirstOutbox } = buildPrisma({
+  it('PENDING·RETRY 뿐 아니라 워커가 claim 한 PROCESSING 재동기화 이벤트도 포함해 동기화한다', async () => {
+    const { prisma, transaction, findManyOutbox } = buildPrisma({
       state: V1GameState.SCHEDULED,
       teamMatchId: 'tm-1',
       teamMatch: { tournamentId: 't-1', leagueId: null },
@@ -56,12 +60,13 @@ describe('syncPendingCompetitionRostersBeforeStart', () => {
     });
     const syncSide = jest.fn().mockResolvedValue(true);
 
-    const synced = await syncPendingCompetitionRostersBeforeStart(prisma, 'game-1', { syncSide });
+    const result = await syncPendingCompetitionRostersBeforeStart(prisma, 'game-1', { syncSide });
 
-    expect(synced).toBe(2);
-    expect(findFirstOutbox).toHaveBeenCalledWith(
+    expect(result.syncedCount).toBe(2);
+    expect(findManyOutbox).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
+          status: { in: [V1OutboxStatus.PENDING, V1OutboxStatus.RETRY, V1OutboxStatus.PROCESSING] },
           OR: [
             { aggregateType: 'GAME', aggregateId: 'game-1' },
             { aggregateType: 'TEAM', aggregateId: { in: ['team-h', 'team-a'] } },
@@ -72,8 +77,8 @@ describe('syncPendingCompetitionRostersBeforeStart', () => {
     expect(transaction).toHaveBeenCalledTimes(2);
   });
 
-  it('대기 중인 COMPETITION_ROSTER_RESYNC 이벤트가 없으면 쓰기 트랜잭션을 열지 않는다', async () => {
-    const { prisma, transaction, findFirstOutbox } = buildPrisma(
+  it('대기·처리 중인 COMPETITION_ROSTER_RESYNC 이벤트가 없으면 쓰기 트랜잭션을 열지 않는다', async () => {
+    const { prisma, transaction, findManyOutbox } = buildPrisma(
       {
         state: V1GameState.SCHEDULED,
         teamMatchId: 'tm-1',
@@ -83,14 +88,15 @@ describe('syncPendingCompetitionRostersBeforeStart', () => {
           { id: 'side-away', teamId: 'team-a' },
         ],
       },
-      null,
+      [],
     );
     const syncSide = jest.fn();
 
-    const synced = await syncPendingCompetitionRostersBeforeStart(prisma, 'game-1', { syncSide });
+    const result = await syncPendingCompetitionRostersBeforeStart(prisma, 'game-1', { syncSide });
 
-    expect(synced).toBe(0);
-    expect(findFirstOutbox).toHaveBeenCalledTimes(1);
+    expect(result.syncedCount).toBe(0);
+    expect(result.syncedOutboxIds.size).toBe(0);
+    expect(findManyOutbox).toHaveBeenCalledTimes(1);
     expect(transaction).not.toHaveBeenCalled();
     expect(syncSide).not.toHaveBeenCalled();
   });
@@ -109,10 +115,10 @@ describe('syncPendingCompetitionRostersBeforeStart', () => {
       sides: [{ id: 'side-home', teamId: 'team-h' }],
     });
 
-    expect(await syncPendingCompetitionRostersBeforeStart(friendly.prisma, 'g-f')).toBe(0);
-    expect(await syncPendingCompetitionRostersBeforeStart(live.prisma, 'g-l')).toBe(0);
-    expect(friendly.findFirstOutbox).not.toHaveBeenCalled();
-    expect(live.findFirstOutbox).not.toHaveBeenCalled();
+    expect((await syncPendingCompetitionRostersBeforeStart(friendly.prisma, 'g-f')).syncedCount).toBe(0);
+    expect((await syncPendingCompetitionRostersBeforeStart(live.prisma, 'g-l')).syncedCount).toBe(0);
+    expect(friendly.findManyOutbox).not.toHaveBeenCalled();
+    expect(live.findManyOutbox).not.toHaveBeenCalled();
     expect(friendly.transaction).not.toHaveBeenCalled();
     expect(live.transaction).not.toHaveBeenCalled();
   });
@@ -130,13 +136,13 @@ describe('syncPendingCompetitionRostersBeforeStart', () => {
       .mockRejectedValueOnce(new ConflictException({ code: 'COMMAND_CONCURRENCY_CONFLICT', message: 'busy' }))
       .mockResolvedValueOnce(true);
 
-    const synced = await syncPendingCompetitionRostersBeforeStart(prisma, 'game-1', {
+    const result = await syncPendingCompetitionRostersBeforeStart(prisma, 'game-1', {
       logger: { warn },
       retryDelayMs: 0,
       syncSide,
     });
 
-    expect(synced).toBe(1);
+    expect(result.syncedCount).toBe(1);
     expect(syncSide).toHaveBeenCalledTimes(2);
     expect(warn).toHaveBeenCalledTimes(1);
   });
@@ -175,5 +181,33 @@ describe('syncPendingCompetitionRostersBeforeStart', () => {
     await expect(
       syncPendingCompetitionRostersBeforeStart(prisma, 'game-1', { retryDelayMs: 0, syncSide }),
     ).rejects.toThrow('db_down');
+  });
+});
+
+describe('hasUnseenPendingCompetitionRosterResync', () => {
+  it('경기 잠금 뒤에 새로 커밋된 아웃박스 이벤트가 보이면 true 를 돌려주고 이미 동기화한 id는 제외한다', async () => {
+    const findFirst = jest.fn().mockResolvedValueOnce({ id: 'evt-new' }).mockResolvedValueOnce(null);
+    const tx = {
+      v1Game: {
+        findUnique: jest.fn().mockResolvedValue({
+          state: V1GameState.SCHEDULED,
+          teamMatchId: 'tm-1',
+          teamMatch: { tournamentId: 't-1', leagueId: null },
+          sides: [{ teamId: 'team-h' }],
+        }),
+      },
+      v1OutboxEvent: { findFirst },
+    } as unknown as Prisma.TransactionClient;
+
+    expect(await hasUnseenPendingCompetitionRosterResync(tx, 'game-1', new Set(['evt-old']))).toBe(true);
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: { notIn: ['evt-old'] },
+          status: { in: [V1OutboxStatus.PENDING, V1OutboxStatus.RETRY, V1OutboxStatus.PROCESSING] },
+        }),
+      }),
+    );
+    expect(await hasUnseenPendingCompetitionRosterResync(tx, 'game-1', new Set(['evt-old', 'evt-new']))).toBe(false);
   });
 });

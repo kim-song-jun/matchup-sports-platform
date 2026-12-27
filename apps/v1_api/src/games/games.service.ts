@@ -1,6 +1,10 @@
 import { assertStageFixtureReady } from '../tournaments/stages/stage-eligibility';
 import { assertCurrentEventParticipants } from './roster/assert-current-event-participants';
-import { syncPendingCompetitionRostersBeforeStart } from './roster/sync-pending-roster-before-start';
+import {
+  hasUnseenPendingCompetitionRosterResync,
+  PendingRosterResyncNeededError,
+  syncPendingCompetitionRostersBeforeStart,
+} from './roster/sync-pending-roster-before-start';
 import {
   ConflictException,
   ForbiddenException,
@@ -1474,21 +1478,19 @@ export class GamesService {
     dto: GameCommandDto,
   ): Promise<GameMutationResult | GameRevisionMutationResult> {
     const actor = await this.resolveActor(this.prisma, gameId, user.id, 'tournament_command');
-    if (command === 'start') {
-      await syncPendingCompetitionRostersBeforeStart(this.prisma, gameId, { logger: this.leagueLogger });
-    }
-    const result = await this.withCommand<GameMutationResult | GameRevisionMutationResult>(
-      {
-        gameId,
-        action: gameCommandAuditAction(command),
-        actor,
-        expectedVersion: dto.expectedVersion,
-        headerIdempotencyKey,
-        bodyCommandId: dto.clientCommandId,
-        takeoverToken: dto.takeoverToken,
-        payload: { command, ...dto },
-      },
-      async (tx, game, context) => {
+    const runCommand = (syncedOutboxIds: ReadonlySet<string>) =>
+      this.withCommand<GameMutationResult | GameRevisionMutationResult>(
+        {
+          gameId,
+          action: gameCommandAuditAction(command),
+          actor,
+          expectedVersion: dto.expectedVersion,
+          headerIdempotencyKey,
+          bodyCommandId: dto.clientCommandId,
+          takeoverToken: dto.takeoverToken,
+          payload: { command, ...dto },
+        },
+        async (tx, game, context) => {
         // T3(기록 UX) 추가: 팀매치도 피리어드를 시작/전환해야 이벤트 시각이 찍힌다(T1-0).
         //
         // **이 가드가 지키는 것은 친선 팀매치다.** 친선은 양 팀이 결과를 제출하고 상대가
@@ -1535,6 +1537,9 @@ export class GamesService {
         if (command === 'start') {
           if (game.teamMatchId) await assertStageFixtureReady(tx, game.teamMatchId);
           await this.assertTournamentMatchStartable(tx, game);
+          if (await hasUnseenPendingCompetitionRosterResync(tx, game.id, syncedOutboxIds)) {
+            throw new PendingRosterResyncNeededError(game.id);
+          }
         }
         assertClockNotDrifted(dto.occurredAt);
         this.requireTakeover(game.id, game.sourceType, context);
@@ -1693,7 +1698,32 @@ export class GamesService {
         };
       },
     );
-    if (command === 'start') await this.promoteLeagueAfterStart(gameId);
+    let result: GameMutationResult | GameRevisionMutationResult;
+    if (command === 'start') {
+      let attempt = 0;
+      for (;;) {
+        const { syncedOutboxIds } = await syncPendingCompetitionRostersBeforeStart(this.prisma, gameId, {
+          logger: this.leagueLogger,
+        });
+        try {
+          result = await runCommand(syncedOutboxIds);
+          break;
+        } catch (error) {
+          if (!(error instanceof PendingRosterResyncNeededError)) throw error;
+          if (attempt > 0) {
+            throw new ConflictException({
+              code: 'COMMAND_CONCURRENCY_CONFLICT',
+              message: '경기 명단을 동기화하는 중이에요. 잠시 후 다시 시작해 주세요.',
+            });
+          }
+          this.leagueLogger.warn(`pending competition roster resync committed during start lock game=${gameId}; retrying once`);
+          attempt += 1;
+        }
+      }
+      await this.promoteLeagueAfterStart(gameId);
+    } else {
+      result = await runCommand(new Set<string>());
+    }
     return result;
   }
 

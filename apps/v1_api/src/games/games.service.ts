@@ -1,5 +1,6 @@
 import { assertStageFixtureReady } from '../tournaments/stages/stage-eligibility';
 import { assertCurrentEventParticipants } from './roster/assert-current-event-participants';
+import { syncPendingCompetitionRostersBeforeStart } from './roster/sync-pending-roster-before-start';
 import {
   ConflictException,
   ForbiddenException,
@@ -1472,11 +1473,15 @@ export class GamesService {
     headerIdempotencyKey: string | undefined,
     dto: GameCommandDto,
   ): Promise<GameMutationResult | GameRevisionMutationResult> {
+    const actor = await this.resolveActor(this.prisma, gameId, user.id, 'tournament_command');
+    if (command === 'start') {
+      await syncPendingCompetitionRostersBeforeStart(this.prisma, gameId, { logger: this.leagueLogger });
+    }
     const result = await this.withCommand<GameMutationResult | GameRevisionMutationResult>(
       {
         gameId,
         action: gameCommandAuditAction(command),
-        actor: await this.resolveActor(this.prisma, gameId, user.id, 'tournament_command'),
+        actor,
         expectedVersion: dto.expectedVersion,
         headerIdempotencyKey,
         bodyCommandId: dto.clientCommandId,

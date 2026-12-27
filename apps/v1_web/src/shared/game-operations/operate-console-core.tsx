@@ -176,6 +176,7 @@ export interface OperateConsoleRuntime {
 type LineupQueryState = {
   readonly data: readonly GameLineup[] | undefined;
   readonly isLoading: boolean;
+  readonly isFetching?: boolean;
   readonly isError: boolean;
   readonly error: unknown;
   readonly refetch: (options?: RefetchOptions) => Promise<unknown>;
@@ -531,6 +532,25 @@ export function OperateConsoleCore({
   const commandPathOpen = !leaseRequired || realtimeConnected || offlineCommandAllowed;
 
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  // 선수 선택 창을 열었을 때 배정된 팀 명단이 비어 있으면(진출 직후 낡은 캐시 등) 즉시 다시 불러온다.
+  const pendingActionOccurredAt = pendingAction?.frozen.occurredAt ?? null;
+  const lineupsRefetchRef = useRef(lineupsQuery.refetch);
+  lineupsRefetchRef.current = lineupsQuery.refetch;
+  const latestSidesRef = useRef(gameDetail.data?.sides);
+  latestSidesRef.current = gameDetail.data?.sides;
+  const latestLineupsRef = useRef(lineupsQuery.data);
+  latestLineupsRef.current = lineupsQuery.data;
+  useEffect(() => {
+    if (pendingActionOccurredAt === null) return;
+    const currentSides = latestSidesRef.current ?? [];
+    const currentLineups = latestLineupsRef.current ?? [];
+    const hasEmptySide = currentSides.some(
+      (side) => side.teamId !== null && rosterForSide(currentLineups, side.id).length === 0,
+    );
+    if (hasEmptySide) {
+      void lineupsRefetchRef.current();
+    }
+  }, [pendingActionOccurredAt]);
   const [commandError, setCommandError] = useState<string | null>(null);
   // 기록·되돌리기 실패 안내. 진행 명령의 오류와 따로 둬서 다음 기록을 할 때 지운다 — 지난 실패가 상태 줄에 남지 않게.
   const [recordError, setRecordError] = useState<{ readonly kind: 'save' | 'undo'; readonly message: string } | null>(null);
@@ -2818,6 +2838,8 @@ export function OperateConsoleCore({
           yellowsHeld={(participantId) => yellowsHeldBeforeSendOff(ops.liveEvents, ops.queue.items, participantId)}
           cardBlocked={(participantId, color) => isCardAfterSendOff(ops.liveEvents, ops.queue.items, participantId, color)}
           lineupPositions={gameDetail.data?.lineupConfig?.positions}
+          onRefreshLineups={() => void lineupsQuery.refetch()}
+          refreshingLineups={lineupsQuery.isFetching === true}
           onCommit={handleCommit}
           onCancel={() => setPendingAction(null)}
         />

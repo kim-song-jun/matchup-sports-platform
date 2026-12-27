@@ -92,6 +92,8 @@ export interface ActionTargetPickerProps {
   /** 카드 전용 — 이미 퇴장한 선수라 이 색 카드를 더 받지 않는가. */
   readonly cardBlocked?: (participantId: string, color: 'YELLOW' | 'RED') => boolean;
   readonly lineupPositions?: readonly V1LineupConfigPosition[];
+  readonly onRefreshLineups?: () => void;
+  readonly refreshingLineups?: boolean;
   readonly onCommit: (input: EventCaptureCommitInput) => void;
   readonly onCancel: () => void;
 }
@@ -139,6 +141,8 @@ export function ActionTargetPicker({
   yellowsHeld,
   cardBlocked,
   lineupPositions,
+  onRefreshLineups,
+  refreshingLineups = false,
   onCommit,
   onCancel,
 }: ActionTargetPickerProps) {
@@ -426,6 +430,8 @@ export function ActionTargetPicker({
                 sentOffParticipantIds={sentOffParticipantIds}
                 lineupPositions={lineupPositions}
                 filterParticipantIds={onPitchParticipantIds}
+                onRefreshLineups={onRefreshLineups}
+                refreshingLineups={refreshingLineups}
               />
             ) : (
               <div className="flex flex-col gap-3">
@@ -441,6 +447,8 @@ export function ActionTargetPicker({
                   sentOffParticipantIds={sentOffParticipantIds}
                   lineupPositions={lineupPositions}
                   restrictSideId={substitutionOut.sideId}
+                  onRefreshLineups={onRefreshLineups}
+                  refreshingLineups={refreshingLineups}
                   filterParticipantIds={
                     onPitchParticipantIds &&
                       new Set(
@@ -473,6 +481,8 @@ export function ActionTargetPicker({
                 onSelectPlayer={selectPlayer}
                 sentOffParticipantIds={sentOffParticipantIds}
                 lineupPositions={lineupPositions}
+                onRefreshLineups={onRefreshLineups}
+                refreshingLineups={refreshingLineups}
                 renderSideFooter={allowTeamOnly ? unknownPlayerButton : undefined}
               />
             </>

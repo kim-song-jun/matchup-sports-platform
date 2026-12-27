@@ -236,4 +236,45 @@ describe('OperateConsole parallel game fetch', () => {
       expect(gameRequests).toEqual(['g-cold-1']);
     });
   });
+
+  it('refetches fixture lineup when assigned side team changes or game transitions to LIVE', async () => {
+    let currentGame: GameDetail = {
+      ...makeGameDetail('g-sync-1'),
+      sides: [
+        { id: 's-home', gameId: 'g-sync-1', sideKey: 'HOME', teamId: null, displayNameSnapshot: 'TBD', createdAt: '', updatedAt: '' },
+        { id: 's-away', gameId: 'g-sync-1', sideKey: 'AWAY', teamId: null, displayNameSnapshot: 'TBD', createdAt: '', updatedAt: '' },
+      ],
+    };
+    server.use(
+      http.get(`${API}/games/:gameId`, () => ok(currentGame)),
+    );
+
+    renderConsole('g-sync-1');
+    await act(async () => {
+      lineupGate.resolve('g-sync-1');
+    });
+    await waitFor(() => {
+      expect(lineupRequests).toBe(1);
+      expect(queryClient.getQueryData(v1Keys.game('g-sync-1'))).toBeDefined();
+    });
+
+    // 4강전 팀 배정 직후 gameDetail 의 사이드 팀이 채워지면 명단을 자동으로 다시 조회한다.
+    currentGame = makeGameDetail('g-sync-1');
+    await act(async () => {
+      queryClient.setQueryData(v1Keys.game('g-sync-1'), currentGame);
+    });
+    await waitFor(() => {
+      expect(lineupRequests).toBeGreaterThanOrEqual(2);
+    });
+
+    const afterTeamAssigned = lineupRequests;
+    // 다른 기기에서 경기가 시작되어 상태가 LIVE 로 바뀌면 최신 명단을 다시 조회한다.
+    currentGame = { ...currentGame, state: 'LIVE', version: 2 };
+    await act(async () => {
+      queryClient.setQueryData(v1Keys.game('g-sync-1'), currentGame);
+    });
+    await waitFor(() => {
+      expect(lineupRequests).toBeGreaterThan(afterTeamAssigned);
+    });
+  });
 });

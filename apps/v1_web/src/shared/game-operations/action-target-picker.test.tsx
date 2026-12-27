@@ -908,4 +908,28 @@ describe('ActionTargetPicker — 카드의 팀 파울 질문', () => {
     await user.click(screen.getByRole('button', { name: /팀 파울에 넣기/ }));
     expect(onCommit).toHaveBeenCalledWith(expect.objectContaining({ payload: { card: 'YELLOW', teamFoul: true } }));
   });
+
+  it('명단이 비어 있을 때 「명단 다시 불러오기」 버튼으로 즉시 재조회할 수 있다', async () => {
+    const user = userEvent.setup();
+    const onRefreshLineups = vi.fn();
+    render(
+      <ActionTargetPicker
+        open
+        actionLabel="골"
+        actionType="GOAL"
+        frozen={FROZEN}
+        sides={SIDES}
+        lineups={[]}
+        allowTeamOnly
+        onRefreshLineups={onRefreshLineups}
+        onCommit={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    const buttons = screen.getAllByRole('button', { name: '명단 다시 불러오기' });
+    expect(buttons).toHaveLength(2);
+    await user.click(buttons[0]);
+    expect(onRefreshLineups).toHaveBeenCalledTimes(1);
+  });
 });

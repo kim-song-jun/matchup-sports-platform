@@ -245,8 +245,12 @@ describe('OperateConsole parallel game fetch', () => {
         { id: 's-away', gameId: 'g-sync-1', sideKey: 'AWAY', teamId: null, displayNameSnapshot: 'TBD', createdAt: '', updatedAt: '' },
       ],
     };
+    let gameFetches = 0;
     server.use(
-      http.get(`${API}/games/:gameId`, () => ok(currentGame)),
+      http.get(`${API}/games/:gameId`, () => {
+        gameFetches += 1;
+        return ok(currentGame);
+      }),
     );
 
     renderConsole('g-sync-1');
@@ -258,18 +262,32 @@ describe('OperateConsole parallel game fetch', () => {
       expect(queryClient.getQueryData(v1Keys.game('g-sync-1'))).toBeDefined();
     });
 
-    // 4강전 팀 배정 직후 gameDetail 의 사이드 팀이 채워지면 명단을 자동으로 다시 조회한다.
-    currentGame = makeGameDetail('g-sync-1');
+    // 미배정(TBD, teamId=null) 상태로 열려 있던 콘솔에서 SCHEDULED 스냅숏 버전이 올라가면
+    // 낡은 sides 캐시에 의존하지 않고 경기 상세와 명단을 함께 다시 조회한다.
+    const fetchesBeforeVersionBump = gameFetches;
+    const lineupsBeforeVersionBump = lineupRequests;
+    currentGame = { ...currentGame, version: 2 };
     await act(async () => {
       queryClient.setQueryData(v1Keys.game('g-sync-1'), currentGame);
     });
     await waitFor(() => {
-      expect(lineupRequests).toBeGreaterThanOrEqual(2);
+      expect(gameFetches).toBeGreaterThan(fetchesBeforeVersionBump);
+      expect(lineupRequests).toBeGreaterThan(lineupsBeforeVersionBump);
+    });
+
+    const afterVersionBump = lineupRequests;
+    // 4강전 팀 배정 직후 gameDetail 의 사이드 팀이 채워지면 명단을 자동으로 다시 조회한다.
+    currentGame = { ...makeGameDetail('g-sync-1'), version: 2 };
+    await act(async () => {
+      queryClient.setQueryData(v1Keys.game('g-sync-1'), currentGame);
+    });
+    await waitFor(() => {
+      expect(lineupRequests).toBeGreaterThan(afterVersionBump);
     });
 
     const afterTeamAssigned = lineupRequests;
     // 다른 기기에서 경기가 시작되어 상태가 LIVE 로 바뀌면 최신 명단을 다시 조회한다.
-    currentGame = { ...currentGame, state: 'LIVE', version: 2 };
+    currentGame = { ...currentGame, state: 'LIVE', version: 3 };
     await act(async () => {
       queryClient.setQueryData(v1Keys.game('g-sync-1'), currentGame);
     });

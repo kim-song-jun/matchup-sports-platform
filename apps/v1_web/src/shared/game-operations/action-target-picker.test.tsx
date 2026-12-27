@@ -909,7 +909,7 @@ describe('ActionTargetPicker — 카드의 팀 파울 질문', () => {
     expect(onCommit).toHaveBeenCalledWith(expect.objectContaining({ payload: { card: 'YELLOW', teamFoul: true } }));
   });
 
-  it('명단이 비어 있을 때 「명단 다시 불러오기」 버튼으로 즉시 재조회할 수 있다', async () => {
+  it('배정된 팀의 명단이 비어 있을 때 「명단 다시 불러오기」 버튼으로 즉시 재조회할 수 있다', async () => {
     const user = userEvent.setup();
     const onRefreshLineups = vi.fn();
     render(
@@ -918,7 +918,7 @@ describe('ActionTargetPicker — 카드의 팀 파울 질문', () => {
         actionLabel="골"
         actionType="GOAL"
         frozen={FROZEN}
-        sides={SIDES}
+        sides={[{ ...HOME, teamId: 't-home' }, { ...AWAY, teamId: 't-away' }]}
         lineups={[]}
         allowTeamOnly
         onRefreshLineups={onRefreshLineups}
@@ -931,6 +931,25 @@ describe('ActionTargetPicker — 카드의 팀 파울 질문', () => {
     expect(buttons).toHaveLength(2);
     await user.click(buttons[0]);
     expect(onRefreshLineups).toHaveBeenCalledTimes(1);
+  });
+
+  it('미배정(TBD) 사이드(teamId=null)에는 「명단 다시 불러오기」 버튼을 노출하지 않는다', () => {
+    render(
+      <ActionTargetPicker
+        open
+        actionLabel="골"
+        actionType="GOAL"
+        frozen={FROZEN}
+        sides={SIDES}
+        lineups={[]}
+        allowTeamOnly
+        onRefreshLineups={vi.fn()}
+        onCommit={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: '명단 다시 불러오기' })).not.toBeInTheDocument();
   });
 
   it('실제 명단은 있으나 교체 대상 필터로 후보가 0명인 경우에는 「명단 다시 불러오기」 버튼을 숨긴다', async () => {

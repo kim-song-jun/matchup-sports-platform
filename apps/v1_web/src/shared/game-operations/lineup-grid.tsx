@@ -289,7 +289,7 @@ export function LineupGrid({
                         ? `'${query.trim()}'과 맞는 선수가 없어요.`
                         : '표시할 선수가 없어요.'}
                   </p>
-                  {sideRoster.length === 0 && query.trim().length === 0 && onRefreshLineups !== undefined ? (
+                  {side.teamId !== null && sideRoster.length === 0 && query.trim().length === 0 && onRefreshLineups !== undefined ? (
                     <button
                       type="button"
                       disabled={disabled || refreshingLineups}

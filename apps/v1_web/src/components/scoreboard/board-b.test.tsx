@@ -256,6 +256,29 @@ describe('BoardB 칸', () => {
     expect(cell).toHaveTextContent('10번 김민수 7′');
     expect(cell).toHaveTextContent('7번 박지훈 9′');
   });
+
+  it('2열 구장 격자에서도 density=b 팀 파울 체크바를 렌더링하고, 5구장(3열)은 data-cols="3" 으로 메타 구역을 CSS 로 숨긴다', () => {
+    const { container, unmount } = renderB([
+      liveAt('A', { teamFouls: { periodNumber: 1, home: 3, away: 1, threshold: 5 } }),
+      liveAt('B', { teamFouls: { periodNumber: 1, home: 2, away: 4, threshold: 5 } }),
+    ]);
+
+    const grid2 = container.querySelector('[data-cols]');
+    expect(grid2).toHaveAttribute('data-cols', '2');
+    const cellA = cellOf('A');
+    expect(cellA.querySelector('[data-density="b"]')).not.toBeNull();
+    expect(cellA.querySelectorAll('[data-filled]')).toHaveLength(10);
+    unmount();
+
+    const { container: container3 } = renderB([
+      liveAt('A', { teamFouls: { periodNumber: 1, home: 1, away: 0, threshold: 5 } }),
+      liveAt('B'),
+      liveAt('C'),
+      liveAt('D'),
+      liveAt('E'),
+    ]);
+    expect(container3.querySelector('[data-cols]')).toHaveAttribute('data-cols', '3');
+  });
 });
 
 describe('BRecentStrip', () => {

@@ -11,12 +11,14 @@ const ACTIVE_ROSTER_RESYNC_STATUSES = [
   V1OutboxStatus.PROCESSING,
 ] as const;
 
-type ActiveLineupCount = {
+type ActiveLineupRow = {
+  readonly id: string;
   readonly sideId: string;
   readonly revision: number;
   readonly state: V1GameLineupState;
-  readonly _count: { readonly participants: number };
 };
+
+type GameRosterDb = Pick<Prisma.TransactionClient, 'v1Game' | 'v1GameParticipant' | 'v1OutboxEvent'>;
 
 export interface SyncPendingRostersBeforeStartOptions {
   readonly logger?: Pick<Logger, 'warn'>;
@@ -51,21 +53,76 @@ function waitMs(ms: number): Promise<void> {
   return ms <= 0 ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/**
- * 사이드의 유효 리비전(제출본 우선, 없으면 최신 초안)에 선수가 0명인지 판정한다.
- * 이미 참가자가 채워진 사이드까지 시작 직전에 새 리비전으로 승격하면 기존 참가자 UUID가
- * 바뀌어 열려 있던 콘솔·호출자가 들고 있는 참가자 id가 `PARTICIPANT_NOT_IN_CURRENT_ROSTER`로
- * 거부되므로, 실제로 비어 있는 배정 사이드만 사전 동기화한다.
- */
-function isSideRosterEmpty(sideId: string, activeLineups: readonly ActiveLineupCount[]): boolean {
+function effectiveLineupIdForSide(sideId: string, activeLineups: readonly ActiveLineupRow[]): string | null {
   const sideLineups = activeLineups.filter((lineup) => lineup.sideId === sideId);
-  if (sideLineups.length === 0) return true;
+  if (sideLineups.length === 0) return null;
   const submitted = sideLineups
     .filter((lineup) => lineup.state === V1GameLineupState.SUBMITTED || lineup.state === V1GameLineupState.LOCKED)
     .sort((a, b) => b.revision - a.revision);
-  if (submitted.length > 0) return submitted[0]._count.participants === 0;
+  if (submitted.length > 0) return submitted[0].id;
   const drafts = [...sideLineups].sort((a, b) => b.revision - a.revision);
-  return drafts[0]._count.participants === 0;
+  return drafts[0].id;
+}
+
+/**
+ * 대회·리그 시작 전 경기에서 현재 유효 리비전(제출본 우선, 없으면 최신 초안)에 선수가 0명인
+ * 배정 사이드만 찾아 돌려준다. 이미 참가자가 채워진 사이드까지 시작 직전에 새 리비전으로 승격하면
+ * 기존 참가자 UUID가 바뀌어 열려 있던 콘솔·호출자가 들고 있는 참가자 id가
+ * `PARTICIPANT_NOT_IN_CURRENT_ROSTER`로 거부되므로, 실제로 비어 있는 배정 사이드만 사전 동기화한다.
+ */
+async function findEmptyAssignedCompetitionSides(
+  db: GameRosterDb,
+  gameId: string,
+): Promise<Array<{ id: string; teamId: string }>> {
+  const game = await db.v1Game.findUnique({
+    where: { id: gameId },
+    select: {
+      state: true,
+      teamMatchId: true,
+      teamMatch: { select: { tournamentId: true, leagueId: true } },
+      sides: { select: { id: true, teamId: true }, orderBy: { id: 'asc' } },
+      lineups: {
+        where: { invalidatedAt: null },
+        select: { id: true, sideId: true, revision: true, state: true },
+      },
+    },
+  });
+  if (
+    game === null ||
+    game.state !== V1GameState.SCHEDULED ||
+    game.teamMatchId === null ||
+    (game.teamMatch?.tournamentId ?? game.teamMatch?.leagueId ?? null) === null
+  ) {
+    return [];
+  }
+
+  const assignedSides = game.sides.filter((side): side is { id: string; teamId: string } => side.teamId !== null);
+  if (assignedSides.length === 0) return [];
+
+  const lineupIdBySide = new Map<string, string | null>();
+  const effectiveLineupIds: string[] = [];
+  for (const side of assignedSides) {
+    const lineupId = effectiveLineupIdForSide(side.id, game.lineups);
+    lineupIdBySide.set(side.id, lineupId);
+    if (lineupId !== null) effectiveLineupIds.push(lineupId);
+  }
+
+  const populatedLineupIds = new Set<string>();
+  if (effectiveLineupIds.length > 0) {
+    const populated = await db.v1GameParticipant.findMany({
+      where: { lineupId: { in: effectiveLineupIds } },
+      distinct: ['lineupId'],
+      select: { lineupId: true },
+    });
+    for (const row of populated) {
+      if (row.lineupId !== null) populatedLineupIds.add(row.lineupId);
+    }
+  }
+
+  return assignedSides.filter((side) => {
+    const lineupId = lineupIdBySide.get(side.id) ?? null;
+    return lineupId === null || !populatedLineupIds.has(lineupId);
+  });
 }
 
 function buildPendingResyncWhere(gameId: string, emptyAssignedTeamIds: readonly string[], excludeIds?: ReadonlySet<string>) {
@@ -95,36 +152,7 @@ export async function syncPendingCompetitionRostersBeforeStart(
   gameId: string,
   options: SyncPendingRostersBeforeStartOptions = {},
 ): Promise<SyncPendingRostersBeforeStartResult> {
-  const game = await prisma.v1Game.findUnique({
-    where: { id: gameId },
-    select: {
-      state: true,
-      teamMatchId: true,
-      teamMatch: { select: { tournamentId: true, leagueId: true } },
-      sides: { select: { id: true, teamId: true }, orderBy: { id: 'asc' } },
-      lineups: {
-        where: { invalidatedAt: null },
-        select: {
-          sideId: true,
-          revision: true,
-          state: true,
-          _count: { select: { participants: true } },
-        },
-      },
-    },
-  });
-  if (
-    game === null ||
-    game.state !== V1GameState.SCHEDULED ||
-    game.teamMatchId === null ||
-    (game.teamMatch?.tournamentId ?? game.teamMatch?.leagueId ?? null) === null
-  ) {
-    return { syncedCount: 0, syncedOutboxIds: new Set<string>() };
-  }
-
-  const emptyAssignedSides = game.sides.filter(
-    (side): side is { id: string; teamId: string } => side.teamId !== null && isSideRosterEmpty(side.id, game.lineups),
-  );
+  const emptyAssignedSides = await findEmptyAssignedCompetitionSides(prisma, gameId);
   if (emptyAssignedSides.length === 0) {
     return { syncedCount: 0, syncedOutboxIds: new Set<string>() };
   }
@@ -174,42 +202,10 @@ export async function hasUnseenPendingCompetitionRosterResync(
   gameId: string,
   alreadySyncedOutboxIds: ReadonlySet<string>,
 ): Promise<boolean> {
-  const game = await tx.v1Game.findUnique({
-    where: { id: gameId },
-    select: {
-      state: true,
-      teamMatchId: true,
-      teamMatch: { select: { tournamentId: true, leagueId: true } },
-      sides: { select: { id: true, teamId: true } },
-      lineups: {
-        where: { invalidatedAt: null },
-        select: {
-          sideId: true,
-          revision: true,
-          state: true,
-          _count: { select: { participants: true } },
-        },
-      },
-    },
-  });
-  if (
-    game === null ||
-    game.state !== V1GameState.SCHEDULED ||
-    game.teamMatchId === null ||
-    (game.teamMatch?.tournamentId ?? game.teamMatch?.leagueId ?? null) === null
-  ) {
-    return false;
-  }
+  const emptyAssignedSides = await findEmptyAssignedCompetitionSides(tx, gameId);
+  if (emptyAssignedSides.length === 0) return false;
 
-  const emptyAssignedTeamIds = [
-    ...new Set(
-      game.sides
-        .filter((side): side is { id: string; teamId: string } => side.teamId !== null && isSideRosterEmpty(side.id, game.lineups))
-        .map((side) => side.teamId),
-    ),
-  ];
-  if (emptyAssignedTeamIds.length === 0) return false;
-
+  const emptyAssignedTeamIds = [...new Set(emptyAssignedSides.map((side) => side.teamId))];
   const unseen = await tx.v1OutboxEvent.findFirst({
     where: buildPendingResyncWhere(gameId, emptyAssignedTeamIds, alreadySyncedOutboxIds),
     select: { id: true },

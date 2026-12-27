@@ -7,14 +7,14 @@ import {
 } from './sync-pending-roster-before-start';
 
 type TestLineup = {
+  id: string;
   sideId: string;
   revision: number;
   state: V1GameLineupState;
-  _count: { participants: number };
 };
 
 function emptyDraft(sideId: string, revision = 1): TestLineup {
-  return { sideId, revision, state: V1GameLineupState.DRAFT, _count: { participants: 0 } };
+  return { id: `lineup-${sideId}-r${revision}`, sideId, revision, state: V1GameLineupState.DRAFT };
 }
 
 function buildPrisma(
@@ -25,11 +25,19 @@ function buildPrisma(
     sides: Array<{ id: string; teamId: string | null }>;
     lineups?: TestLineup[];
   } | null,
-  activeEvents: Array<{ id: string }> = [{ id: 'evt-1' }],
+  options: {
+    activeEvents?: Array<{ id: string }>;
+    populatedLineupIds?: string[];
+  } = {},
 ) {
   const tx = {} as Prisma.TransactionClient;
   const transaction = jest.fn(async (fn: (t: Prisma.TransactionClient) => Promise<boolean>) => fn(tx));
-  const findManyOutbox = jest.fn().mockResolvedValue(activeEvents);
+  const findManyOutbox = jest.fn().mockResolvedValue(options.activeEvents ?? [{ id: 'evt-1' }]);
+  const populatedLineupIds = new Set(options.populatedLineupIds ?? []);
+  const findManyParticipants = jest.fn(async (args?: { where?: { lineupId?: { in?: string[] } } }) => {
+    const requested = args?.where?.lineupId?.in ?? [];
+    return requested.filter((id) => populatedLineupIds.has(id)).map((lineupId) => ({ lineupId }));
+  });
   const resolvedGame =
     game === null
       ? null
@@ -39,6 +47,7 @@ function buildPrisma(
         };
   const prisma = {
     v1Game: { findUnique: jest.fn().mockResolvedValue(resolvedGame) },
+    v1GameParticipant: { findMany: findManyParticipants },
     v1OutboxEvent: { findMany: findManyOutbox },
     $transaction: transaction,
   } as unknown as PrismaService;
@@ -68,19 +77,21 @@ describe('syncPendingCompetitionRostersBeforeStart', () => {
   });
 
   it('이미 참가자가 채워진 초안 사이드는 TEAM 아웃박스가 있어도 재동기화로 참가자 id를 교체하지 않고 빈 사이드만 채운다', async () => {
-    const { prisma, transaction, findManyOutbox } = buildPrisma({
-      state: V1GameState.SCHEDULED,
-      teamMatchId: 'tm-1',
-      teamMatch: { tournamentId: 't-1', leagueId: null },
-      sides: [
-        { id: 'side-home', teamId: 'team-h' },
-        { id: 'side-away', teamId: 'team-a' },
-      ],
-      lineups: [
-        { sideId: 'side-home', revision: 1, state: V1GameLineupState.DRAFT, _count: { participants: 5 } },
-        emptyDraft('side-away', 2),
-      ],
-    });
+    const homeLineup = emptyDraft('side-home', 1);
+    const awayLineup = emptyDraft('side-away', 2);
+    const { prisma, transaction, findManyOutbox } = buildPrisma(
+      {
+        state: V1GameState.SCHEDULED,
+        teamMatchId: 'tm-1',
+        teamMatch: { tournamentId: 't-1', leagueId: null },
+        sides: [
+          { id: 'side-home', teamId: 'team-h' },
+          { id: 'side-away', teamId: 'team-a' },
+        ],
+        lineups: [homeLineup, awayLineup],
+      },
+      { populatedLineupIds: [homeLineup.id] },
+    );
     const syncSide = jest.fn().mockResolvedValue(true);
 
     const result = await syncPendingCompetitionRostersBeforeStart(prisma, 'game-1', { syncSide });
@@ -101,19 +112,21 @@ describe('syncPendingCompetitionRostersBeforeStart', () => {
   });
 
   it('양 사이드 모두 이미 참가자가 채워져 있으면 아웃박스 조회나 쓰기 트랜잭션을 열지 않는다', async () => {
-    const { prisma, transaction, findManyOutbox } = buildPrisma({
-      state: V1GameState.SCHEDULED,
-      teamMatchId: 'tm-1',
-      teamMatch: { tournamentId: 't-1', leagueId: null },
-      sides: [
-        { id: 'side-home', teamId: 'team-h' },
-        { id: 'side-away', teamId: 'team-a' },
-      ],
-      lineups: [
-        { sideId: 'side-home', revision: 1, state: V1GameLineupState.DRAFT, _count: { participants: 5 } },
-        { sideId: 'side-away', revision: 1, state: V1GameLineupState.DRAFT, _count: { participants: 5 } },
-      ],
-    });
+    const homeLineup = emptyDraft('side-home', 1);
+    const awayLineup = emptyDraft('side-away', 1);
+    const { prisma, transaction, findManyOutbox } = buildPrisma(
+      {
+        state: V1GameState.SCHEDULED,
+        teamMatchId: 'tm-1',
+        teamMatch: { tournamentId: 't-1', leagueId: null },
+        sides: [
+          { id: 'side-home', teamId: 'team-h' },
+          { id: 'side-away', teamId: 'team-a' },
+        ],
+        lineups: [homeLineup, awayLineup],
+      },
+      { populatedLineupIds: [homeLineup.id, awayLineup.id] },
+    );
     const syncSide = jest.fn();
 
     const result = await syncPendingCompetitionRostersBeforeStart(prisma, 'game-1', { syncSide });
@@ -164,7 +177,7 @@ describe('syncPendingCompetitionRostersBeforeStart', () => {
           { id: 'side-away', teamId: 'team-a' },
         ],
       },
-      [],
+      { activeEvents: [] },
     );
     const syncSide = jest.fn();
 
@@ -262,7 +275,14 @@ describe('syncPendingCompetitionRostersBeforeStart', () => {
 
 describe('hasUnseenPendingCompetitionRosterResync', () => {
   it('빈 배정 사이드와 함께 새로 커밋된 아웃박스 이벤트가 보이면 true 를 돌려주고, 참가자가 이미 채워져 있으면 false 를 돌려준다', async () => {
+    const emptyLineup = emptyDraft('side-home', 2);
+    const populatedLineup = emptyDraft('side-home', 1);
     const findFirst = jest.fn().mockResolvedValueOnce({ id: 'evt-new' }).mockResolvedValueOnce(null);
+    const findManyParticipants = jest
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ lineupId: populatedLineup.id }]);
     const findUnique = jest
       .fn()
       .mockResolvedValueOnce({
@@ -270,24 +290,25 @@ describe('hasUnseenPendingCompetitionRosterResync', () => {
         teamMatchId: 'tm-1',
         teamMatch: { tournamentId: 't-1', leagueId: null },
         sides: [{ id: 'side-home', teamId: 'team-h' }],
-        lineups: [emptyDraft('side-home', 2)],
+        lineups: [emptyLineup],
       })
       .mockResolvedValueOnce({
         state: V1GameState.SCHEDULED,
         teamMatchId: 'tm-1',
         teamMatch: { tournamentId: 't-1', leagueId: null },
         sides: [{ id: 'side-home', teamId: 'team-h' }],
-        lineups: [emptyDraft('side-home', 2)],
+        lineups: [emptyLineup],
       })
       .mockResolvedValueOnce({
         state: V1GameState.SCHEDULED,
         teamMatchId: 'tm-1',
         teamMatch: { tournamentId: 't-1', leagueId: null },
         sides: [{ id: 'side-home', teamId: 'team-h' }],
-        lineups: [{ sideId: 'side-home', revision: 1, state: V1GameLineupState.DRAFT, _count: { participants: 5 } }],
+        lineups: [populatedLineup],
       });
     const tx = {
       v1Game: { findUnique },
+      v1GameParticipant: { findMany: findManyParticipants },
       v1OutboxEvent: { findFirst },
     } as unknown as Prisma.TransactionClient;
 
@@ -301,7 +322,6 @@ describe('hasUnseenPendingCompetitionRosterResync', () => {
       }),
     );
     expect(await hasUnseenPendingCompetitionRosterResync(tx, 'game-1', new Set(['evt-old', 'evt-new']))).toBe(false);
-    // 참가자가 이미 채워져 있으면 아웃박스 추가 조회 없이 false 를 돌려준다.
     expect(await hasUnseenPendingCompetitionRosterResync(tx, 'game-1', new Set())).toBe(false);
     expect(findFirst).toHaveBeenCalledTimes(2);
   });

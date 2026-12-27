@@ -927,9 +927,8 @@ describe('ActionTargetPicker — 카드의 팀 파울 질문', () => {
       />,
     );
 
-    const buttons = screen.getAllByRole('button', { name: '명단 다시 불러오기' });
-    expect(buttons).toHaveLength(2);
-    await user.click(buttons[0]);
+    const button = screen.getByRole('button', { name: '명단 다시 불러오기' });
+    await user.click(button);
     expect(onRefreshLineups).toHaveBeenCalledTimes(1);
   });
 

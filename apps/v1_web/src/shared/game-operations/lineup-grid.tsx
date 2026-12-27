@@ -46,9 +46,6 @@ export interface LineupGridProps {
   readonly layout?: 'tabs' | 'columns';
   /** 팀 칸 맨 아래에 붙일 것(선수 모름 버튼 등). 명단이 빈 팀에도 그린다. */
   readonly renderSideFooter?: (side: GameSide) => ReactNode;
-  /** 명단이 비어 보일 때 운영자가 나갔다 들어오지 않고 바로 다시 불러오는 콜백. */
-  readonly onRefreshLineups?: () => void;
-  readonly refreshingLineups?: boolean;
 }
 
 /** 검색칸 없이 한눈에 훑을 수 있는 한 팀 인원. */
@@ -149,8 +146,6 @@ export function LineupGrid({
   lineupPositions,
   layout = 'tabs',
   renderSideFooter,
-  onRefreshLineups,
-  refreshingLineups = false,
 }: LineupGridProps) {
   const columns = layout === 'columns';
   const visibleSides = restrictSideId === undefined ? sides : sides.filter((side) => side.id === restrictSideId);
@@ -237,8 +232,7 @@ export function LineupGrid({
         {visibleSides.map((side) => {
           const lineup = latestLineupForDisplay(lineups, side.id);
           const sideWord = side.sideKey === 'HOME' ? '홈' : '원정';
-          const sideRoster = rosterForSide(lineups, side.id);
-          const participants = sideRoster
+          const participants = rosterForSide(lineups, side.id)
             .filter(
               (participant) => filterParticipantIds === undefined || filterParticipantIds.has(participant.id),
             )
@@ -289,16 +283,6 @@ export function LineupGrid({
                         ? `'${query.trim()}'과 맞는 선수가 없어요.`
                         : '표시할 선수가 없어요.'}
                   </p>
-                  {side.teamId !== null && sideRoster.length === 0 && query.trim().length === 0 && onRefreshLineups !== undefined ? (
-                    <button
-                      type="button"
-                      disabled={disabled || refreshingLineups}
-                      onClick={onRefreshLineups}
-                      className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {refreshingLineups ? '명단 불러오는 중...' : '명단 다시 불러오기'}
-                    </button>
-                  ) : null}
                 </div>
               ) : (
                 <ul className={`flex flex-col ${columns ? 'gap-1' : 'gap-2'}`} role="list">

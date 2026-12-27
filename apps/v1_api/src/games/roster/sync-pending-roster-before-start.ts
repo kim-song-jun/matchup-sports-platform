@@ -1,7 +1,8 @@
 import { ConflictException, type Logger } from '@nestjs/common';
-import { V1GameLineupState, V1GameState, type Prisma } from '@prisma/client';
+import { V1GameState, V1OutboxStatus, type Prisma } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { syncGameSideRoster } from './game-roster-sync';
+import { COMPETITION_ROSTER_RESYNC_TYPE } from './roster-resync-events';
 
 const DEFAULT_RETRY_DELAY_MS = 150;
 
@@ -22,14 +23,15 @@ function waitMs(ms: number): Promise<void> {
 }
 
 /**
- * 토너먼트 진출·대진 수정 직후 바로 경기를 시작하면 비동기 워커(`COMPETITION_ROSTER_RESYNC`)가
+ * 토너먼트 진출·대진 수정·참가 명단 변경 직후 바로 경기를 시작하면 비동기 워커(`COMPETITION_ROSTER_RESYNC`)가
  * 새 팀의 명단을 채우기 전에 `V1Game.state` 가 `LIVE` 로 바뀔 수 있다. 그러면 워커는 `SCHEDULED` 가
  * 아니라서 동기화를 건너뛰고 경기 명단이 빈 `DRAFT` 로 남는다.
  *
  * `executeCommand('start')` 가 `withCommand` 로 게임 행을 잠그기 **전에** 이 헬퍼를 먼저 돌려,
- * 대회·리그 시작 전 경기 중 제출본(`SUBMITTED`/`LOCKED`)이 아직 없는 배정 사이드만
+ * 이 경기 또는 배정 팀에 대해 대기 중인 `COMPETITION_ROSTER_RESYNC` 아웃박스 이벤트가 실제로 있을 때만
  * `syncGameSideRoster`(정본 잠금 순서 `v1_tournaments → fillEmptyLeagueRosters → v1_games`)로
- * 동기화한다. 이미 제출본이 있으면 쓰기 트랜잭션을 열지 않는다.
+ * 배정 사이드를 동기화한다. 대기 중인 재동기화 이벤트가 없으면 쓰기 트랜잭션을 열지 않아
+ * 기존 초안·무라인업 시작 계약을 그대로 보존한다.
  */
 export async function syncPendingCompetitionRostersBeforeStart(
   prisma: PrismaService,
@@ -43,10 +45,6 @@ export async function syncPendingCompetitionRostersBeforeStart(
       teamMatchId: true,
       teamMatch: { select: { tournamentId: true, leagueId: true } },
       sides: { select: { id: true, teamId: true }, orderBy: { id: 'asc' } },
-      lineups: {
-        where: { invalidatedAt: null },
-        select: { sideId: true, state: true },
-      },
     },
   });
   if (
@@ -58,31 +56,37 @@ export async function syncPendingCompetitionRostersBeforeStart(
     return 0;
   }
 
-  const submittedSideIds = new Set(
-    game.lineups
-      .filter((lineup) => lineup.state === V1GameLineupState.SUBMITTED || lineup.state === V1GameLineupState.LOCKED)
-      .map((lineup) => lineup.sideId),
-  );
-  const pendingSideIds = game.sides
-    .filter((side) => side.teamId !== null && !submittedSideIds.has(side.id))
-    .map((side) => side.id);
+  const assignedSides = game.sides.filter((side): side is { id: string; teamId: string } => side.teamId !== null);
+  if (assignedSides.length === 0) return 0;
 
-  if (pendingSideIds.length === 0) return 0;
+  const assignedTeamIds = [...new Set(assignedSides.map((side) => side.teamId))];
+  const pendingResync = await prisma.v1OutboxEvent.findFirst({
+    where: {
+      type: COMPETITION_ROSTER_RESYNC_TYPE,
+      status: { in: [V1OutboxStatus.PENDING, V1OutboxStatus.RETRY] },
+      OR: [
+        { aggregateType: 'GAME', aggregateId: gameId },
+        { aggregateType: 'TEAM', aggregateId: { in: assignedTeamIds } },
+      ],
+    },
+    select: { id: true },
+  });
+  if (pendingResync === null) return 0;
 
   const syncSide = options.syncSide ?? syncGameSideRoster;
   const retryDelayMs = options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
   let syncedCount = 0;
 
-  for (const sideId of pendingSideIds) {
+  for (const side of assignedSides) {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
-        const changed = await prisma.$transaction((tx) => syncSide(tx, { gameId, sideId }));
+        const changed = await prisma.$transaction((tx) => syncSide(tx, { gameId, sideId: side.id }));
         if (changed) syncedCount += 1;
         break;
       } catch (error) {
         if (!isConcurrencyConflict(error) || attempt > 0) throw error;
         options.logger?.warn(
-          `pending competition roster sync contended before start game=${gameId} side=${sideId}; retrying once`,
+          `pending competition roster sync contended before start game=${gameId} side=${side.id}; retrying once`,
         );
         await waitMs(retryDelayMs);
       }

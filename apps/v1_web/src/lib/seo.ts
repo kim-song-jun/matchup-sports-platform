@@ -266,10 +266,65 @@ export function buildNoIndexMetadata(title: string, description?: string): Metad
 // 이보다 짧은 사용자 입력("dfd"·"ㅇㅇ")은 검색 결과·AI 요약에 쓸 설명이 못 된다 — 종목·장소가 든 기본 문구가 낫다.
 const MIN_DESCRIPTION_LENGTH = 15;
 
-/** 운영자가 정한 이름을 보존하면서 실제 종목·대회 유형을 검색 제목에 명시한다. */
-export function buildTournamentTitle(tournament: Pick<V1TournamentDetail, 'title' | 'sport' | 'kind'>): string {
+const METRO_CITIES = ['서울', '부산', '대구', '인천', '광주', '대전', '울산'];
+// 긴 도 이름은 주소 표기가 여러 가지라 짧은 이름으로 모은다.
+const PROVINCES: Record<string, readonly string[]> = {
+  경기: ['경기도'],
+  강원: ['강원도', '강원특별자치도'],
+  충북: ['충청북도'],
+  충남: ['충청남도'],
+  전북: ['전라북도', '전북특별자치도'],
+  전남: ['전라남도'],
+  경북: ['경상북도'],
+  경남: ['경상남도'],
+  제주: ['제주도', '제주특별자치도'],
+};
+// 시·군 이름만으로는 다른 지역과 헷갈려 도 이름을 함께 적는다(경기 광주 ↔ 광주광역시, 강원 고성 ↔ 경남 고성).
+const AMBIGUOUS_CITIES = ['광주', '고성'];
+
+/** 주소 앞부분에서 읽은 지역. `label` 은 제목용, `district` 는 시·군·구까지의 설명용. 형식을 모르면 null. */
+function addressRegion(address: string | null | undefined): { label: string; district: string } | null {
+  const [first = '', second = '', third = ''] = address?.trim().split(/\s+/) ?? [];
+  if (/^세종(시|특별자치시)?$/.test(first)) return { label: '세종', district: '세종' };
+
+  const metro = METRO_CITIES.find((name) => [name, `${name}특별시`, `${name}광역시`].includes(first) || (name !== '광주' && first === `${name}시`));
+  if (metro) {
+    if (!/^\S+[구군]$/.test(second)) return null;
+    return { label: `${metro} ${second}`, district: `${metro} ${second}` };
+  }
+
+  const province = Object.keys(PROVINCES).find((name) => first === name || PROVINCES[name].includes(first));
+  if (!province || !/^\S+[시군]$/.test(second)) return null;
+  const city = second.slice(0, -1);
+  const ward = second.endsWith('시') && /^\S+구$/.test(third) ? ` ${third}` : '';
+  return {
+    label: AMBIGUOUS_CITIES.includes(city) ? `${province} ${city}` : city,
+    district: `${province} ${second}${ward}`,
+  };
+}
+
+/** 검색 문구에 붙이는 부문. 남성부는 유치부·학년부도 같은 값이라 적지 않고, 이름에 이미 있으면 뺀다. */
+function divisionLabel(tournament: Pick<V1TournamentDetail, 'title' | 'genderCategory'>): string | null {
+  if (/여성|여자|혼성/.test(tournament.title)) return null;
+  if (tournament.genderCategory === 'female') return '여성';
+  return tournament.genderCategory === 'mixed' ? '혼성' : null;
+}
+
+/** 운영자가 정한 이름을 보존하면서 이름에 없는 지역·부문·종목 유형만 검색 제목에 덧붙인다. */
+export function buildTournamentTitle(
+  tournament: Pick<V1TournamentDetail, 'title' | 'sport' | 'kind' | 'venueAddress' | 'genderCategory'>,
+): string {
+  const compactTitle = tournament.title.replace(/\s+/g, '');
+  const region = addressRegion(tournament.venueAddress)?.label;
+  // 「중구」처럼 한 글자만 남는 이름은 접미사를 떼지 않는다 — 「중」은 아무 제목에나 들어 있다.
+  const regionNamed = region?.split(' ').every((word) => compactTitle.includes(word.replace(/(?<=..)[구군]$/, '')));
   const context = `${tournament.sport.name} ${tournament.kind === 'regular_league' ? '리그' : '대회'}`;
-  return tournament.title.includes(context) ? tournament.title : `${tournament.title} · ${context}`;
+  const extras = [
+    regionNamed ? null : region,
+    divisionLabel(tournament),
+    compactTitle.includes(context.replace(/\s+/g, '')) ? null : context,
+  ].filter(Boolean).join(' ');
+  return extras ? `${tournament.title} · ${extras}` : tournament.title;
 }
 
 export function metadataDescription(value: string | null | undefined, fallback: string): string {
@@ -314,6 +369,8 @@ export function buildTournamentDescription(
     | 'scheduledAt'
     | 'scheduledEndAt'
     | 'venue'
+    | 'venueAddress'
+    | 'genderCategory'
     | 'entryFee'
     | 'entryFeeConfigured'
     | 'teamCount'
@@ -324,10 +381,14 @@ export function buildTournamentDescription(
     | 'promoListSubtitle'
   >,
 ): string {
+  const [when, venue, competition] = tournamentFactParts(tournament);
+  const district = addressRegion(tournament.venueAddress)?.district;
   // 부문만 다른 대회는 일정·장소·방식·참가비가 같아 이름이 없으면 설명이 글자 하나 안 다르다.
   const facts = [
     tournament.title.trim() || null,
-    ...tournamentFactParts(tournament),
+    when,
+    venue && district ? `${venue}(${district})` : venue,
+    [divisionLabel(tournament), competition].filter(Boolean).join(' '),
     // 미설정 리그의 entryFee 0 은 '무료' 가 아니라 미확정이다.
     tournament.kind === 'regular_league' && !tournament.entryFeeConfigured
       ? null

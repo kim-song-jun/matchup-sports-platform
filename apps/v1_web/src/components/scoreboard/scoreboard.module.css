@@ -922,7 +922,8 @@
 }
 
 .cClock {
-  margin: calc(0.5 * var(--sb-u)) 0 0;
+  margin: 0;
+  margin-block-start: calc(0.5 * var(--sb-u));
   font-size: var(--sb-clock-c);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
@@ -934,7 +935,7 @@
   margin: 0;
   margin-block-start: auto;
   padding: 0;
-  padding-block-start: calc(1 * var(--sb-u));
+  padding-block-start: calc(0.65 * var(--sb-u));
   border-block-start: 1px solid var(--border);
   list-style: none;
 }
@@ -944,10 +945,11 @@
   grid-template-columns: calc(8 * var(--sb-u)) minmax(0, 1fr) auto;
   align-items: center;
   gap: calc(1.25 * var(--sb-u));
-  padding-block: calc(0.45 * var(--sb-u));
+  padding-block: calc(0.3 * var(--sb-u));
   font-size: var(--sb-text-lg);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+  line-height: 1.2;
 }
 
 .cOtherField {
@@ -983,10 +985,26 @@
 }
 
 .cOthersMore {
-  padding-block: calc(0.45 * var(--sb-u));
+  padding-block: calc(0.25 * var(--sb-u));
   color: var(--sb-muted-on-soft);
   font-size: var(--sb-text-md);
   font-weight: 600;
+  line-height: 1.2;
+}
+
+/* 다구장 진행판(다른 구장 줄 표시 시)은 45.25u 예산 안에 메타·득점자·다른 구장이 모두 들도록 본문 숫자를 한 단계 조정한다 */
+.cPanel[data-has-others="true"] .cTeam {
+  font-size: min(var(--sb-team-c-multi), max(var(--sb-team-c-min), calc(100cqw / var(--sb-fit-em, 1))));
+  line-height: 1.15;
+}
+
+.cPanel[data-has-others="true"] .cScore {
+  font-size: var(--sb-score-c-multi);
+}
+
+.cPanel[data-has-others="true"] .cClock {
+  margin-block-start: calc(0.35 * var(--sb-u));
+  font-size: var(--sb-clock-c-multi);
 }
 
 /* 오른쪽: 머리 다음 화면 배지 */
@@ -1844,6 +1862,23 @@
   font-size: var(--sb-text-xl);
 }
 
+/* 2행 격자(2×2 등)는 한 칸 높이가 21.875u 라 승부차기·파울·다음 경기가 함께 들도록 전용 크기를 쓴다 */
+.bGrid[data-rows="2"] .bCell {
+  padding-block: calc(0.65 * var(--sb-u));
+}
+
+.bGrid[data-rows="2"] .bTeam {
+  font-size: min(var(--sb-team-b-2row), max(var(--sb-team-b-min), calc(100cqw / var(--sb-fit-em, 1))));
+}
+
+.bGrid[data-rows="2"] .bScore {
+  font-size: var(--sb-score-b-2row);
+}
+
+.bGrid[data-rows="2"] .bState {
+  font-size: var(--sb-clock-b-2row);
+}
+
 /* 3열 칸은 안쪽 폭이 33u 라 기본 크기로는 팀 이름이 두세 글자만 남는다 — 글자를 한 단계씩 줄인다 */
 .bGrid[data-cols="3"] .bTeam {
   font-size: min(var(--sb-text-xl), max(var(--sb-team-b3-min), calc(100cqw / var(--sb-fit-em, 1))));
@@ -1871,8 +1906,8 @@
 
 .matchMetaZone[data-density="c"] {
   gap: calc(1.25 * var(--sb-u));
-  margin-block-start: calc(1 * var(--sb-u));
-  padding-block-start: calc(0.85 * var(--sb-u));
+  margin-block-start: calc(0.6 * var(--sb-u));
+  padding-block-start: calc(0.55 * var(--sb-u));
 }
 
 .matchMetaZone[data-density="b"] {

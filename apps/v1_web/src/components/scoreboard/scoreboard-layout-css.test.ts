@@ -202,10 +202,14 @@ describe('전광판 A·B 본문 세로 예산 — 2줄 팀명·하단 정보·�
     expect(head + vs + clock + metaZoneAWithScorersU() + SLACK_U).toBeLessThanOrEqual(stageBodyU());
   });
 
-  it('단일 구장 1×1 B 칸은 확대 점수·2줄 팀명·시계·A 밀도 하단 정보·득점자·다음 경기 줄이 모두 45.25u 안에 든다', () => {
+  it('단일 구장 1×1 B 칸은 확대 점수·승부차기·2줄 팀명·시계·A 밀도 하단 정보·득점자·다음 경기 줄이 모두 45.25u 안에 든다', () => {
     const padding = 2 * inU(styleOf('.bGrid[data-cols="1"][data-rows="1"] .bCell')['padding-block']);
     const head = lineU('.bField', '.bGrid[data-cols="1"][data-rows="1"] .bField');
-    const score = inU(styleOf('.bGrid[data-cols="1"][data-rows="1"] .bScore')['font-size']) * lineHeightOf('.bScore');
+    const penalties =
+      inU(styleOf('.cScoreCol, .bScoreCol').gap) +
+      inU(styleOf('.bScoreCol .penalties')['font-size']) * lineHeightOf('.penalties');
+    const score =
+      inU(styleOf('.bGrid[data-cols="1"][data-rows="1"] .bScore')['font-size']) * lineHeightOf('.bScore') + penalties;
     const twoLineTeam =
       2 *
       inU('var(--sb-team-b-single)') *
@@ -229,13 +233,19 @@ describe('전광판 A·B 본문 세로 예산 — 2줄 팀명·하단 정보·�
     );
   });
 
-  it('2×2 구장 격자 칸도 2줄 팀명·파울 체크바·다음 경기 줄이 한 행 높이 안에 들고, 3열 격자는 메타 구역을 숨긴다', () => {
+  it('2×2 구장 격자 칸도 승부차기 줄·2줄 팀명·파울 체크바·다음 경기 줄이 한 행 높이(21.875u) 안에 들고, 3열 격자는 메타 구역을 숨긴다', () => {
     const cellBudget = (stageBodyU() - inU(styleOf('.bGrid').gap)) / 2;
-    const padding = 2 * inU(styleOf('.bCell')['padding-block']);
+    const padding = 2 * inU(styleOf('.bGrid[data-rows="2"] .bCell')['padding-block']);
     const head = lineU('.bField');
-    const score = inU(styleOf('.bScore')['font-size']) * lineHeightOf('.bScore');
-    const twoLineTeam = 2 * inU('var(--sb-team-b)') * lineHeightOf('.bTeam');
-    const state = Math.max(inU(styleOf('.bState')['min-block-size']), lineU('.bState'));
+    const penalties =
+      inU(styleOf('.cScoreCol, .bScoreCol').gap) +
+      inU(styleOf('.bScoreCol .penalties')['font-size']) * lineHeightOf('.penalties');
+    const score = inU(styleOf('.bGrid[data-rows="2"] .bScore')['font-size']) * lineHeightOf('.bScore') + penalties;
+    const twoLineTeam = 2 * inU('var(--sb-team-b-2row)') * lineHeightOf('.bTeam');
+    const state = Math.max(
+      inU(styleOf('.bState')['min-block-size']),
+      inU(styleOf('.bGrid[data-rows="2"] .bState')['font-size']) * lineHeightOf('.bState'),
+    );
     const metaB =
       inU(styleOf('.matchMetaZone[data-density="b"]')['margin-block-start']) +
       inU(styleOf('.matchMetaZone[data-density="b"]')['padding-block-start']) +
@@ -250,7 +260,54 @@ describe('전광판 A·B 본문 세로 예산 — 2줄 팀명·하단 정보·�
       BORDER_U +
       Math.max(inU(styleOf('.bNext')['min-block-size']), lineU('.bNext'));
 
+    expect(styleOf('.bGrid[data-rows="2"] .bTeam')['font-size']).toContain('var(--sb-team-b-2row)');
     expect(padding + head + Math.max(score, twoLineTeam) + state + metaB + next + SLACK_U).toBeLessThanOrEqual(cellBudget);
     expect(styleOf('.bGrid[data-cols="3"] .matchMetaZone').display).toBe('none');
+  });
+
+  it('진행판(C) 왼쪽 판은 1구장(확대 크기)과 다구장(다른 구장 3줄 + 외 N곳) 모두 2줄 팀명·승부차기·시계·메타·득점자가 45.25u 안에 든다', () => {
+    const panelPadding = 2 * inU(styleOf('.cPanel')['padding-block']);
+    const panelHead = lineU('.cPanelTitle');
+    const penalties =
+      inU(styleOf('.cScoreCol, .bScoreCol').gap) +
+      inU(styleOf('.penalties')['font-size']) * lineHeightOf('.penalties');
+    const metaC =
+      inU(styleOf('.matchMetaZone[data-density="c"]')['margin-block-start']) +
+      inU(styleOf('.matchMetaZone[data-density="c"]')['padding-block-start']) +
+      BORDER_U +
+      inU(styleOf('.teamMeta[data-density="c"] .teamMetaStanding')['font-size']) * lineHeightOf('.teamMetaStanding') +
+      inU(styleOf('.teamMeta').gap) +
+      inU(styleOf('.teamMeta[data-density="c"] .foulText')['font-size']) * lineHeightOf('.foulText') +
+      inU(styleOf('.metaZoneCol').gap) +
+      lineU('.metaZoneScorers');
+
+    // 1구장 진행판 (cOthers 없음)
+    const singleScore = inU(styleOf('.cScore')['font-size']) * lineHeightOf('.cScore') + penalties;
+    const singleTeam = 2 * inU('var(--sb-team-c)') * lineHeightOf('.cTeam');
+    const singleClock = inU(styleOf('.cClock')['margin-block-start']) + lineU('.cClock');
+    expect(panelPadding + panelHead + Math.max(singleScore, singleTeam) + singleClock + metaC + SLACK_U).toBeLessThanOrEqual(
+      stageBodyU(),
+    );
+
+    // 다구장 진행판 (data-has-others="true": 다른 구장 3줄 + 외 N곳)
+    const multiScore =
+      inU(styleOf('.cPanel[data-has-others="true"] .cScore')['font-size']) * lineHeightOf('.cScore') + penalties;
+    const multiTeam =
+      2 * inU('var(--sb-team-c-multi)') * lineHeightOf('.cPanel[data-has-others="true"] .cTeam');
+    const multiClock =
+      inU(styleOf('.cPanel[data-has-others="true"] .cClock')['margin-block-start']) +
+      inU(styleOf('.cPanel[data-has-others="true"] .cClock')['font-size']) * lineHeightOf('.cClock');
+    const otherRow = 2 * inU(styleOf('.cOther')['padding-block']) + lineU('.cOther');
+    const othersMore = 2 * inU(styleOf('.cOthersMore')['padding-block']) + lineU('.cOthersMore');
+    const others =
+      inU(styleOf('.cOthers')['padding-block-start']) +
+      BORDER_U +
+      SCOREBOARD_LAYOUT.otherFieldsMax * otherRow +
+      othersMore;
+
+    expect(styleOf('.cPanel[data-has-others="true"] .cTeam')['font-size']).toContain('var(--sb-team-c-multi)');
+    expect(panelPadding + panelHead + Math.max(multiScore, multiTeam) + multiClock + metaC + others + SLACK_U).toBeLessThanOrEqual(
+      stageBodyU(),
+    );
   });
 });

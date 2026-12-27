@@ -65,10 +65,6 @@ export function OperateConsole({ tournamentId, fixtureId, initialGameId = null }
     () => (gameDetail.data?.sides ?? []).map((side) => `${side.id}:${side.teamId ?? ''}`).join('|'),
     [gameDetail.data?.sides],
   );
-  const hasUnassignedSide = useMemo(
-    () => (gameDetail.data?.sides ?? []).some((side) => side.teamId === null),
-    [gameDetail.data?.sides],
-  );
   const hasEmptyAssignedSide = useMemo(() => {
     if (!fixtureLineup.isSuccess) return false;
     const sides = gameDetail.data?.sides ?? [];
@@ -101,8 +97,8 @@ export function OperateConsole({ tournamentId, fixtureId, initialGameId = null }
     }
   }, [gameId, effectiveGameState]);
 
-  // 시작 전(SCHEDULED)이거나 배정 팀 명단이 비어 있는 동안 소켓 스냅숏 버전이 올라가면(진출·팀 변경·시작 등)
-  // 낡은 gameDetail.sides 캐시에 의존하지 않고 경기 상세(미배정 사이드 존재 시)와 명단을 즉시 다시 받는다.
+  // 시작 전(SCHEDULED)이거나 배정 팀 명단이 비어 있는 동안 소켓 스냅숏 버전이 올라가면(진출·팀 교체·시작 등)
+  // 낡은 gameDetail.sides 캐시(TBD 또는 교체 전 팀)와 명단이 어긋나지 않도록 경기 상세와 명단을 함께 다시 받는다.
   const snapshotVersion = operations.gameSnapshot?.version ?? null;
   const previousVersionRef = useRef<{ gameId: string | null; version: number | null }>({
     gameId,
@@ -113,12 +109,10 @@ export function OperateConsole({ tournamentId, fixtureId, initialGameId = null }
     previousVersionRef.current = { gameId, version: snapshotVersion };
     if (prev.gameId !== gameId || prev.version === null || snapshotVersion === null) return;
     if (snapshotVersion > prev.version && (hasEmptyAssignedSide || effectiveGameState === 'SCHEDULED')) {
-      if (hasUnassignedSide) {
-        void refetchGameRef.current();
-      }
+      void refetchGameRef.current();
       void refetchLineupRef.current();
     }
-  }, [gameId, snapshotVersion, hasEmptyAssignedSide, effectiveGameState, hasUnassignedSide]);
+  }, [gameId, snapshotVersion, hasEmptyAssignedSide, effectiveGameState]);
 
   // 진출 직후 비동기 명단 동기화가 진행 중인 상태에서 콘솔을 연 경우 최대 3회까지 짧게 재조회한다.
   const emptyRetryCountRef = useRef(0);

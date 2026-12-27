@@ -17,15 +17,28 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const noopSocket = {
+const socketListeners = new Map<string, Set<(...args: unknown[]) => void>>();
+const mockSocket = {
   connected: false,
-  on: () => {},
-  off: () => {},
+  on: (event: string, listener: (...args: unknown[]) => void) => {
+    const set = socketListeners.get(event) ?? new Set();
+    set.add(listener);
+    socketListeners.set(event, set);
+  },
+  off: (event: string, listener: (...args: unknown[]) => void) => {
+    socketListeners.get(event)?.delete(listener);
+  },
   emit: () => {},
 };
 
+function emitSocketEvent(event: string, payload: unknown) {
+  for (const listener of socketListeners.get(event) ?? []) {
+    listener(payload);
+  }
+}
+
 vi.mock('@/lib/v1-game-operations-socket', () => ({
-  getV1GameOperationsSocket: () => noopSocket,
+  getV1GameOperationsSocket: () => mockSocket,
   setGameOperationsAuthorizationSubjectVersion: () => {},
 }));
 
@@ -95,6 +108,7 @@ beforeEach(() => {
   });
   vi.stubEnv('NEXT_PUBLIC_API_URL', API);
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  socketListeners.clear();
   lineupRequests = 0;
   gameRequests = [];
   lineupGate = Promise.withResolvers<string | null>();
@@ -262,13 +276,27 @@ describe('OperateConsole parallel game fetch', () => {
       expect(queryClient.getQueryData(v1Keys.game('g-sync-1'))).toBeDefined();
     });
 
-    // 미배정(TBD, teamId=null) 상태로 열려 있던 콘솔에서 SCHEDULED 스냅숏 버전이 올라가면
+    // 미배정(TBD, teamId=null) 상태로 열려 있던 콘솔에서 실제 소켓 game.snapshot 버전이 올라가면
     // 낡은 sides 캐시에 의존하지 않고 경기 상세와 명단을 함께 다시 조회한다.
+    await act(async () => {
+      emitSocketEvent('game.snapshot', {
+        gameId: 'g-sync-1',
+        version: 1,
+        state: 'SCHEDULED',
+        lastSequence: 0,
+        events: [],
+      });
+    });
     const fetchesBeforeVersionBump = gameFetches;
     const lineupsBeforeVersionBump = lineupRequests;
-    currentGame = { ...currentGame, version: 2 };
     await act(async () => {
-      queryClient.setQueryData(v1Keys.game('g-sync-1'), currentGame);
+      emitSocketEvent('game.snapshot', {
+        gameId: 'g-sync-1',
+        version: 2,
+        state: 'SCHEDULED',
+        lastSequence: 0,
+        events: [],
+      });
     });
     await waitFor(() => {
       expect(gameFetches).toBeGreaterThan(fetchesBeforeVersionBump);
@@ -285,14 +313,36 @@ describe('OperateConsole parallel game fetch', () => {
       expect(lineupRequests).toBeGreaterThan(afterVersionBump);
     });
 
-    const afterTeamAssigned = lineupRequests;
-    // 다른 기기에서 경기가 시작되어 상태가 LIVE 로 바뀌면 최신 명단을 다시 조회한다.
-    currentGame = { ...currentGame, state: 'LIVE', version: 3 };
+    // 이미 팀이 배정된 상태에서 대진 수정으로 팀이 교체(version 2→3)되어도 경기 상세와 명단을 함께 갱신한다.
+    const fetchesBeforeTeamReplace = gameFetches;
+    const lineupsBeforeTeamReplace = lineupRequests;
     await act(async () => {
-      queryClient.setQueryData(v1Keys.game('g-sync-1'), currentGame);
+      emitSocketEvent('game.snapshot', {
+        gameId: 'g-sync-1',
+        version: 3,
+        state: 'SCHEDULED',
+        lastSequence: 0,
+        events: [],
+      });
     });
     await waitFor(() => {
-      expect(lineupRequests).toBeGreaterThan(afterTeamAssigned);
+      expect(gameFetches).toBeGreaterThan(fetchesBeforeTeamReplace);
+      expect(lineupRequests).toBeGreaterThan(lineupsBeforeTeamReplace);
+    });
+
+    const afterTeamReplace = lineupRequests;
+    // 다른 기기에서 경기가 시작되어 상태가 LIVE 로 바뀌면 최신 명단을 다시 조회한다.
+    await act(async () => {
+      emitSocketEvent('game.snapshot', {
+        gameId: 'g-sync-1',
+        version: 4,
+        state: 'LIVE',
+        lastSequence: 0,
+        events: [],
+      });
+    });
+    await waitFor(() => {
+      expect(lineupRequests).toBeGreaterThan(afterTeamReplace);
     });
   });
 });

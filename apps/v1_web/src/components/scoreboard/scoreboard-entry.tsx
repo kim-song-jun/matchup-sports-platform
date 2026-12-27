@@ -72,8 +72,8 @@ export function entryFieldOptions(entries: readonly PublicScheduleEntry[], nowMs
 }
 
 const MODES: readonly { mode: ScoreboardMode; title: string; hint: string }[] = [
-  { mode: 'c', title: '진행판', hint: '지금 경기 · 순위 · 다음 일정' },
-  { mode: 'a', title: '한 구장 크게', hint: '구장마다 TV가 있을 때' },
+  { mode: 'c', title: '진행판', hint: '지금 경기 · 조별 순위 · 대진표' },
+  { mode: 'a', title: '한 구장 크게', hint: '순위표 없이 한 경기만 크게' },
   { mode: 'b', title: '구장 전체', hint: '모든 구장을 한 화면에' },
   { mode: 'auto', title: '자동', hint: '세 화면을 돌아가며' },
 ];

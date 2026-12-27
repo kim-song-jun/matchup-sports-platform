@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, it } from 'vitest';
 import type { PublicScheduleEntry } from '@/components/public-game-records/types';
-import { SB_TODAY_KST, makeEntry, makeLeagueEntry } from '@/test/msw/scoreboard-fixtures';
+import { SB_TODAY_KST, makeEntry, makeLeagueEntry, makeScorer } from '@/test/msw/scoreboard-fixtures';
 import { SB_NOW_MS } from '@/test/scoreboard-fake-clock';
 import { BRecentStrip, BoardB } from './board-b';
 import type { ClockAnchor } from './scoreboard-clock';
@@ -234,6 +234,50 @@ describe('BoardB 칸', () => {
     renderB([liveAt('A'), scheduledAt('A', 10, 0, { fixtureId: 'fx-A-next-week', scheduledAt: kst(10, 0, NEXT_WEEK) })]);
 
     expect(cellOf('A')).not.toHaveTextContent('다음');
+  });
+
+  it('구장이 하나뿐인 1×1 화면은 단일 경기 밀도(density=a)로 팀 파울 체크바와 득점자를 함께 보여 준다', () => {
+    renderB([
+      liveAt('A', {
+        teamFouls: { periodNumber: 1, home: 2, away: 1, threshold: 5 },
+        scorers: [
+          makeScorer({ side: 'home', participantName: '김민수', jerseyNumber: 10, period: 1, clockMs: 7 * 60_000 }),
+          makeScorer({ side: 'away', participantName: '박지훈', jerseyNumber: 7, period: 1, clockMs: 9 * 60_000 }),
+        ],
+      }),
+    ]);
+
+    const cell = cellOf('A');
+    expect(cell).toHaveAttribute('data-single', 'true');
+    const metaZone = cell.querySelector('[data-density="a"]');
+    expect(metaZone).not.toBeNull();
+    expect(within(cell).getByRole('img', { name: 'A홈 팀 파울 2개, 기준 5개' })).toBeInTheDocument();
+    expect(cell.querySelectorAll('[data-filled]')).toHaveLength(10);
+    expect(cell).toHaveTextContent('10번 김민수 7′');
+    expect(cell).toHaveTextContent('7번 박지훈 9′');
+  });
+
+  it('2열 구장 격자에서도 density=b 팀 파울 체크바를 렌더링하고, 5구장(3열)은 data-cols="3" 으로 메타 구역을 CSS 로 숨긴다', () => {
+    const { container, unmount } = renderB([
+      liveAt('A', { teamFouls: { periodNumber: 1, home: 3, away: 1, threshold: 5 } }),
+      liveAt('B', { teamFouls: { periodNumber: 1, home: 2, away: 4, threshold: 5 } }),
+    ]);
+
+    const grid2 = container.querySelector('[data-cols]');
+    expect(grid2).toHaveAttribute('data-cols', '2');
+    const cellA = cellOf('A');
+    expect(cellA.querySelector('[data-density="b"]')).not.toBeNull();
+    expect(cellA.querySelectorAll('[data-filled]')).toHaveLength(10);
+    unmount();
+
+    const { container: container3 } = renderB([
+      liveAt('A', { teamFouls: { periodNumber: 1, home: 1, away: 0, threshold: 5 } }),
+      liveAt('B'),
+      liveAt('C'),
+      liveAt('D'),
+      liveAt('E'),
+    ]);
+    expect(container3.querySelector('[data-cols]')).toHaveAttribute('data-cols', '3');
   });
 });
 

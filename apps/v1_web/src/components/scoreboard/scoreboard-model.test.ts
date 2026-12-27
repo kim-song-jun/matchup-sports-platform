@@ -324,18 +324,21 @@ describe('표시 값', () => {
     expect(sideTeamKey({ registrationId: 'reg-1', teamId: 'team-1', teamName: '합정 FS' })).toBe('team-1');
   });
 
-  it('팀 이름 폭 어림: 한글은 글자당 1, 영문·숫자 0.65, 공백 0.3 — 이름 칸에 글자 크기를 맞추는 근거', () => {
-    expect(teamNameWidthEm('가나다라마바사아자차')).toBe(10);
-    expect(teamNameWidthEm('수용 테스트팀1')).toBeCloseTo(6.95);
-    expect(teamNameWidthEm('FC')).toBeCloseTo(1.3);
+  it('팀 이름 폭 어림: Pretendard Black(900) 실측 비율로 대문자·넓은 글자·한글 폭을 넉넉히 어림한다', () => {
+    expect(teamNameWidthEm('가나다라마바사아자차')).toBeCloseTo(10.4);
+    expect(teamNameWidthEm('수용 테스트팀1')).toBeCloseTo(6 * 1.04 + 0.32 + 0.68);
+    expect(teamNameWidthEm('FC')).toBeCloseTo(1.68);
+    expect(teamNameWidthEm('FC GWNU')).toBeCloseTo(0.84 + 0.84 + 0.32 + 0.84 + 1.08 + 0.84 + 0.84);
+    expect(teamNameWidthEm('KUFF ALLSTARS')).toBeGreaterThan(teamNameWidthEm('FC GWNU'));
     expect(teamNameWidthEm('')).toBe(0);
   });
 
   it('경기 팀 이름 맞춤 폭: 1줄 기준으로 폭을 어림하고, 상대 팀과 균형 하한(0.65배)을 맞춘다', () => {
-    expect(teamNameFitEm('FS풋술')).toBeCloseTo(3.3 * 1.04);
-    expect(teamNameFitEm('송파 유나이티드')).toBeCloseTo(7.3 * 1.04);
-    expect(teamNameFitEm('송파유나이티드FC')).toBeCloseTo(8.3 * 1.04);
-    expect(teamNameFitEm('서울대학교 공과대학 풋살부')).toBeCloseTo(12.6 * 1.04);
+    expect(teamNameFitEm('FS풋술')).toBeCloseTo(teamNameWidthEm('FS풋술') * 1.08);
+    expect(teamNameFitEm('FC GWNU')).toBeCloseTo(teamNameWidthEm('FC GWNU') * 1.08);
+    expect(teamNameFitEm('송파 유나이티드')).toBeCloseTo(teamNameWidthEm('송파 유나이티드') * 1.08);
+    expect(teamNameFitEm('송파유나이티드FC')).toBeCloseTo(teamNameWidthEm('송파유나이티드FC') * 1.08);
+    expect(teamNameFitEm('서울대학교 공과대학 풋살부')).toBeCloseTo(teamNameWidthEm('서울대학교 공과대학 풋살부') * 1.08);
     expect(teamNameFitEm('   ')).toBe(1);
     expect(sideTeamFitEm('FS풋술', '서울대학교 공과대학 풋살부')).toBeCloseTo(
       teamNameFitEm('서울대학교 공과대학 풋살부') * 0.65,

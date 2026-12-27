@@ -153,6 +153,7 @@ function LeftMatch({
       className={styles.cPanel}
       data-fixture-id={entry.fixtureId}
       data-left-mode={mode}
+      data-has-others={others.lines.length > 0 ? 'true' : undefined}
       data-ring={motion.ring === null ? undefined : 'on'}
     >
       <FixtureRing ring={motion.ring} />

@@ -553,7 +553,7 @@ describe('오른쪽 판 — 대회', () => {
     it('표에는 가장 긴 팀 이름의 폭 어림이 실린다 — 이름 칸이 그 길이에 맞춰 글자를 줄이는 근거', () => {
       renderBoard({ entries: liveFor(2), detail: oneGroup, standings: rowsOf(6) });
 
-      expect(table().style.getPropertyValue('--sb-name-em')).toBe('10');
+      expect(table().style.getPropertyValue('--sb-name-em')).toBe('10.4');
     });
 
     it('경기 중인 행이 없으면 6행도 가장 큰 단계, 경기 중인 행이 늘면 행 높이가 모자라지 않게 한 단계씩 내려간다', () => {

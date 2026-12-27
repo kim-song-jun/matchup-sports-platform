@@ -30,7 +30,7 @@
   --text-muted: var(--grey900);
   --sb-muted-on-soft: var(--grey900);
   --sb-score: var(--yellow500);
-  --sb-team-a: calc(8.5 * var(--sb-u));
+  --sb-team-a: calc(7.5 * var(--sb-u));
 }
 
 .root[data-idle="true"] {
@@ -887,15 +887,19 @@
 }
 
 .cTeam {
+  display: -webkit-box;
   min-inline-size: 0;
   margin: 0;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   font-size: min(var(--sb-team-c), max(var(--sb-team-c-min), calc(100cqw / var(--sb-fit-em, 1))));
   font-weight: 900;
   letter-spacing: -0.025em;
   line-height: 1.18;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .cTeam[data-side="home"] {
@@ -918,7 +922,8 @@
 }
 
 .cClock {
-  margin: calc(0.5 * var(--sb-u)) 0 0;
+  margin: 0;
+  margin-block-start: calc(0.5 * var(--sb-u));
   font-size: var(--sb-clock-c);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
@@ -930,7 +935,7 @@
   margin: 0;
   margin-block-start: auto;
   padding: 0;
-  padding-block-start: calc(1 * var(--sb-u));
+  padding-block-start: calc(0.65 * var(--sb-u));
   border-block-start: 1px solid var(--border);
   list-style: none;
 }
@@ -940,10 +945,11 @@
   grid-template-columns: calc(8 * var(--sb-u)) minmax(0, 1fr) auto;
   align-items: center;
   gap: calc(1.25 * var(--sb-u));
-  padding-block: calc(0.45 * var(--sb-u));
+  padding-block: calc(0.3 * var(--sb-u));
   font-size: var(--sb-text-lg);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+  line-height: 1.2;
 }
 
 .cOtherField {
@@ -979,10 +985,26 @@
 }
 
 .cOthersMore {
-  padding-block: calc(0.45 * var(--sb-u));
+  padding-block: calc(0.25 * var(--sb-u));
   color: var(--sb-muted-on-soft);
   font-size: var(--sb-text-md);
   font-weight: 600;
+  line-height: 1.2;
+}
+
+/* 다구장 진행판(다른 구장 줄 표시 시)은 45.25u 예산 안에 메타·득점자·다른 구장이 모두 들도록 본문 숫자를 한 단계 조정한다 */
+.cPanel[data-has-others="true"] .cTeam {
+  font-size: min(var(--sb-team-c-multi), max(var(--sb-team-c-min), calc(100cqw / var(--sb-fit-em, 1))));
+  line-height: 1.15;
+}
+
+.cPanel[data-has-others="true"] .cScore {
+  font-size: var(--sb-score-c-multi);
+}
+
+.cPanel[data-has-others="true"] .cClock {
+  margin-block-start: calc(0.35 * var(--sb-u));
+  font-size: var(--sb-clock-c-multi);
 }
 
 /* 오른쪽: 머리 다음 화면 배지 */
@@ -1411,7 +1433,7 @@
 
 .cNextTeams {
   overflow: hidden;
-  font-size: var(--sb-text-md);
+  font-size: var(--sb-text-lg);
   font-style: normal;
   font-weight: 600;
   text-overflow: ellipsis;
@@ -1432,7 +1454,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: calc(0.45 * var(--sb-u));
+  gap: calc(0.4 * var(--sb-u));
 }
 
 .aHead [data-sb-chip] {
@@ -1448,7 +1470,7 @@
   color: var(--text-muted);
   font-size: var(--sb-text-xl);
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.25;
   text-align: center;
 }
 
@@ -1457,13 +1479,13 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: calc(3 * var(--sb-u));
-  margin-block-start: calc(0.85 * var(--sb-u));
+  margin-block-start: calc(0.5 * var(--sb-u));
 }
 
 .aSide {
   position: relative;
   min-inline-size: 0;
-  padding-block: calc(1 * var(--sb-u));
+  padding-block: calc(0.4 * var(--sb-u));
   container-type: inline-size;
 }
 
@@ -1472,25 +1494,31 @@
 }
 
 .aTeam {
+  display: -webkit-box;
   min-inline-size: 0;
   margin: 0;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   font-size: min(var(--sb-team-a), max(var(--sb-team-a-min), calc(100cqw / var(--sb-fit-em, 1))));
   font-weight: 900;
   letter-spacing: -0.025em;
   line-height: 1.15;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .aScorers {
   margin: 0;
-  margin-block-start: calc(0.5 * var(--sb-u));
+  margin-block-start: calc(0.15 * var(--sb-u));
   padding: 0;
+  max-block-size: calc(5.85 * var(--sb-u));
+  overflow: hidden;
   color: var(--text-body);
   font-size: var(--sb-text-md);
   font-weight: 600;
-  line-height: 1.45;
+  line-height: 1.3;
   list-style: none;
 }
 
@@ -1503,14 +1531,14 @@
 .aScorers[data-density="compact"],
 .aScorers[data-density="dense"] {
   font-size: var(--sb-text-md);
-  line-height: 1.45;
+  line-height: 1.3;
 }
 
 /* 여섯 골이 넘으면 두 열로 나눠 본문 높이를 넘지 않게 한다 */
 .aScorers[data-density="dense"] {
   column-count: 2;
   column-gap: calc(1.5 * var(--sb-u));
-  max-block-size: calc(11 * var(--sb-u));
+  max-block-size: calc(5.85 * var(--sb-u));
   overflow: hidden;
 }
 
@@ -1546,7 +1574,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-block-start: calc(0.9 * var(--sb-u));
+  margin-block-start: calc(0.5 * var(--sb-u));
 }
 
 .aClockText,
@@ -1581,7 +1609,7 @@
 }
 
 .aNextLabel {
-  font-size: var(--sb-text-lg);
+  font-size: var(--sb-text-xl);
   font-weight: 700;
 }
 
@@ -1616,7 +1644,7 @@
 .aNextTeams {
   min-inline-size: 0;
   overflow: hidden;
-  font-size: var(--sb-text-lg);
+  font-size: var(--sb-text-xl);
   font-weight: 700;
   text-overflow: ellipsis;
 }
@@ -1673,7 +1701,7 @@
   flex-direction: column;
   min-inline-size: 0;
   min-block-size: 0;
-  padding-block: calc(1.1 * var(--sb-u));
+  padding-block: calc(0.75 * var(--sb-u));
   padding-inline: calc(2 * var(--sb-u));
   overflow: hidden;
   border-radius: var(--radius-hero);
@@ -1727,15 +1755,19 @@
 }
 
 .bTeam {
+  display: -webkit-box;
   min-inline-size: 0;
   margin: 0;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   font-size: min(var(--sb-team-b), max(var(--sb-team-b-min), calc(100cqw / var(--sb-fit-em, 1))));
   font-weight: 800;
   letter-spacing: -0.02em;
-  line-height: 1.18;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.15;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .bTeam[data-side="home"] {
@@ -1772,19 +1804,79 @@
   display: flex;
   align-items: baseline;
   gap: calc(1 * var(--sb-u));
-  min-block-size: calc(2.4 * var(--sb-u));
+  min-block-size: calc(1.9 * var(--sb-u));
   margin: 0;
-  margin-block-start: calc(0.55 * var(--sb-u));
-  padding-block-start: calc(0.55 * var(--sb-u));
+  margin-block-start: calc(0.35 * var(--sb-u));
+  padding-block-start: calc(0.35 * var(--sb-u));
   overflow: hidden;
   border-block-start: 1px solid var(--border);
   font-size: var(--sb-text-md);
   font-weight: 600;
+  line-height: 1.25;
   white-space: nowrap;
 }
 
 .bNext:empty {
   border-block-start-color: transparent;
+}
+
+/* 구장이 하나뿐인 1×1 격자는 한 경기만 크게 보여 주므로 45.25u 본문 예산 안에서 한 구장 수준으로 키운다 */
+.bGrid[data-cols="1"][data-rows="1"] .bCell {
+  padding-block: calc(1.25 * var(--sb-u));
+  padding-inline: calc(3 * var(--sb-u));
+}
+
+.bGrid[data-cols="1"][data-rows="1"] .bField {
+  font-size: var(--sb-text-xl);
+}
+
+.bGrid[data-cols="1"][data-rows="1"] .bMatchName {
+  font-size: var(--sb-text-lg);
+}
+
+.bGrid[data-cols="1"][data-rows="1"] .bTeam {
+  font-size: min(var(--sb-team-b-single), max(var(--sb-team-a-min), calc(100cqw / var(--sb-fit-em, 1))));
+  font-weight: 900;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+.bGrid[data-cols="1"][data-rows="1"] .bScore {
+  font-size: var(--sb-score-b-single);
+  letter-spacing: -0.04em;
+}
+
+.bGrid[data-cols="1"][data-rows="1"] .bScoreNote {
+  font-size: var(--sb-note-a);
+}
+
+.bGrid[data-cols="1"][data-rows="1"] .bState {
+  min-block-size: calc(5.4 * var(--sb-u));
+  font-size: var(--sb-clock-b-single);
+}
+
+.bGrid[data-cols="1"][data-rows="1"] .bNext {
+  min-block-size: calc(2.85 * var(--sb-u));
+  margin-block-start: calc(0.45 * var(--sb-u));
+  padding-block-start: calc(0.45 * var(--sb-u));
+  font-size: var(--sb-text-xl);
+}
+
+/* 2행 격자(2×2 등)는 한 칸 높이가 21.875u 라 승부차기·파울·다음 경기가 함께 들도록 전용 크기를 쓴다 */
+.bGrid[data-rows="2"] .bCell {
+  padding-block: calc(0.65 * var(--sb-u));
+}
+
+.bGrid[data-rows="2"] .bTeam {
+  font-size: min(var(--sb-team-b-2row), max(var(--sb-team-b-min), calc(100cqw / var(--sb-fit-em, 1))));
+}
+
+.bGrid[data-rows="2"] .bScore {
+  font-size: var(--sb-score-b-2row);
+}
+
+.bGrid[data-rows="2"] .bState {
+  font-size: var(--sb-clock-b-2row);
 }
 
 /* 3열 칸은 안쪽 폭이 33u 라 기본 크기로는 팀 이름이 두세 글자만 남는다 — 글자를 한 단계씩 줄인다 */
@@ -1807,27 +1899,27 @@
 }
 
 .matchMetaZone[data-density="a"] {
-  gap: calc(2 * var(--sb-u));
-  margin-block-start: calc(1.35 * var(--sb-u));
-  padding-block-start: calc(1.1 * var(--sb-u));
+  gap: calc(2.5 * var(--sb-u));
+  margin-block-start: calc(0.6 * var(--sb-u));
+  padding-block-start: calc(0.6 * var(--sb-u));
 }
 
 .matchMetaZone[data-density="c"] {
   gap: calc(1.25 * var(--sb-u));
-  margin-block-start: calc(1 * var(--sb-u));
-  padding-block-start: calc(0.85 * var(--sb-u));
+  margin-block-start: calc(0.6 * var(--sb-u));
+  padding-block-start: calc(0.55 * var(--sb-u));
 }
 
 .matchMetaZone[data-density="b"] {
   gap: calc(0.85 * var(--sb-u));
-  margin-block-start: calc(0.35 * var(--sb-u));
-  padding-block-start: calc(0.45 * var(--sb-u));
+  margin-block-start: calc(0.3 * var(--sb-u));
+  padding-block-start: calc(0.35 * var(--sb-u));
 }
 
 .metaZoneCol {
   display: flex;
   flex-direction: column;
-  gap: calc(0.35 * var(--sb-u));
+  gap: calc(0.3 * var(--sb-u));
   min-inline-size: 0;
 }
 
@@ -1852,7 +1944,7 @@
   margin: 0;
   overflow: hidden;
   color: var(--text-body);
-  font-size: var(--sb-text-sm);
+  font-size: var(--sb-text-md);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   line-height: 1.3;
@@ -1863,7 +1955,7 @@
 .teamMeta {
   display: flex;
   flex-direction: column;
-  gap: calc(0.4 * var(--sb-u));
+  gap: calc(0.3 * var(--sb-u));
   max-inline-size: 100%;
   min-inline-size: 0;
   color: var(--sb-muted-on-soft);
@@ -1901,7 +1993,7 @@
   min-inline-size: 0;
   margin: 0;
   overflow: hidden;
-  font-size: var(--sb-text-md);
+  font-size: var(--sb-text-lg);
   font-weight: 600;
   line-height: 1.25;
   text-overflow: ellipsis;
@@ -1909,11 +2001,11 @@
 }
 
 .teamMeta[data-density="c"] .teamMetaStanding {
-  font-size: var(--sb-text-sm);
+  font-size: var(--sb-text-md);
 }
 
 .teamMeta[data-density="b"] .teamMetaStanding {
-  font-size: var(--sb-text-xs);
+  font-size: var(--sb-text-sm);
 }
 
 .teamMetaRow {
@@ -1944,13 +2036,13 @@
 .foulBar {
   display: inline-flex;
   align-items: center;
-  gap: calc(0.2 * var(--sb-u));
-  inline-size: calc(6.5 * var(--sb-u));
+  gap: calc(0.25 * var(--sb-u));
+  inline-size: calc(10.5 * var(--sb-u));
 }
 
 .foulSeg {
   flex: 1 1 0;
-  block-size: calc(0.55 * var(--sb-u));
+  block-size: calc(0.95 * var(--sb-u));
   border-radius: var(--radius-tight);
   background: var(--border-strong);
 }
@@ -1964,11 +2056,31 @@
 }
 
 .foulBarSingle {
-  inline-size: calc(6.5 * var(--sb-u));
-  block-size: calc(0.55 * var(--sb-u));
+  inline-size: calc(10.5 * var(--sb-u));
+  block-size: calc(0.95 * var(--sb-u));
   overflow: hidden;
   border-radius: var(--radius-tight);
   background: var(--border-strong);
+}
+
+.teamMeta[data-density="c"] .foulBar,
+.teamMeta[data-density="c"] .foulBarSingle {
+  inline-size: calc(8 * var(--sb-u));
+}
+
+.teamMeta[data-density="c"] .foulSeg,
+.teamMeta[data-density="c"] .foulBarSingle {
+  block-size: calc(0.75 * var(--sb-u));
+}
+
+.teamMeta[data-density="b"] .foulBar,
+.teamMeta[data-density="b"] .foulBarSingle {
+  inline-size: calc(5.5 * var(--sb-u));
+}
+
+.teamMeta[data-density="b"] .foulSeg,
+.teamMeta[data-density="b"] .foulBarSingle {
+  block-size: calc(0.6 * var(--sb-u));
 }
 
 .foulSegFill {
@@ -1982,15 +2094,18 @@
 }
 
 .foulText {
-  font-size: var(--sb-text-sm);
+  font-size: var(--sb-text-lg);
   font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;
 }
 
-.teamMeta[data-density="c"] .foulText,
+.teamMeta[data-density="c"] .foulText {
+  font-size: var(--sb-text-md);
+}
+
 .teamMeta[data-density="b"] .foulText {
-  font-size: var(--sb-text-xs);
+  font-size: var(--sb-text-sm);
 }
 
 .foulText[data-reached="true"] {
@@ -2001,14 +2116,14 @@
 .cardBadges {
   display: inline-flex;
   align-items: center;
-  gap: calc(0.5 * var(--sb-u));
-  font-size: var(--sb-text-sm);
+  gap: calc(0.6 * var(--sb-u));
+  font-size: var(--sb-text-lg);
   font-weight: 700;
   line-height: 1.2;
 }
 
 .cardBadges[data-fixed-slot="true"] {
-  min-inline-size: calc(5.2 * var(--sb-u));
+  min-inline-size: calc(6.5 * var(--sb-u));
 }
 
 .teamMetaRow[data-side="home"] .cardBadges[data-fixed-slot="true"] {
@@ -2023,22 +2138,31 @@
   visibility: hidden;
 }
 
-.teamMeta[data-density="c"] .cardBadges,
+.teamMeta[data-density="c"] .cardBadges {
+  font-size: var(--sb-text-md);
+}
+
 .teamMeta[data-density="b"] .cardBadges {
-  font-size: var(--sb-text-xs);
+  font-size: var(--sb-text-sm);
 }
 
 .cardBadge {
   display: inline-flex;
   align-items: center;
-  gap: calc(0.25 * var(--sb-u));
+  gap: calc(0.3 * var(--sb-u));
 }
 
 .cardMini {
   display: inline-block;
-  inline-size: calc(0.75 * var(--sb-u));
-  block-size: calc(1.05 * var(--sb-u));
+  inline-size: calc(1.1 * var(--sb-u));
+  block-size: calc(1.55 * var(--sb-u));
   border-radius: var(--radius-tight);
+}
+
+.teamMeta[data-density="c"] .cardMini,
+.teamMeta[data-density="b"] .cardMini {
+  inline-size: calc(0.85 * var(--sb-u));
+  block-size: calc(1.2 * var(--sb-u));
 }
 
 .cardMini[data-card="yellow"] {

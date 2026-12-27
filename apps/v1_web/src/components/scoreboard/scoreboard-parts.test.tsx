@@ -225,4 +225,17 @@ describe('TeamMatchMeta — 카드 고정 슬롯', () => {
     expect(slot).toHaveAttribute('data-empty', 'false');
     expect(slot).toHaveAttribute('aria-label', '경고 2장, 퇴장 1장');
   });
+
+  it.each(['a', 'c', 'b'] as const)('density=%s 에서도 팀 파울 기준이 있으면 세그먼트 체크바를 렌더링한다', (density) => {
+    const entry = makeEntry({
+      status: 'live',
+      teamFouls: { periodNumber: 1, home: 3, away: 1, threshold: 5 },
+    });
+    const { container } = render(
+      <TeamMatchMeta entry={entry} side="home" standings={[]} options={DEFAULT_SCOREBOARD_OPTIONS} density={density} />,
+    );
+    const segments = [...container.querySelectorAll('[data-filled]')];
+    expect(segments).toHaveLength(5);
+    expect(segments.filter((el) => el.getAttribute('data-filled') === 'true')).toHaveLength(3);
+  });
 });

@@ -115,6 +115,29 @@ describe('syncPendingCompetitionRostersBeforeStart', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
+  it('재시도 뒤에도 잠금 경합이 계속되면 빈 명단으로 시작하지 않도록 ConflictException 을 전파한다', async () => {
+    const { prisma } = buildPrisma({
+      state: V1GameState.SCHEDULED,
+      teamMatchId: 'tm-1',
+      teamMatch: { tournamentId: 't-1', leagueId: null },
+      sides: [{ id: 'side-home', teamId: 'team-h' }],
+      lineups: [{ sideId: 'side-home', state: V1GameLineupState.DRAFT }],
+    });
+    const warn = jest.fn();
+    const conflict = new ConflictException({ code: 'COMMAND_CONCURRENCY_CONFLICT', message: 'busy' });
+    const syncSide = jest.fn().mockRejectedValue(conflict);
+
+    await expect(
+      syncPendingCompetitionRostersBeforeStart(prisma, 'game-1', {
+        logger: { warn },
+        retryDelayMs: 0,
+        syncSide,
+      }),
+    ).rejects.toBe(conflict);
+    expect(syncSide).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
   it('경합 외의 DB 오류는 삼키지 않고 전파한다', async () => {
     const { prisma } = buildPrisma({
       state: V1GameState.SCHEDULED,

@@ -237,7 +237,8 @@ export function LineupGrid({
         {visibleSides.map((side) => {
           const lineup = latestLineupForDisplay(lineups, side.id);
           const sideWord = side.sideKey === 'HOME' ? '홈' : '원정';
-          const participants = rosterForSide(lineups, side.id)
+          const sideRoster = rosterForSide(lineups, side.id);
+          const participants = sideRoster
             .filter(
               (participant) => filterParticipantIds === undefined || filterParticipantIds.has(participant.id),
             )
@@ -288,7 +289,7 @@ export function LineupGrid({
                         ? `'${query.trim()}'과 맞는 선수가 없어요.`
                         : '표시할 선수가 없어요.'}
                   </p>
-                  {query.trim().length === 0 && onRefreshLineups !== undefined ? (
+                  {sideRoster.length === 0 && query.trim().length === 0 && onRefreshLineups !== undefined ? (
                     <button
                       type="button"
                       disabled={disabled || refreshingLineups}

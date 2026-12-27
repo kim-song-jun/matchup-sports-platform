@@ -80,17 +80,11 @@ export async function syncPendingCompetitionRostersBeforeStart(
         if (changed) syncedCount += 1;
         break;
       } catch (error) {
-        if (!isConcurrencyConflict(error)) throw error;
-        if (attempt === 0) {
-          options.logger?.warn(
-            `pending competition roster sync contended before start game=${gameId} side=${sideId}; retrying once`,
-          );
-          await waitMs(retryDelayMs);
-          continue;
-        }
+        if (!isConcurrencyConflict(error) || attempt > 0) throw error;
         options.logger?.warn(
-          `pending competition roster sync remained contended before start game=${gameId} side=${sideId}; continuing to start`,
+          `pending competition roster sync contended before start game=${gameId} side=${sideId}; retrying once`,
         );
+        await waitMs(retryDelayMs);
       }
     }
   }

@@ -15,7 +15,7 @@ import { usePublicTeamRecords } from '@/components/public-game-records/use-publi
 import { TeamRecordsContent } from '@/components/public-game-records/team-records-content';
 import type { TeamRecordSeasonCount, TeamRecordTypeFilter } from '@/components/public-game-records/types';
 import { TeamParticipationSkeleton } from './team-participation-skeleton';
-import { TeamHallOfFame } from './team-player-records';
+import { TeamHallOfFame, TeamHallOfFameLocked } from './team-player-records';
 import { TeamRecordsFilterBar, type TeamRecordFilterValue } from './team-records-filter';
 import { TEAM_RECORDS_HIDDEN_CODE, TeamRecordsLocked } from './team-records-locked';
 
@@ -216,13 +216,22 @@ function teamRecordsHref(teamId: string, type: TeamRecordTypeFilter, season: str
  * 예전 [팀 기록 | 선수 기록] 전환은 없앴다. 구분·시즌은 필터 버튼의 시트에서 고르고 이 탭 안에서만 바꾼다(팀 상세 주소에는
  * 탭만 둔다). 명예의 전당도 같은 필터를 따른다. 나머지 경기는 '전체 보기'로 팀 전적 화면에서 본다.
  */
-export function TeamRecordsTab({ teamId, locked = false }: { teamId: string; locked?: boolean }) {
+export function TeamRecordsTab({
+  teamId,
+  locked = false,
+  hallOfFameLocked = false,
+}: {
+  teamId: string;
+  locked?: boolean;
+  /** 팀이 멤버를 공개하지 않고 보는 사람이 팀원이 아니다 — 명예의 전당만 안내로 바꾼다. */
+  hallOfFameLocked?: boolean;
+}) {
   // 팀이 기록 공개를 껐고 보는 사람이 팀원이 아니면 조회 자체를 하지 않는다(서버도 같은 이유로 막는다).
   if (locked) return <TeamRecordsLocked />;
-  return <TeamRecordsTabBody teamId={teamId} />;
+  return <TeamRecordsTabBody teamId={teamId} hallOfFameLocked={hallOfFameLocked} />;
 }
 
-function TeamRecordsTabBody({ teamId }: { teamId: string }) {
+function TeamRecordsTabBody({ teamId, hallOfFameLocked }: { teamId: string; hallOfFameLocked: boolean }) {
   const [filter, setFilter] = useState<TeamRecordFilterValue>({ type: 'all', season: undefined });
   const { data, isPending, isError, error, refetch, hasNextPage } =
     usePublicTeamRecords(teamId, filter.season, filter.type === 'all' ? undefined : filter.type);
@@ -251,7 +260,9 @@ function TeamRecordsTabBody({ teamId }: { teamId: string }) {
         previewLimit={TEAM_RECORDS_TAB_PREVIEW_LIMIT}
         viewAllHref={teamRecordsHref(teamId, filter.type, filter.season)}
         activeType={filter.type}
-        afterSummary={<TeamHallOfFame teamId={teamId} filter={filter} />}
+        afterSummary={
+          hallOfFameLocked ? <TeamHallOfFameLocked teamId={teamId} /> : <TeamHallOfFame teamId={teamId} filter={filter} />
+        }
       />
     );
   }

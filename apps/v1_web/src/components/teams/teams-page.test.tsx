@@ -4,7 +4,9 @@ import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEAM_LOGO_PRESETS } from '@/lib/team-logo-presets';
 import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
 import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
@@ -413,6 +415,34 @@ describe('TeamDetailPageView — 기록 공개 OFF', () => {
     fireEvent.click(within(mobile).getByRole('tab', { name: '기록' }));
     expect(within(mobile).queryByText('기록은 팀원에게만 공개돼요')).toBeNull();
     expect(screen.getAllByRole('link', { name: /팀 전적/ })[0]).toHaveAttribute('href', '/teams/team-1/records');
+  });
+});
+
+describe('TeamDetailPageView — 멤버 비공개', () => {
+  const totals = { played: 1, won: 1, drawn: 0, lost: 0, goalsFor: 2, goalsAgainst: 1 };
+  const recordsServer = setupServer(
+    http.get('*/teams/team-1/records', () =>
+      HttpResponse.json({
+        status: 'success',
+        data: {
+          teamId: 'team-1', teamName: '팀', teamLogoUrl: null, availableSeasons: [], seasonCounts: [], items: [], nextCursor: null,
+          summary: { ...totals, byType: { league: totals, tournament: totals, friendly: totals } },
+        },
+      }),
+    ),
+  );
+  beforeAll(() => recordsServer.listen({ onUnhandledRequest: 'error' }));
+  afterAll(() => recordsServer.close());
+
+  it('멤버를 볼 수 없는 사람에게는 기록 탭의 명예의 전당 자리만 안내로 바뀐다', async () => {
+    // 기본 모델은 팀 밖 사람이다(memberAccess.canView = false).
+    render(<TeamDetailPageView model={getTeamDetailViewModel('default')} />);
+
+    const mobile = document.querySelector<HTMLElement>('.tm-team-detail-body')!;
+    fireEvent.click(within(mobile).getByRole('tab', { name: '기록' }));
+
+    expect(await within(mobile).findByText('명예의 전당은 팀원에게만 공개돼요')).toBeInTheDocument();
+    expect(within(mobile).getByRole('heading', { name: '경기 기록' })).toBeInTheDocument();
   });
 });
 

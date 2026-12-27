@@ -584,7 +584,9 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       );
     }
     if (tab === 'manage') return <TeamGameManageTab teamId={team.id} />;
-    if (tab === 'records') return <TeamRecordsTab teamId={team.id} locked={!team.recordsAccess.canView} />;
+    if (tab === 'records') {
+      return <TeamRecordsTab teamId={team.id} locked={!team.recordsAccess.canView} hallOfFameLocked={!team.memberAccess.canView} />;
+    }
     return (
       <>
         {/* 데스크톱은 가입 조건이 오른쪽 고정 카드에 있다. */}

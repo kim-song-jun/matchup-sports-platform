@@ -15,7 +15,7 @@ type ResultRow = {
 };
 
 function buildPrisma(options: {
-  team?: { id: string; recordsVisible: boolean } | null;
+  team?: { id: string; recordsVisible: boolean; membersVisible?: boolean } | null;
   membership?: { id: string } | null;
   memberIds?: string[];
   attendance?: { userId: string; count: number }[];
@@ -46,7 +46,7 @@ function buildPrisma(options: {
   const prisma = {
     v1Team: {
       findFirst: jest.fn().mockResolvedValue(
-        options.team === undefined ? { id: 'team-1', recordsVisible: true } : options.team,
+        options.team === undefined ? { id: 'team-1', recordsVisible: true, membersVisible: true } : options.team,
       ),
     },
     v1TeamMembership: {
@@ -177,6 +177,22 @@ describe('TeamPlayerRecordsService', () => {
     });
     expect(membershipFindFirst).not.toHaveBeenCalled();
     expect(queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('멤버를 공개하지 않는 팀은 팀 밖(비로그인·비회원)에 403 TEAM_MEMBERS_HIDDEN 을 돌려주고, 활동 팀원은 본다', async () => {
+    const team = { id: 'team-1', recordsVisible: true, membersVisible: false };
+    const outsider = buildPrisma({ team, membership: null });
+    for (const who of [undefined, viewer]) {
+      await expect(new TeamPlayerRecordsService(outsider.prisma).getPlayerRecords(who, 'team-1', {})).rejects.toMatchObject({
+        response: { code: 'TEAM_MEMBERS_HIDDEN' },
+      });
+    }
+    expect(outsider.queryRaw).not.toHaveBeenCalled();
+
+    const inside = buildPrisma({ team, facts: [] });
+    await expect(new TeamPlayerRecordsService(inside.prisma).getPlayerRecords(viewer, 'team-1', {})).resolves.toMatchObject({
+      players: [],
+    });
   });
 
   it('기록을 끈 팀이어도 활동 팀원은 본다', async () => {

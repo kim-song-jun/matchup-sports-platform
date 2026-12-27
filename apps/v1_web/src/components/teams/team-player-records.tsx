@@ -3,11 +3,11 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState, type ReactNode, type UIEvent } from 'react';
-import { Crown, Trophy } from 'lucide-react';
+import { Crown, Lock, Trophy } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
-import { ErrorState } from '@/components/v1-ui/primitives';
+import { Card, EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
 import { overlayLinkClick } from '@/lib/overlay-history';
 import { useTeamPlayerRecords } from '@/components/public-game-records/use-public-game-records';
 import type { TeamPlayerRecordRow, TeamPlayerRecordsResponse } from '@/components/public-game-records/types';
@@ -255,6 +255,9 @@ export function TeamHallOfFame({ teamId, filter }: { teamId: string; filter: Tea
   );
   const scope = teamRecordScopeLabel(filter);
 
+  // 화면은 볼 수 있다고 봤는데 서버가 막은 경우(팀이 방금 멤버 공개를 껐거나 늦은 갱신)에도 같은 안내를 보인다.
+  if (isError && extractErrorCode(error) === 'TEAM_MEMBERS_HIDDEN') return <TeamHallOfFameLocked teamId={teamId} />;
+
   // 카드 폭 + 간격만큼 넘어갈 때마다 점이 하나 옮겨 간다.
   const onScroll = (event: UIEvent<HTMLDivElement>) => {
     const strip = event.currentTarget;
@@ -298,15 +301,38 @@ export function TeamHallOfFame({ teamId, filter }: { teamId: string; filter: Tea
   }
 
   return (
+    <HallOfFameSection teamId={teamId} scope={scope}>
+      {body}
+    </HallOfFameSection>
+  );
+}
+
+/** 멤버를 공개하지 않는 팀을 팀원 아닌 사람이 볼 때 — 순위가 곧 명단이라 시상대 대신 안내만 둔다(2026-12-26 B안). */
+export function TeamHallOfFameLocked({ teamId }: { teamId: string }) {
+  return (
+    <HallOfFameSection teamId={teamId}>
+      <Card pad={0}>
+        <EmptyState
+          icon={<Lock size={36} strokeWidth={1.5} />}
+          title="명예의 전당은 팀원에게만 공개돼요"
+          sub="팀에 가입하면 선수 기록을 볼 수 있어요."
+        />
+      </Card>
+    </HallOfFameSection>
+  );
+}
+
+function HallOfFameSection({ teamId, scope, children }: { teamId: string; scope?: string; children: ReactNode }) {
+  return (
     <section className="tm-hof" aria-labelledby={`${teamId}-hof-title`}>
       <div className="tm-hof-section-head">
         <h3 id={`${teamId}-hof-title`} className="tm-hub-section-title tm-hof-title">
           <Trophy size={18} strokeWidth={2} aria-hidden="true" className="tm-hof-title-icon" />
           명예의 전당
         </h3>
-        <span className="tm-hof-scope">{scope}</span>
+        {scope ? <span className="tm-hof-scope">{scope}</span> : null}
       </div>
-      {body}
+      {children}
     </section>
   );
 }

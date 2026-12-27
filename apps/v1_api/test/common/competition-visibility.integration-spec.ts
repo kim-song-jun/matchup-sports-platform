@@ -277,6 +277,19 @@ describe('삭제·보류·비공개 대회·리그 경기의 표면 노출 (comp
       await prisma.v1Team.update({ where: { id: teamA }, data: { recordsVisible: true } });
     }
 
+    // 멤버를 공개하지 않는 팀은 선수 순위가 곧 명단이라 활동 팀원만 본다. 팀 전적(점수)은 그대로 열려 있다.
+    await prisma.v1Team.update({ where: { id: teamA }, data: { membersVisible: false } });
+    try {
+      for (const viewer of [undefined, ownerB]) {
+        const denied = await get(`/teams/${teamA}/player-records`, viewer).expect(403);
+        expect(denied.body.code).toBe('TEAM_MEMBERS_HIDDEN');
+        await get(`/teams/${teamA}/records`, viewer).expect(200);
+      }
+      await get(`/teams/${teamA}/player-records`, ownerA).expect(200);
+    } finally {
+      await prisma.v1Team.update({ where: { id: teamA }, data: { membersVisible: true } });
+    }
+
     const league = (await get(`/teams/${teamA}/player-records?type=league`, player).expect(200)).body.data as PlayerRecords;
     expect(league.players[0]).toEqual(expect.objectContaining({ appearances: 1, goals: 1 }));
     // 공개 경기는 모두 2025 년 경기다.

@@ -68,7 +68,7 @@ export function TeamMatchMeta({ entry, side, standings, options, density }: Team
         <div className={styles.teamMetaRow} data-side={side}>
           {foulCount !== null ? (
             <span className={styles.foulGroup} role="img" aria-label={foulAriaLabel} data-reached={foulReached ? 'true' : 'false'}>
-              {!compact && foulThreshold > 0 ? (
+              {foulThreshold > 0 ? (
                 foulThreshold <= SEGMENTED_BAR_MAX_THRESHOLD ? (
                   <span className={styles.foulBar} aria-hidden="true">
                     {Array.from({ length: foulThreshold }, (_, index) => (

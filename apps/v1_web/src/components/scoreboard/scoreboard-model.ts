@@ -262,12 +262,22 @@ export function standingTeamKey(row: PublicStandingRow): string {
 }
 
 /**
- * 팀 이름이 차지할 폭을 글자 크기의 몇 배로 어림한다 — 한글·한자는 정사각이라 1, 영문·숫자 0.65, 공백 0.3.
- * 글자체를 재지 않으므로 넉넉한 쪽으로 잡는다.
+ * 팀 이름이 차지할 폭을 글자 크기의 몇 배로 어림한다 — Pretendard Black(900) 실측 기준.
+ * 넓은 대문자(M·W)와 한글은 1em 이상, 일반 대문자는 0.84em, 좁은 글자(I·J·L·i·j·l·f·t)는 좁게 잡아
+ * 「FC GWNU」 같은 영문 대문자 팀명이 실제 폭을 넘어 말줄임 잘림되는 일을 막는다.
  */
 export function teamNameWidthEm(name: string): number {
   let em = 0;
-  for (const char of name) em += char === ' ' ? 0.3 : /[!-~]/.test(char) ? 0.65 : 1;
+  for (const char of name) {
+    if (char === ' ') em += 0.32;
+    else if (/[MW]/.test(char)) em += 1.08;
+    else if (/[IJL]/.test(char)) em += 0.45;
+    else if (/[A-Z]/.test(char)) em += 0.84;
+    else if (/[mw]/.test(char)) em += 0.9;
+    else if (/[ijlft]/.test(char)) em += 0.42;
+    else if (/[!-~]/.test(char)) em += 0.68;
+    else em += 1.04;
+  }
   return em;
 }
 
@@ -277,7 +287,7 @@ export function teamNameWidthEm(name: string): number {
 export function teamNameFitEm(name: string): number {
   const trimmed = name.trim();
   if (trimmed === '') return 1;
-  return Math.max(1, teamNameWidthEm(trimmed) * 1.04);
+  return Math.max(1, teamNameWidthEm(trimmed) * 1.08);
 }
 
 /** 한 경기에서 자기 팀 이름은 1줄에 맞추고, 상대 팀이 매우 길더라도 한쪽만 과도하게 크지 않도록 균형 하한(0.65×)을 둔다. */

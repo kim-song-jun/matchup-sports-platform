@@ -4,7 +4,7 @@ import { useMemo, type CSSProperties } from 'react';
 import type { PublicScheduleEntry, PublicStandingRow } from '@/components/public-game-records/types';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { DEFAULT_SCOREBOARD_OPTIONS, type ScoreboardDisplayOptions } from '@/lib/scoreboard-route';
-import { fieldView, recentEnded, scheduledTimeLabel, type FieldView } from './board-ab-model';
+import { fieldView, recentEnded, scheduledTimeLabel, scorerLines, type FieldView } from './board-ab-model';
 import { FixtureRing, PenaltyLine, TeamEventChip } from './board-motion-parts';
 import { entryName } from './board-c-model';
 import { MatchStatusChip } from './match-status-chip';
@@ -45,6 +45,31 @@ export interface BoardBProps {
   forcedPage?: number | null;
 }
 
+function scorerDensity(count: number): 'roomy' | 'compact' | 'dense' {
+  if (count <= SCOREBOARD_LAYOUT.aScorersRoomyMax) return 'roomy';
+  return count <= SCOREBOARD_LAYOUT.aScorersCompactMax ? 'compact' : 'dense';
+}
+
+function SingleCellScorerList({ lines }: { lines: ReturnType<typeof scorerLines> }) {
+  if (lines.length === 0) return null;
+  return (
+    <ul className={styles.aScorers} data-density={scorerDensity(lines.length)} aria-label="득점자">
+      {lines.map((line) => (
+        <li key={line.key}>
+          {line.who === null ? null : `${line.who} `}
+          <span className={styles.aScorerMinute}>{line.minute}</span>
+          {line.ownGoal ? (
+            <>
+              {' '}
+              <span className={styles.aOwnGoal}>(자책)</span>
+            </>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Cell({
   field,
   view,
@@ -53,6 +78,7 @@ function Cell({
   clocks,
   nowMs,
   frozenAtMs,
+  singleField,
 }: {
   field: ScoreboardField;
   view: FieldView | null;
@@ -61,12 +87,13 @@ function Cell({
   clocks: ReadonlyMap<string, ClockAnchor>;
   nowMs: number;
   frozenAtMs: number | null;
+  singleField: boolean;
 }) {
   const fieldAttr = field.id ?? undefined;
   const motion = useFixtureMotion(view?.entry.fixtureId ?? '');
   if (view === null) {
     return (
-      <article className={styles.bCell} aria-label={field.name} data-sb-cell data-field-id={fieldAttr}>
+      <article className={styles.bCell} aria-label={field.name} data-sb-cell data-field-id={fieldAttr} data-single={singleField ? 'true' : undefined}>
         <div className={styles.bHead}>
           <h3 className={styles.bField}>{field.name}</h3>
         </div>
@@ -79,7 +106,11 @@ function Cell({
   const awayName = sideName(entry, 'away');
   const homeFitEm = sideTeamFitEm(homeName, awayName);
   const awayFitEm = sideTeamFitEm(awayName, homeName);
-  const hasMetaZone = hasVisibleTeamMeta(entry, standings, options);
+  const metaDensity = singleField ? 'a' : 'b';
+  const homeScorers = singleField && options.scorers ? scorerLines(entry, 'home') : [];
+  const awayScorers = singleField && options.scorers ? scorerLines(entry, 'away') : [];
+  const hasMetaZone =
+    hasVisibleTeamMeta(entry, standings, options) || homeScorers.length > 0 || awayScorers.length > 0;
   const anchor = mode === 'live' && options.clock ? (clocks.get(entry.fixtureId) ?? null) : null;
   const nextLine = view.upcoming[0] ?? null;
   return (
@@ -89,6 +120,7 @@ function Cell({
       data-sb-cell
       data-field-id={fieldAttr}
       data-fixture-id={entry.fixtureId}
+      data-single={singleField ? 'true' : undefined}
       data-ring={motion.ring === null ? undefined : 'on'}
     >
       <FixtureRing ring={motion.ring} />
@@ -133,13 +165,15 @@ function Cell({
             : null}
       </p>
       {hasMetaZone ? (
-        <div className={styles.matchMetaZone} data-density="b">
+        <div className={styles.matchMetaZone} data-density={metaDensity}>
           <div className={styles.metaZoneCol} data-meta-side="home">
-            <TeamMatchMeta entry={entry} side="home" standings={standings} options={options} density="b" />
+            <TeamMatchMeta entry={entry} side="home" standings={standings} options={options} density={metaDensity} />
+            <SingleCellScorerList lines={homeScorers} />
           </div>
           <span className={styles.metaZoneDivider} aria-hidden="true" />
           <div className={styles.metaZoneCol} data-meta-side="away">
-            <TeamMatchMeta entry={entry} side="away" standings={standings} options={options} density="b" />
+            <TeamMatchMeta entry={entry} side="away" standings={standings} options={options} density={metaDensity} />
+            <SingleCellScorerList lines={awayScorers} />
           </div>
         </div>
       ) : null}
@@ -188,6 +222,8 @@ export function BoardB({
     );
   }
 
+  const singleField = layout.cols === 1 && layout.rows === 1;
+
   return (
     <div className={`${styles.board} ${styles.bBoard}`} data-sb-board="b">
       {layout.pages > 1 ? (
@@ -206,6 +242,7 @@ export function BoardB({
             clocks={clocks}
             nowMs={nowMs}
             frozenAtMs={frozenAtMs}
+            singleField={singleField}
           />
         ))}
       </div>

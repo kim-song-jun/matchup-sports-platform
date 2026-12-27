@@ -42,7 +42,8 @@ final class MatchActivityCoordinator {
             let data = try JSONEncoder().encode(ledger)
             if defaults.data(forKey: key) != data {
                 defaults.set(data, forKey: key)
-                if !defaults.synchronize() { storageHealthy = false; report("실시간 카드 설정을 저장하지 못했어요") }
+                // `synchronize()` 의 반환값은 믿을 수 없다(기기에서 false 가 나와도 저장은 된다) — 방금 쓴 값을 다시 읽어 확인한다.
+                if defaults.data(forKey: key) != data { storageHealthy = false; report("실시간 카드 설정을 저장하지 못했어요") }
             }
         }
         catch { storageHealthy = false; report("실시간 카드 설정을 저장하지 못했어요") }

@@ -165,8 +165,8 @@ describe('ad campaigns against PostgreSQL', () => {
     await admin.stop(owner, live.id);
     await expect(admin.publish(owner, next.id, { expectedVersion: 1 })).resolves.toMatchObject({ campaign: { status: 'published' } });
 
-    const again = await draft('banner', 10, 20);
-    const concurrent = await draft('banner', 12, 22);
+    const again = await draft('popup', 1, 8);
+    const concurrent = await draft('popup', 5, 9);
     await admin.publish(owner, again.id, { expectedVersion: 1 });
     const settled = await Promise.allSettled([admin.stop(owner, again.id), admin.publish(owner, concurrent.id, { expectedVersion: 1 })]);
 

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useSyncExternalStore, type ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -91,14 +91,14 @@ async function expectLoaded(count: number) {
   await waitFor(() => expect(matchLinks()).toHaveLength(count));
   expect(new Set(matchLinks().map((link) => link.getAttribute('href'))).size).toBe(count);
 }
-async function expectSummary(total: number, recruiting: number) {
-  await waitFor(() => expect(document.querySelector('.tm-match-summary-row')).toHaveTextContent(`${total}개 · 오늘 0`));
-  expect(screen.getByRole('link', { name: `모집 중 ${recruiting}` })).toBeVisible();
+/** 종목 칩(필터 시트 안)의 '전체 N' 이 서버가 센 전체 건수다. */
+async function expectTotal(total: number) {
+  await screen.findByRole('link', { name: `전체 ${total}` });
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  window.history.replaceState({}, '', '/team-matches');
+  window.history.replaceState({}, '', '/team-matches?filter=1');
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const matches = fixtures();
   response = (filters) => {
@@ -114,6 +114,7 @@ beforeEach(() => {
     if (path === '/team-matches') return response(filters);
     if (path === '/master/sports') return [{ id: 'futsal', name: '풋살' }, { id: 'basketball', name: '농구' }];
     if (path === '/search/recent') return { items: [] };
+    if (path === '/master/regions') return [];
     throw new Error(`Unexpected API path: ${path}`);
   });
 });
@@ -125,7 +126,7 @@ describe('MD-QA #30 팀매치 건수 — 서버가 센 전체 건수', () => {
   it('첫 화면부터 전체 건수를 보이고, 더 보기를 눌러도 숫자가 바뀌지 않는다', async () => {
     mount();
     await expectLoaded(20);
-    await expectSummary(60, 50);
+    await expectTotal(60);
     expect(screen.getByRole('link', { name: '전체 60' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: '풋살 12' })).toBeVisible();
     expect(screen.getByRole('link', { name: '농구 48' })).toBeVisible();
@@ -133,45 +134,47 @@ describe('MD-QA #30 팀매치 건수 — 서버가 센 전체 건수', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '더 보기' }));
     await expectLoaded(40);
-    await expectSummary(60, 50);
+    await expectTotal(60);
     expect(screen.getByRole('link', { name: '전체 60' })).toBeVisible();
     expect(screen.getByRole('link', { name: '농구 48' })).toBeVisible();
   });
 
-  it('종목을 고르면 요약은 그 종목 건수이고, 다른 종목 칩은 전체 건수를 유지한다', async () => {
+  it('종목을 고르면 그 종목만 보이고, 다른 종목 칩은 전체 건수를 유지한다', async () => {
     mount();
     await expectLoaded(20);
     fireEvent.click(await screen.findByRole('link', { name: '풋살 12' }));
     await expectLoaded(12);
     expect(new URLSearchParams(window.location.search).get('sportId')).toBe('futsal');
-    await expectSummary(12, 12);
+    // 종목을 고르면 시트가 닫힌다 — 다시 열어 칩 건수를 본다.
+    act(() => router.replace('/team-matches?sportId=futsal&filter=1'));
     expect(screen.getByRole('link', { name: '전체 60' })).toBeVisible();
     expect(screen.getByRole('link', { name: '풋살 12' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: '농구 48' })).toBeVisible();
   });
 
-  it("'모집 중 N'을 누르면 신청 가능한 매치만 조회하고, 다시 누르면 푼다", async () => {
+  it("'마감 가리기'를 누르면 신청 가능한 매치만 조회하고, 다시 누르면 푼다", async () => {
+    window.history.replaceState({}, '', '/team-matches');
     mount();
     await expectLoaded(20);
-    await expectSummary(60, 50);
+    const chip = screen.getByRole('button', { name: '마감 가리기' });
+    expect(chip).toHaveAttribute('aria-pressed', 'false');
 
-    fireEvent.click(screen.getByRole('link', { name: '모집 중 50' }));
+    fireEvent.click(chip);
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('recruitingOnly')).toBe('1'));
     await waitFor(() => expect(apiGet).toHaveBeenCalledWith('/team-matches', expect.objectContaining({ recruitingOnly: true })));
-    await expectSummary(50, 50);
-    expect(screen.getByRole('link', { name: '모집 중 50' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: '마감 가리기' })).toHaveAttribute('aria-pressed', 'true');
 
-    fireEvent.click(screen.getByRole('link', { name: '모집 중 50' }));
+    fireEvent.click(screen.getByRole('button', { name: '마감 가리기' }));
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('recruitingOnly')).toBeNull());
-    await expectSummary(60, 50);
+    expect(screen.getByRole('button', { name: '마감 가리기' })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('검색 결과 0건이면 요약도 0건이다', async () => {
-    window.history.replaceState({}, '', '/team-matches?q=없는');
+  it('검색 결과 0건이면 종목 칩 건수도 0건이다', async () => {
+    window.history.replaceState({}, '', '/team-matches?q=없는&filter=1');
     mount();
     await screen.findByText('조건에 맞는 팀매치가 없어요');
     await expectLoaded(0);
-    await expectSummary(0, 0);
+    await expectTotal(0);
     expect(screen.getByRole('textbox', { name: '팀매치 검색어' })).toHaveValue('없는');
     expect(screen.queryByRole('button', { name: '더 보기' })).not.toBeInTheDocument();
   });

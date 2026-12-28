@@ -86,7 +86,7 @@ describe('Ads HTTP contract', () => {
     expect(created.body.data.campaign).toMatchObject({ status: 'draft', version: 1, banner: { imageUrl: BANNER_URL, phase: null } });
 
     const beforePublish = await http().get('/api/v1/ads/active').expect(200);
-    expect(beforePublish.body.data).toEqual({ banner: null, popup: null });
+    expect(beforePublish.body.data).toEqual({ banner: null, banners: [], popup: null });
 
     const published = await http().post(`/api/v1/admin/ad-campaigns/${id}/publish`).set(asOwner()).send({ expectedVersion: 1 }).expect(201);
     expect(published.body.data.campaign).toMatchObject({ status: 'published', version: 2, banner: { phase: 'live' } });
@@ -96,6 +96,7 @@ describe('Ads HTTP contract', () => {
     expect(active.headers['cache-control']).toBeUndefined();
     expect(active.body.data).toEqual({
       banner: { campaignId: id, advertiserName: '에버데이', imageUrl: BANNER_URL, altText: '에버데이 신제품', linkUrl: '/tournaments/1' },
+      banners: [{ campaignId: id, advertiserName: '에버데이', imageUrl: BANNER_URL, altText: '에버데이 신제품', linkUrl: '/tournaments/1' }],
       popup: null,
     });
     expect(JSON.stringify(active.body)).not.toContain('내부 메모');
@@ -116,7 +117,7 @@ describe('Ads HTTP contract', () => {
 
     await http().post(`/api/v1/admin/ad-campaigns/${id}/stop`).set(asOwner()).expect(201);
     const afterStop = await http().get('/api/v1/ads/active').expect(200);
-    expect(afterStop.body.data).toEqual({ banner: null, popup: null });
+    expect(afterStop.body.data).toEqual({ banner: null, banners: [], popup: null });
     await http().post('/api/v1/ads/events').send({ events }).expect(204);
     const finalDetail = await http().get(`/api/v1/admin/ad-campaigns/${id}`).set(asOwner()).expect(200);
     expect(finalDetail.body.data.stats.banner).toEqual({ impressions: 2, clicks: 1 });
@@ -139,6 +140,7 @@ describe('Ads HTTP contract', () => {
     const active = await http().get('/api/v1/ads/active').expect(200);
     expect(active.body.data).toEqual({
       banner: null,
+      banners: [],
       popup: {
         campaignId: edited.body.data.campaign.id, advertiserName: '에버데이', imageUrl: BANNER_URL, altText: '에버데이 신제품',
         headline: '에버데이 11월 이벤트', description: '신제품을 먼저 만나 보세요', linkUrl: '/tournaments/1',

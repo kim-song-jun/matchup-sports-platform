@@ -161,7 +161,8 @@ describe('공개 목록 첫 HTML — seed 성공', () => {
 
     expect(html).toContain('금요일 저녁 풋살 한 판');
     expect(html).toContain('href="/matches/match-1"');
-    expect(html).toContain('sportId=sport-futsal-uuid');
+    // 종목 칩은 필터 시트 안으로 옮겼다 — 시트를 연 주소에서 실제 종목 ID 를 쓰는지 본다.
+    expect(await serverHtml(MatchesPage, 'filter=1')).toContain('sportId=sport-futsal-uuid');
     expect(html).not.toContain('tm-skeleton-page');
     // ItemList 는 카드와 1:1 — 같은 순서·같은 상세 URL·같은 이름. 순서는 서버가 정하고(상태 묶음) 화면은 다시 정렬하지 않는다.
     expect(detailPaths(html, '/matches')).toEqual(['/matches/match-0', '/matches/match-1']);
@@ -174,7 +175,8 @@ describe('공개 목록 첫 HTML — seed 성공', () => {
 
     expect(html).toContain('주말 풋살 친선전 상대 구해요');
     expect(html).toContain('href="/team-matches/tm-1"');
-    expect(html).toContain('sportId=sport-futsal-uuid');
+    // 종목 칩은 필터 시트 안으로 옮겼다 — 시트를 연 주소에서 실제 종목 ID 를 쓰는지 본다.
+    expect(await serverHtml(TeamMatchesPage, 'filter=1')).toContain('sportId=sport-futsal-uuid');
     expect(html).not.toContain('tm-team-match-schedule-skeleton');
     expect(ldPaths(html)).toEqual(['/team-matches/tm-1']);
     expect(ldPaths(html)).toEqual(detailPaths(html, '/team-matches'));
@@ -211,6 +213,8 @@ describe('공개 목록 첫 HTML — seed 성공', () => {
   it.each([
     ['/matches', MatchesPage, 'regionId=region-1'],
     ['/team-matches', TeamMatchesPage, 'kind=friendly'],
+    ['/matches', MatchesPage, 'date=2026-10-02'],
+    ['/team-matches', TeamMatchesPage, 'date=2026-10-02'],
   ] as const)('%s 는 필터가 걸린 주소에서 ItemList 를 내지 않는다', async (_path, page, query) => {
     const html = await serverHtml(page, query);
 

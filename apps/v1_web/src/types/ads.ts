@@ -25,6 +25,7 @@ export type V1PublicPopupAd = V1PublicAd & {
 
 export type V1ActiveAds = {
   banner: V1PublicAd | null;
+  banners?: V1PublicAd[];
   popup: V1PublicPopupAd | null;
 };
 

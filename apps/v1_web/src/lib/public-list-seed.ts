@@ -84,8 +84,10 @@ export const TEAM_LIST_SEED_PATH = teamListSeedPath();
  * ItemList 를 내지 않는다 — 클라이언트에 필터 파라미터를 더하면 여기에도 더한다.
  */
 const COMMON_LIST_FILTER_PARAMS = ['sportId', 'sort', 'genderRule', 'levelCodes', 'levels', 'q', 'recruitingOnly'] as const;
-export const MATCH_LIST_FILTER_PARAMS = [...COMMON_LIST_FILTER_PARAMS, 'view', 'regionId'] as const;
-export const TEAM_MATCH_LIST_FILTER_PARAMS = [...COMMON_LIST_FILTER_PARAMS, 'view', 'kind'] as const;
+// 팀매치·용병 목록의 날짜 줄과 조건.
+const BROWSE_FILTER_PARAMS = ['date', 'fromHour', 'fixed', 'regionId'] as const;
+export const MATCH_LIST_FILTER_PARAMS = [...COMMON_LIST_FILTER_PARAMS, ...BROWSE_FILTER_PARAMS, 'view'] as const;
+export const TEAM_MATCH_LIST_FILTER_PARAMS = [...COMMON_LIST_FILTER_PARAMS, ...BROWSE_FILTER_PARAMS, 'view', 'kind'] as const;
 // `near` 는 "내 지역 팀 먼저"의 기준 지역이다. 사람이 고르는 필터가 아니라 이어 보기 주소가 순서를 이어 가려고 싣는 값이라 UI 에는 칩이 없다.
 export const TEAM_LIST_FILTER_PARAMS = [...COMMON_LIST_FILTER_PARAMS, 'regionId', 'near'] as const;
 /** 기본(활동 많은순)이 아닌 팀 정렬. URL 과 API 가 같은 값을 쓴다. 그 밖의 값은 기본 순서로 연다. */

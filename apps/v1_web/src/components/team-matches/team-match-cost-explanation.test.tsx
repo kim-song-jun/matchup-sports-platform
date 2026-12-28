@@ -91,7 +91,7 @@ describe('selected C: keep the payer label and explain the applicant perspective
     expect(card).toHaveAccessibleName(new RegExp(explanation));
     expect(card.getAttribute('href')).toContain('/team-matches/cost-contract-match');
     if (opponentCost === 0) expect(within(card).getByText('무료초청')).toBeInTheDocument();
-    else expect(within(card).getByText(opponentCost.toLocaleString('ko-KR'))).toBeInTheDocument();
+    else expect(card.querySelector('.tm-home-feed-cost')).toHaveTextContent(`팀당 ${opponentCost.toLocaleString('ko-KR')}원`);
     expect(within(card).queryByText(/각 팀/)).not.toBeInTheDocument();
   });
 

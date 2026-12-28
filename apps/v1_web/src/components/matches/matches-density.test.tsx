@@ -57,32 +57,19 @@ describe('상단 이벤트 레일', () => {
   });
 });
 
-describe('참가 현황 게이지 (DESIGN.md 11절)', () => {
-  it('참가율을 바 너비로 그리고, 정확한 값은 텍스트가 계속 말한다', () => {
-    const matches = [{ ...base.matches[0], id: 'm0', image: null, current: 3, capacity: 10 }];
+describe('행의 모집 인원', () => {
+  const rowText = (current: number, capacity: number) => {
+    const matches = [{ ...base.matches[0], id: 'm0', image: null, current, capacity }];
     const { container } = render(<MatchListPageView model={{ ...base, matches, isLoading: false }} />);
+    return container.querySelector('.tm-match-row')!.textContent;
+  };
 
-    const gauge = container.querySelector('.tm-match-row-gauge') as HTMLElement;
-    expect(gauge).not.toBeNull();
-    expect(gauge.style.getPropertyValue('--tm-fill')).toBe('30%');
-    // 바는 장식이고 값은 텍스트가 지킨다 — 스크린리더가 같은 값을 두 번 읽지 않게.
-    expect(gauge.getAttribute('aria-hidden')).toBe('true');
-    expect(container.querySelector('.tm-match-row-foot')!.textContent).toContain('3/10명');
+  it('정원을 넘겨도 서버 값을 그대로 적는다', () => {
+    expect(rowText(12, 10)).toContain('모집 12/10명');
   });
 
-  it('정원을 넘겨도 100% 를 넘지 않는다', () => {
-    const matches = [{ ...base.matches[0], id: 'm0', image: null, current: 12, capacity: 10 }];
-    const { container } = render(<MatchListPageView model={{ ...base, matches, isLoading: false }} />);
-
-    expect((container.querySelector('.tm-match-row-gauge') as HTMLElement).style.getPropertyValue('--tm-fill')).toBe('100%');
-  });
-
-  it('정원이 없으면 바를 그리지 않는다 — 분모가 없으면 채움을 정할 수 없다', () => {
-    const matches = [{ ...base.matches[0], id: 'm0', image: null, current: 3, capacity: 0 }];
-    const { container } = render(<MatchListPageView model={{ ...base, matches, isLoading: false }} />);
-
-    expect(container.querySelector('.tm-match-row-gauge')).toBeNull();
-    expect(container.querySelector('.tm-match-row-foot')!.textContent).toContain('3/0명');
+  it('정원이 없으면 인원 문구를 그리지 않는다', () => {
+    expect(rowText(3, 0)).not.toContain('/0명');
   });
 });
 
@@ -161,10 +148,8 @@ describe('페이지 제목 — 공유 토큰', () => {
     });
   });
 
-  it('세 h1 이 공유 클래스를 실제로 달고 있다 — CSS 만 지우면 크기가 사라진다', () => {
+  it('팀 화면의 h1 이 공유 클래스를 실제로 달고 있다 — CSS 만 지우면 크기가 사라진다', () => {
     [
-      'src/components/matches/matches-page.tsx',
-      'src/components/team-matches/team-matches-page.tsx',
       'src/components/teams/teams-page.tsx',
     ].forEach((path) => {
       const tsx = readFileSync(resolve(process.cwd(), path), 'utf8');

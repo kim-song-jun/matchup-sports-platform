@@ -463,14 +463,14 @@ describe('오늘의 추천 자리 — 추천이 없는 계정은 로딩 중에�
     expect(block).toHaveTextContent('추천을 가져오고 있어요');
   });
 
-  it('자리표시는 한 칸만 — 홈 응답·대회가 아직이면 그 쪽 자리표시가 이미 있어 더하지 않고, 카드가 도착하면 사라진다', async () => {
+  it('자리표시는 한 칸만 — 홈 응답이 아직이면 그 쪽 자리표시가 이미 있어 더하지 않고, 카드가 도착하면 사라진다', async () => {
     window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
     remember(true);
     new Function(HOME_LAYOUT_INIT_SCRIPT)();
     const { container, rerender } = render(tree());
 
-    // 전부 응답 전: 추천 매치 자리표시 + 추천 대회 자리표시 둘뿐이다.
-    expect(container.querySelectorAll('.tm-home-featured-block .tm-featured-skeleton')).toHaveLength(2);
+    // 전부 응답 전: 추천 매치 자리표시 하나뿐이다.
+    expect(container.querySelectorAll('.tm-home-featured-block .tm-featured-skeleton')).toHaveLength(1);
 
     settleHome();
     state.recommendations = 'some';
@@ -646,7 +646,7 @@ describe('추천 첫 칸 — 개인 매치 추천이 없던 계정은 빈 첫 �
     expect(cards(container)[0]).toBe(card);
   });
 
-  it('하이드레이션 전에도 첫 칸은 보이지 않고 대회 자리표시만 남는다', () => {
+  it('하이드레이션 전에도 카드 자리가 하나는 남는다', () => {
     window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
     const shownTitles = (featuredMatch: boolean) => {
       document.body.innerHTML = '';
@@ -654,8 +654,9 @@ describe('추천 첫 칸 — 개인 매치 추천이 없던 계정은 빈 첫 �
       return cards(firstPaint()).map((card) => card.textContent);
     };
 
-    expect(shownTitles(true)).toHaveLength(2);
-    expect(shownTitles(false)).toEqual([expect.stringContaining('추천 대회를 가져오고 있어요')]);
+    expect(shownTitles(true)).toEqual([expect.stringContaining('추천 매치를 가져오고 있어요')]);
+    // 그 자리표시가 유일한 카드면 남긴다 — 제목만 있는 빈 블록이 되지 않게.
+    expect(shownTitles(false)).toEqual([expect.stringContaining('추천 매치를 가져오고 있어요')]);
   });
 
   it('기억이 없으면 지금처럼 첫 칸을 잡아 두고, 추천 매치가 없었다는 것을 기억한다', async () => {
@@ -670,6 +671,8 @@ describe('추천 첫 칸 — 개인 매치 추천이 없던 계정은 빈 첫 �
 
 describe('블록 높이 — 완성 화면에서 재어 두고 다음 방문의 불러오는 동안 지킨다', () => {
   const HEIGHT = 370;
+  // 공지·대회·리그 사이드 위젯은 없어졌다 — 화면이 그리는 블록은 둘이다(HOME_HEIGHT_BLOCKS 의 나머지는 남은 항목).
+  const RENDERED_BLOCKS = ['top', 'featured'];
   const reservedBlocks = (container: HTMLElement) => [...container.querySelectorAll('[data-home-reserve]')].map((el) => el.getAttribute('data-home-reserve'));
 
   beforeEach(() => {
@@ -693,7 +696,7 @@ describe('블록 높이 — 완성 화면에서 재어 두고 다음 방문의 �
   it('불러오는 동안은 재지 않고, 다 정해진 블록의 높이만 기억해 다음 첫 페인트에 붙인다', async () => {
     new Function(HOME_LAYOUT_INIT_SCRIPT)();
     const { container, rerender, unmount } = render(tree());
-    expect(reservedBlocks(container)).toEqual([...HOME_HEIGHT_BLOCKS]);
+    expect(reservedBlocks(container)).toEqual(RENDERED_BLOCKS);
     expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null').heights ?? {}).toEqual({});
 
     state.home = memberHome(true);
@@ -792,8 +795,7 @@ describe('블록 높이 — 완성 화면에서 재어 두고 다음 방문의 �
     state.recommendations = 'leagues-error';
     render(tree());
 
-    // 진행 중인 대회 위젯과 추천의 리그 조회가 같은 훅이라 함께 실패한다.
-    await waitFor(() => expect(rememberedBlocks()).toEqual(['leagues', 'notices', 'top']));
+    await waitFor(() => expect(rememberedBlocks()).toEqual(['top']));
   });
 
   it('손님 화면의 높이는 기억하지 않는다', async () => {

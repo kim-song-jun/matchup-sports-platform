@@ -49,6 +49,7 @@ export function recruitingNowWhere(now: Date) {
 }
 
 /** `date=YYYY-MM-DD`: 그 KST 날짜에 시작하는 경기. */
-export function startsOnWhere(date: string) {
-  return { startAt: kstDayRange(new Date(`${date}T12:00:00+09:00`)) };
+export function startsOnWhere(date: string, fromHour?: number) {
+  const day = kstDayRange(new Date(`${date}T12:00:00+09:00`));
+  return { startAt: fromHour ? { ...day, gte: new Date(day.gte.getTime() + fromHour * 3_600_000) } : day };
 }

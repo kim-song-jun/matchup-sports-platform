@@ -95,12 +95,11 @@ describe('match list click labels', () => {
     expect(control(screen.getByRole('button', { name: '더 보기' }))).toBe('load_more');
   });
 
-  it('labels both create entries as the create funnel start', () => {
+  it('labels the create entry as the create funnel start', () => {
     render(<MatchListPageView model={listModel()} />);
 
-    for (const link of screen.getAllByRole('link', { name: /매치 만들기/ })) {
-      expect(eventFor(link)).toEqual({ name: 'match_create_start', params: { screen: 'matches' } });
-    }
+    // FAB 은 셸이 그리므로 여기서는 본문의 입구 하나만 잡힌다.
+    expect(eventFor(screen.getByRole('link', { name: /용병 구하기/ }))).toEqual({ name: 'match_create_start', params: { screen: 'matches' } });
   });
 });
 
@@ -111,7 +110,7 @@ describe('match detail click labels', () => {
     const opening = { ...getMatchDetailViewModel('default'), startsApply: true, onApply: vi.fn() };
     const { unmount } = render(<MatchDetailPageView model={opening} />);
 
-    for (const button of screen.getAllByRole('button', { name: opening.applyLabel ?? '참가 신청' })) {
+    for (const button of screen.getAllByRole('button', { name: opening.applyLabel ?? '용병 신청하기' })) {
       expect(eventFor(button, detailPath)).toEqual({ name: 'match_apply_start', params: { screen: 'match_detail' } });
     }
     unmount();

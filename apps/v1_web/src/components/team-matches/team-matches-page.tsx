@@ -13,6 +13,7 @@ import { TEAM_MATCH_TEXT_LIMITS } from '@/lib/create-form-limits';
 import { PLACE_NAME_MAX_LENGTH } from '@/lib/place';
 import type { V1PlaceView } from '@/types/api';
 import { ChevronLeftIcon, ChevronRightIcon, FilterIcon, MoreIcon, PlusIcon, SearchIcon, ShareIcon } from '@/components/v1-ui/icons';
+import { ListBrowseLayout } from '@/components/browse/list-browse-bar';
 import { MatchTypeSegment } from '@/components/v1-ui/match-type-segment';
 import { ListRegionNotice } from '@/components/v1-ui/list-region-notice';
 import { ListRegionHold } from '@/components/v1-ui/list-region-hold';
@@ -60,25 +61,20 @@ export function TeamMatchListPageView({ model }: { model: TeamMatchListViewModel
   useShellOverride({ floatingSlot: model.filterSheet?.open ? undefined : <TeamMatchCreateFloatingButton /> });
   return (
     <>
-      {/* 데스크톱 전용 인라인 헤더 — FAB가 데스크톱에서 숨겨지므로 대체 CTA 제공 */}
-      <div className="tm-team-match-desktop-header tm-show-desktop">
-        <h1 className="tm-text-heading tm-team-match-desktop-header-title">팀매치</h1>
-        <Link className="tm-team-match-desktop-create-btn" href="/team-matches/new/team" aria-label="팀매치 만들기" {...gaClick('team_match_create_start')}>
+      <div className="tm-browse tm-browse-page">
+      <div className="tm-browse-tabs-row">
+        <MatchTypeSegment active="team" />
+        <Link className="tm-team-match-desktop-create-btn tm-show-desktop" href="/team-matches/new/team" aria-label="팀매치 만들기" {...gaClick('team_match_create_start')}>
           <PlusIcon size={18} strokeWidth={2.5} aria-hidden="true" />
           팀매치 만들기
         </Link>
       </div>
       <TeamMatchSearchBar filterCount={model.filterCount} search={model.search} query={model.query} filterHref={model.filterHref} />
-      <MatchTypeSegment active="team" teamCount={!model.isLoading ? model.summary.count : undefined} />
       {/* 결과가 0건일 때만 tm-list-empty — matches-page.tsx 와 같은 이유. */}
       <div className={`tm-match-list${!model.isLoading && model.matches.length === 0 ? ' tm-list-empty' : ''}`}>
-        <div className="tm-sport-chip-row">{model.sports.filter((sport) => model.isLoading || sport.label === '전체' || sport.active || sport.count > 0).map((sport) => sport.href ? <Link key={sport.label} className={`tm-chip ${sport.active ? 'tm-chip-active' : ''}`} href={sport.href} aria-current={sport.active ? 'page' : undefined} {...gaClick('sport_chip', { option: sport.key })}>{sport.label} <span className="tab-num">{sport.count}</span></Link> : <button key={sport.label} className={`tm-chip ${sport.active ? 'tm-chip-active' : ''}`} type="button" aria-pressed={sport.active}>{sport.label} <span className="tab-num">{sport.count}</span></button>)}</div>
-        {/* P1: 통계 숫자 tabular-nums + weight 차등 (2:1 원칙) */}
-        <div className="tm-match-summary-row">
-          {/* matches-page.tsx 와 같은 이유 — 이 화면도 모바일 헤딩이 0개였다. */}
-          <h2 className="tm-list-scope-heading">{buildTeamMatchSummaryLabel()}</h2>
-          <ListSummaryCounts summary={model.summary} />
-        </div>
+        <h1 className="sr-only">{buildTeamMatchSummaryLabel()}</h1>
+        <h2 className="sr-only">{buildTeamMatchSummaryLabel()}</h2>
+        <ListBrowseLayout kind="team" browse={model.browse}>
         <ListRegionNotice notice={model.regionPriorityNotice} />
         {/* #5: 로딩 중엔 행 모양 스켈레톤, 완료 후 비어 있으면 EmptyState — 빈/로딩 구분 */}
         {model.isLoading
@@ -117,6 +113,8 @@ export function TeamMatchListPageView({ model }: { model: TeamMatchListViewModel
             </button>
           </>
         ) : null}
+        </ListBrowseLayout>
+      </div>
       </div>
       {model.filterSheet?.open ? <TeamMatchFilterSheet model={model} /> : null}
     </>
@@ -149,7 +147,7 @@ export function TeamMatchStatePageView({ model }: { model: TeamMatchStateViewMod
 }
 
 function TeamMatchListCards({ model }: { model: TeamMatchListViewModel }) {
-  const list = <TeamMatchScheduleList matches={model.matches} dateHeaders={isChronologicalSort(model.filterSheet?.sort)} />;
+  const list = <TeamMatchScheduleList matches={model.matches} dateHeaders={isChronologicalSort(model.filterSheet?.sort) && !model.browse?.date} />;
   if (!model.regionHold) return list;
   return (
     <ListRegionHold hold={model.regionHold} skeleton={<TeamMatchScheduleSkeletonRows rows={model.matches.length} />}>
@@ -1075,6 +1073,10 @@ function TeamMatchFilterSheet({ model }: { model: TeamMatchListViewModel }) {
             <div className="tm-text-caption" style={{ marginTop: 2 }}>원하는 조건으로 정렬하거나 필터를 설정할 수 있어요</div>
           </div>
           <Link className="tm-btn tm-btn-sm tm-btn-ghost" href={sheet.resetHref} style={{ color: 'var(--text-caption)' }} {...gaClick('filter_reset')}>초기화</Link>
+        </div>
+        <div className="tm-filter-section">
+          <div className="tm-text-label">종목</div>
+          <div className="tm-sport-chip-row">{model.sports.filter((sport) => model.isLoading || sport.label === '전체' || sport.active || sport.count > 0).map((sport) => sport.href ? <Link key={sport.label} className={`tm-chip ${sport.active ? 'tm-chip-active' : ''}`} href={sport.href} aria-current={sport.active ? 'page' : undefined} {...gaClick('sport_chip', { option: sport.key })}>{sport.label} <span className="tab-num">{sport.count}</span></Link> : <button key={sport.label} className={`tm-chip ${sport.active ? 'tm-chip-active' : ''}`} type="button" aria-pressed={sport.active}>{sport.label} <span className="tab-num">{sport.count}</span></button>)}</div>
         </div>
         <div className="tm-filter-section">
           <div className="tm-text-label">구분</div>

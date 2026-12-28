@@ -81,7 +81,13 @@ function cards() {
 async function expectCards(count: number) {
   await waitFor(() => expect(cards()).toHaveLength(count));
   await waitFor(() => expect(client.isFetching()).toBe(0));
-  expect(document.querySelector('.tm-match-summary-row')).toHaveTextContent(`${count}개`);
+}
+/** 시트 안 종목 칩은 push 가 아니라 replace 로 간다 — 지연시켜 둔 replace 를 여기서 반영한다. */
+function commitReplace() {
+  act(() => {
+    window.history.replaceState({}, '', navigation.pendingReplace);
+    window.dispatchEvent(new Event('search-sync-navigation'));
+  });
 }
 function queryIn(link: HTMLElement) {
   return new URL(link.getAttribute('href') ?? '', window.location.origin).searchParams.get('q');
@@ -99,7 +105,7 @@ beforeEach(() => {
   navigation.pendingReplace = undefined;
   navigation.routeHref = '';
   router.replace.mockImplementation((href: string) => { navigation.pendingReplace = href; });
-  window.history.replaceState({}, '', '/team-matches?q=이전검색');
+  window.history.replaceState({}, '', '/team-matches?q=이전검색&filter=1');
   client = newClient();
   const matches = fixtures();
   response = (filters) => {
@@ -129,6 +135,7 @@ describe('MD-QA #30 검색 적용과 탐색 URL 동기화', () => {
     expect(navigation.pendingReplace).toBe('/team-matches');
     expect(new URLSearchParams(window.location.search).get('q')).toBe('이전검색');
     fireEvent.click(screen.getByRole('link', { name: /^전체 / }));
+    commitReplace();
     view.unmount();
     client.clear();
     client = newClient();
@@ -147,6 +154,7 @@ describe('MD-QA #30 검색 적용과 탐색 URL 동기화', () => {
     // When
     fireEvent.click(screen.getByRole('button', { name: '검색어 지우기' }));
     fireEvent.click(screen.getByRole('link', { name: /^농구 / }));
+    commitReplace();
     // Then
     expect(new URLSearchParams(window.location.search).get('q')).toBeNull();
     expect(new URLSearchParams(window.location.search).get('sportId')).toBe('basketball');
@@ -172,6 +180,7 @@ describe('MD-QA #30 검색 적용과 탐색 URL 동기화', () => {
     const basketball = screen.getByRole('link', { name: /^농구 / });
     expect(queryIn(basketball)).toBe('새검색');
     fireEvent.click(basketball);
+    commitReplace();
     await expectCards(2);
     expect(new URLSearchParams(window.location.search).get('q')).toBe('새검색');
     expect(screen.getByRole('textbox', { name: '팀매치 검색어' })).toHaveValue('새검색');
@@ -182,12 +191,13 @@ describe('MD-QA #30 검색 적용과 탐색 URL 동기화', () => {
 
   it('제출하지 않은 입력 draft는 종목 탐색과 목록 조회에 적용하지 않는다', async () => {
     // Given
-    window.history.replaceState({}, '', '/team-matches?q=합성');
+    window.history.replaceState({}, '', '/team-matches?q=합성&filter=1');
     mount();
     await expectCards(20);
     // When
     fireEvent.change(screen.getByRole('textbox', { name: '팀매치 검색어' }), { target: { value: '새검색' } });
     fireEvent.click(screen.getByRole('link', { name: /^농구 / }));
+    commitReplace();
     // Then
     expect(new URLSearchParams(window.location.search).get('q')).toBe('합성');
     await expectCards(8);
@@ -273,10 +283,10 @@ describe('MD-QA #30 검색 적용과 탐색 URL 동기화', () => {
 
   it('커밋된 검색 URL의 Back/Forward는 입력과 종목 링크 및 목록 조건을 다시 hydrate한다', async () => {
     // Given
-    window.history.replaceState({}, '', '/team-matches?q=합성');
+    window.history.replaceState({}, '', '/team-matches?q=합성&filter=1');
     mount();
     await expectCards(20);
-    act(() => router.push('/team-matches?q=새검색&sportId=basketball'));
+    act(() => router.push('/team-matches?q=새검색&sportId=basketball&filter=1'));
     await expectCards(2);
     // When
     await browserNavigate('back');
@@ -293,8 +303,8 @@ describe('MD-QA #30 검색 적용과 탐색 URL 동기화', () => {
 
   it.each(['back', 'forward'] as const)('검색 replace 커밋 전 실제 %s는 q가 같은 history 항목의 입력·목록·링크를 복원한다', async (direction) => {
     // Given: 두 history 항목의 q는 모두 없고 종목만 다르다. replace는 아직 커밋되지 않는다.
-    const allHref = '/team-matches?kind=friendly&sort=latest#list';
-    const sportHref = '/team-matches?kind=friendly&sort=latest&sportId=futsal#list';
+    const allHref = '/team-matches?kind=friendly&sort=latest&filter=1#list';
+    const sportHref = '/team-matches?kind=friendly&sort=latest&sportId=futsal&filter=1#list';
     window.history.replaceState({}, '', direction === 'back' ? sportHref : allHref);
     act(() => router.push(direction === 'back' ? allHref : sportHref));
     if (direction === 'forward') await browserNavigate('back');
@@ -320,8 +330,8 @@ describe('MD-QA #30 검색 적용과 탐색 URL 동기화', () => {
 
   it('검색 지우기 replace 커밋 전 Back은 동일한 q의 다른 필터 항목도 다시 hydrate한다', async () => {
     // Given: 두 history 항목은 같은 검색어지만 종목만 다르다.
-    window.history.replaceState({}, '', '/team-matches?q=이전검색&sportId=futsal');
-    act(() => router.push('/team-matches?q=이전검색'));
+    window.history.replaceState({}, '', '/team-matches?q=이전검색&sportId=futsal&filter=1');
+    act(() => router.push('/team-matches?q=이전검색&filter=1'));
     mount();
     await screen.findByText('조건에 맞는 팀매치가 없어요');
     fireEvent.click(screen.getByRole('button', { name: '검색어 지우기' }));

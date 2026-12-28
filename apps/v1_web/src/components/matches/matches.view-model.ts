@@ -27,7 +27,7 @@ export function applyLabel(
   if (status === 'closed') return '신청 마감';
   if (status === 'cancelled' || status === 'completed' || status === 'expired' || status === 'full' || status === 'on_hold' || status === 'scheduled' || status === 'in_progress') return '신청 불가';
   if (!eligible && message) return message;
-  return viewerState === 'rejected' ? '다시 신청하기' : '참가 신청';
+  return viewerState === 'rejected' ? '다시 신청하기' : '용병 신청하기';
 }
 
 const matches = [

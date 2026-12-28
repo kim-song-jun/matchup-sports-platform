@@ -273,7 +273,8 @@ export class AdsAdminService {
   private async assertNoOverlap(tx: Tx, campaignId: string, channels: AdChannels) {
     for (const channel of AD_CHANNELS) {
       const fields = channels[channel];
-      if (!fields?.startAt || !fields.endAt) continue;
+      // 배너는 홈에서 옆으로 넘겨 보므로 기간이 겹쳐도 된다. 팝업은 한 번에 하나만 뜬다.
+      if (channel === 'banner' || !fields?.startAt || !fields.endAt) continue;
       const conflict = await tx.v1AdCampaign.findFirst({
         where: overlapWhere(channel, { startAt: fields.startAt, endAt: fields.endAt }, campaignId),
         orderBy: [{ id: 'asc' }],

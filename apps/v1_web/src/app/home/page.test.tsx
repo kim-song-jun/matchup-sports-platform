@@ -60,10 +60,8 @@ describe('HomePage', () => {
     expect(screen.getByLabelText('채팅')).toBeInTheDocument();
     expect(document.body.textContent).not.toContain(fallback.viewerName);
     expect(screen.getByText('로그인하면 매치와 팀 채팅을 이어볼 수 있어요.')).toBeInTheDocument();
-    expect(screen.getAllByText('공지사항').length).toBeGreaterThan(0);
     // 답이 오기 전에는 「없어요」라고 단정하지 않는다.
-    expect(screen.getByText('공지사항을 가져오고 있어요…')).toBeInTheDocument();
-    expect(screen.queryByText('새 공지사항이 없어요.')).not.toBeInTheDocument();
+    expect(screen.queryByText(/공지사항이 없어요/)).not.toBeInTheDocument();
 
     for (const match of fallback.recommendedMatches) {
       expect(screen.queryByText(match.title)).not.toBeInTheDocument();
@@ -72,17 +70,6 @@ describe('HomePage', () => {
     for (const notice of fallback.notices) {
       expect(screen.queryByText(notice.title)).not.toBeInTheDocument();
     }
-  });
-
-  it('says there are no notices only after the home answer arrived with none', () => {
-    render(
-      <Providers>
-        <HomePageView model={{ ...getHomeViewModel(), notices: [], statsLoading: false }} />
-      </Providers>,
-    );
-
-    expect(screen.getByText('새 공지사항이 없어요.')).toBeInTheDocument();
-    expect(screen.queryByText('공지사항을 가져오고 있어요…')).not.toBeInTheDocument();
   });
 
   it('anchors the unread badge to the floating chat button instead of the page corner', () => {
@@ -124,7 +111,7 @@ describe('HomePage', () => {
     expect(screen.queryByText('홈에서는 이 긴 공지 본문이 그대로 보이면 안 됩니다.')).not.toBeInTheDocument();
   });
 
-  it('uses the compact recommended-match error container for network failures', () => {
+  it('offers a retry when the home request fails', () => {
     // retry는 실제 프로덕션(home-client.tsx)에서 항상 채워지는 필드다 — ErrorState는
     // EmptyState와 달리 onRetry가 없으면 버튼 자체를 렌더하지 않으므로(의도된 동작:
     // 핸들러 없는 죽은 버튼을 보여주지 않음) 픽스처에서도 실제 사용처처럼 채워준다.
@@ -136,7 +123,7 @@ describe('HomePage', () => {
       </Providers>,
     );
 
-    const error = container.querySelector('.tm-home-matches-error-wrap');
+    const error = container.querySelector('.tm-home-featured-block');
     // role="alert"는 ErrorState 자체 루트에 있다(중첩 live region을 피하려고 wrapper에는
     // 다시 걸지 않음) — wrapper 안에서 alert 요소가 실제로 존재하는지로 검증한다.
     expect(error?.querySelector('[role="alert"]')).not.toBeNull();

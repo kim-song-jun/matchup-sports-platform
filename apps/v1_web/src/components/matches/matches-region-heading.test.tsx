@@ -73,7 +73,6 @@ describe('#1544 개인 매치의 지역에 독립적인 목록 제목', () => {
       } else {
         expect(state.matches.mock.calls.every(([filters]) => !filters?.regionId)).toBe(true);
       }
-      expect(screen.getByText(new RegExp(`^${hasItems ? 1 : 0}개 · 오늘`))).toBeInTheDocument();
       if (hasItems) {
         expect(screen.getByRole('link', { name: /지역 대조 매치/ })).toHaveAttribute('href', '/matches/busan-control');
         expect(screen.queryByText('조건에 맞는 매치가 없어요')).not.toBeInTheDocument();

@@ -1,3 +1,4 @@
+import type { ListBrowse } from '@/components/browse/browse-params';
 import type { ListRegionSlot } from '@/lib/list-region-preference';
 import type { PlaceValue } from '@/lib/place';
 import type { V1MatchApiStatus, V1PlaceView, V1RecentVenue } from '@/types/api';
@@ -31,6 +32,7 @@ export type MatchCardModel = {
 };
 
 export type MatchListViewModel = {
+  browse?: ListBrowse;
   query: string;
   search?: {
     value: string;

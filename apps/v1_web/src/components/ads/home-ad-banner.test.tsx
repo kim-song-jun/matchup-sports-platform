@@ -219,4 +219,28 @@ describe('HomeAdBanner', () => {
 
     expect(trackAdClick).toHaveBeenCalledExactlyOnceWith(createV1PublicBannerAdFixture().campaignId, 'banner');
   });
+
+  it('slides several ads with wrapping arrows and drops the one whose image is broken', async () => {
+    const ad = createV1PublicBannerAdFixture();
+    const extra = (id: string) => ({ ...ad, campaignId: id, imageUrl: `/uploads/${id}.webp`, altText: `${id} 광고` });
+    serveActiveAds({ banner: ad, banners: [ad, extra('second'), extra('third')] } as V1ActiveAds);
+    renderBanner();
+    const carousel = await screen.findByRole('region', { name: '광고' });
+
+    expect(carousel).toHaveTextContent('1 / 3');
+    fireEvent.click(screen.getByRole('button', { name: '이전 광고' }));
+    expect(carousel).toHaveTextContent('3 / 3');
+
+    // 보고 있던 마지막 장이 빠져도 "3 / 2" 가 남지 않는다.
+    fireEvent.error(screen.getByRole('img', { name: 'third 광고' }));
+    expect(carousel).toHaveTextContent('2 / 2');
+    expect(screen.queryByRole('img', { name: 'third 광고' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '다음 광고' }));
+    expect(carousel).toHaveTextContent('1 / 2');
+
+    // 한 장만 남으면 넘김 컨트롤도 없다.
+    fireEvent.error(screen.getByRole('img', { name: 'second 광고' }));
+    expect(screen.queryByRole('region', { name: '광고' })).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: ad.altText })).toBeInTheDocument();
+  });
 });

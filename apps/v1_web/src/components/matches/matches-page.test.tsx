@@ -1,6 +1,6 @@
-import type { ReactElement } from 'react';
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -192,7 +192,7 @@ describe('MatchDetailPageView — 호스트가 승인을 취소한 신청자', (
       expect(body.queryByText('승인 완료')).not.toBeInTheDocument();
     }
     expect(screen.getAllByText('승인 취소').length).toBeGreaterThan(0);
-    for (const button of screen.getAllByRole('button', { name: '참가 신청' })) expect(button).toBeEnabled();
+    for (const button of screen.getAllByRole('button', { name: '용병 신청하기' })) expect(button).toBeEnabled();
   });
 
   it('사유가 없으면 사유 문장을 만들지 않는다', () => {
@@ -301,18 +301,15 @@ describe('MatchDetailPageView — 마감 시각이 지나 닫힌 매치 (P2 대�
     return model;
   }
 
-  it('부제는 호스트만 말하고 마감 문구를 반복하지 않는다', () => {
+  it('부제는 호스트와 종목만 말하고 마감 문구를 반복하지 않는다', () => {
     const model = closedByDeadlineModel();
-    render(<MatchDetailPageView model={model} />);
+    const { container } = render(<MatchDetailPageView model={model} />);
 
-    const metas = document.querySelectorAll('.tm-match-detail-meta');
-    expect(metas.length).toBeGreaterThan(0);
-    for (const meta of metas) {
-      expect(meta.textContent).toBe(`${model.match.host} 호스트`);
-    }
+    expect(container.querySelector('.tm-solo-summary-text > .tm-text-caption')?.textContent)
+      .toBe(`${model.match.host} · ${model.match.sport}`);
   });
 
-  it('히어로 배지에는 상태를 반복하지 않는다 (종목·레벨·성별만 남는다)', () => {
+  it('상단 배지에는 상태를 반복하지 않는다', () => {
     const model = closedByDeadlineModel();
     render(<MatchDetailPageView model={model} />);
 
@@ -361,11 +358,14 @@ describe('MatchListPageView — 참가비 자유 입력의 의미와 원문 (#15
     const note = raw ? `참가비 설명: ${raw}` : null;
     const row = container.querySelector<HTMLElement>('.tm-match-row');
     expect(row).not.toBeNull();
-    expect(within(row!).getByText([card.sport, card.level, card.gender, note].filter(Boolean).join(' · '))).toBeInTheDocument();
+    const caption = row!.querySelector('.tm-home-feed-body > .tm-text-caption');
+    expect(caption).toHaveTextContent(card.sport);
+    expect(caption).toHaveTextContent(card.level);
+    expect(row!.querySelector('.tm-home-feed-cost')?.textContent ?? null).toBe(raw ? `참가비 ${raw}` : null);
     const rails = container.querySelectorAll<HTMLElement>('.tm-match-list-card');
     expect(rails).toHaveLength(2);
     for (const rail of rails) expect(within(rail).getByText([card.level, card.gender, note].filter(Boolean).join(' · '))).toBeInTheDocument();
-    expect(container.textContent?.match(/참가비 설명:/g)?.length ?? 0).toBe(raw ? 3 : 0);
+    expect(container.textContent?.match(/참가비 설명:/g)?.length ?? 0).toBe(raw ? 2 : 0);
     for (const link of container.querySelectorAll<HTMLAnchorElement>('.tm-match-row, .tm-match-list-card')) {
       expect(link.getAttribute('href')).toMatch(/^\/matches\/[^?#]+$/);
     }
@@ -1129,19 +1129,18 @@ describe('개인 매치 참여 기능', () => {
     expect(screen.getAllByText('참여 완료').length).toBeGreaterThan(0);
   });
 
-  it('시작했거나 끝난 매치는 남은 자리 안내를 내리고, 모집 중인 매치는 그대로 보인다', () => {
+  it('시작했거나 끝난 매치는 모인 인원 배지를 내리고, 모집 중인 매치는 보인다', () => {
     const recruiting = getMatchDetailViewModel('mine');
     recruiting.match.lifecycleStatus = 'recruiting';
     const { unmount } = render(<MatchDetailPageView model={recruiting} />);
-    expect(screen.getAllByText(/자리 남았어요/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/명 찼어요/)).toBeInTheDocument();
     unmount();
 
     for (const lifecycleStatus of ['in_progress', 'completion_pending', 'completed'] as const) {
       const settled = getMatchDetailViewModel('mine');
       settled.match.lifecycleStatus = lifecycleStatus;
       const view = render(<MatchDetailPageView model={settled} />);
-      expect(screen.queryByText(/자리 남았어요/)).toBeNull();
-      expect(screen.queryByText('마감 임박')).toBeNull();
+      expect(screen.queryByText(/명 찼어요/)).toBeNull();
       view.unmount();
     }
   });
@@ -1222,61 +1221,33 @@ describe('MatchListPageView — 상세로 가는 카드 링크는 꼬리 없는 
 
 describe('MatchDetailPageView — desktop 제목 중복 정리 (#1588 A)', () => {
   const title = '(합성) 개인 매치 제목';
-  const readCss = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
   function detail(image: string | null = null) {
     const base = getMatchDetailViewModel();
     return { ...base, match: { ...base.match, id: 'title-fixture', title, host: '합성 호스트', image } };
   }
 
+  const readCss = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
   afterEach(() => __resetNavigationHistoryForTests());
 
-  it.each([null, '/uploads/title-fixture.webp'])('사진 %s: entity H1을 유지하고 hero H2만 desktop utility에 연결한다', (image) => {
-    const { container } = render(<MatchDetailPageView model={detail(image)} />);
-    const h1 = screen.getByRole('heading', { level: 1, name: title });
-    const h2 = screen.getByRole('heading', { level: 2, name: title });
-    const hero = container.querySelector('.tm-match-detail-hero');
+  it.each([null, '/uploads/title-fixture.webp'])('사진 %s: 제목 헤딩은 H1 하나뿐이다', (image) => {
+    render(<MatchDetailPageView model={detail(image)} />);
 
-    expect(h1.parentElement).toHaveClass('tm-desktop-page-head', 'tm-show-desktop');
-    expect(h2).toHaveClass('tm-match-detail-title', 'tm-hide-desktop');
-    expect(h2).not.toHaveAttribute('hidden');
-    expect(h2).not.toHaveAttribute('aria-hidden');
-    expect(hero).toContainElement(h2);
-    expect(hero).not.toHaveClass('tm-hide-desktop');
-    expect(h2.parentElement).not.toHaveClass('tm-hide-desktop');
-    expect(hero?.querySelector('.tm-match-detail-meta')).not.toHaveClass('tm-hide-desktop');
-    expect(hero?.querySelector('.tm-match-detail-sport-badge')).not.toHaveClass('tm-hide-desktop');
+    expect(screen.getAllByRole('heading', { name: title })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1, name: title })).not.toHaveClass('tm-hide-desktop');
   });
 
   it('실제 CSS import chain의 1024px hide/show 계약을 사용한다 (jsdom viewport 실측 아님)', () => {
     const layout = readFileSync(resolve(process.cwd(), 'src/app/layout.tsx'), 'utf8');
     const desktopIndex = readFileSync(resolve(process.cwd(), 'src/app/desktop/index.css'), 'utf8');
     const shell = readCss('src/app/desktop/_shell.css');
-    const globals = readCss('src/app/globals.css');
 
     expect(layout).toContain("import './desktop/index.css'");
     expect(desktopIndex).toMatch(/@import\s+"\.\/_shell\.css"/);
     expect(shell).toMatch(/@media\s*\(min-width:\s*1024px\)\s*\{\s*\.tm-hide-desktop\s*\{\s*display:\s*none\s*!important;\s*\}\s*\}/);
     expect(shell).toMatch(/\.tm-show-desktop\s*\{\s*display:\s*none;\s*\}/);
     expect(shell).toMatch(/@media\s*\(min-width:\s*1024px\)\s*\{\s*\.tm-show-desktop\s*\{\s*display:\s*block;\s*\}\s*\}/);
-    const titleRule = globals.match(/\.tm-match-detail-title\s*\{([^}]*)\}/)?.[1];
-    expect(titleRule).toBeDefined();
-    expect(titleRule).not.toMatch(/display:\s*none|visibility:\s*hidden/);
-  });
-
-  it('host 간격은 기본 8px을 유지하고 desktop에서만 숨긴 제목 뒤 여백을 정리한다', () => {
-    const { container } = render(<MatchDetailPageView model={detail()} />);
-    const hero = container.querySelector('.tm-match-detail-hero');
-    const host = hero?.querySelector<HTMLElement>('.tm-match-detail-meta');
-    const badges = hero?.querySelector('.tm-match-detail-sport-badge')?.parentElement;
-    const globals = readCss('src/app/globals.css');
-    const hostRule = globals.match(/\.tm-match-detail-overlay\s+\.tm-match-detail-meta\s*\{([^}]*)\}/)?.[1];
-
-    expect(host).toHaveTextContent('합성 호스트 호스트');
-    expect(host?.style.marginTop).toBe('');
-    expect(badges?.style.marginBottom).toBe('8px');
-    expect(hostRule).toMatch(/margin-top:\s*8px;/);
-    expect(globals).toMatch(/@media\s*\(min-width:\s*1024px\)\s*\{\s*\.tm-match-detail-overlay\s+\.tm-match-detail-meta\s*\{[^}]*margin-top:\s*0(?:px)?;/);
   });
 
   it('Back·공유·배지·CTA를 실제 상세 view에 보존한다', async () => {
@@ -1285,30 +1256,27 @@ describe('MatchDetailPageView — desktop 제목 중복 정리 (#1588 A)', () =>
     const onShare = vi.fn().mockResolvedValue(null);
     const { container } = render(<MatchDetailPageView model={{ ...detail(), backHref: from, onShare }} />);
     const desktopBack = container.querySelector('.tm-desktop-page-head .tm-desktop-back');
-    const hero = container.querySelector<HTMLElement>('.tm-match-detail-hero');
-    expect(hero).not.toBeNull();
-    const mobileBack = within(hero!).getByRole('link', { name: '뒤로가기' });
+    const head = container.querySelector<HTMLElement>('.tm-solo-head')!;
+    const mobileBack = within(head).getByRole('link', { name: '뒤로가기' });
 
     expect(desktopBack).toHaveAttribute('href', from);
     expect(mobileBack).toHaveAttribute('href', from);
     expect(mobileBack).toHaveClass('tm-hide-desktop');
-    expect(container.querySelector('.tm-match-detail-sport-badge')).toHaveTextContent('풋살');
-    expect(container.querySelector('.tm-match-detail-hero')).toHaveTextContent('모집 중');
-    for (const cta of screen.getAllByRole('button', { name: '참가 신청' })) expect(cta).toBeDisabled();
-    expect(screen.getAllByRole('button', { name: '참가 신청' })).toHaveLength(2);
+    expect(head).toHaveTextContent('풋살');
+    expect(head).toHaveTextContent('모집 중');
+    for (const cta of screen.getAllByRole('button', { name: '용병 신청하기' })) expect(cta).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: '용병 신청하기' })).toHaveLength(2);
 
     fireEvent.click(screen.getByRole('button', { name: '공유' }));
     await waitFor(() => expect(onShare).toHaveBeenCalledOnce());
-    expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: title })).toBeInTheDocument();
   });
 
-  it('목록의 scope H2·카드 제목·상세 링크에는 상세 제목 숨김을 적용하지 않는다', () => {
+  it('목록의 scope H2·카드 제목·상세 링크에는 제목 숨김을 적용하지 않는다', () => {
     const base = getMatchListViewModel();
     const model = { ...base, matches: [{ ...base.matches[0], id: 'title-fixture', title }], nearbyMatches: [] };
     const { container } = render(<MatchListPageView model={model} />);
     const scopeHeading = screen.getByRole('heading', { level: 2, name: model.summary.label });
-    const rowTitle = container.querySelector('.tm-match-row-title');
+    const rowTitle = container.querySelector('.tm-match-row .tm-home-feed-title');
 
     expect(scopeHeading).not.toHaveClass('tm-hide-desktop');
     expect(rowTitle).toHaveTextContent(title);

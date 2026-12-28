@@ -905,7 +905,7 @@ describe('MatchDetailPageClient — 호스트가 승인을 취소한 신청자',
     expect(screen.getByTestId('status-label')).toHaveTextContent('승인 취소');
     expect(screen.getByTestId('ended-notice')).toHaveTextContent('호스트가 참가 승인을 취소했어요 | 이제 이 경기의 참가자가 아니에요. 사유: 인원 조정 다시 참가하고 싶다면 다시 신청해 주세요.');
     // 재신청 CTA 는 그대로다.
-    expect(screen.getByTestId('apply-label')).toHaveTextContent('참가 신청');
+    expect(screen.getByTestId('apply-label')).toHaveTextContent('용병 신청하기');
   });
 
   it('신청할 수 없는 상태면 다시 신청하라고 말하지 않는다', () => {

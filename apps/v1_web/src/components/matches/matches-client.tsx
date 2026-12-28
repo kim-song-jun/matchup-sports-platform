@@ -2,6 +2,9 @@
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { isVenueFixed, type BrowseFilterValue } from '@/components/browse/browse-filters';
+import { listBrowsePatch, readListBrowse } from '@/components/browse/browse-params';
+import { toKstDateString } from '@/lib/kst-calendar';
 import {
   useV1ApplyMatch,
   useV1Match,
@@ -64,6 +67,8 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
   const selectedGenderRule = toGenderRuleFilter(searchParams.get('genderRule'));
   const selectedLevels = toLevelCodes(searchParams.get('levelCodes') ?? searchParams.get('levels'));
   const selectedRegionId = searchParams.get('regionId') ?? undefined;
+  const { date: selectedDate, fromHour, fixedOnly } = readListBrowse(searchParams);
+  const [today] = useState(() => toKstDateString(new Date()));
   // 활동 지역 우선 — 각 상태 묶음 안에서 내 지역 매치가 먼저다(걸러 내지 않고 묶음 순서·정렬은 그대로). 지역을 직접 고른 목록에는 걸지 않는다.
   const regionPreference = useListRegionPreference({ listId: 'matches', applicable: !selectedRegionId, noun: '매치', viewKey: listViewKey(searchParams) });
   const preferRegionId = regionPreference.preferRegionId;
@@ -79,19 +84,21 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
     setSearchValue(initialQuery);
     setSubmittedQuery(initialQuery);
   }, [initialQuery]);
-  const activeFilterCount = countMatchFilters(selectedSort, selectedGenderRule, selectedLevels, selectedRegionId);
+  const activeFilterCount = countMatchFilters(selectedSort, selectedGenderRule, selectedLevels, selectedRegionId) + Number(Boolean(selectedSportId));
   const matchFilters = useMemo(() => {
-    const filters: { sportId?: string; query?: string; sort?: 'recommended' | 'latest' | 'deadline'; view?: 'card' | 'compact'; genderRule?: string; levelCodes?: string; regionId?: string; recruitingOnly?: boolean } = {};
+    const filters: { sportId?: string; query?: string; sort?: 'recommended' | 'latest' | 'deadline'; view?: 'card' | 'compact'; genderRule?: string; levelCodes?: string; regionId?: string; recruitingOnly?: boolean; date?: string; fromHour?: number } = {};
     if (selectedSportId) filters.sportId = selectedSportId;
     if (recruitingOnly) filters.recruitingOnly = true;
     if (selectedGenderRule) filters.genderRule = selectedGenderRule;
     if (selectedLevels.length) filters.levelCodes = selectedLevels.join(',');
     if (selectedRegionId) filters.regionId = selectedRegionId;
+    if (selectedDate) filters.date = selectedDate;
+    if (fromHour !== null) filters.fromHour = fromHour;
     if (submittedQuery.trim()) filters.query = submittedQuery.trim();
     if (selectedSort) filters.sort = selectedSort;
     if (selectedView !== 'card') filters.view = selectedView;
     return Object.keys(filters).length ? filters : undefined;
-  }, [recruitingOnly, selectedGenderRule, selectedLevels, selectedRegionId, selectedSportId, selectedSort, selectedView, submittedQuery]);
+  }, [recruitingOnly, selectedGenderRule, selectedLevels, selectedRegionId, selectedSportId, selectedSort, selectedView, submittedQuery, selectedDate, fromHour]);
   // 서버는 20건씩 커서 페이지네이션으로 자르는데(matches.service.ts list()) 예전엔 이 화면이
   // 단발 useQuery로 첫 페이지만 받아 21번째 매치부터는 볼 방법이 아예 없었다(감사 결함).
   // 대회 목록(tournaments/tournaments-list-client.tsx)과 같은 "더 보기" 누적 방식 — 다만 그 화면 수준의
@@ -161,7 +168,8 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
       : cursor
         ? [...accumulated, ...pageItems.filter((item) => !accumulated.some((prev) => (prev.matchId ?? prev.id) === (item.matchId ?? item.id)))]
         : pageItems;
-  const visibleItems = filterMatchesByLevels(items, selectedLevels);
+  // ponytail: 구장 확정은 받아 온 쪽에서만 거른다 — 서버 조건이 필요해지면 where 로 옮긴다.
+  const visibleItems = filterMatchesByLevels(items, selectedLevels)?.filter((item) => !fixedOnly || isVenueFixed(item.place?.name ?? item.placeName));
   const hasNext = cursorPageUnavailable || (query.data?.pageInfo?.hasNext ?? false);
   // 희소 결과(1~2건) 아래를 채우는 인접 매치 — 디자인 검수 W-3, B안.
   // 새 요청을 만들지 않는다: allMatches 는 필터가 걸려 있든 아니든 이미 돌고 있고
@@ -188,9 +196,18 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
     if (!query.data?.pageInfo?.nextCursor) return;
     setPagination({ accumulated: items ?? [], cursor: query.data.pageInfo.nextCursor });
   };
+  const replaceFilters = (patch: Record<string, string | null>) => router.replace(buildMatchHref(searchParams, { ...patch, filter: null }), { scroll: false });
+  const browse = {
+    date: selectedDate,
+    filter: { regionId: selectedRegionId ?? '', fromHour, fixedOnly, womenOnly: selectedGenderRule === '여' },
+    recruitingOnly,
+    onDate: (date: string | null) => replaceFilters(date ? { date } : { date: null, fromHour: null }),
+    onFilter: (patch: Partial<BrowseFilterValue>) => replaceFilters(listBrowsePatch(patch, today, selectedDate)),
+    onRecruitingOnly: () => replaceFilters({ recruitingOnly: recruitingOnly ? null : '1' }),
+  };
   const searchModel: NonNullable<MatchListViewModel['search']> = {
     value: searchValue,
-    placeholder: '지역, 시간, 매치명 검색',
+    placeholder: '지역, 팀 이름, 매치명 검색',
     recentItems: (recentSearches.data?.items ?? []).slice(0, 5).map((item) => ({ id: item.id, query: item.query })),
     isOpen: searchOpen,
     isLoading: recentSearches.isLoading,
@@ -210,6 +227,7 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
         query: submittedQuery,
         filterCount: activeFilterCount,
         search: searchModel,
+        browse,
         filterHref: buildMatchHref(searchParams, { filter: '1' }),
         filterSheet: buildMatchFilterSheet(searchParams, selectedSort, selectedView, selectedGenderRule, selectedLevels, selectedRegionId, regions.data ?? [], filterOpen),
         matches: visibleItems.map((item, index) => toMatchCard(item, base.matches[index] ?? base.matches[0])),
@@ -235,6 +253,7 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
         query: submittedQuery,
         filterCount: activeFilterCount,
         search: searchModel,
+        browse,
         filterHref: buildMatchHref(searchParams, { filter: '1' }),
         filterSheet: buildMatchFilterSheet(searchParams, selectedSort, selectedView, selectedGenderRule, selectedLevels, selectedRegionId, regions.data ?? [], filterOpen),
         matches: [],
@@ -567,7 +586,7 @@ function buildMatchFilterSheet(
   return {
     open,
     closeHref: buildMatchHref(params, { filter: null }),
-    resetHref: buildMatchHref(params, { sort: null, view: null, genderRule: null, levelCodes: null, levels: null, regionId: null, filter: '1' }),
+    resetHref: buildMatchHref(params, { sportId: null, sort: null, view: null, genderRule: null, levelCodes: null, levels: null, regionId: null, filter: '1' }),
     applyHref: buildMatchHref(params, { filter: null }),
     sort,
     view,

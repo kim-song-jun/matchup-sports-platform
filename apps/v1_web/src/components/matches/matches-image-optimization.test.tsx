@@ -53,33 +53,22 @@ function createWith(step: 'info' | 'confirm', image: string) {
   return { ...model, draft: { ...model.draft, image } };
 }
 
-describe('매치 상세 히어로', () => {
-  function heroWith(image: string) {
+describe('매치 상세 썸네일', () => {
+  function thumbWith(image: string) {
     const base = getMatchDetailViewModel();
     const { container } = render(<MatchDetailPageView model={{ ...base, match: { ...base.match, image } }} />);
-    return pick(container, '.tm-match-detail-hero');
+    return pick(container, '.tm-solo-summary .tm-match-row-thumb');
   }
 
-  it('휴대폰·태블릿은 1200 폭, 데스크톱은 3840 이 아니라 1920 폭 주소를 함께 싣는다', () => {
-    const hero = heroWith(UPLOAD);
-
-    expect(hero.classList.contains('tm-responsive-bg')).toBe(true);
-    expect(optimizerRequest(hero.style.getPropertyValue('--tm-bg-image')))
-      .toEqual({ pathname: '/_next/image', url: UPLOAD, w: '1200' });
-    expect(optimizerRequest(hero.style.getPropertyValue('--tm-bg-image-wide')))
-      .toEqual({ pathname: '/_next/image', url: UPLOAD, w: '1920' });
+  it('목록 행과 같은 256 폭으로 받는다', () => {
+    expect(optimizerRequest(thumbWith(UPLOAD).style.backgroundImage))
+      .toEqual({ pathname: '/_next/image', url: UPLOAD, w: '256' });
   });
 
-  it('인라인 background-image 를 두지 않는다 — .tm-responsive-bg 가 폭에 맞는 쪽을 고르게 한다', () => {
-    expect(heroWith(UPLOAD).style.backgroundImage).toBe('');
-  });
-
-  it('최적화할 수 없는 외부 사진은 두 속성이 같은 원본을 가리킨다', () => {
+  it('최적화할 수 없는 외부 사진은 원본을 그대로 쓴다', () => {
     const external = 'https://cdn.example.com/hero.png';
-    const hero = heroWith(external);
 
-    expect(hero.style.getPropertyValue('--tm-bg-image')).toBe(`url("${external}")`);
-    expect(hero.style.getPropertyValue('--tm-bg-image-wide')).toBe(`url("${external}")`);
+    expect(thumbWith(external).style.backgroundImage).toBe(`url("${external}")`);
   });
 });
 

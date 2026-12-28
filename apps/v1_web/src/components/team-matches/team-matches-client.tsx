@@ -4,6 +4,9 @@ import { TeamMatchRecordEntry } from './team-match-shared-record';
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { isVenueFixed, type BrowseFilterValue } from '@/components/browse/browse-filters';
+import { listBrowsePatch, readListBrowse } from '@/components/browse/browse-params';
+import { toKstDateString } from '@/lib/kst-calendar';
 import { useQueryClient } from '@tanstack/react-query';
 import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { useCursorPagination, useCursorPaginationSnapshot } from '@/hooks/use-cursor-pagination';
@@ -90,13 +93,16 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
   const selectedLevels = toLevelCodes(searchParams.get('levelCodes') ?? searchParams.get('levels'));
   const selectedKind = toTeamMatchKind(searchParams.get('kind'));
   // 활동 지역 우선 — 각 상태 묶음 안에서 내 지역 팀 매치가 먼저다(걸러 내지 않고 묶음 순서·정렬은 그대로). 이 목록에는 지역 필터가 없다.
-  const regionPreference = useListRegionPreference({ listId: 'team-matches', applicable: true, noun: '팀 매치', viewKey: listViewKey(searchParams) });
+  const regionPreference = useListRegionPreference({ listId: 'team-matches', applicable: !searchParams.get('regionId'), noun: '팀 매치', viewKey: listViewKey(searchParams) });
   const preferRegionId = regionPreference.preferRegionId;
   const prefer = useMemo(() => (preferRegionId ? { preferRegionId } : undefined), [preferRegionId]);
   // 요약 줄의 '모집 중 N'을 누르면 지금 신청할 수 있는 매치만 본다(서버 recruitingOnly).
   const recruitingOnly = searchParams.get('recruitingOnly') === '1';
+  const selectedRegionId = searchParams.get('regionId') ?? undefined;
+  const { date: selectedDate, fromHour, fixedOnly } = readListBrowse(searchParams);
+  const [today] = useState(() => toKstDateString(new Date()));
   const filterOpen = searchParams.get('filter') === '1';
-  const activeFilterCount = countTeamMatchFilters(selectedSort, selectedGenderRule, selectedLevels, selectedKind);
+  const activeFilterCount = countTeamMatchFilters(selectedSort, selectedGenderRule, selectedLevels, selectedKind) + Number(Boolean(selectedSportId));
   const initialQuery = searchParams.get('q') ?? '';
   const [searchValue, setSearchValue] = useState(initialQuery);
   const [submittedQuery, setSubmittedQuery] = useState(initialQuery);
@@ -128,17 +134,20 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
   }, [searchParams, submittedQuery]);
   const sportsQuery = useV1MasterSports({ seed: seed?.sports });
   const teamMatchFilters = useMemo(() => {
-    const filters: { sportId?: string; query?: string; sort?: 'recommended' | 'deadline' | 'latest'; view?: 'card' | 'compact'; genderRule?: string; levelCodes?: string; kind?: 'friendly' | 'competition'; recruitingOnly?: boolean } = {};
+    const filters: { sportId?: string; query?: string; sort?: 'recommended' | 'deadline' | 'latest'; view?: 'card' | 'compact'; genderRule?: string; levelCodes?: string; kind?: 'friendly' | 'competition'; recruitingOnly?: boolean; regionId?: string; date?: string; fromHour?: number } = {};
     if (selectedSportId) filters.sportId = selectedSportId;
     if (recruitingOnly) filters.recruitingOnly = true;
     if (selectedGenderRule) filters.genderRule = selectedGenderRule;
     if (selectedLevels.length) filters.levelCodes = selectedLevels.join(',');
     if (selectedKind) filters.kind = selectedKind;
+    if (selectedRegionId) filters.regionId = selectedRegionId;
+    if (selectedDate) filters.date = selectedDate;
+    if (fromHour !== null) filters.fromHour = fromHour;
     if (submittedQuery.trim()) filters.query = submittedQuery.trim();
     if (selectedSort) filters.sort = selectedSort;
     if (selectedView !== 'card') filters.view = selectedView;
     return Object.keys(filters).length ? filters : undefined;
-  }, [recruitingOnly, selectedGenderRule, selectedLevels, selectedKind, selectedSportId, selectedSort, selectedView, submittedQuery]);
+  }, [recruitingOnly, selectedGenderRule, selectedLevels, selectedKind, selectedSportId, selectedSort, selectedView, submittedQuery, selectedRegionId, selectedDate, fromHour]);
   // 서버는 20건씩 커서 페이지네이션인데(team-matches.service.ts) 예전엔 이 화면이 단발
   // useQuery로 첫 페이지만 받아 21번째부터는 볼 방법이 없었다(감사 결함 — matches-client.tsx의
   // 같은 수정과 동일 패턴, tournaments/tournaments-list-client.tsx 의 "더 보기" 누적 방식을 따른다).
@@ -322,7 +331,8 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
       : cursor
         ? [...accumulated, ...pageItems.filter((item) => !accumulated.some((prev) => (prev.teamMatchId ?? prev.id) === (item.teamMatchId ?? item.id)))]
         : pageItems;
-  const visibleItems = filterTeamMatchesByLevels(items, selectedLevels);
+  // ponytail: 구장 확정은 받아 온 쪽에서만 거른다 — 서버 조건이 필요해지면 where 로 옮긴다.
+  const visibleItems = filterTeamMatchesByLevels(items, selectedLevels)?.filter((item) => !fixedOnly || isVenueFixed(item.place?.name ?? item.placeName));
   // 서버 건수가 아직 없으면(첫 렌더·조회 실패) 불러온 목록으로 센다.
   const loadedSummary = summarizeTeamMatches(visibleItems);
   const summary: TeamMatchListViewModel['summary'] = {
@@ -349,6 +359,15 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
     }
     setPagination({ accumulated: items ?? [], cursor: query.data.pageInfo.nextCursor });
   };
+  const replaceFilters = (patch: Record<string, string | null>) => router.replace(buildTeamMatchHref(navigationParams, { ...patch, filter: null }), { scroll: false });
+  const browse = {
+    date: selectedDate,
+    filter: { regionId: selectedRegionId ?? '', fromHour, fixedOnly, womenOnly: selectedGenderRule === '여' },
+    recruitingOnly,
+    onDate: (date: string | null) => replaceFilters(date ? { date } : { date: null, fromHour: null }),
+    onFilter: (patch: Partial<BrowseFilterValue>) => replaceFilters(listBrowsePatch(patch, today, selectedDate)),
+    onRecruitingOnly: () => replaceFilters({ recruitingOnly: recruitingOnly ? null : '1' }),
+  };
   const searchModel: NonNullable<TeamMatchListViewModel['search']> = {
     value: searchValue,
     placeholder: '지역, 팀 이름, 경기조건 검색',
@@ -374,6 +393,7 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
         query: submittedQuery,
         filterCount: activeFilterCount,
         search: searchModel,
+        browse,
         filterHref: buildTeamMatchHref(navigationParams, { filter: '1' }),
         filterSheet: buildTeamMatchFilterSheet(navigationParams, selectedSort, selectedView, selectedGenderRule, selectedLevels, selectedKind, filterOpen),
         sports: buildSportChips({
@@ -399,6 +419,7 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
         query: submittedQuery,
         filterCount: activeFilterCount,
         search: searchModel,
+        browse,
         filterHref: buildTeamMatchHref(navigationParams, { filter: '1' }),
         filterSheet: buildTeamMatchFilterSheet(navigationParams, selectedSort, selectedView, selectedGenderRule, selectedLevels, selectedKind, filterOpen),
         sports: buildSportChips({
@@ -813,7 +834,7 @@ function buildTeamMatchFilterSheet(
   return {
     open,
     closeHref: buildTeamMatchHref(params, { filter: null }),
-    resetHref: buildTeamMatchHref(params, { sort: null, view: null, genderRule: null, levelCodes: null, levels: null, kind: null, filter: '1' }),
+    resetHref: buildTeamMatchHref(params, { sportId: null, sort: null, view: null, genderRule: null, levelCodes: null, levels: null, kind: null, filter: '1' }),
     applyHref: buildTeamMatchHref(params, { filter: null }),
     sort,
     view,

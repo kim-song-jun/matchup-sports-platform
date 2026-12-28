@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useAdImpression } from '@/hooks/use-ad-impression';
 import { useV1ActiveAds } from '@/hooks/use-v1-ads';
 import { resolveAdLink } from '@/lib/ad-link';
@@ -13,16 +13,70 @@ import type { V1PublicAd } from '@/types/ads';
 /** The banner is widest in the desktop main column (636px); the optimizer picks the 2x size for this width. */
 const BANNER_MEDIA_PX = 640;
 
+const AUTO_SLIDE_MS = 5_000;
+
 /**
- * Home banner ad. Renders nothing while loading, when no banner is live, when the request fails, when the
- * stored link is not safe and when the image fails — a collapsed slot, never a placeholder or a substitute ad.
+ * Home banner ads. Renders nothing while loading, when no banner is live or when the request fails; a slide whose
+ * link is not safe or whose image fails is dropped. Two or more slide sideways (swipe, arrows, auto).
  */
 export function HomeAdBanner() {
   const { data } = useV1ActiveAds();
-  const ad = data?.banner;
-  if (!ad) return null;
+  const ads = data?.banners ?? (data?.banner ? [data.banner] : []);
+  if (ads.length === 0) return null;
   // A new creative starts from a clean loaded/failed state; the same creative keeps it across refetches.
-  return <HomeAdBannerCreative key={`${ad.campaignId}:${ad.imageUrl}`} ad={ad} />;
+  const slides = ads.map((ad) => <HomeAdBannerCreative key={`${ad.campaignId}:${ad.imageUrl}`} ad={ad} />);
+  return slides.length === 1 ? slides[0] : <HomeAdBannerCarousel slides={slides} />;
+}
+
+function HomeAdBannerCarousel({ slides }: { slides: ReactNode[] }) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [held, setHeld] = useState(false);
+  const count = slides.length;
+
+  const go = (next: number) => {
+    const track = trackRef.current;
+    if (!track) return;
+    track.scrollTo?.({ left: ((next + count) % count) * track.clientWidth, behavior: 'smooth' });
+    setIndex((next + count) % count);
+  };
+
+  useEffect(() => {
+    if (paused || held || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = setTimeout(() => go(index + 1), AUTO_SLIDE_MS);
+    return () => clearTimeout(timer);
+  });
+
+  return (
+    <section
+      className="tm-home-ad-carousel"
+      aria-label="광고"
+      onPointerEnter={() => setHeld(true)}
+      onPointerLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={() => setHeld(false)}
+    >
+      <div
+        ref={trackRef}
+        className="tm-home-ad-track"
+        onScroll={(event) => {
+          const { scrollLeft, clientWidth } = event.currentTarget;
+          if (clientWidth > 0) setIndex(Math.round(scrollLeft / clientWidth));
+        }}
+      >
+        {slides.map((slide, i) => <div key={i} className="tm-home-ad-slide">{slide}</div>)}
+      </div>
+      <div className="tm-home-ad-controls">
+        <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost" aria-label="이전 광고" onClick={() => go(index - 1)}>‹</button>
+        <span className="tm-text-caption tab-num">{index + 1} / {count}</span>
+        <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost" aria-label="다음 광고" onClick={() => go(index + 1)}>›</button>
+        <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" aria-pressed={paused} onClick={() => setPaused(!paused)}>
+          {paused ? '자동 넘김 켜기' : '자동 넘김 멈춤'}
+        </button>
+      </div>
+    </section>
+  );
 }
 
 function HomeAdBannerCreative({ ad }: { ad: V1PublicAd }) {

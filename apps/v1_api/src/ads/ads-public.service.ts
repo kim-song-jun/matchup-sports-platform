@@ -3,7 +3,6 @@ import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { kstCalendarDate } from '../common/kst-datetime';
 import { PrismaService } from '../prisma/prisma.service';
 import {
-  AD_CHANNELS,
   acceptsEvents,
   servingWhere,
   toPublicBanner,
@@ -14,7 +13,9 @@ import {
   type PublicPopupAd,
 } from './ad-campaign';
 
-export type ActiveAds = { banner: PublicAd | null; popup: PublicPopupAd | null };
+/** `banner` 는 `banners[0]` — 배포 전에 열린 탭이 쓰는 모양을 남겨 둔다. */
+export type ActiveAds = { banner: PublicAd | null; banners: PublicAd[]; popup: PublicPopupAd | null };
+const MAX_BANNERS = 5;
 export type AdEventInput = { campaignId: string; channel: AdChannel; type: AdEventType };
 
 const PUBLIC_SELECT = {
@@ -31,21 +32,19 @@ export class AdsPublicService {
     @InjectPinoLogger(AdsPublicService.name) private readonly logger: PinoLogger,
   ) {}
 
-  /** The published ad whose window contains `now`, per channel. Publishing keeps windows of a channel disjoint, so at most one matches. */
+  /** Published ads whose window contains `now`: up to {@link MAX_BANNERS} banners (newest first) and one popup. */
   async findActive(now: Date = new Date()): Promise<ActiveAds> {
-    const [banner, popup] = await Promise.all(
-      AD_CHANNELS.map((channel) =>
-        this.prisma.v1AdCampaign.findFirst({
-          where: servingWhere(channel, now),
-          orderBy: [{ publishedAt: 'desc' }, { id: 'asc' }],
-          select: PUBLIC_SELECT,
-        }),
-      ),
-    );
-    return {
-      banner: banner ? toPublicBanner(banner) : null,
-      popup: popup ? toPublicPopup(popup) : null,
-    };
+    const query = (channel: AdChannel) => ({
+      where: servingWhere(channel, now),
+      orderBy: [{ publishedAt: 'desc' as const }, { id: 'asc' as const }],
+      select: PUBLIC_SELECT,
+    });
+    const [bannerRows, popup] = await Promise.all([
+      this.prisma.v1AdCampaign.findMany({ ...query('banner'), take: MAX_BANNERS }),
+      this.prisma.v1AdCampaign.findFirst(query('popup')),
+    ]);
+    const banners = bannerRows.map((row) => toPublicBanner(row)).filter((ad) => ad !== null);
+    return { banner: banners[0] ?? null, banners, popup: popup ? toPublicPopup(popup) : null };
   }
 
   /**

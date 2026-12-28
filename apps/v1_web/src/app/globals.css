@@ -15876,3 +15876,11 @@ a.tm-rank-sheet-name {
   .tm-home-feed-filters { flex-direction: column; align-items: stretch; margin: 0; }
   .tm-home-feed-filters .tm-input.tm-home-feed-control { width: 100%; }
 }
+
+/* 홈 광고 여러 개 — 옆으로 넘김 */
+.tm-home-ad-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.tm-home-ad-slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
+/* 배너 아래 여백은 조작 줄 뒤에 둔다. */
+.tm-home-ad-slide .tm-home-ad-banner { margin-bottom: 0; }
+.tm-home-ad-controls { display: flex; align-items: center; justify-content: center; gap: 4px; margin-bottom: 8px; }
+.tm-home-ad-controls .tm-btn { min-width: 44px; min-height: 44px; }

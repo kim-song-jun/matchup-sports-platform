@@ -127,15 +127,15 @@ describe('ad campaigns against PostgreSQL', () => {
   });
 
   it('keeps one live ad per channel in SQL: overlap refused, touching edges and the other channel allowed', async () => {
-    const first = await draft('banner', 10, 20);
-    const overlapping = await draft('banner', 15, 25);
-    const touching = await draft('banner', 20, 30);
-    const otherChannel = await draft('popup', 10, 20);
+    const first = await draft('popup', 10, 20);
+    const overlapping = await draft('popup', 15, 25);
+    const touching = await draft('popup', 20, 30);
+    const otherChannel = await draft('banner', 10, 20);
 
     await admin.publish(owner, first.id, { expectedVersion: 1 });
 
     await expect(admin.publish(owner, overlapping.id, { expectedVersion: 1 })).rejects.toMatchObject({
-      response: { code: 'AD_CHANNEL_WINDOW_OVERLAP', details: { channel: 'banner', conflictingCampaignId: first.id } },
+      response: { code: 'AD_CHANNEL_WINDOW_OVERLAP', details: { channel: 'popup', conflictingCampaignId: first.id } },
     });
     await expect(admin.publish(owner, touching.id, { expectedVersion: 1 })).resolves.toMatchObject({ campaign: { status: 'published' } });
     await expect(admin.publish(owner, otherChannel.id, { expectedVersion: 1 })).resolves.toMatchObject({ campaign: { status: 'published' } });
@@ -147,7 +147,7 @@ describe('ad campaigns against PostgreSQL', () => {
   });
 
   it('lets exactly one of several simultaneous overlapping publishes win', async () => {
-    const campaigns = await Promise.all([draft('banner', 10, 20), draft('banner', 12, 22), draft('banner', 14, 24), draft('banner', 16, 26)]);
+    const campaigns = await Promise.all([draft('popup', 10, 20), draft('popup', 12, 22), draft('popup', 14, 24), draft('popup', 16, 26)]);
 
     const settled = await Promise.allSettled(campaigns.map((campaign) => admin.publish(owner, campaign.id, { expectedVersion: 1 })));
 
@@ -159,14 +159,14 @@ describe('ad campaigns against PostgreSQL', () => {
   });
 
   it('frees the window as soon as a campaign is stopped, including when the publish runs at the same time', async () => {
-    const live = await draft('banner', 10, 20);
-    const next = await draft('banner', 12, 22);
+    const live = await draft('popup', 10, 20);
+    const next = await draft('popup', 12, 22);
     await admin.publish(owner, live.id, { expectedVersion: 1 });
     await admin.stop(owner, live.id);
     await expect(admin.publish(owner, next.id, { expectedVersion: 1 })).resolves.toMatchObject({ campaign: { status: 'published' } });
 
-    const again = await draft('popup', 10, 20);
-    const concurrent = await draft('popup', 12, 22);
+    const again = await draft('banner', 10, 20);
+    const concurrent = await draft('banner', 12, 22);
     await admin.publish(owner, again.id, { expectedVersion: 1 });
     const settled = await Promise.allSettled([admin.stop(owner, again.id), admin.publish(owner, concurrent.id, { expectedVersion: 1 })]);
 

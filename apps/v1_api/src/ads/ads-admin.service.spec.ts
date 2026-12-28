@@ -388,7 +388,7 @@ describe('AdsAdminService.publish', () => {
     expect(await codeOf(service.publish(OWNER, 'c1', { expectedVersion: 1 }))).toBe('AD_WINDOW_ENDED');
   });
 
-  describe.each(['banner', 'popup'] as const)('one live ad per channel — %s', (channel) => {
+  describe.each(['popup'] as ('banner' | 'popup')[])('one live ad per channel — %s', (channel) => {
     const window = (start: string, end: string, extra: Partial<FakeCampaign> = {}) =>
       channel === 'banner' ? bannerWindow(start, end, extra) : popupWindow(start, end, extra);
     const otherChannelWindow = (start: string, end: string) =>
@@ -460,6 +460,12 @@ describe('AdsAdminService.publish', () => {
       expect(rejected.reason).toMatchObject({ response: { code: 'AD_CHANNEL_WINDOW_OVERLAP' } });
       expect(fake.state.campaigns.filter((c) => c.status === 'published')).toHaveLength(1);
     });
+  });
+
+  it('lets banners share a window — the home screen slides between them', async () => {
+    const dates = ['2026-11-15T00:00:00Z', '2026-11-25T00:00:00Z'] as const;
+    const { service } = await build({ campaigns: [row('live', { status: 'published', ...bannerWindow(...dates) }), row('next', bannerWindow(...dates))] });
+    expect((await service.publish(OWNER, 'next', { expectedVersion: 1 })).campaign.status).toBe('published');
   });
 
   it('checks every configured channel, not just the first', async () => {
@@ -557,13 +563,17 @@ describe('AdsAdminService.update', () => {
       row('live', { status: 'published', version: 2, publishedAt: NOW, ...bannerWindow('2026-11-09T00:00:00Z', '2026-11-20T00:00:00Z'), ...overrides });
     const payload = (overrides: Record<string, unknown>) => ({ ...(save(overrides) as object), expectedVersion: 2 }) as never;
 
-    it('keeps it published and still checks the one-ad-per-channel rule against the new window', async () => {
+    it('keeps it published and still checks the one-popup rule against the new window', async () => {
+      const liveBoth = live(popupWindow('2026-11-09T00:00:00Z', '2026-11-20T00:00:00Z'));
       const { service, fake } = await build({
-        campaigns: [live(), row('later', { status: 'published', ...bannerWindow('2026-12-01T00:00:00Z', '2026-12-10T00:00:00Z') })],
-        assets: [asset('asset-banner', IMG.banner, { status: 'attached', adCampaignId: 'live' })],
+        campaigns: [liveBoth, row('later', { status: 'published', ...popupWindow('2026-12-01T00:00:00Z', '2026-12-10T00:00:00Z') })],
+        assets: [
+          asset('asset-banner', IMG.banner, { status: 'attached', adCampaignId: 'live' }),
+          asset('asset-popup', IMG.popup, { status: 'attached', adCampaignId: 'live' }),
+        ],
       });
 
-      const error = await service.update(OWNER, 'live', payload({ banner: bannerInput({ endAt: '2026-12-05T00:00:00Z' }) })).catch((e: unknown) => e);
+      const error = await service.update(OWNER, 'live', payload({ popup: popupInput({ endAt: '2026-12-05T00:00:00Z' }) })).catch((e: unknown) => e);
 
       expect(error).toMatchObject({ response: { code: 'AD_CHANNEL_WINDOW_OVERLAP', details: { conflictingCampaignId: 'later' } } });
       expect(fake.state.campaigns.find((candidate) => candidate.id === 'live')).toMatchObject({ status: 'published', version: 2 });

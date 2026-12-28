@@ -117,6 +117,16 @@ describe.each(['banner', 'popup'] as const)('AdsPublicService.findActive — %s'
   });
 });
 
+describe('AdsPublicService.findActive — several banners', () => {
+  it('serves every live banner and keeps `banner` as the first one', async () => {
+    const window = banner('2026-11-09T00:00:00Z', '2026-11-12T00:00:00Z');
+    const { service } = await build([campaign('one', window), campaign('two', window)]);
+    const active = await service.findActive(NOW);
+    expect(active.banners.map((ad) => ad.campaignId).sort()).toEqual(['one', 'two']);
+    expect(active.banner).toEqual(active.banners[0]);
+  });
+});
+
 describe('AdsPublicService.findActive — popup headline and description', () => {
   it('serves the popup with its headline and description, and the banner without either key', async () => {
     const { service } = await build([campaign('live', { ...banner('2026-11-09T00:00:00Z', '2026-11-12T00:00:00Z'), ...popup('2026-11-09T00:00:00Z', '2026-11-12T00:00:00Z') })]);
@@ -159,7 +169,7 @@ describe('AdsPublicService.findActive', () => {
 
   it('returns nothing for both channels when no campaign exists', async () => {
     const { service } = await build([]);
-    expect(await service.findActive(NOW)).toEqual({ banner: null, popup: null });
+    expect(await service.findActive(NOW)).toEqual({ banner: null, banners: [], popup: null });
   });
 });
 

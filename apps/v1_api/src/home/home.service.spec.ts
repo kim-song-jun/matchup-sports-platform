@@ -53,7 +53,7 @@ describe('HomeService', () => {
 
     expect(popupsService.findActive).toHaveBeenCalledWith('home');
     expect(prisma.v1Notice.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { status: 'published', audience: 'public' },
+      where: { status: 'published', audience: 'public', category: { not: '고정' } },
       take: 3,
     }));
     expect(result.popup).toEqual({

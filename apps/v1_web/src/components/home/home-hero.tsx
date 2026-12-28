@@ -55,8 +55,8 @@ export function HomeBanner({ starterSlide = false }: { starterSlide?: boolean })
 
 /** 진행 중인 대회·정규 리그. 없으면 칸째 그리지 않는다. */
 export function HomeCompetitions() {
-  const tournaments = useV1Tournaments({ status: 'in_progress', limit: 4 });
-  const leagues = useV1LeagueMatches({ state: 'active', limit: 4 });
+  const tournaments = useV1Tournaments({ status: 'in_progress', limit: 20 });
+  const leagues = useV1LeagueMatches({ state: 'active', limit: 20 });
   const items = [
     ...(tournaments.data?.items ?? []).map((item) => ({
       id: item.id,

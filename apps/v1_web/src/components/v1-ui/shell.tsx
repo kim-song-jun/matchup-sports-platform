@@ -24,6 +24,8 @@ import { scrollToTopOnTabRetap } from './scroll-restoration';
 import { BrandMark } from './brand-logo';
 import { AppBackLink } from './app-back-link';
 import { NotificationBellLink } from './notification-bell';
+import { UserAvatar } from './user-avatar';
+import { useMyPhotoUrl } from './my-photo';
 import { PullToRefresh } from './pull-to-refresh';
 import { gaClick } from '@/lib/click-analytics';
 
@@ -336,6 +338,7 @@ function DesktopNav({
   // 밑줄은 탭 padding(16px)만큼 안쪽에서 시작·끝난다 — 이전 ::after(`left:16px; right:16px`)와
   // 같은 시각 폭을 유지한다.
   const UNDERLINE_INSET = 16;
+  const photoUrl = useMyPhotoUrl();
 
   return (
     <nav className="tm-desktop-nav" aria-label="데스크톱 주요 메뉴">
@@ -403,7 +406,7 @@ function DesktopNav({
           aria-label="내 정보"
           aria-current={activeTab === 'my' ? 'page' : undefined}
         >
-          <MyIcon size={19} strokeWidth={activeTab === 'my' ? 2.2 : 1.8} />
+          {photoUrl ? <UserAvatar imageUrl={photoUrl} size={36} /> : <MyIcon size={19} strokeWidth={activeTab === 'my' ? 2.2 : 1.8} />}
         </Link>
       </div>
     </nav>

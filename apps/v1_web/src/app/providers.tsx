@@ -17,6 +17,7 @@ import { PushOpenTracker } from '@/components/providers/push-open-tracker';
 import { ThemeProvider } from '@/components/providers/theme-provider';
 import { KeyboardViewportBridge } from '@/components/providers/keyboard-viewport-bridge';
 import { AppShellFrame } from '@/components/v1-ui/app-shell-frame';
+import { MyPhotoProvider } from '@/components/v1-ui/my-photo';
 import {
   createV1Persister,
   PERSIST_BUSTER,
@@ -63,7 +64,9 @@ export function Providers({ children }: { children: ReactNode }) {
         )}
         <MemberAccessBannerSlot />
         <PendingSocialSignupGate selfOpening={<GlobalPopup />}>
-          <AppShellFrame>{children}</AppShellFrame>
+          <MyPhotoProvider>
+            <AppShellFrame>{children}</AppShellFrame>
+          </MyPhotoProvider>
           <PhoneVerificationRequiredModal />
           <ActivityProfileRequiredModal />
         </PendingSocialSignupGate>

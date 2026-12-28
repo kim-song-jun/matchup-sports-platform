@@ -15,6 +15,8 @@ import { HomePageClient } from './home-client';
 // 상태**를 만들어 둔다. 이 조합에서만 두 플래그가 갈리므로, 누군가 `isPending` 을
 // `isLoading` 으로 되돌리면 여기서만 잡힌다.
 
+// 날짜별 목록은 자기 테스트(home-match-feed)에서 본다 — 여기서는 홈의 나머지 블록만 확인한다.
+vi.mock('@/components/home/home-match-feed', () => ({ HomeMatchFeed: () => null }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/home',
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),

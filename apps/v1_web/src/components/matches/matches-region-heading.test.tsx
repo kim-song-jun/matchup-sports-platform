@@ -66,7 +66,7 @@ describe('#1544 개인 매치의 지역에 독립적인 목록 제목', () => {
       state.search = regionId ? new URLSearchParams({ regionId }).toString() : '';
       render(<MatchListPageClient />);
 
-      expect(screen.getByRole('heading', { level: 2, name: '개인 매치' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 2, name: '용병' })).toBeInTheDocument();
       expect(screen.queryByRole('heading', { name: /서울 전체/ })).not.toBeInTheDocument();
       if (regionId) {
         expect(state.matches.mock.calls.some(([filters]) => filters?.regionId === regionId)).toBe(true);
@@ -104,7 +104,7 @@ describe('#1544 개인 매치의 지역에 독립적인 목록 제목', () => {
     expect(within(dialog).getByRole('link', { name: '부산' })).not.toHaveAttribute('aria-current');
     state.search = `regionId=${SEOUL}`;
     rerender(<MatchListPageClient />);
-    expect(screen.getByRole('heading', { level: 2, name: '개인 매치' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: '용병' })).toBeInTheDocument();
     state.search = reset.searchParams.toString();
     rerender(<MatchListPageClient />);
     dialog = screen.getByRole('dialog', { name: '매치 필터' });
@@ -112,16 +112,16 @@ describe('#1544 개인 매치의 지역에 독립적인 목록 제목', () => {
     expect(within(regions).getByRole('link', { name: '전체' })).toHaveAttribute('aria-current', 'true');
     state.search = '';
     rerender(<MatchListPageClient />);
-    expect(screen.getByRole('heading', { level: 2, name: '개인 매치' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: '용병' })).toBeInTheDocument();
   });
 
   it('부산 조건으로 재마운트해도 제목과 필터 링크가 유지된다', () => {
     state.search = `regionId=${BUSAN}`;
     const first = render(<MatchListPageClient />);
-    expect(screen.getByRole('heading', { level: 2, name: '개인 매치' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: '용병' })).toBeInTheDocument();
     first.unmount();
     render(<MatchListPageClient />);
-    expect(screen.getByRole('heading', { level: 2, name: '개인 매치' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: '용병' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /필터/ })).toHaveAttribute('href', `/matches?regionId=${BUSAN}&filter=1`);
   });
 
@@ -129,7 +129,7 @@ describe('#1544 개인 매치의 지역에 독립적인 목록 제목', () => {
     state.pending = true;
     state.search = `regionId=${BUSAN}`;
     render(<MatchListPageClient />);
-    expect(screen.getByRole('heading', { level: 2, name: '개인 매치' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: '용병' })).toBeInTheDocument();
     expect(screen.queryByText('조건에 맞는 매치가 없어요')).not.toBeInTheDocument();
   });
 

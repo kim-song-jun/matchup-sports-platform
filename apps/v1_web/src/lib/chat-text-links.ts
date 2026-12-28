@@ -21,7 +21,7 @@ const LOCAL_HOST = /^(?:localhost|\[.*\]|\d+(?:\.\d+){3})$/;
  */
 export const CHAT_LINK_PAGE_SEGMENTS: ReadonlySet<string> = new Set([
   'admin', 'chat', 'contact', 'events', 'faq', 'for', 'help', 'home', 'invite', 'landing', 'league-matches', 'leagues',
-  'matches', 'my', 'notices', 'notifications', 'search', 'team-matches', 'teams', 'terms', 'tournament-management',
+  'matches', 'my', 'notices', 'notifications', 'search', 'team-matches', 'rentals', 'teams', 'terms', 'tournament-management',
   'tournament-ops', 'tournaments', 'users',
 ]);
 

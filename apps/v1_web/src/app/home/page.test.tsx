@@ -5,6 +5,8 @@ import { getHomeViewModel } from '@/components/home/home.view-model';
 import { Providers } from '../providers';
 import HomePage from './page';
 
+// 날짜별 목록은 자기 테스트(home-match-feed)에서 본다 — 여기서는 홈의 나머지 블록만 확인한다.
+vi.mock('@/components/home/home-match-feed', () => ({ HomeMatchFeed: () => null }));
 const analytics = vi.hoisted(() => ({
   trackEvent: vi.fn(),
 }));

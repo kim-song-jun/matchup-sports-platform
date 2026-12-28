@@ -1,6 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import { queryBoolean } from '../../common/query-boolean';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { IsISO8601, Matches, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 
 export class MatchesQueryDto {
   @IsOptional()
@@ -58,6 +58,12 @@ export class MatchesQueryDto {
   @IsOptional()
   @IsIn(['card', 'compact'])
   view?: 'card' | 'compact';
+
+  /** 이 KST 날짜(YYYY-MM-DD)에 시작하는 경기만. */
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  date?: string;
 
   /** 오늘(KST) 시작하는 경기만. 첫 페이지 `facets.today` 는 다른 필터는 그대로 두고 이 토글을 켠 건수다. */
   @IsOptional()

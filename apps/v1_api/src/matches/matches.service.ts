@@ -11,7 +11,7 @@ import { ChatService } from '../chat/chat.service';
 import { decodeReferenceTimeCursor, encodeReferenceTimeCursor } from '../common/pagination/reference-time-cursor';
 import { genderRuleColumnFilter, normalizeGenderRule } from '../common/gender-rule';
 import { kstParts } from '../common/quiet-hours';
-import { recruitingNowWhere, startsTodayWhere, toSportFacets, totalFromSportFacets } from '../common/pagination/list-facets';
+import { recruitingNowWhere, startsOnWhere, startsTodayWhere, toSportFacets, totalFromSportFacets } from '../common/pagination/list-facets';
 import { dropCursorRow, resumeAfterCursorArgs } from '../common/pagination/resume-after-cursor';
 import { isResumableStatePriorityCursor, paginateIdsByStatePriority } from '../league-matches/league-lifecycle-rules';
 import { baseListStatusGroup, groupIdsByListStatus, listGroupOrderBy, listStatusGroupsFor } from '../common/pagination/list-status-groups';
@@ -185,6 +185,7 @@ export class MatchesService {
     const publicHistoryFrom = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
     const constraints: Prisma.V1MatchWhereInput[] = [
       ...(query.today ? [startsTodayWhere(now)] : []),
+      ...(query.date ? [startsOnWhere(query.date)] : []),
       ...(query.recruitingOnly ? [recruitingNowWhere(now), { id: { notIn: fullMatchIds } } satisfies Prisma.V1MatchWhereInput] : []),
       // 일반 탐색은 마감 글도 경기 전까지 남기지만, 추천순은 즉시 신청할 수 있는
       // 모집 글만 보여줘야 하므로 추천에서만 신청 마감 조건을 적용한다.

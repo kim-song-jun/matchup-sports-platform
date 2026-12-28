@@ -1,7 +1,7 @@
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import { gaClick } from '@/lib/click-analytics';
 
-type MatchType = 'personal' | 'team';
+type MatchType = 'all' | 'personal' | 'team' | 'rental';
 
 interface MatchTypeSegmentProps {
   active: MatchType;
@@ -10,7 +10,7 @@ interface MatchTypeSegmentProps {
 }
 
 /**
- * 매치(개인/팀) 유형 세그먼트. 탭 위젯이 아니라 라우팅 링크 2개이므로 role 을 주지 않고
+ * 홈·매치 화면의 종류 탭(전체/팀매치/용병/대관). 탭 위젯이 아니라 라우팅 링크이므로 role 을 주지 않고
  * aria-current 로 현재 선택을 표현한다.
  *
  * ## 형태 — SegmentedTabs 공용 컴포넌트 (2026-09-02 이관, 세부탭 모션 통일 작업)
@@ -28,8 +28,10 @@ export function MatchTypeSegment({ active, teamCount, personalCount }: MatchType
   return (
     <SegmentedTabs
       items={[
-        { id: 'team', label: teamCount !== undefined ? `팀 ${teamCount}` : '팀', href: '/team-matches', tracking: gaClick('match_type_segment', { option: 'team' }) },
-        { id: 'personal', label: personalCount !== undefined ? `개인 ${personalCount}` : '개인', href: '/matches', tracking: gaClick('match_type_segment', { option: 'personal' }) },
+        { id: 'all', label: '전체', href: '/home', tracking: gaClick('match_type_segment', { option: 'all' }) },
+        { id: 'team', label: teamCount !== undefined ? `팀매치 ${teamCount}` : '팀매치', href: '/team-matches', tracking: gaClick('match_type_segment', { option: 'team' }) },
+        { id: 'personal', label: personalCount !== undefined ? `용병 ${personalCount}` : '용병', href: '/matches', tracking: gaClick('match_type_segment', { option: 'personal' }) },
+        { id: 'rental', label: '대관', href: '/rentals', tracking: gaClick('match_type_segment', { option: 'rental' }) },
       ]}
       activeId={active}
       ariaLabel="매치 유형"

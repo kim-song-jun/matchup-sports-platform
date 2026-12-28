@@ -14,4 +14,5 @@ export const HOME_ROUTES: RouteChromeEntry[] = [
       showSearch: true,
     },
   },
+  { pattern: '/rentals', chrome: { title: '대관', activeTab: 'home', topBar: false } },
 ];

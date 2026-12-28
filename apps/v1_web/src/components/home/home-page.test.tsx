@@ -7,6 +7,8 @@ import { getHomeViewModel } from './home.view-model';
 import type { V1TeamMatch, V1TournamentListItem } from '@/types/api';
 import type { HomeMatchCard, HomeViewModel } from './home.types';
 
+// 날짜별 목록은 자기 테스트(home-match-feed)에서 본다 — 여기서는 홈의 나머지 블록만 확인한다.
+vi.mock('@/components/home/home-match-feed', () => ({ HomeMatchFeed: () => null }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/home',
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
@@ -303,7 +305,8 @@ describe('HomePageView 상세 링크는 돌아올 곳 꼬리 없이 주소 하�
 
     render(<HomePageView model={buildModel()} />);
 
-    const link = screen.getByRole('link', { name: /테스트 대회/ });
+    // 모바일 대회 줄에도 같은 제목의 링크가 있어 사이드바 위젯으로 좁힌다.
+    const link = screen.getByRole('link', { name: '대회 상세 보기 — 테스트 대회' });
     expect(link).toHaveAttribute('href', '/tournaments/tour-1');
   });
 
@@ -631,14 +634,15 @@ describe('HomePageView — 광고 배너 자리', () => {
   const follows = (earlier: Element | null, later: Element | null) =>
     Boolean(earlier && later && earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-  it('인사말 뒤, 오늘의 추천 앞의 같은 주 컬럼에 놓인다', () => {
+  it('위쪽 탭 뒤, 인사말·오늘의 추천 앞의 같은 주 컬럼에 놓인다', () => {
     const { container } = render(<HomePageView model={buildModel()} />);
     const banner = screen.getByTestId('home-ad-banner');
     const featured = container.querySelector('.tm-home-featured-block');
 
     expect(featured).not.toBeNull();
     expect(banner.parentElement).toBe(container.querySelector('.tm-home-main'));
-    expect(follows(container.querySelector('.tm-home-greeting-block'), banner)).toBe(true);
+    expect(follows(screen.getByRole('navigation', { name: '매치 유형' }), banner)).toBe(true);
+    expect(follows(banner, container.querySelector('.tm-home-greeting-block'))).toBe(true);
     expect(follows(banner, featured)).toBe(true);
   });
 

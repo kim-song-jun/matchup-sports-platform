@@ -432,6 +432,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
                   {match.sport}
                 </span>
                 <span className="tm-badge tm-badge-grey">{match.level}</span>
+                {match.capacity > 0 && !capacitySettled ? <span className="tm-badge tm-badge-blue">{match.capacity}명 중 {match.current}명 찼어요</span> : null}
                 {/* 성별을 안 정한 매치에는 배지를 붙이지 않는다 — 카드 모델이 빈 값을
                     문자열로 채우지 않게 바뀌면서 이 가드가 비로소 의미를 갖는다. */}
                 {match.gender ? <span className="tm-badge tm-badge-grey">{match.gender}</span> : null}
@@ -913,13 +914,13 @@ function MatchRowItem({ match, position }: { match: MatchCardModel; position: nu
       <div className="tm-match-row-main">
         {/* 빈 값을 그대로 이으면 "풋살 · 3-5 · " 처럼 구분점만 남는다 — 있는 것만 잇는다. */}
         <div className="tm-text-caption tm-match-row-meta">{[match.sport, match.level, match.gender, match.costNote ? `참가비 설명: ${match.costNote}` : null].filter(Boolean).join(' · ')}</div>
-        <div className="tm-match-row-headline">
-          {stateBadge ? <span className={`tm-badge ${stateBadge.className} tm-card-closed-badge`}>{stateBadge.label}</span> : null}
-          <div className="tm-text-body-lg tm-match-row-title">{match.title}</div>
-        </div>
         <div className="tm-text-caption tm-match-row-when">
           <strong style={{ fontWeight: 600 }}>{match.date} {match.time}</strong>
           {' · '}{match.venue}
+        </div>
+        <div className="tm-match-row-headline">
+          {stateBadge ? <span className={`tm-badge ${stateBadge.className} tm-card-closed-badge`}>{stateBadge.label}</span> : null}
+          <div className="tm-text-body-lg tm-match-row-title">{match.title}</div>
         </div>
         {/* DESIGN.md 11절: 참가 현황은 "숫자를 크게 쓰지 않고 시각적 밀도로 전달" — 오버레이 배지
             아니면 프로그레스 바다. 행 카드엔 오버레이가 없으니 바를 쓴다. 숫자도 남겨 스크린리더와

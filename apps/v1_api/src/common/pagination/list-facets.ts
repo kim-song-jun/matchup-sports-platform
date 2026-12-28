@@ -47,3 +47,8 @@ export function recruitingNowWhere(now: Date) {
     OR: [{ deadlineAt: null }, { deadlineAt: { gte: now } }],
   };
 }
+
+/** `date=YYYY-MM-DD`: 그 KST 날짜에 시작하는 경기. */
+export function startsOnWhere(date: string) {
+  return { startAt: kstDayRange(new Date(`${date}T12:00:00+09:00`)) };
+}

@@ -31,7 +31,7 @@ import { activeChatOperator } from '../chat/platform-team-match-chat';
 import { NotificationsService, type NotificationEventType } from '../notifications/notifications.service';
 import { formatKstMonthDayTime } from '../common/kst-datetime';
 import { decodeReferenceTimeCursor, encodeReferenceTimeCursor } from '../common/pagination/reference-time-cursor';
-import { recruitingNowWhere, startsTodayWhere, toSportFacets, totalFromSportFacets } from '../common/pagination/list-facets';
+import { recruitingNowWhere, startsOnWhere, startsTodayWhere, toSportFacets, totalFromSportFacets } from '../common/pagination/list-facets';
 import { dropCursorRow, resumeAfterCursorArgs } from '../common/pagination/resume-after-cursor';
 import { isResumableStatePriorityCursor, paginateIdsByStatePriority } from '../league-matches/league-lifecycle-rules';
 import { baseListStatusGroup, groupIdsByListStatus, listGroupOrderBy, listStatusGroupsFor, placementByListId, type ListGroupPlacement } from '../common/pagination/list-status-groups';
@@ -243,6 +243,7 @@ export class TeamMatchesService {
     const publicHistoryFrom = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
     const constraints: Prisma.V1TeamMatchWhereInput[] = [
       ...(query.today ? [startsTodayWhere(now)] : []),
+      ...(query.date ? [startsOnWhere(query.date)] : []),
       ...(query.recruitingOnly
         ? [recruitingNowWhere(now), { OR: [{ deadlineAt: null }, { deadlineAt: { gt: now } }] } satisfies Prisma.V1TeamMatchWhereInput]
         : []),

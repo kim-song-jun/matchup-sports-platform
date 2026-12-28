@@ -8,6 +8,8 @@ import { PendingReviewsCard } from '@/components/tournaments/pending-review-card
 import { LineupTodoCard } from '@/components/lineup/lineup-todo-card';
 import { HomeStarterCard } from './home-starter-card';
 import { NextGameCard } from './next-game-card';
+import { HomeMatchFeed } from './home-match-feed';
+import { MatchTypeSegment } from '@/components/v1-ui/match-type-segment';
 import { TeamRequestBanner } from './team-request-banner';
 import { GreetingSkeleton, HomeChatSkeleton, NextGameCardSkeleton, PendingReviewsSkeletonSlot } from './home-top-card-skeletons';
 import {
@@ -167,6 +169,11 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
         {/* ── LEFT: main content column ─────────────────────────────────── */}
         <div className="tm-home-main">
 
+          <MatchTypeSegment active="all" />
+
+          {/* 광고 배너 — 추천 콘텐츠 유무와 무관하다. 광고가 없으면 아무것도 그리지 않아 자리도 남지 않는다. */}
+          <HomeAdBanner />
+
           {/* 홈은 좌우 여백을 섹션마다 각자 준다(.tm-section-title 등 20px). 배너들은 그게 없어
               카드가 화면 끝에서 끝까지 늘어나 아래 콘텐츠의 여백선과 어긋났다(390 실측: 배너
               0~390 vs 다른 카드 20~370). 배너 슬롯이 그 여백을 책임진다. */}
@@ -222,6 +229,28 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
               </div>
             ) : null}
           </div>
+
+          {model.notices[0] ? (
+            <div className="tm-home-notice-line">
+              <Link href={`/notices/${model.notices[0].id}`} style={{ display: 'contents' }}>
+                <span className="tm-text-caption">{model.notices[0].title}</span>
+              </Link>
+              <Link className="tm-btn tm-btn-sm tm-btn-ghost" href="/notices">전체 보기</Link>
+            </div>
+          ) : null}
+
+          {(sidebarTournaments.data?.items.length ?? 0) + leagueItems.length > 0 ? (
+            <nav className="tm-home-live-strip" aria-label="진행 중인 대회와 리그">
+              {(sidebarTournaments.data?.items ?? []).map((t) => (
+                <Link key={t.id} className="tm-chip" href={competitionDetailHref({ isRegularLeague: t.kind === 'regular_league', competitionId: t.id })}>{t.title}</Link>
+              ))}
+              {leagueItems.map((l) => (
+                <Link key={l.leagueId} className="tm-chip" href={`/tournaments/${l.leagueId}`}>{l.title}</Link>
+              ))}
+            </nav>
+          ) : null}
+
+          <HomeMatchFeed />
 
           {/* Greeting + activity stats */}
           <div className="tm-home-greeting-block" aria-busy={model.authPending || undefined}>
@@ -282,9 +311,6 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
               </div>
             </div>
           </div>
-
-          {/* 광고 배너 — 추천 콘텐츠 유무와 무관하다. 광고가 없으면 아무것도 그리지 않아 자리도 남지 않는다. */}
-          <HomeAdBanner />
 
           {/* Featured recommendation hero — 가로 캐러셀(스와이프) */}
           {/* aria-busy: 두 슬롯 중 **하나라도** 자리표시를 그리고 있으면 로딩이다.
@@ -359,6 +385,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
               발을 구르게 되는 일이라, 추천 매치나 채팅보다 위에 온다. 할 일이 없으면
               컴포넌트가 스스로 아무것도 그리지 않으므로 빈 자리가 생기지 않는다. */}
           <LineupTodoCard enabled={!model.signedOut} />
+
 
           <HomeChatSummary model={model} />
 
@@ -443,6 +470,8 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
             </div>
           </div>
 
+          {/* 모바일은 본문의 대회·리그 줄이 대신한다. */}
+          <div className="tm-home-desktop-only">
           {/* Upcoming tournaments — fills remaining sidebar height, avoids ~830px gap */}
           <SidebarTournamentsWidget items={sidebarTournaments.data?.items ?? []} loading={sidebarTournaments.isPending} failed={sidebarTournaments.isError} block={tournamentsBlock} />
 
@@ -451,6 +480,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
               "정규 리그"로 불러 대회(리그 방식 대회)와 구분한다. 위 주석 참조: promoHomeEnabled 같은
               관리자 토글이 리그엔 없어 자동으로 active 리그를 보여준다. */}
           <SidebarLeaguesWidget items={leagueItems} loading={leagues.isPending} failed={leagues.isError} block={leaguesBlock} />
+          </div>
 
         </div>{/* /tm-home-sidebar */}
 

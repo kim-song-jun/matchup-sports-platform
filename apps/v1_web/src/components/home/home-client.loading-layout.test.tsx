@@ -11,6 +11,8 @@ import { TEAMS_MY_TEAMS_ATTRIBUTE, TEAMS_MY_TEAMS_INIT_SCRIPT, TEAMS_MY_TEAMS_ME
 import type { V1HomeNextGame } from '@/types/api';
 import { HomePageClient } from './home-client';
 
+// 날짜별 목록은 자기 테스트(home-match-feed)에서 본다 — 여기서는 홈의 나머지 블록만 확인한다.
+vi.mock('@/components/home/home-match-feed', () => ({ HomeMatchFeed: () => null }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/home',
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),

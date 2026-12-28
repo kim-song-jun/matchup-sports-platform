@@ -20,7 +20,7 @@ const AUTO_SLIDE_MS = 5_000;
  * link is not safe or whose image fails is dropped. Two or more slide sideways (swipe, arrows, auto).
  */
 export function HomeAdBanner({ leading = [], fallback = null }: { leading?: ReactElement[]; fallback?: ReactElement | null } = {}) {
-  const { data } = useV1ActiveAds();
+  const { data, isPending } = useV1ActiveAds();
   const [failed, setFailed] = useState<string[]>([]);
   const ads = data?.banners ?? (data?.banner ? [data.banner] : []);
   // 링크가 안전하지 않거나 이미지가 깨진 광고는 빈 칸으로 남기지 않고 목록에서 뺀다.
@@ -30,7 +30,8 @@ export function HomeAdBanner({ leading = [], fallback = null }: { leading?: Reac
     // A new creative starts from a clean loaded state; the same creative keeps it across refetches.
     ...live.map((ad) => <HomeAdBannerCreative key={adKey(ad)} ad={ad} onFail={() => setFailed((prev) => [...prev, adKey(ad)])} />),
   ];
-  if (slides.length === 0) return fallback;
+  // 불러오는 동안에는 안내 배너를 먼저 띄웠다 바꾸지 않는다.
+  if (slides.length === 0) return isPending && fallback ? <div className="tm-home-promo tm-skeleton" aria-hidden="true" /> : fallback;
   return slides.length === 1 ? slides[0] : <HomeAdBannerCarousel slides={slides} />;
 }
 
@@ -38,10 +39,12 @@ const adKey = (ad: V1PublicAd) => `${ad.campaignId}:${ad.imageUrl}`;
 
 function HomeAdBannerCarousel({ slides }: { slides: ReactElement[] }) {
   const trackRef = useRef<HTMLDivElement>(null);
-  const [index, setIndex] = useState(0);
+  const [rawIndex, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [held, setHeld] = useState(false);
   const count = slides.length;
+  // 깨진 광고가 빠지면 위치가 남은 장수를 넘을 수 있다.
+  const index = Math.min(rawIndex, count - 1);
 
   const go = (next: number) => {
     const track = trackRef.current;

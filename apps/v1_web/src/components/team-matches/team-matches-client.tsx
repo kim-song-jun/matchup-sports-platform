@@ -102,7 +102,7 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
   const { date: selectedDate, fromHour, fixedOnly } = readListBrowse(searchParams);
   const [today] = useState(() => toKstDateString(new Date()));
   const filterOpen = searchParams.get('filter') === '1';
-  const activeFilterCount = countTeamMatchFilters(selectedSort, selectedGenderRule, selectedLevels, selectedKind);
+  const activeFilterCount = countTeamMatchFilters(selectedSort, selectedGenderRule, selectedLevels, selectedKind) + Number(Boolean(selectedSportId));
   const initialQuery = searchParams.get('q') ?? '';
   const [searchValue, setSearchValue] = useState(initialQuery);
   const [submittedQuery, setSubmittedQuery] = useState(initialQuery);
@@ -834,7 +834,7 @@ function buildTeamMatchFilterSheet(
   return {
     open,
     closeHref: buildTeamMatchHref(params, { filter: null }),
-    resetHref: buildTeamMatchHref(params, { sort: null, view: null, genderRule: null, levelCodes: null, levels: null, kind: null, filter: '1' }),
+    resetHref: buildTeamMatchHref(params, { sportId: null, sort: null, view: null, genderRule: null, levelCodes: null, levels: null, kind: null, filter: '1' }),
     applyHref: buildTeamMatchHref(params, { filter: null }),
     sort,
     view,

@@ -187,15 +187,9 @@ describe('HomePageView 상세 링크는 돌아올 곳 꼬리 없이 주소 하�
     expect(link).toHaveAttribute('href', '/matches/featured-1');
   });
 
-  it('keeps the recommended match rail link clean', () => {
+  it('keeps the in-progress league link clean', () => {
     render(<HomePageView model={buildModel()} />);
-    const link = screen.getByRole('link', { name: /매치 rec-1/ });
-    expect(link).toHaveAttribute('href', '/matches/rec-1');
-  });
-
-  it('keeps the sidebar league card link clean', () => {
-    render(<HomePageView model={buildModel()} />);
-    const link = screen.getByRole('link', { name: /정규 리그 상세 보기 — 테스트 리그/ });
+    const link = screen.getByRole('link', { name: /테스트 리그/ });
     expect(link).toHaveAttribute('href', '/tournaments/league-1');
   });
 
@@ -285,19 +279,9 @@ describe('HomePageView 상세 링크는 돌아올 곳 꼬리 없이 주소 하�
     expect(screen.getByRole('button', { name: '공개하지 않을래요' })).toBeEnabled();
   });
 
-  it('keeps the sidebar tournament widget link clean', () => {
+  it('keeps the in-progress tournament link clean', () => {
     sidebarTournamentsMock.mockReturnValueOnce({
-      data: { items: [
-        {
-          id: 'tour-1',
-          title: '테스트 대회',
-          scheduledAt: null,
-          scheduledEndAt: null,
-          sport: { code: 'futsal', name: '풋살' },
-          confirmedCount: 4,
-          teamCount: 8,
-        } as V1TournamentListItem,
-      ] },
+      data: { items: [{ id: 'tour-1', title: '테스트 대회' } as V1TournamentListItem] },
       isPending: false,
       isError: false,
       isLoading: false,
@@ -305,52 +289,37 @@ describe('HomePageView 상세 링크는 돌아올 곳 꼬리 없이 주소 하�
 
     render(<HomePageView model={buildModel()} />);
 
-    // 모바일 대회 줄에도 같은 제목의 링크가 있어 사이드바 위젯으로 좁힌다.
-    const link = screen.getByRole('link', { name: '대회 상세 보기 — 테스트 대회' });
-    expect(link).toHaveAttribute('href', '/tournaments/tour-1');
+    expect(screen.getByRole('link', { name: /테스트 대회/ })).toHaveAttribute('href', '/tournaments/tour-1');
   });
 
-  it('"진행 중인 대회" 위젯은 접수 중이 아니라 진행 중 상태의 대회만 요청한다', () => {
+  it('"진행 중인 대회" 칸은 접수 중이 아니라 진행 중 상태의 대회만 요청한다', () => {
     sidebarTournamentsMock.mockClear();
     render(<HomePageView model={buildModel()} />);
 
-    expect(screen.getByText('진행 중인 대회')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '진행 중인 대회' })).toBeInTheDocument();
     expect(sidebarTournamentsMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'in_progress' }));
     expect(sidebarTournamentsMock).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'open' }));
-    // 비어 있을 때 문구도 제목과 같은 말이다 — 접수 중 대회가 없다는 안내가 아니다.
-    expect(screen.getByText('지금 진행 중인 대회가 없어요.')).toBeInTheDocument();
-    expect(screen.queryByText('현재 모집 중인 대회가 없어요.')).not.toBeInTheDocument();
-  });
-
-  // isLoading: false 는 서버 렌더에서 쿼리가 아직 돌지 않은 모양이다.
-  it.each([
-    ['아직 받지 못했으면', { isPending: true, isError: false }, '대회 목록을 가져오고 있어요…'],
-    ['받지 못하고 실패했으면', { isPending: false, isError: true }, '대회 목록을 불러오지 못했어요.'],
-  ])('대회 목록을 %s 「없어요」라고 말하지 않는다', (_when, state, text) => {
-    sidebarTournamentsMock.mockReturnValueOnce({ data: { items: [] }, isLoading: false, ...state });
-    render(<HomePageView model={buildModel()} />);
-
-    expect(screen.getByText(text)).toBeInTheDocument();
-    expect(screen.queryByText('지금 진행 중인 대회가 없어요.')).not.toBeInTheDocument();
   });
 
   it.each([
-    ['아직 받지 못했으면', { isPending: true, isError: false }, '정규 리그 목록을 가져오고 있어요…'],
-    ['받지 못하고 실패했으면', { isPending: false, isError: true }, '정규 리그 목록을 불러오지 못했어요.'],
-    ['받았는데 0건이면', { isPending: false, isError: false }, '현재 진행 중인 정규 리그가 없어요.'],
-  ])('정규 리그 목록을 %s 그 상태 그대로 말한다', (_when, state, text) => {
+    ['아직 받지 못했으면', { isPending: true, isError: false }],
+    ['받지 못하고 실패했으면', { isPending: false, isError: true }],
+    ['받았는데 0건이면', { isPending: false, isError: false }],
+  ])('진행 중인 대회·리그를 %s 칸째 그리지 않는다(「없어요」라고 말하지 않는다)', (_when, state) => {
     leaguesMock.mockReturnValueOnce({ data: { items: [] }, isLoading: false, refetch: vi.fn(), ...state });
     render(<HomePageView model={buildModel()} />);
 
-    const widget = screen.getByText('진행 중인 정규 리그').closest('.tm-home-sidebar-notices');
-    expect(widget?.querySelector(':scope > .tm-text-caption')?.textContent).toBe(text);
+    expect(screen.queryByRole('region', { name: '진행 중인 대회' })).not.toBeInTheDocument();
   });
 
-  it('홈 응답이 실패하면 공지가 없다고 말하지 않는다', () => {
-    render(<HomePageView model={buildModel({ network: true, retry: vi.fn() })} />);
+  it('공지는 첫 건 한 줄을 상세로 잇고, 홈 응답이 실패해 받은 공지가 없으면 줄째 없다', () => {
+    const notices = [{ id: 'n-1', title: '점검 안내', summary: '', trailing: '오늘' }];
+    const { container, rerender } = render(<HomePageView model={buildModel({ notices })} />);
+    expect(screen.getByRole('link', { name: '점검 안내' })).toHaveAttribute('href', '/notices/n-1');
 
-    expect(screen.getByText('공지사항을 불러오지 못했어요.')).toBeInTheDocument();
-    expect(screen.queryByText('새 공지사항이 없어요.')).not.toBeInTheDocument();
+    rerender(<HomePageView model={buildModel({ network: true, retry: vi.fn() })} />);
+    expect(container.querySelector('.tm-home-notice-line')).toBeNull();
+    expect(screen.queryByText(/공지사항이 없어요/)).not.toBeInTheDocument();
   });
 });
 
@@ -622,25 +591,19 @@ describe('HomePageView — 사진은 그려지는 폭에 맞춘 최적화 주소
       .toEqual({ pathname: '/_next/image', url: UPLOAD, w: '1200' });
   });
 
-  it('추천 매치 레일 카드(최대 336px)는 750 폭으로 받는다', () => {
-    const model = buildModel({ recommendedMatches: [{ ...matchCard('rec-photo'), imageUrl: UPLOAD }] });
-
-    expect(backgroundRequest(model, '.tm-match-card-media'))
-      .toEqual({ pathname: '/_next/image', url: UPLOAD, w: '750' });
-  });
 });
 
 describe('HomePageView — 광고 배너 자리', () => {
   const follows = (earlier: Element | null, later: Element | null) =>
     Boolean(earlier && later && earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-  it('위쪽 탭 뒤, 인사말·오늘의 추천 앞의 같은 주 컬럼에 놓인다', () => {
+  it('위쪽 탭 뒤, 인사말·오늘의 추천 앞의 상단 배너 칸에 놓인다', () => {
     const { container } = render(<HomePageView model={buildModel()} />);
     const banner = screen.getByTestId('home-ad-banner');
     const featured = container.querySelector('.tm-home-featured-block');
 
     expect(featured).not.toBeNull();
-    expect(banner.parentElement).toBe(container.querySelector('.tm-home-main'));
+    expect(banner.parentElement).toBe(container.querySelector('.tm-home-hero-banner'));
     expect(follows(screen.getByRole('navigation', { name: '매치 유형' }), banner)).toBe(true);
     expect(follows(banner, container.querySelector('.tm-home-greeting-block'))).toBe(true);
     expect(follows(banner, featured)).toBe(true);

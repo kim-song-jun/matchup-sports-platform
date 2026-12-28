@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import { HomePageClient } from './home-client';
 
-// 이 파일이 지키는 것은 하나다 — **추천 대회 슬롯이 서버 렌더에서도 자리를 잡는가**.
+// 이 파일이 지키는 것은 하나다 — **추천 슬롯이 서버 렌더에서도 자리를 잡는가**.
 //
 // alpha 실측(390px · 느린 4G · CPU 4배): /home 의 CLS 가 0.5489("나쁨" 기준의 2.2배)였고,
 // 그중 0.319 가 이 슬롯이 하이드레이션 시점(10초)에 통째로 나타나며 아래를 민 것이었다.
@@ -42,17 +42,6 @@ const authMe = {
   refetch: vi.fn(),
 };
 
-// `useV1AllTournaments` 가 돌려주는 것 중 홈이 실제로 읽는 필드만 추린 모양.
-// `data` 를 optional 로 두지 않으면 첫 반환값(undefined)에서 타입이 굳어, 나중에
-// 빈 배열을 돌려주는 테스트가 tsc 에서 막힌다.
-type TournamentsResult = {
-  data?: unknown[];
-  isPending: boolean;
-  isLoading: boolean;
-  isError: boolean;
-  refetch: () => void;
-};
-
 // 서버 렌더 그대로: 데이터 없음 + isPending true + isLoading **false**.
 // 홈 응답이 아직 안 온 상태를 만들 수 있게 스위치로 둔다. data 가 없으면 모델이
 // `statsLoading: true` 로 떨어지고, 그때 추천 매치 슬롯이 자리를 예약해야 한다.
@@ -65,13 +54,8 @@ const homeMock = vi.fn<() => { data?: unknown; isError: boolean; refetch: () => 
 
 const SETTLED_LIST = vi.hoisted(() => ({ data: { items: [] }, isPending: false, isLoading: false, isError: false }));
 
-const tournamentsMock = vi.fn<() => TournamentsResult>(() => ({
-  data: undefined,
-  isPending: true,
-  isLoading: false,
-  isError: false,
-  refetch: vi.fn(),
-}));
+type ListResult = { data?: { items: unknown[] }; isPending: boolean; isLoading: boolean; isError: boolean };
+const listMock = vi.fn<() => ListResult>(() => ({ data: undefined, isPending: true, isLoading: false, isError: false }));
 
 vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/hooks/use-v1-api')>();
@@ -80,9 +64,9 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
     useV1Home: () => homeMock(),
     useV1ChatRooms: () => ({ data: { items: [] }, isPending: false, isError: false }),
     useV1PendingTournamentReviews: () => ({ data: undefined }),
-    useV1AllTournaments: () => tournamentsMock(),
-    // 리그·팀매치 조회도 "아직 모름"(isPending)이면 섹션이 남는다 — 추천이 없는 날을 재현하려면 둘 다 끝나 있어야 한다.
-    useV1Tournaments: () => SETTLED_LIST,
+    useV1AllTournaments: () => ({ data: [], isPending: false, isLoading: false, isError: false, refetch: vi.fn() }),
+    // 리그 조회가 "아직 모름"(isPending)이면 섹션이 남는다 — 대회 홍보는 위 배너로 옮겨 이 블록을 정하지 않는다.
+    useV1Tournaments: () => listMock(),
     useV1TeamMatches: () => SETTLED_LIST,
     // 옆 "진행 중인 정규 리그" 칸 — 끝나지 않은 채 두면 그 칸의 aria-busy 가 아래 단언에 걸린다.
     useV1LeagueMatches: () => SETTLED_LIST,
@@ -120,12 +104,12 @@ function renderHome() {
   );
 }
 
-const PENDING = { data: undefined, isPending: true, isLoading: false, isError: false, refetch: vi.fn() };
+const PENDING = { data: undefined, isPending: true, isLoading: false, isError: false };
 
-describe('홈 추천 대회 슬롯 — 데이터가 아직 없을 때도 자리를 잡는다', () => {
+describe('홈 추천 슬롯 — 데이터가 아직 없을 때도 자리를 잡는다', () => {
   // mockReturnValue 는 영구적이라 다음 테스트까지 끌고 간다 — 매번 서버 렌더 상태로 되돌린다.
   afterEach(() => {
-    tournamentsMock.mockReturnValue(PENDING);
+    listMock.mockReturnValue(PENDING);
     homeMock.mockReturnValue({ data: HOME_DATA, isError: false, refetch: vi.fn() });
   });
 
@@ -162,36 +146,25 @@ describe('홈 추천 대회 슬롯 — 데이터가 아직 없을 때도 자리�
     expect(container.querySelector('.tm-home-featured-block')?.getAttribute('aria-busy')).toBe('true');
   });
 
-  it('추천할 대회가 하나도 없으면 슬롯을 접는다(이 안이 감수하기로 한 대가)', () => {
-    // mockReturnValueOnce 는 쓰지 않는다 — 훅은 한 번 렌더에 여러 번 불리므로 첫 호출만
-    // 바뀌고 나머지는 기본값(isPending)으로 돌아가 테스트가 조용히 무의미해진다.
-    tournamentsMock.mockReturnValue({
-      data: [],
-      isPending: false,
-      isLoading: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
+  it('추천이 하나도 없으면 슬롯을 접는다(이 안이 감수하기로 한 대가)', () => {
+    listMock.mockReturnValue(SETTLED_LIST);
     const { container } = renderHome();
 
-    // 조건부 단언(`if (block) …`)을 쓰지 않는다 — block 이 null 이면 그냥 통과하는
-    // 빈 테스트가 된다. 접히는 것이 이 안의 **의도된 동작**이므로 그대로 못박는다:
-    // 슬롯이 사라지고, 따라서 "불러오는 중"이 영원히 남는 일도 없다.
+    // 조건부 단언(`if (block) …`)을 쓰지 않는다 — block 이 null 이면 그냥 통과하는 빈 테스트가 된다.
     expect(container.querySelector('.tm-home-featured-block')).toBeNull();
     expect(container.querySelector('[aria-busy="true"]')).toBeNull();
   });
 });
 
 describe('추천 매치 슬롯 — 홈 응답이 늦어도 자리를 먼저 잡는다', () => {
-  it('홈 데이터가 아직 없으면 캐러셀에 자리표시가 두 칸 생긴다', () => {
-    // 추천 매치 카드는 /api/v1/home 응답으로 캐러셀 **0번 자리**에 나타난다. 자리를 미리
-    // 잡지 않으면 늦게 끼어들며 이미 자리 잡은 대회 슬롯을 통째로 오른쪽으로 밀어낸다 —
-    // alpha 실측에서 남아 있던 CLS 0.1286 이 전부 이것이었다.
+  it('홈 데이터가 아직 없으면 캐러셀에 추천 매치 자리표시가 한 칸 생긴다', () => {
+    // 추천 매치 카드는 /api/v1/home 응답으로 캐러셀 0번 자리에 나타난다 — 자리를 미리 잡지 않으면 늦게 끼어든다.
     homeMock.mockReturnValue({ data: undefined, isError: false, refetch: vi.fn() });
     const { container } = renderHome();
 
     const rail = container.querySelector('.tm-home-featured-carousel');
-    expect(rail?.querySelectorAll('.tm-featured-skeleton')).toHaveLength(2);
+    expect(rail?.querySelectorAll('.tm-featured-skeleton')).toHaveLength(1);
+    expect(rail).toHaveTextContent('추천 매치를 가져오고 있어요');
   });
 
   it('홈 데이터가 도착하고 추천 매치가 없으면 그 칸은 접힌다(감수하기로 한 대가)', () => {
@@ -199,16 +172,14 @@ describe('추천 매치 슬롯 — 홈 응답이 늦어도 자리를 먼저 잡�
     const { container } = renderHome();
 
     const rail = container.querySelector('.tm-home-featured-carousel');
-    expect(rail?.querySelectorAll('.tm-featured-skeleton')).toHaveLength(1);
+    expect(rail).not.toBeNull();
+    expect(rail).not.toHaveTextContent('추천 매치를 가져오고 있어요');
   });
 });
 
 describe('섹션 자체가 사라지는 경로 — 로컬 캐시 복원 + 홈 응답 지연', () => {
-  it('대회가 캐시로 이미 도착(홍보 0건)하고 홈만 늦어도 섹션은 남아 있다', () => {
-    // 이게 빠지면 슬롯 안에서 자리를 잡아 봐야 소용없다 — hasFeaturedContent 가 false 라
-    // 섹션이 통째로 사라졌다가, 홈 응답이 도착하며 다시 삽입되면서 그대로 이동이 된다.
-    // 이 조합(대회 resolved + 홍보 0건 + 홈 pending)에서만 갈리므로 여기서만 잡힌다.
-    tournamentsMock.mockReturnValue({ data: [], isPending: false, isLoading: false, isError: false, refetch: vi.fn() });
+  it('목록이 캐시로 이미 도착(추천 0건)하고 홈만 늦어도 섹션은 남아 있다', () => {
+    listMock.mockReturnValue(SETTLED_LIST);
     homeMock.mockReturnValue({ data: undefined, isError: false, refetch: vi.fn() });
     const { container } = renderHome();
 
@@ -282,18 +253,8 @@ describe('추천 카드 미디어 밴드', () => {
  */
 describe('추천 카드 CTA 위계', () => {
   function renderFeatured(imageUrl: string | null) {
-    // 대회 슬롯을 **명시적으로** 접힌 상태로 둔다. 이걸 빼면 이 describe 는 앞선
-    // '섹션 자체가 사라지는 경로' 가 남긴 mockReturnValue 에 얹혀 통과한다 —
-    // 그 describe 에는 afterEach 초기화가 없어 값이 끝까지 끌려온다. 앞 블록을
-    // 손대는 순간 여기가 무너지는데, 그때 뜨는 실패는 CTA 회귀가 아니라
-    // 스켈레톤(.tm-featured-cta.tm-skeleton) 이 섞여 든 것이다(실측 확인).
-    tournamentsMock.mockReturnValue({
-      data: [],
-      isPending: false,
-      isLoading: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
+    // 목록 슬롯을 명시적으로 접힌 상태로 둔다 — 스켈레톤(.tm-featured-cta.tm-skeleton)이 섞여 들지 않게.
+    listMock.mockReturnValue(SETTLED_LIST);
     homeMock.mockReturnValue({
       data: { ...HOME_DATA, recommendedMatches: [{ ...MATCH_WITHOUT_PHOTO, imageUrl }] },
       isError: false,

@@ -14,7 +14,7 @@ export type HomeFeedRow = {
   sport: string | null;
   image: string | null;
   count: string | null;
-  womenOnly: boolean;
+  genderOnly: '남' | '여' | null;
   venueFixed: boolean;
 };
 
@@ -31,7 +31,7 @@ export function buildHomeFeed(matches: V1Match[], teamMatches: V1TeamMatch[], fi
         title: match.title,
         detail: join(match.place?.name ?? match.placeName, match.levelLabel),
         cost: match.costNote ? `참가비 ${match.costNote}` : null,
-        womenOnly: match.genderRule === '여',
+        genderOnly: match.genderRule === '남' || match.genderRule === '여' ? match.genderRule : null,
         venueFixed: isVenueFixed(match.place?.name ?? match.placeName),
         sport: match.sport?.name ?? match.sportName ?? null,
         image: match.imageUrl ?? null,
@@ -45,7 +45,7 @@ export function buildHomeFeed(matches: V1Match[], teamMatches: V1TeamMatch[], fi
       title: match.title,
       detail: join(match.hostTeam?.name ?? match.hostTeamName, match.place?.name ?? match.placeName, match.levelLabel),
       cost: teamCost(match.costNote),
-      womenOnly: match.genderRule === '여',
+      genderOnly: match.genderRule === '남' || match.genderRule === '여' ? match.genderRule : null,
       venueFixed: isVenueFixed(match.place?.name ?? match.placeName),
       sport: match.sport?.name ?? match.sportName ?? null,
       image: match.imageUrl ?? null,

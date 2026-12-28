@@ -72,7 +72,6 @@ function cards() { return Array.from(document.querySelectorAll<HTMLAnchorElement
 async function expectCards(count: number) {
   await waitFor(() => expect(cards()).toHaveLength(count));
   expect(new Set(cards().map((item) => item.href)).size).toBe(count);
-  expect(document.querySelector('.tm-match-summary-row')).toHaveTextContent(`${count}개`);
 }
 async function loadTo(count: 40 | 69) {
   await expectCards(20);
@@ -157,7 +156,7 @@ describe('#1568 실제 팀매치 목록 누적 상태와 상세 복귀', () => {
     expect(screen.queryByRole('button', { name: '더 보기' })).not.toBeInTheDocument();
   });
 
-  it.each(['sportId=futsal', 'genderRule=남', 'levelCodes=beginner', 'kind=friendly', 'sort=latest', 'view=compact', 'q=다음'])('조건 %s로 바꿀 때 이전 cursor·카드가 섞이지 않는다', async (search) => {
+  it.each(['sportId=futsal', 'genderRule=남', 'levelCodes=beginner', 'kind=friendly', 'sort=latest', 'view=compact', 'q=다음', 'date=2030-10-01', 'regionId=region-1'])('조건 %s로 바꿀 때 이전 cursor·카드가 섞이지 않는다', async (search) => {
     mount(); await loadTo(40); const previousCalls = apiGet.mock.calls.length;
     response = (filters) => filters && Object.keys(filters).some((key) => key !== 'cursor') ? page(0, 3, null, 'new') : defaultResponse(filters);
     act(() => router.replace(`/team-matches?${search}`));

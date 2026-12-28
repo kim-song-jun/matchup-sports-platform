@@ -37,7 +37,7 @@ export function HomeBanner() {
     <div className="tm-home-hero-banner">
       <HomeAdBanner
         leading={slides}
-        fallback={
+        fallback={tournaments.isPending ? <div className="tm-home-promo tm-skeleton" aria-hidden="true" /> :
           <Link className="tm-home-promo" href="/teams/new">
             <span>팀밋이 처음이라면</span>
             <strong>팀을 만들고 경기를 시작해요</strong>

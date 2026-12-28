@@ -70,13 +70,13 @@ describe('MD-QA #141 saved rules on the actual detail view', () => {
 });
 
 describe('team match images', () => {
-  it('shows no photo or sport graphic in list rows and uses the wide image on detail', () => {
+  it('uses the list image for the row thumbnail and the wide image on detail', () => {
     const images = { imageUrl: '/uploads/wide.webp', listImageUrl: '/uploads/square.webp' };
     const list = getTeamMatchListViewModel();
     list.matches = [{ ...list.matches[0], ...images }];
     const first = renderPage(<TeamMatchListPageView model={list} />);
-    // The schedule row spends its width on time and terms, so even a host-uploaded list image is not drawn.
-    expect(first.container.querySelector('.tm-team-match-sched-row img, .tm-team-match-sched-row [style*="background-image"]')).toBeNull();
+    expect(backgroundRequests(first.container.querySelector<HTMLElement>('.tm-team-match-sched-row .tm-match-row-thumb')!.style.backgroundImage)[0])
+      .toEqual({ pathname: '/_next/image', url: images.listImageUrl, w: '256' });
     first.unmount();
     const detail = getTeamMatchDetailViewModel();
     detail.match = { ...detail.match, ...images };
@@ -464,14 +464,14 @@ describe('TeamMatchListPageView — 일정표 행', () => {
     return { ...base, matches: [base.matches[0]] };
   }
 
-  it('행마다 시작 시각이 앞 열에 있고 사진·종목 그래픽은 그리지 않는다', () => {
+  it('행에 시작 시각이 있고, 사진이 없으면 종목 그림을 썸네일로 쓴다', () => {
     const model = listWithOneCard();
+    model.matches = [{ ...model.matches[0], imageUrl: null, listImageUrl: null }];
     const { container } = renderPage(<TeamMatchListPageView model={model} />);
     const row = container.querySelector('.tm-team-match-sched-row') as HTMLElement;
 
-    expect(row.querySelector('.tm-team-match-sched-when .tm-team-match-sched-time')).toHaveTextContent(model.matches[0].time);
-    expect(row.querySelector('img')).toBeNull();
-    expect(row.querySelector('[style*="background-image"]')).toBeNull();
+    expect(row.querySelector('.tm-home-feed-time')).toHaveTextContent(model.matches[0].time);
+    expect(row.querySelector('.tm-match-row-thumb img')).not.toBeNull();
     expect(container.querySelector('.tm-team-match-vs')).toBeNull();
   });
 
@@ -506,16 +506,16 @@ describe('TeamMatchListPageView — 일정표 행', () => {
 
       const heads = [...container.querySelectorAll('.tm-team-match-schedule-head')].map((el) => el.textContent);
       expect(heads).toEqual(['12월 22일 (화)', '12월 23일 (수)']);
-      expect(container.querySelector('.tm-team-match-sched-day')).toBeNull();
+      expect(container.querySelector('.tm-home-feed-body > .tm-text-caption')).not.toHaveTextContent('12/22');
     });
 
-    it.each(['deadline', 'latest'] as const)('%s 정렬에서는 머리줄 없이 같은 행을 두고 날짜를 시각 열에 쓴다', (sort) => {
+    it.each(['deadline', 'latest'] as const)('%s 정렬에서는 머리줄 없이 같은 행을 두고 날짜를 설명 줄에 쓴다', (sort) => {
       const { container } = renderPage(<TeamMatchListPageView model={listSortedBy(sort)} />);
 
       expect(container.querySelector('.tm-team-match-schedule-head')).toBeNull();
       const rows = [...container.querySelectorAll('.tm-team-match-sched-row')];
       expect(rows).toHaveLength(3);
-      expect(rows.map((row) => row.querySelector('.tm-team-match-sched-when .tm-team-match-sched-day')?.textContent)).toEqual(['12/22 (화)', '12/22 (화)', '12/23 (수)']);
+      expect(rows.map((row) => row.querySelector('.tm-home-feed-body > .tm-text-caption')?.textContent?.split(' · ')[0])).toEqual(['12/22 (화)', '12/22 (화)', '12/23 (수)']);
     });
 
     it('일정이 정해지지 않은 행은 에포크 날짜 대신 "일정 미정" 머리줄과 "미정" 시각을 쓴다', () => {
@@ -524,7 +524,7 @@ describe('TeamMatchListPageView — 일정표 행', () => {
       const { container } = renderPage(<TeamMatchListPageView model={model} />);
 
       expect(container.querySelector('.tm-team-match-schedule-head')).toHaveTextContent('일정 미정');
-      expect(container.querySelector('.tm-team-match-sched-time')).toHaveTextContent('미정');
+      expect(container.querySelector('.tm-home-feed-time')).toHaveTextContent('미정');
       expect(container.textContent).not.toContain('1월 1일');
     });
 
@@ -547,7 +547,7 @@ describe('TeamMatchListPageView — 일정표 행', () => {
         const { container } = renderPage(<TeamMatchListPageView model={listInGroups('')} />);
 
         const outline = [...container.querySelectorAll('.tm-team-match-schedule > h3, .tm-team-match-schedule > h4, .tm-team-match-schedule > a')]
-          .map((el) => (el.matches('a') ? `row:${el.querySelector('.tm-match-row-title')?.textContent}` : `${el.tagName}:${el.textContent}`));
+          .map((el) => (el.matches('a') ? `row:${el.querySelector('.tm-home-feed-title')?.textContent}` : `${el.tagName}:${el.textContent}`));
         expect(outline).toEqual([
           'H3:신청 가능 · 내 지역', 'H4:12월 23일 (수)', 'row:경기 a',
           'H3:신청 가능 · 다른 지역', 'H4:12월 25일 (금)', 'row:경기 b',
@@ -570,7 +570,7 @@ describe('TeamMatchListPageView — 일정표 행', () => {
     const model = listWithOneCard();
     const { container } = renderPage(<TeamMatchListPageView model={model} />);
 
-    expect(container.querySelector('.tm-team-match-row-host')?.textContent).toContain(model.matches[0].hostTeam);
+    expect(container.querySelector('.tm-home-feed-body > .tm-text-caption')?.textContent).toContain(model.matches[0].hostTeam);
   });
 
   it('상대팀 이름을 만들어내지 않는다 — "상대팀"·"홈팀" 라벨 자리를 남기지 않는다', () => {
@@ -584,7 +584,7 @@ describe('TeamMatchListPageView — 일정표 행', () => {
     expect(labels).not.toContain('홈팀');
   });
 
-  it('상태 배지는 시각 아래 열에 있고 제목 줄에는 배지가 없다', () => {
+  it('상태 배지는 시각 줄에 있고 제목 줄에는 배지가 없다', () => {
     const base = getTeamMatchListViewModel();
     const statuses = ['open', 'pending', 'approved', 'closed', 'mine'] as const;
     // `closed` 를 안 맞추면 서버가 만들 수 없는 조합(status: 'closed' 인데 closed: false)으로 검증하게 된다.
@@ -594,12 +594,12 @@ describe('TeamMatchListPageView — 일정표 행', () => {
     const rows = [...container.querySelectorAll('.tm-team-match-sched-row')];
     expect(rows).toHaveLength(statuses.length);
     rows.forEach((row) => {
-      expect(row.querySelectorAll('.tm-team-match-sched-when .tm-badge').length).toBeGreaterThanOrEqual(1);
-      expect(row.querySelectorAll('.tm-match-row-title .tm-badge')).toHaveLength(0);
+      expect(row.querySelectorAll('.tm-home-feed-head .tm-badge').length).toBeGreaterThanOrEqual(1);
+      expect(row.querySelectorAll('.tm-home-feed-title .tm-badge')).toHaveLength(0);
     });
   });
 
-  it('플랫폼 주관은 제목 위 부가 줄에, 경기 종료와 승인 완료는 시각 아래에 나뉘어 겹치지 않는다', () => {
+  it('플랫폼 주관·경기 종료·승인 완료 배지가 시각 줄에 한 번씩만 선다', () => {
     const model = listWithOneCard();
     model.matches = [{
       ...model.matches[0],
@@ -611,23 +611,10 @@ describe('TeamMatchListPageView — 일정표 행', () => {
     }];
 
     const { container } = renderPage(<TeamMatchListPageView model={model} />);
-    const extras = container.querySelector('.tm-team-match-sched-main .tm-team-match-row-badges');
-    const state = container.querySelector('.tm-team-match-sched-when');
-    const host = container.querySelector('.tm-team-match-row-host');
+    const badges = [...container.querySelectorAll('.tm-home-feed-head .tm-badge')].map((el) => el.textContent);
 
-    expect(extras).toHaveTextContent('플랫폼 주관');
-    expect(extras?.querySelectorAll(':scope > .tm-badge')).toHaveLength(1);
-    expect(state).toHaveTextContent('경기 종료');
-    expect(state).toHaveTextContent('승인 완료');
-    expect(state?.querySelectorAll('.tm-badge')).toHaveLength(2);
-    expect(host).toHaveTextContent(model.matches[0].hostTeam);
-    expect(extras?.contains(host as Node)).toBe(false);
-  });
-
-  it('부가 배지가 없으면 제목 위 부가 줄을 그리지 않는다', () => {
-    const { container } = renderPage(<TeamMatchListPageView model={listWithOneCard()} />);
-
-    expect(container.querySelector('.tm-team-match-sched-main .tm-team-match-row-badges')).toBeNull();
+    expect(badges.sort()).toEqual(['경기 종료', '승인 완료', '플랫폼 주관'].sort());
+    expect(container.querySelector('.tm-home-feed-body > .tm-text-caption')).toHaveTextContent(model.matches[0].hostTeam);
   });
 });
 
@@ -992,17 +979,16 @@ describe('리그전 배지', () => {
    */
   const leagueBadges = () => screen.queryAllByText('정규 리그');
 
-  it('리그 소속이면 목록 카드의 신원 줄에 정적 "정규 리그" 배지가 보이고 조건 줄에 리그명이 붙는다', () => {
+  it('리그 소속이면 목록 카드에 정적 "정규 리그" 배지가 보이고 설명 줄에 리그명이 붙는다', () => {
     const model = getTeamMatchListViewModel();
     model.matches = [{ ...model.matches[0], sport: '풋살', grade: '', format: '', gender: '', league: { leagueId: 'lg-1', title: '가을 리그' } }];
 
     const { container } = renderPage(<TeamMatchListPageView model={model} />);
 
-    const badge = container.querySelector('.tm-team-match-row-badges .tm-badge-grey');
+    const badge = container.querySelector('.tm-home-feed-head .tm-badge-grey');
     expect(badge).not.toBeNull();
     expect(badge).toHaveTextContent('정규 리그');
-    expect(container.querySelector('.tm-team-match-row-cond')).toHaveTextContent('풋살 · 가을 리그');
-    expect(container.querySelector('.tm-team-match-row-cond-league')).toHaveTextContent('가을 리그');
+    expect(container.querySelector('.tm-home-feed-body > .tm-text-caption')).toHaveTextContent('풋살 · 가을 리그');
   });
 
   it('리그 소속이 아니면 목록 카드에 리그 배지도 리그명도 없다', () => {
@@ -1012,7 +998,7 @@ describe('리그전 배지', () => {
     const { container } = renderPage(<TeamMatchListPageView model={model} />);
 
     expect(leagueBadges()).toHaveLength(0);
-    expect(container.querySelector('.tm-team-match-row-cond-league')).toBeNull();
+    expect(container.querySelector('.tm-home-feed-body')).not.toHaveTextContent('가을 리그');
   });
 
   it('목록 카드 안에는 카드 링크 말고 누를 것이 없다 — 리그 배지는 button 도 <a> 도 아니다', () => {
@@ -1072,13 +1058,13 @@ describe('리그전 배지', () => {
    * 이제 "A vs B" 를 말할 수 있다. 상대가 아직 없으면 **붙이지 않는다** — 없는 사실을
    * 만들지 않는다.
    */
-  it('상대가 확정되면 신원 줄이 홈팀 vs 상대팀을 말한다', () => {
+  it('상대가 확정되면 설명 줄이 홈팀 vs 상대팀을 말한다', () => {
     const model = getTeamMatchListViewModel();
     model.matches = [{ ...model.matches[0], hostTeam: '홈 FC', opponentTeam: '상대 FC' }];
 
     const { container } = renderPage(<TeamMatchListPageView model={model} />);
 
-    const host = container.querySelector('.tm-team-match-row-host');
+    const host = container.querySelector('.tm-home-feed-body > .tm-text-caption');
     expect(host).not.toBeNull();
     expect(host!.textContent).toContain('홈 FC vs 상대 FC');
   });
@@ -1089,7 +1075,7 @@ describe('리그전 배지', () => {
 
     const { container } = renderPage(<TeamMatchListPageView model={model} />);
 
-    const host = container.querySelector('.tm-team-match-row-host');
+    const host = container.querySelector('.tm-home-feed-body > .tm-text-caption');
     expect(host!.textContent).toContain('홈 FC');
     expect(host!.textContent).not.toContain('vs');
   });
@@ -1127,19 +1113,16 @@ describe('리그전 배지', () => {
     const withGender = getTeamMatchListViewModel();
     withGender.matches = [{ ...withGender.matches[0], sport: '풋살', grade: '', format: '', gender: '성별 무관' }];
     const first = renderPage(<TeamMatchListPageView model={withGender} />);
-    expect(first.container.querySelector('.tm-team-match-row-cond')!.textContent).toContain('풋살 · 성별 무관');
-    // 줄이 바뀔 때 구분점이 줄 끝에 남지 않게 점과 다음 조건은 한 덩어리다.
-    expect([...first.container.querySelectorAll('.tm-team-match-row-cond .inline-block')].map((chunk) => chunk.textContent)).toContain('· 성별 무관');
+    expect(first.container.querySelector('.tm-home-feed-body > .tm-text-caption')!.textContent).toContain('풋살 · 성별 무관');
     first.unmount();
 
     const withoutGender = getTeamMatchListViewModel();
     withoutGender.matches = [{ ...withoutGender.matches[0], sport: '풋살', grade: '', format: '', gender: '' }];
     const second = renderPage(<TeamMatchListPageView model={withoutGender} />);
-    const cond = second.container.querySelector('.tm-team-match-row-cond')!.textContent ?? '';
+    const cond = second.container.querySelector('.tm-home-feed-body > .tm-text-caption')!.textContent ?? '';
     expect(cond).toContain('풋살');
     expect(cond).not.toContain('성별 미설정');
     // 빈 값을 그대로 이으면 "풋살 · " 처럼 구분점만 남는다.
-    expect(cond.trim().startsWith('풋살')).toBe(true);
     expect(cond.trim()).not.toMatch(/·\s*$/);
   });
 

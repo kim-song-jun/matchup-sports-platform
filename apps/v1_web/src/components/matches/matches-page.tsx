@@ -128,6 +128,7 @@ export function MatchListPageView({ model }: { model: MatchListViewModel }) {
       </div>
       {/* 결과가 0건일 때만 tm-list-empty — 카드가 있는 평소 레이아웃은 건드리지 않는다. */}
       <div className={`tm-match-list${!model.isLoading && model.matches.length === 0 ? ' tm-list-empty' : ''}`}>
+        <h1 className="sr-only">{model.summary.label}</h1>
         <h2 className="sr-only">{model.summary.label}</h2>
         <ListBrowseLayout kind="personal" browse={model.browse}>
         <ListRegionNotice notice={model.regionPriorityNotice} />
@@ -894,7 +895,7 @@ function MatchRowItem({ match, position }: { match: MatchCardModel; position: nu
           <strong className="tm-home-feed-time">{match.time}</strong>
           {stateBadge ? <span className={`tm-badge ${stateBadge.className} tm-card-closed-badge`}>{stateBadge.label}</span> : null}
           {match.capacity > 0 ? <span className="tm-badge tm-badge-blue">모집 {match.current}/{match.capacity}명</span> : null}
-          {match.gender === '여' ? <span className="tm-badge tm-badge-grey">여성 전용</span> : null}
+          {match.gender === '여' || match.gender === '남' ? <span className="tm-badge tm-badge-grey">{match.gender}성 전용</span> : null}
         </div>
         <div className="tm-text-body-lg tm-home-feed-title">{match.title}</div>
         <div className="tm-text-caption">{[match.date, match.venue, match.level, match.sport].filter(Boolean).join(' · ')}</div>

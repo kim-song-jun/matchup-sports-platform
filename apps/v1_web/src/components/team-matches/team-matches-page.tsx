@@ -72,6 +72,7 @@ export function TeamMatchListPageView({ model }: { model: TeamMatchListViewModel
       <TeamMatchSearchBar filterCount={model.filterCount} search={model.search} query={model.query} filterHref={model.filterHref} />
       {/* 결과가 0건일 때만 tm-list-empty — matches-page.tsx 와 같은 이유. */}
       <div className={`tm-match-list${!model.isLoading && model.matches.length === 0 ? ' tm-list-empty' : ''}`}>
+        <h1 className="sr-only">{buildTeamMatchSummaryLabel()}</h1>
         <h2 className="sr-only">{buildTeamMatchSummaryLabel()}</h2>
         <ListBrowseLayout kind="team" browse={model.browse}>
         <ListRegionNotice notice={model.regionPriorityNotice} />

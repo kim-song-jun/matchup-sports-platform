@@ -84,7 +84,7 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
     setSearchValue(initialQuery);
     setSubmittedQuery(initialQuery);
   }, [initialQuery]);
-  const activeFilterCount = countMatchFilters(selectedSort, selectedGenderRule, selectedLevels, selectedRegionId);
+  const activeFilterCount = countMatchFilters(selectedSort, selectedGenderRule, selectedLevels, selectedRegionId) + Number(Boolean(selectedSportId));
   const matchFilters = useMemo(() => {
     const filters: { sportId?: string; query?: string; sort?: 'recommended' | 'latest' | 'deadline'; view?: 'card' | 'compact'; genderRule?: string; levelCodes?: string; regionId?: string; recruitingOnly?: boolean; date?: string; fromHour?: number } = {};
     if (selectedSportId) filters.sportId = selectedSportId;
@@ -586,7 +586,7 @@ function buildMatchFilterSheet(
   return {
     open,
     closeHref: buildMatchHref(params, { filter: null }),
-    resetHref: buildMatchHref(params, { sort: null, view: null, genderRule: null, levelCodes: null, levels: null, regionId: null, filter: '1' }),
+    resetHref: buildMatchHref(params, { sportId: null, sort: null, view: null, genderRule: null, levelCodes: null, levels: null, regionId: null, filter: '1' }),
     applyHref: buildMatchHref(params, { filter: null }),
     sort,
     view,

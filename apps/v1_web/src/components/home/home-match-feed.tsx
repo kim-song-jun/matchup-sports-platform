@@ -75,7 +75,7 @@ export function HomeMatchFeed() {
                     <strong className="tm-home-feed-time">{formatCardTime(row.startsAt)}</strong>
                     <span className={`tm-badge ${row.kind === 'team' ? 'tm-badge-blue' : 'tm-badge-green'}`}>{row.kind === 'team' ? '팀매치' : '용병'}</span>
                     {row.count ? <span className="tm-badge tm-badge-blue">{row.count}</span> : null}
-                    {row.womenOnly ? <span className="tm-badge tm-badge-grey">여성 전용</span> : null}
+                    {row.genderOnly ? <span className="tm-badge tm-badge-grey">{row.genderOnly}성 전용</span> : null}
                   </span>
                   <span className="tm-text-body-lg tm-home-feed-title">{row.title}</span>
                   <span className="tm-text-caption">{row.detail}</span>

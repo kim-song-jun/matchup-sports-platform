@@ -59,7 +59,7 @@ describe('현재 v1 mapper → 실제 상세 비용 계약 (#1578)', () => {
 
 describe('platform applicant cost adjacent contracts', () => {
   it.each([
-    ['총 90,000원 · 상대팀 30,000원', '30,000', true],
+    ['총 90,000원 · 상대팀 30,000원', '팀당 30,000원', true],
     ['총 50,000원 · 상대팀 0원', '무료초청', true],
     [null, '비용 미정', false],
     ['총 90,000원', '비용 미정', false],
@@ -72,7 +72,7 @@ describe('platform applicant cost adjacent contracts', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><TeamMatchListPageView model={model} /></QueryClientProvider>);
     const card = screen.getByRole('link', { name: /합성 플랫폼 비용/ });
-    expect(within(card).getByText(label)).toBeInTheDocument();
+    expect(card).toHaveTextContent(label);
     expect(within(card).getByText('팀 모집 중')).toBeInTheDocument();
     expect(card).toHaveAttribute('href', expect.stringContaining('/team-matches/platform-cost'));
     if (applicantKnown) expect(card).toHaveAccessibleName(/신청하는 팀의 비용이에요/);

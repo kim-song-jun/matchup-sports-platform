@@ -41,10 +41,8 @@ type ReviewAction = { href: string; label: string };
 /**
  * 남은 후기를 한 카드로 모아 안내한다. 작성 화면이 둘이라 CTA 도 둘로 나뉜다:
  * 경기 후기(개인 매치·팀매치·대회 경기)는 /my/reviews, 대회 후기는 /tournaments/:id/awards(허브에 안 뜬다).
- * `banner` 는 마이페이지·시상 화면의 파란 안내 카드, `row` 는 홈의 흰 카드 한 줄이다 —
- * 홈 위쪽에서 다음 경기 카드와 같은 강조를 쓰지 않도록 버튼도 회색으로 낮춘다.
  */
-export function PendingReviewsCard({ layout = 'banner' }: { layout?: 'banner' | 'row' }) {
+export function PendingReviewsCard() {
   const { total, eventRemaining, tournamentItems } = usePendingReviewsSummary();
   if (total === 0) return null;
 
@@ -56,50 +54,6 @@ export function PendingReviewsCard({ layout = 'banner' }: { layout?: 'banner' | 
     firstTournament ? { href: `/tournaments/${firstTournament.tournamentId}/awards`, label: '대회 후기 쓰기' } : null,
   ].filter((action): action is ReviewAction => action !== null);
   const sources = describeSources(eventRemaining, tournamentItems.length, firstTournament?.tournamentTitle);
-
-  if (layout === 'row') {
-    const single = actions.length === 1 ? actions[0] : null;
-    return (
-      <Card pad={16} style={{ marginBottom: 16, minWidth: 0 }}>
-        {/* 좁은 폭에서 버튼이 제목을 음절 단위로 밀어내지 않도록, 자리가 모자라면 버튼이 다음 줄로 간다. */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <span
-            aria-hidden="true"
-            style={{
-              flexShrink: 0, width: 36, height: 36, borderRadius: 'var(--radius-control)', background: 'var(--orange-soft)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}
-          >
-            <Star size={18} fill="var(--orange500)" stroke="var(--orange500)" strokeWidth={1.6} />
-          </span>
-          <div style={{ flex: '1 1 120px', minWidth: 0 }}>
-            <div className="tm-text-label">
-              남은 후기 <span className="tab-num">{total}</span>건
-            </div>
-            {sources ? (
-              <div className="tm-text-caption" style={{ marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {sources}
-              </div>
-            ) : null}
-          </div>
-          {single ? (
-            <Link href={single.href} className="tm-btn tm-btn-sm tm-btn-neutral" style={{ whiteSpace: 'nowrap', flexShrink: 0, marginLeft: 'auto' }}>
-              {single.label}
-            </Link>
-          ) : null}
-        </div>
-        {single ? null : (
-          <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-            {actions.map((action) => (
-              <Link key={action.href} href={action.href} className="tm-btn tm-btn-sm tm-btn-neutral" style={{ flex: '1 1 auto', whiteSpace: 'nowrap' }}>
-                {action.label}
-              </Link>
-            ))}
-          </div>
-        )}
-      </Card>
-    );
-  }
 
   return (
     <Card

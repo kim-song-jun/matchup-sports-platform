@@ -3,20 +3,6 @@
  * 폭과 무관한 규칙이 먼저 오고, 데스크톱 규칙은 @media (min-width:1024px) 안에 둔다.
  * ============================================================ */
 
-/* 홈 요약 전: 서버 렌더는 누가 여는지 모르므로 로그인 뼈대와 손님 모양을 둘 다 담는다. 어느 쪽을 보일지는 첫 페인트 전
-   인라인 스크립트가 <html> 에 붙인 속성이 정한다(lib/home-layout-hint.ts) — 하이드레이션 때 바꾸면 그게 밀림이 된다.
-   속성이 없으면(스크립트 실패) 손님 모양이다. */
-html:not([data-v1-session="member"]) .tm-home-when-member,
-html:not([data-home-next="1"]) .tm-home-reserve-next,
-html:not([data-home-reviews="single"]) .tm-home-reserve-reviews-single,
-html:not([data-home-reviews="double"]) .tm-home-reserve-reviews-double {
-  display: none;
-}
-
-/* 답을 기다리는 블록은 지난 방문에 잰 높이를 지킨다(components/home/use-home-block-height.ts). 기억이 없거나 창 폭이 달라졌으면
-   변수가 없어 뼈대 높이(auto) 그대로다. */
-[data-home-reserve="top"] { min-height: var(--tm-home-height-top, auto); }
-
 /* "참석명단을 기다리는 경기" 카드 — 다른 홈 섹션과 동일한 좌우 20px 인셋을 이 클래스로만
    받는다(390 실측: 인셋 없이 카드가 화면 끝까지 늘어나 형제 섹션과 어긋났다). */
 .tm-home-lineup-block {

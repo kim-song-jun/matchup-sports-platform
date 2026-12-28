@@ -349,6 +349,27 @@ describe('팀 일정 달력 — 줄 상태와 응답', () => {
     expect(within(rowOf('지난 훈련')).queryByRole('button')).toBeNull();
   });
 
+  it('취소된 줄은 시간·"취소됨"·사유만 보이고 취소선·종류·공개 범위는 없다. 내부 코드는 문장으로 풀고, 자체전 고정 사유는 뺀다', async () => {
+    const cancelled = { state: 'CANCELLED' as const, visibility: 'MEMBERS' as const, startAt: '2026-12-03T10:00:00.000Z', endAt: '2026-12-03T12:00:00.000Z' };
+    data({
+      schedules: [
+        schedule({ ...cancelled, id: 'typed', title: '비 온 훈련', cancelReason: '비 예보가 있어요' }),
+        schedule({ ...cancelled, id: 'code', title: '빠진 경기', cancelReason: 'BRACKET_TEAM_CHANGED' }),
+        schedule({ ...cancelled, id: 'internal', title: '지운 자체전', isInternalMatch: true, cancelReason: '팀 내 경기가 취소됐어요' }),
+      ],
+    });
+    renderCalendar();
+
+    const typed = within(rowOf('비 온 훈련'));
+    expect(typed.getByText('취소됨')).toBeInTheDocument();
+    expect(typed.getByText('사유 · 비 예보가 있어요')).toBeInTheDocument();
+    expect(typed.queryByText('훈련')).toBeNull();
+    expect(typed.queryByText('팀 내 공개')).toBeNull();
+    expect(screen.getByText('비 온 훈련')).toHaveClass('tm-team-cal-row-title', { exact: true });
+    expect(within(rowOf('빠진 경기')).getByText('사유 · 대진이 바뀌어 이 팀은 이 경기에서 빠졌어요.')).toBeInTheDocument();
+    expect(within(rowOf('지운 자체전')).queryByText(/^사유/)).toBeNull();
+  });
+
   // #2666 리뷰 P3: 마감이 지난 일정은 눌러도 서버가 늘 거절했다.
   it('참석 신청 마감이 지났으면 버튼 대신 "응답 마감"을 보이고, 응답 안 한 일정 개수에도 넣지 않는다', async () => {
     data({ schedules: [schedule({ id: 'closed', title: '마감 지난 훈련', startAt: '2026-12-03T10:00:00.000Z', endAt: '2026-12-03T12:00:00.000Z', rsvpDeadlineAt: '2026-12-03T01:00:00.000Z' })] });

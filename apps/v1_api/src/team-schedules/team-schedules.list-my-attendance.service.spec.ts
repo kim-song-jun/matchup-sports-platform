@@ -109,6 +109,8 @@ describe('TeamSchedulesService.list — 지운 자체전의 취소 일정', () =
     const page = await module.get(TeamSchedulesService).list(member, 'team-1', {});
 
     expect(page.items.map((item) => item.isInternalMatch)).toEqual([true, false]);
+    // 목록 줄의 「사유 · …」가 읽는 값.
+    expect(page.items.map((item) => item.cancelReason)).toEqual([INTERNAL_MATCH_CANCEL_REASON, '우천']);
   });
 });
 

@@ -7400,6 +7400,13 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
   color: var(--red700);
 }
 
+/* 취소 사유는 길 수 있어(최대 500자) 한 줄에서 자르고, 전문은 일정 상세에서 본다. */
+.tm-team-cal-row-reason {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .tm-team-cal-row-place-tbd {
   color: var(--orange700);
   font-weight: 700;
@@ -7463,10 +7470,6 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
   border-left: 1px solid var(--border);
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
-}
-
-.tm-team-cal-strike {
-  text-decoration: line-through;
 }
 
 .tm-team-cal-answer-error {

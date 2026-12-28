@@ -49,7 +49,7 @@ function TeamMatchScheduleRow({
   const day = showDate && scheduled ? formatTournamentDateShort(match.startsAt) : null;
   const image = match.listImageUrl ?? match.imageUrl;
   return (
-    <Link className={`tm-home-feed-row tm-pressable${closed ? ' tm-card-closed' : ''}`} href={`/team-matches/${match.id}`} {...gaClick('list_card', { position, section: 'list' })}>
+    <Link className={`tm-home-feed-row tm-team-match-sched-row tm-pressable${closed ? ' tm-card-closed' : ''}`} href={`/team-matches/${match.id}`} {...gaClick('list_card', { position, section: 'list' })}>
       <div
         className={`tm-match-row-thumb${image ? '' : ' tm-match-media-sport'}`}
         style={image ? { backgroundImage: optimizedCssUrl(image, THUMB_PX) } : undefined}

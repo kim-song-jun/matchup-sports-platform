@@ -128,7 +128,7 @@ export function MatchListPageView({ model }: { model: MatchListViewModel }) {
       </div>
       {/* 결과가 0건일 때만 tm-list-empty — 카드가 있는 평소 레이아웃은 건드리지 않는다. */}
       <div className={`tm-match-list${!model.isLoading && model.matches.length === 0 ? ' tm-list-empty' : ''}`}>
-        <h1 className="sr-only">{model.summary.label}</h1>
+        <h2 className="sr-only">{model.summary.label}</h2>
         <ListBrowseLayout kind="personal" browse={model.browse}>
         <ListRegionNotice notice={model.regionPriorityNotice} />
         {/* team-matches-page.tsx #5와 동일 — 로딩 중(isLoading)엔 PageSkeleton, 완료 후
@@ -885,7 +885,7 @@ function matchStateBadge(match: MatchCardModel): { label: string; className: str
 function MatchRowItem({ match, position }: { match: MatchCardModel; position: number }) {
   const stateBadge = matchStateBadge(match);
   return (
-    <Link className={`tm-home-feed-row tm-card-interactive tm-pressable${stateBadge?.subdued ? ' tm-card-closed' : ''}`} href={`/matches/${match.id}`} {...gaClick('list_card', { position, section: 'list' })}>
+    <Link className={`tm-home-feed-row tm-match-row tm-card-interactive tm-pressable${stateBadge?.subdued ? ' tm-card-closed' : ''}`} href={`/matches/${match.id}`} {...gaClick('list_card', { position, section: 'list' })}>
       <div className={`tm-match-row-thumb${match.image ? '' : ' tm-match-media-sport'}`} style={match.image ? { backgroundImage: optimizedCssUrl(match.image, MATCH_ROW_THUMB_PX) } : undefined}>
         {match.image ? null : <SportIllustration sport={match.sport} sizes="104px" />}
       </div>

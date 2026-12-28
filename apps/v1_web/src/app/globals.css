@@ -15912,6 +15912,7 @@ a.tm-rank-sheet-name {
   .tm-browse-links, .tm-browse-list { padding-inline: 0; }
   .tm-browse-page .tm-team-match-schedule, .tm-browse-page .tm-match-card-stack { grid-template-columns: 1fr 1fr; column-gap: 28px; }
 }
+.tm-home-feed-row.tm-match-row, .tm-home-feed-row.tm-team-match-sched-row { border: 0; box-shadow: none; background: transparent; }
 .tm-solo-head { display: grid; gap: 12px; padding: 8px 20px 4px; }
 .tm-solo-topbar { display: flex; align-items: center; gap: 4px; }
 .tm-solo-actions { display: flex; gap: 4px; margin-left: auto; }

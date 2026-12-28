@@ -18,22 +18,9 @@
  * 이 구분이 이 파일의 전부다. 넷을 같은 무게로 세면 차단성 배너가 유도 배너에 밀려
  * "왜 신청이 안 되지" 상태로 이탈하는 경우가 생긴다.
  *
- * ## 우선순위 근거 (2026-08-24 프로덕션 실측)
- * `recordConsent` 를 `pendingReviews` 앞에 둔다:
- *   - 신원 연결 1,384건 중 **131명 / 383경기가 동의만 켜면 즉시 공개**되는데 동의한
- *     사람이 0명이다. 이 배너는 횟수 상한이 없고 X 로 넘겨도 새 대기 경기가 생기면 다시
- *     뜨므로, 후기 배너에 밀려도 영영 못 보는 일은 없다(밀린 방문만 한 번 건너뛴다).
- *   - `pendingReviews` 는 0건이 되면 스스로 사라지므로 영구 점유 위험이 없다.
- *
- * ## 답이 오기 전에는 고르지 않는다
- * 배너의 조건은 서로 다른 요청이 채운다. 먼저 온 답만으로 고르면 나머지가 도착할 때 카드가
- * 바뀌며 아래 화면이 밀린다. 그래서 앞선 후보가 `'unknown'` 이면 `'undecided'` 를 돌려주고,
- * 화면은 그동안 자리표시를 둔다. 얼마나 기다릴지는 호출부가 정한다.
- *
- * ## 어드민 설정화 여지
- * 지금 순서는 이 파일의 상수다(어드민 화면 없음). 나중에 서버에서 순서를 내려주게
- * 되면 `NUDGE_PRIORITY` 를 인자로 받게 바꾸면 되고, 호출부는 그대로다 — 그래서
- * 렌더 컴포넌트가 아니라 순수 함수로 떼어 뒀다.
+ * ## 우선순위
+ * 팀 초대·가입 신청은 남이 내 응답을 기다리는 일이라 맨 앞이다(Task 180 G7). 남은 후기·다음 경기는
+ * 홈이 아니라 마이 「할 일」·「내 일정」에 있다.
  */
 
 /**
@@ -42,26 +29,22 @@
  * Task 180 G7(F29·F34): 팀 초대·가입 신청을 맨 앞에 둔다 — **남이 내 응답을 기다리는 일**이라서다.
  * 둘 다 처리하면 사라지므로(0건이면 조건이 꺼진다) 영구 점유 위험은 후기 배너와 같다.
  */
-export const NUDGE_PRIORITY = ['teamInvitation', 'joinRequests', 'recordConsent', 'pendingReviews'] as const;
+export const NUDGE_PRIORITY = ['teamInvitation', 'joinRequests', 'recordConsent'] as const;
 
 export type HomeNudgeKey = (typeof NUDGE_PRIORITY)[number];
-
-/** `'unknown'` 은 이 배너가 뜰지 정하는 답이 아직 오지 않은 상태다. */
-type NudgeAvailability = boolean | 'unknown';
 
 export interface HomeBannerAvailability {
   /** 차단성 — 상한에서 제외되어 available 이면 항상 보인다. */
   readonly phoneVerify: boolean;
-  readonly teamInvitation: NudgeAvailability;
-  readonly joinRequests: NudgeAvailability;
-  readonly recordConsent: NudgeAvailability;
-  readonly pendingReviews: NudgeAvailability;
+  readonly teamInvitation: boolean;
+  readonly joinRequests: boolean;
+  readonly recordConsent: boolean;
 }
 
 export interface HomeBannerDecision {
   readonly showPhoneVerify: boolean;
-  /** 이번 방문에 보여줄 유도 배너 하나. 없으면 null, 앞선 후보의 답을 기다리느라 아직 못 고르면 `'undecided'`. */
-  readonly nudge: HomeNudgeKey | 'undecided' | null;
+  /** 이번 방문에 보여줄 유도 배너 하나. 없으면 null. */
+  readonly nudge: HomeNudgeKey | null;
   /** 조건은 맞지만 이번엔 밀린 유도 배너들. 진단·테스트용이며 렌더에는 쓰지 않는다. */
   readonly deferred: readonly HomeNudgeKey[];
 }
@@ -73,15 +56,10 @@ export interface HomeBannerDecision {
 export const MAX_NUDGES = 1;
 
 export function decideHomeBanners(available: HomeBannerAvailability): HomeBannerDecision {
-  const eligible = NUDGE_PRIORITY.filter((key) => available[key] === true);
-  const first = NUDGE_PRIORITY.find((key) => available[key] !== false);
-  if (first !== undefined && available[first] === 'unknown') {
-    return { showPhoneVerify: available.phoneVerify, nudge: 'undecided', deferred: eligible };
-  }
-  const shown = eligible.slice(0, MAX_NUDGES);
+  const eligible = NUDGE_PRIORITY.filter((key) => available[key]);
   return {
     showPhoneVerify: available.phoneVerify,
-    nudge: shown[0] ?? null,
+    nudge: eligible[0] ?? null,
     deferred: eligible.slice(MAX_NUDGES),
   };
 }

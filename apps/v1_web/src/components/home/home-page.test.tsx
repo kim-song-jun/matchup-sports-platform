@@ -224,7 +224,7 @@ describe('HomePageView 상세 링크는 돌아올 곳 꼬리 없이 주소 하�
   });
 });
 
-describe('HomePageView — 맨 위 "다음 경기" 자리 (Task 180 G7)', () => {
+describe('HomePageView — 맨 위 자리의 새 가입자 안내 (Task 180 G7)', () => {
   const nextGame = {
     gameId: 'game-1',
     teamMatchId: 'tm-1',
@@ -243,13 +243,22 @@ describe('HomePageView — 맨 위 "다음 경기" 자리 (Task 180 G7)', () => 
 
   const noRequests = { pendingInvitations: null, pendingJoinRequests: null };
 
-  it('다음 경기가 있으면 그 카드를 그리고 빈 상태는 없다', () => {
+  it('다음 경기와 남은 후기는 홈에 그리지 않는다(마이 「알림」·「내 일정」 몫)', () => {
+    reviewMocks.hasSession.mockReturnValue(true);
+    reviewMocks.tournamentPending.mockReturnValue({ data: [{ tournamentId: 'tour-1', tournamentTitle: '여름 컵' }] });
+    reviewMocks.eventPending.mockReturnValue({ data: { items: [{ remainingCount: 3 }] } });
+
     render(<HomePageView model={buildModel({ teamActivity: { hasTeam: true, nextGame, ...noRequests } })} />);
-    expect(screen.getByRole('heading', { name: 'vs 합정 유나이티드' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: '먼저 해 볼 일' })).not.toBeInTheDocument();
+
+    expect(screen.queryByText('다음 경기')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'vs 합정 유나이티드' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/남은 후기/)).not.toBeInTheDocument();
+    reviewMocks.hasSession.mockReturnValue(false);
+    reviewMocks.tournamentPending.mockReturnValue({ data: [] });
+    reviewMocks.eventPending.mockReturnValue({ data: { items: [] } });
   });
 
-  it('팀이 없는 새 가입자에게는 같은 자리가 "먼저 해 볼 일" — 팀 만들기·팀 찾기·매치 둘러보기', () => {
+  it('팀이 없는 새 가입자에게는 "먼저 해 볼 일" — 팀 만들기·팀 찾기·매치 둘러보기', () => {
     render(<HomePageView model={buildModel({ teamActivity: { hasTeam: false, nextGame: null, ...noRequests } })} />);
     const starter = screen.getByRole('region', { name: '먼저 해 볼 일' });
     expect(starter).toBeInTheDocument();
@@ -258,10 +267,9 @@ describe('HomePageView — 맨 위 "다음 경기" 자리 (Task 180 G7)', () => 
     expect(screen.getByRole('link', { name: '매치 둘러보기' })).toHaveAttribute('href', '/matches');
   });
 
-  it('팀은 있고 잡힌 경기가 없으면 아무것도 그리지 않는다(빈 상태는 새 가입자 전용)', () => {
+  it('팀이 있으면 "먼저 해 볼 일"은 없다', () => {
     render(<HomePageView model={buildModel({ teamActivity: { hasTeam: true, nextGame: null, ...noRequests } })} />);
     expect(screen.queryByRole('region', { name: '먼저 해 볼 일' })).not.toBeInTheDocument();
-    expect(screen.queryByText('다음 경기')).not.toBeInTheDocument();
   });
 
   it('서버가 팀 정보를 계산하지 못했거나(null) 로그아웃 상태면 "팀 없음"으로 읽지 않는다', () => {
@@ -312,27 +320,6 @@ describe('HomePageView — 팀 초대·가입 신청 유도 배너 (Task 180 G7)
     const invitation = screen.getByRole('link', { name: '팀 초대 2건이 와 있어요 — 확인하기' });
     const starter = screen.getByRole('region', { name: '먼저 해 볼 일' });
     expect(invitation.compareDocumentPosition(starter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it('팀이 있으면 다음 경기 카드가 초대 배너보다 위 그대로다 (대조군)', () => {
-    const nextGame = {
-      gameId: 'g-1', teamMatchId: 'tm-1', competitionKind: 'FRIENDLY' as const, competitionId: null,
-      title: '토요일 친선', opponentName: '합정 유나이티드', scheduledAt: '2026-10-03T10:00:00.000Z',
-      placeName: null, teamId: 't-1', teamName: '성수 FC', viewerCanManage: false,
-      viewerParticipating: true, participantCount: null,
-    };
-    render(
-      <HomePageView
-        model={buildModel({
-          teamActivity: { ...teamActivity, nextGame },
-          bannerDecision: { showPhoneVerify: false, nudge: 'teamInvitation', deferred: [] },
-        })}
-      />,
-    );
-    const nextGameHeading = screen.getByRole('heading', { name: 'vs 합정 유나이티드' });
-    const invitation = screen.getByRole('link', { name: '팀 초대 2건이 와 있어요 — 확인하기' });
-    expect(nextGameHeading.compareDocumentPosition(invitation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.queryByRole('region', { name: '먼저 해 볼 일' })).not.toBeInTheDocument();
   });
 
   it('초대·신청이 있어도 이번 방문에 선택된 배너가 다른 것이면 그리지 않는다(상한 1)', () => {
@@ -416,6 +403,17 @@ describe('HomePageView — 상단 배너의 모집 중 대회', () => {
     ]);
   });
 
+  it('로그인 전에는 홍보 대회 뒤에 사진 있는 안내 배너가 한 장 더 붙고, 로그인하면 안 붙는다', () => {
+    useV1AllTournamentsMock.mockReturnValue({ data: [promo('cup', 0)], isPending: false, isError: false, isLoading: false, refetch: vi.fn() });
+    const { rerender } = render(<HomePageView model={buildModel({ signedOut: true })} />);
+
+    expect(slides().map((link) => link.getAttribute('href'))).toEqual(['/tournaments/cup', '/teams/new']);
+    expect(slides()[1].querySelector('.tm-home-promo-image')?.getAttribute('style')).toContain('home-team-huddle.webp');
+
+    rerender(<HomePageView model={buildModel()} />);
+    expect(slides().map((link) => link.getAttribute('href'))).toEqual(['/tournaments/cup']);
+  });
+
   it('홍보 이미지가 없으면 대회 커버를, 원본이 아니라 최적화 주소로 배경에 쓴다', () => {
     show([{ ...promo('cover', 0), coverImageUrl: '/uploads/2026/11/cover.png' }]);
 
@@ -436,58 +434,6 @@ describe('HomePageView — 광고 배너 자리', () => {
     expect(follows(banner, screen.getByRole('region', { name: '진행 중인 대회' }))).toBe(true);
   });
 
-});
-
-describe('HomePageView — 남은 후기는 다음 경기와 같은 주 버튼을 쓰지 않는다', () => {
-  const nextGame = {
-    gameId: 'game-1',
-    teamMatchId: 'tm-1',
-    competitionKind: 'LEAGUE' as const,
-    competitionId: 'league-1',
-    title: '마포 주말 리그 1주차',
-    opponentName: '합정 유나이티드',
-    scheduledAt: '2099-01-01T10:00:00.000Z',
-    placeName: null,
-    teamId: 'team-a',
-    teamName: '마포 FC',
-    viewerCanManage: true,
-    viewerParticipating: true,
-    participantCount: 10,
-  };
-  const model = buildModel({
-    teamActivity: { hasTeam: true, nextGame, pendingInvitations: null, pendingJoinRequests: null },
-    bannerDecision: { showPhoneVerify: false, nudge: 'pendingReviews', deferred: [] },
-  });
-  const primaryLabels = (root: Element) => [...root.querySelectorAll('.tm-btn-primary')].map((el) => el.textContent);
-
-  beforeEach(() => reviewMocks.hasSession.mockReturnValue(true));
-  afterEach(() => {
-    reviewMocks.hasSession.mockReturnValue(false);
-    reviewMocks.tournamentPending.mockReturnValue({ data: [] });
-    reviewMocks.eventPending.mockReturnValue({ data: { items: [] } });
-  });
-
-  it('남은 후기가 함께 떠도 주 버튼은 다음 경기의 것 하나이고, 후기 링크는 그대로 간다', () => {
-    reviewMocks.tournamentPending.mockReturnValue({ data: [{ tournamentId: 'tour-1', tournamentTitle: '여름 컵' }] });
-    const { container } = render(<HomePageView model={model} />);
-    const slot = container.querySelector<HTMLElement>('.tm-home-banner-slot');
-    if (!slot) throw new Error('배너 자리를 찾지 못했어요.');
-
-    expect(within(slot).getByRole('link', { name: '대회 후기 쓰기' })).toHaveAttribute('href', '/tournaments/tour-1/awards');
-    expect(primaryLabels(slot)).toEqual(['이번 경기 출전 관리']);
-  });
-
-  it('후기가 두 종류라 버튼이 둘이어도 주 버튼을 더하지 않는다', () => {
-    reviewMocks.tournamentPending.mockReturnValue({ data: [{ tournamentId: 'tour-2', tournamentTitle: '가을 리그' }] });
-    reviewMocks.eventPending.mockReturnValue({ data: { items: [{ remainingCount: 3 }] } });
-    const { container } = render(<HomePageView model={model} />);
-    const slot = container.querySelector<HTMLElement>('.tm-home-banner-slot');
-    if (!slot) throw new Error('배너 자리를 찾지 못했어요.');
-
-    expect(within(slot).getByRole('link', { name: '경기 후기 쓰기' })).toHaveAttribute('href', '/my/reviews');
-    expect(within(slot).getByRole('link', { name: '대회 후기 쓰기' })).toBeInTheDocument();
-    expect(primaryLabels(slot)).toEqual(['이번 경기 출전 관리']);
-  });
 });
 
 describe('HomePageView — 제목·이름이 이미 말하는 보조 문구를 되풀이하지 않는다', () => {

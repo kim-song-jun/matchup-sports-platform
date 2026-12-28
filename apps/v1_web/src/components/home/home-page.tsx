@@ -1,26 +1,21 @@
 import Link from 'next/link';
 import { Eye, ShieldAlert, X } from 'lucide-react';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
-import { PendingReviewsCard } from '@/components/tournaments/pending-review-card';
 import { LineupTodoCard } from '@/components/lineup/lineup-todo-card';
 import { HomeStarterCard } from './home-starter-card';
-import { NextGameCard } from './next-game-card';
 import { HomeBanner, HomeCompetitions } from './home-hero';
 import { HomeMatchFeed } from './home-match-feed';
 import { MatchTypeSegment } from '@/components/v1-ui/match-type-segment';
 import { TeamRequestBanner } from './team-request-banner';
-import { NextGameCardSkeleton, PendingReviewsSkeletonSlot } from './home-top-card-skeletons';
 import { ChatIcon, ChevronRightIcon } from '@/components/v1-ui/icons';
 import { AlertBanner, Card } from '@/components/v1-ui/primitives';
 import { userRecordResultLabel } from '@/components/public-game-records/result-label';
 import { resultChipStyle } from '@/components/public-game-records/result-emphasis';
 import type { HomeViewModel } from './home.types';
 import { gaClick } from '@/lib/click-analytics';
-import { useHomeBlockHeight } from './use-home-block-height';
 
 export function HomePageView({ model }: { model: HomeViewModel }) {
   const dash = model.signedOut || model.network;
-  const topBlock = useHomeBlockHeight('top', model.topCards);
   const showStarter = !dash && model.teamActivity?.hasTeam === false;
   const invitationBanner =
     model.bannerDecision.nudge === 'teamInvitation' && model.teamActivity?.pendingInvitations ? (
@@ -42,19 +37,10 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
 
       <div className="tm-home-hero">
         <div className="tm-home-hero-mine">
-          <div className="tm-home-banner-slot" {...topBlock}>
-            {/* 다음 경기는 유도 배너 예산 밖이다 -- 배너가 아니라 오늘의 정보라 조건이 맞으면 항상 맨 위에
-                온다. 팀이 없는 새 가입자에게는 같은 자리가 "먼저 해 볼 일"이 된다. */}
-            {/* 데이터 전에는 지난 방문에 있던 카드 자리만 같은 높이로 잡는다 — 늦게 끼어들어 아래를 미는 것을 막는다(D6). */}
-            {model.teamActivity?.nextGame ? (
-              <NextGameCard game={model.teamActivity.nextGame} />
-            ) : model.authPending ? (
-              <div className="tm-home-when-member">
-                <NextGameCardSkeleton />
-              </div>
-            ) : null}
+          <div className="tm-home-banner-slot">
             {/* 팀이 없는데 초대가 와 있으면 새 팀을 만들기보다 초대에 답하는 게 먼저다(W3-V7). */}
             {showStarter ? invitationBanner : null}
+            {/* 다음 경기·남은 후기는 홈에 두지 않는다 — 마이 「할 일」·「내 일정」이 맡는다. */}
             {showStarter ? <HomeStarterCard /> : null}
             {/* Task 154 P2-1: 조건이 맞아도 이번 방문에 선택된 유도 배너 하나만 렌더한다.
                 차단성인 휴대폰 인증은 이 예산 밖이라 조건만 맞으면 항상 보인다 --
@@ -83,20 +69,10 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
             {model.bannerDecision.nudge === 'recordConsent' && model.recordConsentNudge ? (
               <RecordConsentNudgeBanner recordConsentNudge={model.recordConsentNudge} />
             ) : null}
-          {/* 남은 후기 유도 — 홈에는 대회 후기 전용 바텀시트 모달만 있어서 경기 후기는
-              마이 메뉴 서브텍스트 한 줄 말고 알릴 길이 없었다. 마이페이지와 같은 컴포넌트를
-              써서 두 화면의 숫자가 갈리지 않게 한다(남은 게 없으면 스스로 null). */}
-            {model.bannerDecision.nudge === 'pendingReviews' ? (
-              <PendingReviewsCard layout="row" />
-            ) : model.bannerDecision.nudge === 'undecided' ? (
-              <div className={model.authPending ? 'tm-home-when-member' : undefined}>
-                <PendingReviewsSkeletonSlot />
-              </div>
-            ) : null}
           </div>
           <LineupTodoCard enabled={!model.signedOut} />
         </div>
-        <HomeBanner />
+        <HomeBanner starterSlide={model.signedOut === true} />
         {model.notices[0] ? (
           <div className="tm-home-notice-line">
             <span className="tm-home-notice-label">공지</span>

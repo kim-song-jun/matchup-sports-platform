@@ -28,6 +28,7 @@
    * 값은 --blue700 의 라이트 값과 같고, --player-marker-blue 가 같은 이유로 이미
    * 고정해 둔 것과 동일한 패턴이다(:root.dark 오버라이드 없음). */
   --static-blue: #1b64da;
+  --static-navy: #14356e; /* 홈 대회 홍보 배너 바탕(시안) */
   /* 라이트·다크 공통 흰 글자(--static-white) 위 WCAG AA(≥5.1:1) 채움 색. :root.dark 오버라이드 금지 */
   --static-green: #037a4a;
   --static-red: #b42332;
@@ -15658,13 +15659,20 @@ a.tm-rank-sheet-name {
 .tm-home-hero { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 12px; }
 .tm-home-hero > * { min-width: 0; }
 .tm-home-hero-mine .tm-home-banner-slot { padding-top: 0; }
-.tm-home-hero-mine:not(:has(a, button, [data-home-slot])) { display: none; }
+.tm-home-hero-mine:not(:has(a, button)) { display: none; }
 .tm-home-hero-banner { padding: 0 20px; }
 .tm-home-promo, .tm-home-hero-banner .tm-home-ad-banner { display: flex; flex-direction: column; justify-content: center; gap: 4px; position: relative; overflow: hidden; height: 136px; width: 100%; margin: 0; border-radius: var(--radius-container); }
-.tm-home-promo { padding: 0 24px; background: var(--blue700); color: var(--static-white); }
-.tm-home-promo > span { position: relative; font-size: var(--font-size-label); }
-.tm-home-promo strong { position: relative; max-width: 80%; word-break: keep-all; font-size: var(--font-size-subhead); line-height: 1.25; }
-.tm-home-promo .tm-home-promo-image { position: absolute; inset: 0 0 0 40%; background-size: cover; background-position: center; mask-image: linear-gradient(90deg, transparent, #000 40%); }
+.tm-home-promo { --promo-bg: var(--static-navy); padding: 0 24px; background: var(--promo-bg); color: var(--static-white); }
+.tm-home-promo-starter { --promo-bg: var(--static-blue); }
+.tm-home-promo > span:not(.tm-home-promo-image) { position: relative; z-index: 1; font-size: var(--font-size-label); }
+.tm-home-promo strong { position: relative; z-index: 1; max-width: 80%; word-break: keep-all; font-size: var(--font-size-subhead); line-height: 1.25; }
+.tm-home-promo .tm-home-promo-image { position: absolute; inset: 0 0 0 40%; background-size: cover; background-position: 50% 30%; }
+/* 시안: 사진 위를 배너 바탕색이 비스듬히 덮는다. */
+.tm-home-promo:has(.tm-home-promo-image)::after { content: ''; position: absolute; inset: 0; width: 54%; background: var(--promo-bg); clip-path: polygon(0 0, 100% 0, 82% 100%, 0 100%); }
+/* 흰 글자가 사진 위로 넘어가지 않게 바탕 안에 가두고, 긴 대회명·장소는 줄여 보인다. */
+.tm-home-promo:not(.tm-home-promo-starter):has(.tm-home-promo-image) > :is(strong, span:not(.tm-home-promo-image)) { max-width: 46%; overflow: hidden; overflow-wrap: anywhere; }
+.tm-home-promo:not(.tm-home-promo-starter):has(.tm-home-promo-image) > span:not(.tm-home-promo-image) { white-space: nowrap; text-overflow: ellipsis; }
+.tm-home-promo strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .tm-home-hero-banner .tm-home-ad-banner { background: var(--blue700); aspect-ratio: auto; }
 .tm-home-hero-banner .tm-home-ad-banner-image { object-fit: contain; }
 .tm-home-ad-carousel { position: relative; }
@@ -15672,6 +15680,12 @@ a.tm-rank-sheet-name {
 .tm-home-ad-slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
 .tm-home-ad-controls { position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center; border-radius: var(--radius-pill); background: rgb(0 0 0 / 0.55); color: var(--static-white); }
 .tm-home-ad-controls .tm-btn { min-width: 44px; min-height: 44px; color: var(--static-white); }
+.tm-home-ad-controls .tm-text-caption { color: var(--static-white); }
+/* 시안: 좁은 화면은 장수와 멈춤만 둔다(넘기기는 밀기). 자동 넘김이 꺼지는 「동작 줄이기」에서는 화살표를 남긴다. */
+@media (max-width: 1023px) and (prefers-reduced-motion: no-preference) {
+  .tm-home-hero-banner .tm-home-ad-controls button:not([aria-pressed]) { display: none; }
+  .tm-home-hero-banner .tm-home-ad-controls .tm-text-caption { padding-left: 12px; }
+}
 .tm-home-notice-line { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 20px; padding: 0 12px; border-radius: var(--radius-control); background: var(--surface-soft); }
 .tm-home-notice-label { font-size: var(--font-size-label); font-weight: 700; color: var(--blue700); }
 .tm-home-notice-title { flex: 1; min-width: 0; min-height: 44px; line-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -15761,7 +15775,9 @@ a.tm-rank-sheet-name {
   /* 시안 비율: 세 줄(56px×3)까지 보이고 나머지는 칸 안에서 스크롤한다. */
   .tm-home-comps-list { flex-direction: column; gap: 0; max-height: 168px; overflow-y: auto; }
   .tm-home-comp { border: 0; padding-inline: 0; }
-  /* 위에 내 카드(다음 경기·남은 후기 등)가 있으면 두 줄만 보여 오른쪽 열이 배너 높이를 넘지 않게 한다. */
+  /* 내 카드가 없으면 그 줄의 간격(12px)까지 없애 대회 칸 윗선을 배너에 맞춘다. */
+  .tm-home-hero:not(:has(.tm-home-hero-mine a, .tm-home-hero-mine button)) { grid-template-areas: 'banner comps' 'notice notice'; grid-template-rows: auto auto; }
+  /* 위에 내 카드(초대·인증 안내 등)가 있으면 두 줄만 보여 오른쪽 열이 배너 높이를 넘지 않게 한다. */
   .tm-home-hero:has(.tm-home-hero-mine a, .tm-home-hero-mine button) .tm-home-comps-list { max-height: 112px; }
   .tm-home-notice-line { grid-area: notice; margin: 0; }
   .tm-home-promo, .tm-home-hero-banner .tm-home-ad-banner { height: 276px; }

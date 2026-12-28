@@ -87,7 +87,7 @@ describe('PendingReviewsCard — 남은 후기 통합 배너', () => {
     expect(screen.queryByRole('link', { name: /경기 후기/ })).not.toBeInTheDocument();
   });
 
-  // 마이페이지·시상 화면의 파란 카드는 첫 CTA 만 주 버튼이다. 홈의 한 줄 모양은 주 버튼을 쓰지 않는다.
+  // 마이페이지·시상 화면의 카드는 첫 CTA 만 주 버튼이다.
   it('파란 카드는 첫 CTA 만 주 버튼이고 둘째는 테두리 버튼이다', () => {
     setup({ tournaments: [{ tournamentId: 'tour-3', tournamentTitle: '겨울 컵' }], eventItems: [{ remainingCount: 2 }] });
 
@@ -97,26 +97,11 @@ describe('PendingReviewsCard — 남은 후기 통합 배너', () => {
     expect(screen.getByRole('link', { name: '대회 후기 쓰기' })).toHaveClass('tm-btn-outline');
   });
 
-  it('홈 한 줄 모양은 CTA 가 하나든 둘이든 회색 버튼만 쓴다', () => {
-    setup({ tournaments: [{ tournamentId: 'tour-3', tournamentTitle: '겨울 컵' }] });
-    const { unmount } = render(<PendingReviewsCard layout="row" />);
-    expect(screen.getByRole('link', { name: '대회 후기 쓰기' })).toHaveClass('tm-btn-neutral');
-    unmount();
-
-    setup({ tournaments: [{ tournamentId: 'tour-3', tournamentTitle: '겨울 컵' }], eventItems: [{ remainingCount: 2 }] });
-    render(<PendingReviewsCard layout="row" />);
-    for (const link of screen.getAllByRole('link')) {
-      expect(link).toHaveClass('tm-btn-neutral');
-      expect(link).not.toHaveClass('tm-btn-primary');
-    }
-    expect(screen.getAllByRole('link')).toHaveLength(2);
-  });
-
   // 제목이 「남은 후기 N건」, 버튼이 「후기 쓰기」라 보조 줄과 버튼 속 건수는 같은 말을 되풀이한다.
-  it.each(['banner', 'row'] as const)('%s: 경기 후기만 남으면 보조 줄 없이 제목에만 건수가 있고 버튼은 건수 없이 「후기 쓰기」다', (layout) => {
+  it('경기 후기만 남으면 보조 줄 없이 제목에만 건수가 있고 버튼은 건수 없이 「후기 쓰기」다', () => {
     setup({ eventItems: [{ remainingCount: 289 }] });
 
-    const { container } = render(<PendingReviewsCard layout={layout} />);
+    const { container } = render(<PendingReviewsCard />);
 
     expect(screen.getByText('289')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '후기 쓰기' })).toHaveAttribute('href', '/my/reviews');

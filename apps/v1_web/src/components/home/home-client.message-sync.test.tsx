@@ -42,9 +42,6 @@ const badge = () => /tm-floating-count[^>]*>(\d+)</.exec(renderToStaticMarkup(sh
 // Unrelated banners do not own the home or chat HTTP/query contract under test.
 vi.mock('./use-record-consent-nudge', () => ({ useRecordConsentNudge: () => ({ nudge: undefined, pending: false }) }));
 vi.mock('@/components/lineup/lineup-todo-card', () => ({ LineupTodoCard: () => null }));
-vi.mock('@/components/tournaments/pending-review-card', () => ({
-  PendingReviewsCard: () => null, usePendingReviewsSummary: () => ({ total: 0 }),
-}));
 
 const timestamp = '2026-10-08T10:00:00.000Z';
 const pageInfo = { nextCursor: null, hasNext: false };

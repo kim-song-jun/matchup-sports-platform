@@ -11,8 +11,18 @@ import { isRecruitingNow } from './home-recruiting';
 
 const BANNER_PX = 640;
 
-/** 배너 한 줄: 홈 홍보를 켠 모집 중 대회 → 어드민 광고. 둘 다 없으면 안내 배너. */
-export function HomeBanner() {
+/** 안내 배너 — 로그인 전에는 홍보 대회 뒤에 늘 한 장 있고, 로그인하면 보여 줄 게 없을 때만 뜬다. */
+const starter = (
+  <Link key="starter" className="tm-home-promo tm-home-promo-starter" href="/teams/new">
+    <span className="tm-home-promo-image" aria-hidden="true" style={{ backgroundImage: optimizedCssUrl('/illustrations/home-team-huddle.webp', BANNER_PX) }} />
+    <span>팀밋이 처음이라면</span>
+    <strong>팀을 만들고<br />경기를 시작해요</strong>
+    <span>시작하기</span>
+  </Link>
+);
+
+/** 배너 한 줄: 홈 홍보를 켠 모집 중 대회 → (로그인 전) 안내 배너 → 어드민 광고. */
+export function HomeBanner({ starterSlide = false }: { starterSlide?: boolean }) {
   const tournaments = useV1AllTournaments({ status: 'open', promo: 'home' });
   const now = Date.now();
   const promos = getSortedTournamentPromos(tournaments.data ?? [], 'home').filter((item) => isRecruitingNow(item, now));
@@ -36,14 +46,8 @@ export function HomeBanner() {
   return (
     <div className="tm-home-hero-banner">
       <HomeAdBanner
-        leading={slides}
-        fallback={tournaments.isPending ? <div className="tm-home-promo tm-skeleton" aria-hidden="true" /> :
-          <Link className="tm-home-promo" href="/teams/new">
-            <span>팀밋이 처음이라면</span>
-            <strong>팀을 만들고 경기를 시작해요</strong>
-            <span>시작하기</span>
-          </Link>
-        }
+        leading={starterSlide && !tournaments.isPending ? [...slides, starter] : slides}
+        fallback={tournaments.isPending ? <div className="tm-home-promo tm-skeleton" aria-hidden="true" /> : starter}
       />
     </div>
   );

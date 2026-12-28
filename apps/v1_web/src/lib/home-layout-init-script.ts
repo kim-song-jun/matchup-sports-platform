@@ -1,11 +1,4 @@
-import {
-  DEFAULT_HOME_TOP_CARDS,
-  HOME_HEIGHT_VARIABLE,
-  HOME_LAYOUT_MEMORY_KEY,
-  HOME_NEXT_ATTRIBUTE,
-  HOME_REVIEWS_ATTRIBUTE,
-  SESSION_ATTRIBUTE,
-} from './home-layout-hint';
+import { SESSION_ATTRIBUTE } from './home-layout-hint';
 import { V1_SESSION_HINT_KEY, V1_USER_EMAIL_KEY, V1_USER_ID_KEY } from './session-storage';
 
 // Same rule as hasStoredV1Session(): production reads only the hint, development only the dev-header identity.
@@ -14,7 +7,7 @@ const SESSION_CHECK = process.env.NODE_ENV === 'production'
   : `!!s.getItem('${V1_USER_ID_KEY}')||!!s.getItem('${V1_USER_EMAIL_KEY}')`;
 
 /**
- * 첫 페인트 전에 `<html>` 에 로그인 힌트와 홈 자리 기억(카드 유무와 블록 높이)을 속성으로 붙인다(`lib/home-layout-hint.ts`).
- * 상수 문자열만 담는다(외부 입력 없음). 저장소를 못 읽으면 손님, 모양 기억이 깨졌으면 기본 모양 — 로그인 판정은 기억과 따로 한다.
+ * 첫 페인트 전에 `<html>` 에 로그인 힌트를 속성으로 붙인다(`lib/home-layout-hint.ts`).
+ * 상수 문자열만 담는다(외부 입력 없음). 저장소를 못 읽으면 손님이다.
  */
-export const HOME_LAYOUT_INIT_SCRIPT = `(function(){var e=document.documentElement;var s,m=false;try{s=window.localStorage;m=${SESSION_CHECK};}catch(x){}e.setAttribute('${SESSION_ATTRIBUTE}',m?'member':'guest');var n=${DEFAULT_HOME_TOP_CARDS.nextGame},r='${DEFAULT_HOME_TOP_CARDS.pendingReviews}';try{var j=JSON.parse(s.getItem('${HOME_LAYOUT_MEMORY_KEY}')||'null');if(j&&typeof j.nextGame==='boolean'&&(j.pendingReviews===null||j.pendingReviews==='single'||j.pendingReviews==='double')){n=j.nextGame;r=j.pendingReviews;var h=j.heights;if(m&&h&&h.width===window.innerWidth&&typeof h.top==='number')e.style.setProperty('${HOME_HEIGHT_VARIABLE}top',h.top+'px');}}catch(x){}e.setAttribute('${HOME_NEXT_ATTRIBUTE}',n?'1':'0');e.setAttribute('${HOME_REVIEWS_ATTRIBUTE}',r||'none');})();`;
+export const HOME_LAYOUT_INIT_SCRIPT = `(function(){var m=false;try{var s=window.localStorage;m=${SESSION_CHECK};}catch(x){}document.documentElement.setAttribute('${SESSION_ATTRIBUTE}',m?'member':'guest');})();`;

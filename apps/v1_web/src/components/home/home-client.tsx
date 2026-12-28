@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/components/v1-ui/toast';
 import { useV1ChatRooms, useV1Home } from '@/hooks/use-v1-api';
@@ -15,13 +15,11 @@ import { HomePageView } from './home-page';
 import { toHomeModel, withoutHomeContent } from './home-client-model';
 import type { HomeViewModel } from './home.types';
 import { getHomeViewModel } from './home.view-model';
-import { useHomeHoldExpired } from './use-home-block-height';
 import { useRecordConsentNudge } from './use-record-consent-nudge';
-import { refreshHomeBlockHeights, SESSION_ATTRIBUTE, writeHomeTopCardsMemory, type HomeTopCardsMemory } from '@/lib/home-layout-hint';
+import { SESSION_ATTRIBUTE } from '@/lib/home-layout-hint';
 import { hasStoredV1Session } from '@/lib/session-storage';
 import { writeTeamsMyTeamsMemory } from '@/lib/teams-my-teams-hint';
 import { decideHomeBanners } from '@/lib/home-banner-policy';
-import { usePendingReviewsSummary } from '@/components/tournaments/pending-review-card';
 
 export function HomePageClient() {
   const router = useRouter();
@@ -42,12 +40,8 @@ export function HomePageClient() {
     // 첫 페인트 스크립트는 문서를 처음 열 때만 돈다 — 다른 탭에서 로그인·로그아웃한 뒤 이 탭에서 홈으로 넘어오면 속성이 낡아 있다.
     document.documentElement.setAttribute(SESSION_ATTRIBUTE, hint ? 'member' : 'guest');
   }, []);
-  useLayoutEffect(() => {
-    if (hasStoredV1Session()) refreshHomeBlockHeights();
-  }, []);
   // 로그인만 알면 되는 요청은 홈 응답을 기다리지 않고 세션 힌트로 바로 출발한다. 응답이 오면 응답이 이긴다.
   const signedIn = query.data ? isAuthenticated : sessionHint === true;
-  const authPending = !query.data;
   const authMe = useV1AuthMe({ enabled: signedIn });
   const memberAccess = useMemberAccessStatus({ enabled: useMemberAccessExpected() });
   const [memberAccessHint, setMemberAccessHint] = useState(false);
@@ -85,32 +79,14 @@ export function HomePageClient() {
   // 추천이 전부 접힘 아래로 밀린다. 어느 것을 이번 방문에 보여줄지 여기서 한 번에
   // 정한다 -- 판정 자체는 순수 함수(lib/home-banner-policy.ts)라 테스트로 고정돼 있다.
   //
-  // 후기 카드는 자기 데이터를 직접 가져와 0건이면 스스로 사라진다. 그 사실을 모르고
-  // 자리를 내주면 그 방문엔 유도 배너가 하나도 안 보이므로, 같은 훅으로 총계를 먼저
-  // 확인한다(React Query 가 dedupe 하므로 요청은 늘지 않는다).
-  const pendingReviews = usePendingReviewsSummary();
-  const pendingReviewsKnown = !pendingReviews.loading;
-  const recordConsentKnown = !authMe.isPending && !recordConsent.pending;
-  // 홈 응답 뒤에도 맨 위 카드를 정하는 답이 남아 있으면 자리표시를 두고 기다린다. 상한을 넘기면 온 답만으로 그린다.
-  const topCardsUnknown = isAuthenticated && !(pendingReviewsKnown && recordConsentKnown);
-  const holdExpired = useHomeHoldExpired(topCardsUnknown);
-  const holdTopCards = topCardsUnknown && !holdExpired;
   const teamActivity = query.data?.teamActivity ?? null;
   const bannerDecision = decideHomeBanners({
     phoneVerify: phoneVerifyNudge !== undefined || activityProfileNudge !== undefined,
-    teamInvitation: authPending ? 'unknown' : Boolean(teamActivity?.pendingInvitations),
-    joinRequests: authPending ? 'unknown' : Boolean(teamActivity?.pendingJoinRequests),
-    recordConsent: holdTopCards && !recordConsentKnown ? 'unknown' : recordConsent.nudge !== undefined,
-    pendingReviews: holdTopCards && !pendingReviewsKnown ? 'unknown' : pendingReviews.total > 0,
+    teamInvitation: Boolean(teamActivity?.pendingInvitations),
+    joinRequests: Boolean(teamActivity?.pendingJoinRequests),
+    recordConsent: recordConsent.nudge !== undefined,
   });
 
-  const canRememberLayout = isAuthenticated && !topCardsUnknown;
-  const topCards: HomeViewModel['topCards'] = authPending || holdTopCards ? 'pending' : canRememberLayout ? 'settled' : undefined;
-  const shownNextGame = Boolean(teamActivity?.nextGame);
-  const shownNudgeShape = nudgeSkeletonShape(bannerDecision.nudge, pendingReviews.eventRemaining > 0 && pendingReviews.tournamentItems.length > 0);
-  useEffect(() => {
-    if (canRememberLayout) writeHomeTopCardsMemory({ nextGame: shownNextGame, pendingReviews: shownNudgeShape });
-  }, [canRememberLayout, shownNextGame, shownNudgeShape]);
   // 팀 목록의 「내 팀」 줄 자리도 여기서 기억한다 — 대개 홈을 먼저 열어서, 이 기기의 첫 팀 목록도 자리를 잡고 뜬다.
   // `teamActivity` 가 null 이면 팀이 없는 게 아니라 서버가 계산하지 못한 것이라 기억을 바꾸지 않는다.
   const hasTeam = isAuthenticated ? teamActivity?.hasTeam : undefined;
@@ -144,20 +120,13 @@ export function HomePageClient() {
                 ...toHomeModel(query.data, fallback, chatUnreadCount),
                 recordConsentNudge: recordConsent.nudge,
                 bannerDecision,
-                topCards,
                 phoneVerifyNudge,
                 activityProfileNudge,
               }
-            : { ...nonDataFallback, authPending, bannerDecision, topCards, chatUnreadCount, phoneVerifyNudge, activityProfileNudge }
+            : { ...nonDataFallback, bannerDecision, chatUnreadCount, phoneVerifyNudge, activityProfileNudge }
         }
       />
       {toast}
     </>
   );
-}
-
-/** 지금 뜬 유도 배너와 같은 높이의 뼈대. 기록 공개 카드는 더 길지만 윗부분이 `double` 과 같고, 모자란 높이는 재어 둔 값이 채운다. */
-function nudgeSkeletonShape(nudge: HomeViewModel['bannerDecision']['nudge'], bothReviewKinds: boolean): HomeTopCardsMemory['pendingReviews'] {
-  if (nudge === null || nudge === 'undecided') return null;
-  return nudge === 'recordConsent' || (nudge === 'pendingReviews' && bothReviewKinds) ? 'double' : 'single';
 }

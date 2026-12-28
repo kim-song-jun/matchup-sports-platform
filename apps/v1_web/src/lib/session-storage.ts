@@ -1,4 +1,4 @@
-import { clearHomeTopCardsMemory, SESSION_ATTRIBUTE } from './home-layout-hint';
+import { SESSION_ATTRIBUTE } from './home-layout-hint';
 import { clearListRegionMemory, readListRegionMemory } from './list-region-memory';
 import { writeTeamsMyTeamsMemory } from './teams-my-teams-hint';
 
@@ -56,7 +56,7 @@ export function saveStoredV1Session(session: { userId: string; userEmail?: strin
   // Another account's remembered province must not order this one's lists while /auth/me is pending.
   const regionMemory = readListRegionMemory();
   if (regionMemory && regionMemory.userId !== session.userId) clearListRegionMemory();
-  // The home page's pre-hydration markup is chosen by this attribute (HOME_LAYOUT_INIT_SCRIPT sets it on load).
+  // List pages hold their pre-hydration layout by this attribute (HOME_LAYOUT_INIT_SCRIPT sets it on load).
   document.documentElement.setAttribute(SESSION_ATTRIBUTE, 'member');
   if (process.env.NODE_ENV === 'production') {
     try {
@@ -88,7 +88,6 @@ export function clearStoredV1Session() {
   window.localStorage.removeItem(V1_USER_ID_KEY);
   window.localStorage.removeItem(V1_USER_EMAIL_KEY);
   document.documentElement.setAttribute(SESSION_ATTRIBUTE, 'guest');
-  clearHomeTopCardsMemory();
   writeTeamsMyTeamsMemory(false);
   clearListRegionMemory();
   notifySessionChange();

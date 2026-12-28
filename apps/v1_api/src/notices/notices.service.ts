@@ -32,7 +32,7 @@ export class NoticesService {
         category: query.category ?? { not: '고정' },
       },
       orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
-      take: 20,
+      // ponytail: 「전체」는 전부 보여 준다(운영자가 쓰는 글이라 적다). 수백 건이 되면 커서 페이지를 붙인다.
       select: {
         id: true,
         audience: true,

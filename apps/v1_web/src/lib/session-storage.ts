@@ -12,6 +12,16 @@ function notifySessionChange() {
   window.dispatchEvent(new Event(V1_SESSION_CHANGE_EVENT));
 }
 
+/** 로그인·로그아웃(이 탭과 다른 탭)을 따라가야 하는 화면용 — `useSyncExternalStore` 의 구독 함수. */
+export function subscribeToV1Session(onChange: () => void) {
+  window.addEventListener(V1_SESSION_CHANGE_EVENT, onChange);
+  window.addEventListener('storage', onChange);
+  return () => {
+    window.removeEventListener(V1_SESSION_CHANGE_EVENT, onChange);
+    window.removeEventListener('storage', onChange);
+  };
+}
+
 export type StoredV1Session = {
   userId: string | null;
   userEmail: string | null;

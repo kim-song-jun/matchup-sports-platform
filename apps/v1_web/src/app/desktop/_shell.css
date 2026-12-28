@@ -435,6 +435,11 @@
     color: var(--blue500);
   }
 
+  /* 사진이 파란 바탕을 덮으므로 「마이」에 있다는 표시는 테두리로 한다. */
+  .tm-desktop-nav-avatar.is-active:has(img) {
+    box-shadow: 0 0 0 2px var(--blue500);
+  }
+
   .tm-desktop-nav-avatar:focus-visible {
     outline: 2px solid var(--blue500);
     outline-offset: 2px;

@@ -170,6 +170,8 @@ export class HomeService {
       where: {
         status: 'published',
         audience: 'public',
+        // 목록·상세와 같은 조건 — 「고정」은 거기서 빠지므로 홈에 보이면 눌러도 열리지 않는다.
+        category: { not: '고정' },
       },
       orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
       take: 3,

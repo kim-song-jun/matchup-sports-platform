@@ -1,4 +1,5 @@
 import { act, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
+import { toKstDateString } from '@/lib/kst-calendar';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -557,7 +558,7 @@ describe('MatchListPageClient — 커서 페이지네이션 누적', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '더 보기' }));
 
-    expect(useV1MatchesMock).toHaveBeenCalledWith({ cursor: 'cursor-page-2' }, expect.anything());
+    expect(useV1MatchesMock).toHaveBeenCalledWith({ date: toKstDateString(new Date()), cursor: 'cursor-page-2' }, expect.anything());
     expect(screen.getByTestId('match-count')).toHaveTextContent('2');
   });
 

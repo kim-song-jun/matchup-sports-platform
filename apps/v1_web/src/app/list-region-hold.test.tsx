@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MatchListPageClient } from '@/components/matches/matches-client';
 import { TeamMatchListPageClient } from '@/components/team-matches/team-matches-client';
 import { TeamListPageClient } from '@/components/teams/teams-client';
+import { toKstDateString } from '@/lib/kst-calendar';
 import { competitionDiscoverySeedPath, readCompetitionDiscovery } from '@/lib/competition-discovery';
 import { LIST_REGION_ATTRIBUTE, writeListRegionMemory } from '@/lib/list-region-memory';
 import { TEAM_LIST_SEED_PATH } from '@/lib/public-list-seed';
@@ -85,7 +86,11 @@ const holdState = () => container.querySelector('.tm-list-hold')?.getAttribute('
 const content = () => container.querySelector('.tm-list-hold-content')?.textContent ?? '';
 const tick = (ms = 50) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const settle = async () => { for (let i = 0; i < 6; i += 1) await tick(); };
-const listRequests = () => requested.filter((path) => path.includes('preferRegionId=') && !path.startsWith('/teams/recruiting'));
+/** 내 지역 기준의 요청인가 — 팀·대회는 `preferRegionId`(순서), 매치·팀 매치는 `regionId`(거르기). `r-gg` 를 직접 고른 목록은 아니다. */
+const byMyRegion = (path: string) => path.includes('preferRegionId=') || path.includes('regionId=r-seoul');
+const listRequests = () => requested.filter((path) => byMyRegion(path) && !/[?&]limit=1(&|$)/.test(path) && !path.startsWith('/teams/recruiting'));
+/** 매치·팀 매치에는 안내 줄이 없다. */
+const hasNotice = (path: string) => path === '/teams' || path === '/tournaments';
 
 function watch() {
   observer = new MutationObserver(() => {
@@ -162,7 +167,7 @@ beforeEach(() => {
     if (path === '/master/regions') return reply({ regions });
     if (path === '/master/sports') return reply({ sports: [sport] });
     if (path.startsWith('/me/') || path.includes('promo=') || path.startsWith('/teams/recruiting')) return reply({ items: [], pageInfo: { hasNext: false } });
-    if (path.includes('preferRegionId=')) return (await regionList.promise).clone();
+    if (byMyRegion(path)) return (await regionList.promise).clone();
     if (path.includes('cursor=')) return reply(pageOf(NEXT));
     return defaultList();
   }));
@@ -218,6 +223,7 @@ describe.each(LISTS)('%s', (_path, ui) => {
     expect(seen).toEqual([DEFAULT]);
     // 높이는 남기되 지역이 먼저라고 말하지 않는다.
     const notice = container.querySelector<HTMLElement>('p.tm-list-region-notice:not(.tm-list-region-reserve)');
+    if (!hasNotice(_path)) return expect(notice).toBeNull();
     expect(notice?.style.visibility).toBe('hidden');
     expect(notice?.getAttribute('aria-hidden')).toBe('true');
   });
@@ -338,8 +344,7 @@ describe('한 번 보여 준 뒤와 다음 화면', () => {
 
     expect(content()).toContain(REGION);
     expect(listRequests()).toHaveLength(1);
-    expect(notice()?.textContent).toContain('서울');
-    expect(notice()?.style.visibility).not.toBe('hidden');
+    expect(notice()).toBeNull();
   });
 
   it('필터를 바꾼 뒤 데이터가 늦어도 이전 카드를 그대로 두고 다시 가리지 않는다', async () => {
@@ -379,7 +384,7 @@ describe('한 번 보여 준 뒤와 다음 화면', () => {
     expect(content()).toContain(DEFAULT);
 
     await navigate('sportId=sport-futsal', MATCHES);
-    expect(listRequests().some((path) => path.includes('preferRegionId=r-seoul'))).toBe(true);
+    expect(listRequests().some((path) => path.includes('regionId=r-seoul'))).toBe(true);
     expect(content()).toContain(REGION);
   });
 
@@ -567,7 +572,7 @@ describe('한 번 보여 준 뒤와 다음 화면', () => {
     await settle();
     expect(holdState()).toBe('off');
     expect(content()).toContain(DEFAULT);
-    client.setQueryData(v1Keys.matches({ sportId: 'sport-futsal', preferRegionId: 'r-seoul' }), pageOf(REGION));
+    client.setQueryData(v1Keys.matches({ sportId: 'sport-futsal', date: toKstDateString(new Date()), regionId: 'r-seoul' }), pageOf(REGION));
     const states: Array<string | null | undefined> = [];
     const record = new MutationObserver(() => states.push(holdState()));
     record.observe(container, { subtree: true, childList: true, attributes: true });

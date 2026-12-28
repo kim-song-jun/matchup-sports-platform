@@ -7,7 +7,7 @@ import { useV1AllTournaments, useV1LeagueMatches, useV1Tournaments } from '@/hoo
 import { optimizedCssUrl } from '@/lib/assets';
 import { competitionDetailHref } from '@/lib/fixture-detail-route';
 import { getSortedTournamentPromos, resolveTournamentImage } from '@/lib/tournament-promo';
-import { isRecruitingNow } from './tournament-hero-card';
+import { isRecruitingNow } from './home-recruiting';
 
 const BANNER_PX = 640;
 

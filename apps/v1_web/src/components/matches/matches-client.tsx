@@ -66,15 +66,24 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
   const selectedView = toMatchView(searchParams.get('view'));
   const selectedGenderRule = toGenderRuleFilter(searchParams.get('genderRule'));
   const selectedLevels = toLevelCodes(searchParams.get('levelCodes') ?? searchParams.get('levels'));
-  const selectedRegionId = searchParams.get('regionId') ?? undefined;
-  const { date: selectedDate, fromHour, fixedOnly } = readListBrowse(searchParams);
+  // `regionId=all` 은 「전체 지역」을 직접 고른 상태, 파라미터가 없으면 내 활동 지역이다.
+  const regionParam = searchParams.get('regionId');
+  const selectedRegionId = regionParam && regionParam !== 'all' ? regionParam : undefined;
   const [today] = useState(() => toKstDateString(new Date()));
   // 활동 지역 우선 — 각 상태 묶음 안에서 내 지역 매치가 먼저다(걸러 내지 않고 묶음 순서·정렬은 그대로). 지역을 직접 고른 목록에는 걸지 않는다.
-  const regionPreference = useListRegionPreference({ listId: 'matches', applicable: !selectedRegionId, noun: '매치', viewKey: listViewKey(searchParams) });
+  const regionPreference = useListRegionPreference({ listId: 'matches', applicable: !regionParam && !searchParams.get('q'), noun: '매치', viewKey: listViewKey(searchParams) });
   const preferRegionId = regionPreference.preferRegionId;
-  const prefer = useMemo(() => (preferRegionId ? { preferRegionId } : undefined), [preferRegionId]);
   // 요약 줄의 '모집 중 N'을 누르면 지금 신청할 수 있는 매치만 본다(서버 recruitingOnly).
   const recruitingOnly = searchParams.get('recruitingOnly') === '1';
+  // 검색·모집 중 링크는 날짜로 좁히지 않는다.
+  const narrowsToToday = !searchParams.get('q') && !recruitingOnly;
+  const { date: selectedDate, explicitDate, appliedDefault, fromHour, fixedOnly } = readListBrowse(searchParams, narrowsToToday ? today : null);
+  const prefer = useMemo(
+    () => (appliedDefault || preferRegionId
+      ? { ...(appliedDefault ? { date: appliedDefault } : {}), ...(preferRegionId ? { regionId: preferRegionId } : {}) }
+      : undefined),
+    [appliedDefault, preferRegionId],
+  );
   const filterOpen = searchParams.get('filter') === '1';
   const initialQuery = searchParams.get('q') ?? '';
   const [searchValue, setSearchValue] = useState(initialQuery);
@@ -92,13 +101,13 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
     if (selectedGenderRule) filters.genderRule = selectedGenderRule;
     if (selectedLevels.length) filters.levelCodes = selectedLevels.join(',');
     if (selectedRegionId) filters.regionId = selectedRegionId;
-    if (selectedDate) filters.date = selectedDate;
+    if (explicitDate) filters.date = explicitDate;
     if (fromHour !== null) filters.fromHour = fromHour;
     if (submittedQuery.trim()) filters.query = submittedQuery.trim();
     if (selectedSort) filters.sort = selectedSort;
     if (selectedView !== 'card') filters.view = selectedView;
     return Object.keys(filters).length ? filters : undefined;
-  }, [recruitingOnly, selectedGenderRule, selectedLevels, selectedRegionId, selectedSportId, selectedSort, selectedView, submittedQuery, selectedDate, fromHour]);
+  }, [recruitingOnly, selectedGenderRule, selectedLevels, selectedRegionId, selectedSportId, selectedSort, selectedView, submittedQuery, explicitDate, fromHour]);
   // 서버는 20건씩 커서 페이지네이션으로 자르는데(matches.service.ts list()) 예전엔 이 화면이
   // 단발 useQuery로 첫 페이지만 받아 21번째 매치부터는 볼 방법이 아예 없었다(감사 결함).
   // 대회 목록(tournaments/tournaments-list-client.tsx)과 같은 "더 보기" 누적 방식 — 다만 그 화면 수준의
@@ -118,9 +127,10 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
   // seed 는 무필터 첫 페이지라 allMatches 의 cursor 없는 키에만 맞는다(필터가 걸려도 이 키는 무필터다).
   // 내 지역 순서를 읽는 동안에도 seed 를 placeholder 로 보여 주다가 새 순서가 도착하면 바꿔 끼운다(빈 화면 없음).
   const allMatches = useV1Matches(allMatchesFilters, {
-    seed: !matchFilters && cursor ? undefined : seed?.page,
-    // Only the plain first page is the seed's own request (facets aside); a region order or a cursor is another one.
-    seedFetchedAt: allMatchesFilters === undefined ? seed?.fetchedAt : undefined,
+    // seed 는 오늘 날짜의 첫 페이지다. 사용자 필터가 걸리면 이 키는 날짜 없는 전체 목록이라 넣지 않는다.
+    seed: !matchFilters && appliedDefault && !cursor ? seed?.page : undefined,
+    // Only the plain first page is the seed's own request (facets aside); a region or a cursor is another one.
+    seedFetchedAt: !matchFilters && appliedDefault && !cursor && !preferRegionId ? seed?.fetchedAt : undefined,
     regionShown: regionPreference.hold.revealed,
     defaultOrder: regionPreference.hold.defaultOrder,
   });
@@ -130,12 +140,12 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
     const countable = { ...matchFilters };
     delete countable.sort;
     delete countable.view;
-    return { ...countable, includeFacets: true, limit: 1 };
-  }, [matchFilters]);
+    return { ...countable, ...prefer, includeFacets: true, limit: 1 };
+  }, [matchFilters, prefer]);
   const filteredMatches = useV1Matches(filteredMatchesFilters, { enabled: Boolean(matchFilters), defaultOrder: regionPreference.hold.defaultOrder });
   // 무필터 첫 화면은 서버 seed(includeFacets)가 같은 숫자를 이미 갖고 있다.
   // Only the counts are read here, and the seed carries the same unfiltered counts.
-  const facetPage = useV1Matches(facetFilters, { seed: matchFilters ? undefined : seed?.page, seedFetchedAt: matchFilters ? undefined : seed?.fetchedAt }).data;
+  const facetPage = useV1Matches(facetFilters, { seed: matchFilters || !appliedDefault || preferRegionId ? undefined : seed?.page, seedFetchedAt: matchFilters || !appliedDefault || preferRegionId ? undefined : seed?.fetchedAt }).data;
   const facets = facetPage?.facets;
   const totalCount = facetPage?.pageInfo?.totalCount;
   const recentSearches = useV1RecentSearches();
@@ -199,11 +209,12 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
   const replaceFilters = (patch: Record<string, string | null>) => router.replace(buildMatchHref(searchParams, { ...patch, filter: null }), { scroll: false });
   const browse = {
     date: selectedDate,
-    filter: { regionId: selectedRegionId ?? '', fromHour, fixedOnly, womenOnly: selectedGenderRule === '여' },
+    filter: { regionId: selectedRegionId ?? preferRegionId ?? '', fromHour, fixedOnly, womenOnly: selectedGenderRule === '여' },
     recruitingOnly,
-    onDate: (date: string | null) => replaceFilters(date ? { date } : { date: null, fromHour: null }),
+    onDate: (date: string | null) => replaceFilters(date ? { date } : { date: 'all', fromHour: null }),
     onFilter: (patch: Partial<BrowseFilterValue>) => replaceFilters(listBrowsePatch(patch, today, selectedDate)),
-    onRecruitingOnly: () => replaceFilters({ recruitingOnly: recruitingOnly ? null : '1' }),
+    // 칩을 눌러도 보고 있던 날짜는 그대로다.
+    onRecruitingOnly: () => replaceFilters(recruitingOnly ? { recruitingOnly: null } : { recruitingOnly: '1', date: selectedDate }),
   };
   const searchModel: NonNullable<MatchListViewModel['search']> = {
     value: searchValue,
@@ -229,7 +240,7 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
         search: searchModel,
         browse,
         filterHref: buildMatchHref(searchParams, { filter: '1' }),
-        filterSheet: buildMatchFilterSheet(searchParams, selectedSort, selectedView, selectedGenderRule, selectedLevels, selectedRegionId, regions.data ?? [], filterOpen),
+        filterSheet: buildMatchFilterSheet(searchParams, selectedSort, selectedView, selectedGenderRule, selectedLevels, selectedRegionId ?? preferRegionId, regions.data ?? [], filterOpen),
         matches: visibleItems.map((item, index) => toMatchCard(item, base.matches[index] ?? base.matches[0])),
         nearbyMatches: nearbyItems.map((item, index) => toMatchCard(item, base.matches[index] ?? base.matches[0])),
         sports: buildSportSummary(searchParams, visibleItems, base, selectedSportId, sports.data, facets),
@@ -240,7 +251,6 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
           urgent: facets?.recruiting ?? visibleItems.filter((item) => statusToCardStatus(getStatus(item)) === 'open').length,
           recruitingFilter: { active: recruitingOnly, href: buildMatchHref(searchParams, { recruitingOnly: recruitingOnly ? null : '1', filter: null }) },
         },
-        regionPriorityNotice: regionPreference.notice,
         regionHold,
         hasNext,
         onLoadMore: handleLoadMore,
@@ -255,7 +265,7 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
         search: searchModel,
         browse,
         filterHref: buildMatchHref(searchParams, { filter: '1' }),
-        filterSheet: buildMatchFilterSheet(searchParams, selectedSort, selectedView, selectedGenderRule, selectedLevels, selectedRegionId, regions.data ?? [], filterOpen),
+        filterSheet: buildMatchFilterSheet(searchParams, selectedSort, selectedView, selectedGenderRule, selectedLevels, selectedRegionId ?? preferRegionId, regions.data ?? [], filterOpen),
         matches: [],
         sports: buildSportSummary(searchParams, [], base, selectedSportId, sports.data, facets),
         summary: {
@@ -265,7 +275,6 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
           urgent: facets?.recruiting ?? 0,
           recruitingFilter: { active: recruitingOnly, href: buildMatchHref(searchParams, { recruitingOnly: recruitingOnly ? null : '1', filter: null }) },
         },
-        regionPriorityNotice: regionPreference.notice,
         // team-matches-client.tsx #5와 동일 — 로딩 중임을 명시해 EmptyState 대신 스켈레톤을
         // 그리게 한다(로딩 중을 "조건에 맞는 매치 0개"로 오인시키지 않는다). isLoading 이 아니라 isPending —
         // 서버·하이드레이션 첫 렌더는 persist 복원 중이라 fetchStatus 'idle' 이고 isLoading 이 false 다.
@@ -572,13 +581,13 @@ function buildMatchFilterSheet(
   // 시/도(레벨1)만 칩으로 보여준다 — 구/군까지 펼치면 100개 넘게 쏟아진다. 선택한 시/도의
   // 하위 구/군은 서버가 관계 필터로 함께 담는다(matches.service.ts list()).
   const regionOptions: NonNullable<MatchListViewModel['filterSheet']>['regionOptions'] = [
-    { label: '전체', value: 'all', href: buildMatchHref(params, { regionId: null, filter: '1' }), active: !regionId },
+    { label: '전체', value: 'all', href: buildMatchHref(params, { regionId: 'all', filter: '1' }), active: !regionId },
     ...regions
       .filter((region) => region.parentId === null)
       .map((region) => ({
         label: region.name,
         value: region.id,
-        href: buildMatchHref(params, { regionId: regionId === region.id ? null : region.id, filter: '1' }),
+        href: buildMatchHref(params, { regionId: regionId === region.id ? 'all' : region.id, filter: '1' }),
         active: regionId === region.id,
       })),
   ];
@@ -602,7 +611,7 @@ function buildMatchFilterSheet(
 
 
 /** 보이는 목록을 읽는 조회의 필터 — 필터·내 지역 기준·커서를 한 객체로 모은다. 아무것도 없으면 undefined(무필터 첫 페이지). */
-function matchPageFilters<T extends object>(base: T | undefined, prefer: { preferRegionId: string } | undefined, cursor: string | undefined) {
+function matchPageFilters<T extends object>(base: T | undefined, prefer: { date?: string; regionId?: string } | undefined, cursor: string | undefined) {
   if (!base && !prefer && !cursor) return undefined;
   return { ...base, ...prefer, ...(cursor ? { cursor } : {}) };
 }

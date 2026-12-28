@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { SportIllustration } from '@/components/v1-ui/sport-illustration';
 import { optimizedCssUrl } from '@/lib/assets';
 import { formatAmountNumber, formatTournamentDateShort } from '@/lib/date-utils';
+import { isVenueFixed } from '@/components/browse/browse-filters';
 import { gaClick } from '@/lib/click-analytics';
 import { buildTeamMatchRowBadges, type TeamMatchRowBadge } from './team-matches.card-model';
 import { buildTeamMatchSchedule, kstDateKey } from './team-matches.schedule';
@@ -32,21 +33,30 @@ function TeamMatchScheduleRow({
   position,
   showDate,
   groupLabel,
+  plain,
 }: {
   match: TeamMatchModel;
   position: number;
   showDate: boolean;
   groupLabel: string | null;
+  /** 시안 모양(날짜 줄이 있는 화면): 구장 · 수준 · 구장 확정, 모집 중 배지 없음. */
+  plain?: boolean;
 }) {
   const { state, extra, closed } = buildTeamMatchRowBadges(match);
-  const visibleState = groupLabel
-    ? state.filter((badge) => !isRedundantGroupBadge(groupLabel, badge.label))
-    : state;
+  const visibleState = plain
+    ? state.filter((badge) => badge.label !== '상대 모집 중' && badge.label !== '팀 모집 중')
+    : groupLabel
+      ? state.filter((badge) => !isRedundantGroupBadge(groupLabel, badge.label))
+      : state;
   const league = match.league;
   const isLeagueFixture = league != null;
   const scheduled = kstDateKey(match.startsAt) !== null;
   const conditions = [match.sport, match.grade ? `${match.grade}등급` : '', match.format, match.gender].filter(Boolean);
   const day = showDate && scheduled ? formatTournamentDateShort(match.startsAt) : null;
+  const fixed = isVenueFixed(match.venue);
+  const meta = plain
+    ? [day, match.venue, match.grade, fixed ? '구장 확정' : '', league?.title]
+    : [day, match.venue, match.opponentTeam ? `${match.hostTeam} vs ${match.opponentTeam}` : match.hostTeam, ...conditions, league?.title];
   const image = match.listImageUrl ?? match.imageUrl;
   return (
     <Link className={`tm-home-feed-row tm-team-match-sched-row tm-pressable${closed ? ' tm-card-closed' : ''}`} href={`/team-matches/${match.id}`} {...gaClick('list_card', { position, section: 'list' })}>
@@ -61,16 +71,18 @@ function TeamMatchScheduleRow({
           <strong className="tm-home-feed-time">{scheduled ? match.time : '미정'}</strong>
           {visibleState.map((badge) => <RowBadge key={badge.label} badge={badge} />)}
           {extra.map((badge) => <RowBadge key={badge.label} badge={badge} />)}
+          {plain && !fixed ? <span className="tm-badge tm-badge-grey">구장 미정</span> : null}
+          {plain && (match.gender === '남' || match.gender === '여') ? <span className="tm-badge tm-badge-grey">{match.gender}성 전용</span> : null}
         </div>
         <div className="tm-text-body-lg tm-home-feed-title">{match.title}</div>
         <div className="tm-text-caption">
-          {[day, match.venue, match.opponentTeam ? `${match.hostTeam} vs ${match.opponentTeam}` : match.hostTeam, ...conditions, league?.title].filter(Boolean).join(' · ')}
+          {meta.filter(Boolean).join(' · ')}
         </div>
         {/* Unknown cost reads "비용 미정", never 0. League fixtures carry no opponent cost, so that slot says what a tap does. */}
         {isLeagueFixture && match.opponentCost === null ? (
           <div className="tm-text-label tm-match-row-act">경기 보기</div>
         ) : match.opponentCost === null ? (
-          <div className="tm-text-caption tm-match-row-cost">비용 미정</div>
+          <div className="tm-text-caption tm-match-row-cost">{match.costText ?? '비용 미정'}</div>
         ) : (
           <div className="tm-text-label tm-home-feed-cost">
             <span className="sr-only">상대팀 부담금, {TEAM_MATCH_COST_EXPLANATION}. </span>
@@ -87,8 +99,9 @@ function TeamMatchScheduleRow({
  * inside it gets a heading and the start time is the lead column. Without them (non-chronological sorts)
  * the date moves into that column instead.
  */
-export function TeamMatchScheduleList({ matches, dateHeaders }: { matches: readonly TeamMatchModel[]; dateHeaders: boolean }) {
-  const items = buildTeamMatchSchedule(matches, { dateHeaders, now: new Date() });
+export function TeamMatchScheduleList({ matches, dateHeaders, plain, hideDate }: { matches: readonly TeamMatchModel[]; dateHeaders: boolean; plain?: boolean; hideDate?: boolean }) {
+  const schedule = buildTeamMatchSchedule(matches, { dateHeaders, now: new Date() });
+  const items = plain ? schedule.filter((item) => item.kind === 'match') : schedule;
   const DayHeading = items.some((item) => item.kind === 'group') ? 'h4' : 'h3';
   let activeGroupLabel: string | null = null;
   return (
@@ -99,7 +112,7 @@ export function TeamMatchScheduleList({ matches, dateHeaders }: { matches: reado
           return <h3 key={item.key} className="tm-team-match-schedule-group">{item.label}</h3>;
         }
         if (item.kind === 'day') return <DayHeading key={item.key} className="tm-team-match-schedule-head">{item.label}</DayHeading>;
-        return <TeamMatchScheduleRow key={item.match.id} match={item.match} position={item.position} showDate={!dateHeaders} groupLabel={activeGroupLabel} />;
+        return <TeamMatchScheduleRow key={item.match.id} match={item.match} position={item.position} showDate={plain ? !hideDate : !dateHeaders} groupLabel={activeGroupLabel} plain={plain} />;
       })}
     </div>
   );

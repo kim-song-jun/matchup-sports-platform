@@ -130,7 +130,7 @@ export function MatchListPageView({ model }: { model: MatchListViewModel }) {
       <div className={`tm-match-list${!model.isLoading && model.matches.length === 0 ? ' tm-list-empty' : ''}`}>
         <h1 className="sr-only">{model.summary.label}</h1>
         <h2 className="sr-only">{model.summary.label}</h2>
-        <ListBrowseLayout kind="personal" browse={model.browse}>
+        <ListBrowseLayout kind="personal" browse={model.browse} filterHref={model.filterHref}>
         <ListRegionNotice notice={model.regionPriorityNotice} />
         {/* team-matches-page.tsx #5와 동일 — 로딩 중(isLoading)엔 PageSkeleton, 완료 후
             비어 있으면 EmptyState. 이 분기 없이는 필터를 바꿔 새 쿼리가 도는 동안에도
@@ -222,7 +222,7 @@ export function MatchStatePageView({ model }: { model: MatchStateViewModel }) {
         )}
         {model.state === 'joined' ? (
           <div className="tm-match-card-stack" style={{ marginTop: 20 }}>
-            {model.matches.map((match, index) => <MatchRowItem key={match.id} match={match} position={index + 1} />)}
+            {model.matches.map((match, index) => <MatchRowItem showDate={!model.browse?.date} key={match.id} match={match} position={index + 1} />)}
           </div>
         ) : null}
       </div>
@@ -237,7 +237,7 @@ function MatchListCards({ model }: { model: MatchListViewModel }) {
     <>
       <MatchFeatureRail matches={model.matches.filter((match) => match.image).slice(0, 6)} />
       <div className="tm-match-card-stack">
-        {model.matches.map((match, index) => <MatchRowItem key={match.id} match={match} position={index + 1} />)}
+        {model.matches.map((match, index) => <MatchRowItem showDate={!model.browse?.date} key={match.id} match={match} position={index + 1} />)}
       </div>
       <MatchNearbyRail matches={model.nearbyMatches ?? []} />
     </>
@@ -397,16 +397,13 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
     <>
       {/* Desktop: back link + match title (mobile topbar is hidden on desktop). AppBackLink goes to
           the screen this one was entered from; the fallback is the default when there is none. */}
-      <div className="tm-desktop-page-head tm-show-desktop">
-        <AppBackLink className="tm-desktop-back" fallbackHref="/matches">
-          <ChevronLeftIcon size={20} strokeWidth={2.2} aria-hidden="true" />
-        </AppBackLink>
-        <span className="tm-text-label">용병</span>
-      </div>
-
       <article className="tm-match-detail tm-content-enter">
         <div className="tm-solo-head">
-          <div className="tm-solo-topbar">
+          <div className="tm-solo-topbar tm-desktop-page-head">
+            <AppBackLink className="tm-desktop-back tm-show-desktop" fallbackHref="/matches">
+              <ChevronLeftIcon size={20} strokeWidth={2.2} aria-hidden="true" />
+            </AppBackLink>
+            <span className="tm-text-label tm-show-desktop">용병</span>
             <Link className="tm-btn tm-btn-icon tm-btn-ghost tm-hide-desktop" href={model.backHref ?? '/matches'} aria-label="뒤로가기">
               <ChevronLeftIcon size={22} strokeWidth={2.2} />
             </Link>
@@ -883,7 +880,7 @@ function matchStateBadge(match: MatchCardModel): { label: string; className: str
 }
 
 /** 목록의 기본 단위 — 썸네일 · 시간과 표시 · 제목 · 장소와 수준 · 참가비(시안). */
-function MatchRowItem({ match, position }: { match: MatchCardModel; position: number }) {
+function MatchRowItem({ match, position, showDate = true }: { match: MatchCardModel; position: number; showDate?: boolean }) {
   const stateBadge = matchStateBadge(match);
   return (
     <Link className={`tm-home-feed-row tm-match-row tm-card-interactive tm-pressable${stateBadge?.subdued ? ' tm-card-closed' : ''}`} href={`/matches/${match.id}`} {...gaClick('list_card', { position, section: 'list' })}>
@@ -898,7 +895,7 @@ function MatchRowItem({ match, position }: { match: MatchCardModel; position: nu
           {match.gender === '여' || match.gender === '남' ? <span className="tm-badge tm-badge-grey">{match.gender}성 전용</span> : null}
         </div>
         <div className="tm-text-body-lg tm-home-feed-title">{match.title}</div>
-        <div className="tm-text-caption">{[match.date, match.venue, match.level, match.sport].filter(Boolean).join(' · ')}</div>
+        <div className="tm-text-caption">{[showDate ? match.date : null, match.venue, match.level].filter(Boolean).join(' · ')}</div>
         {match.costNote ? <div className="tm-text-label tm-home-feed-cost">참가비 {match.costNote}</div> : null}
       </div>
     </Link>

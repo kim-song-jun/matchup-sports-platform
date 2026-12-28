@@ -63,6 +63,7 @@ describe('platform applicant cost adjacent contracts', () => {
     ['총 50,000원 · 상대팀 0원', '무료초청', true],
     [null, '비용 미정', false],
     ['총 90,000원', '비용 미정', false],
+    ['구장비 N분의 1', '구장비 N분의 1', false],
   ] as const)('actual mapper → platform list keeps %s', (costNote, label, applicantKnown) => {
     const api: V1TeamMatch = { id: 'platform-cost', title: '합성 플랫폼 비용', sportName: '풋살',
       placeName: '합성 경기장', startsAt: '2099-10-10T10:00:00.000Z', capacityText: '0/2',

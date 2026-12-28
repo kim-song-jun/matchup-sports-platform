@@ -43,6 +43,8 @@ export type TeamMatchModel = {
    */
   cost: number | null;
   opponentCost: number | null;
+  /** 비용을 금액으로 못 읽을 때 보여 주는 원문(예: 구장비 N분의 1). */
+  costText?: string | null;
   /** 값이 있으면 리그전 경기다. */
   league?: { leagueId: string; title: string } | null;
   /**

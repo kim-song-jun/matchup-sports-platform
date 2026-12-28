@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { HOME_FEATURED_HOLD_MAX_MS, writeHomeBlockHeight, type HomeHeightBlock } from '@/lib/home-layout-hint';
+import { HOME_HOLD_MAX_MS, writeHomeBlockHeight, type HomeHeightBlock } from '@/lib/home-layout-hint';
 import { hasStoredV1Session } from '@/lib/session-storage';
 
 /** `pending` 은 답을 기다리는 중, `settled` 는 기억할 만한 완성 모양. 손님이나 실패한 조회처럼 둘 다 아니면 undefined. */
@@ -29,7 +29,7 @@ export function useHomeHoldExpired(unknown: boolean) {
   const [expired, setExpired] = useState(false);
   useEffect(() => {
     if (!unknown) return;
-    const timer = window.setTimeout(() => setExpired(true), HOME_FEATURED_HOLD_MAX_MS);
+    const timer = window.setTimeout(() => setExpired(true), HOME_HOLD_MAX_MS);
     return () => window.clearTimeout(timer);
   }, [unknown]);
   return expired;

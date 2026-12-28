@@ -3,6 +3,7 @@ import { TeamMatchListPageClient } from '@/components/team-matches/team-matches-
 import { hasListFilter, TEAM_MATCH_LIST_FILTER_PARAMS, TEAM_MATCH_LIST_SEED_PATH } from '@/lib/public-list-seed';
 import { buildPublicMetadata } from '@/lib/seo';
 import { fetchSeoMasterSports, fetchSeoSeedWithTime } from '@/lib/seo-list';
+import { toKstDateString } from '@/lib/kst-calendar';
 import { buildItemListLd } from '@/lib/structured-data';
 import type { CursorPage, V1TeamMatch } from '@/types/api';
 
@@ -20,7 +21,7 @@ export const revalidate = 0;
 export default async function TeamMatchesPage({ searchParams }: { searchParams: SearchParams }) {
   const filtered = hasListFilter(await searchParams, TEAM_MATCH_LIST_FILTER_PARAMS);
   const [seeded, sports] = await Promise.all([
-    fetchSeoSeedWithTime<CursorPage<V1TeamMatch>>(TEAM_MATCH_LIST_SEED_PATH, 'team-matches', { cache: 'no-store' }),
+    fetchSeoSeedWithTime<CursorPage<V1TeamMatch>>(`${TEAM_MATCH_LIST_SEED_PATH}&date=${toKstDateString(new Date())}`, 'team-matches', { cache: 'no-store' }),
     fetchSeoMasterSports(),
   ]);
   const page = seeded?.data;

@@ -359,7 +359,7 @@ describe('MatchListPageView — 참가비 자유 입력의 의미와 원문 (#15
     const row = container.querySelector<HTMLElement>('.tm-match-row');
     expect(row).not.toBeNull();
     const caption = row!.querySelector('.tm-home-feed-body > .tm-text-caption');
-    expect(caption).toHaveTextContent(card.sport);
+    expect(caption).toHaveTextContent(card.venue);
     expect(caption).toHaveTextContent(card.level);
     expect(row!.querySelector('.tm-home-feed-cost')?.textContent ?? null).toBe(raw ? `참가비 ${raw}` : null);
     const rails = container.querySelectorAll<HTMLElement>('.tm-match-list-card');
@@ -1257,7 +1257,8 @@ describe('MatchDetailPageView — desktop 제목 중복 정리 (#1588 A)', () =>
     const { container } = render(<MatchDetailPageView model={{ ...detail(), backHref: from, onShare }} />);
     const desktopBack = container.querySelector('.tm-desktop-page-head .tm-desktop-back');
     const head = container.querySelector<HTMLElement>('.tm-solo-head')!;
-    const mobileBack = within(head).getByRole('link', { name: '뒤로가기' });
+    // 뒤로가기 줄 하나에 폭별 링크가 하나씩 있다.
+    const mobileBack = within(head).getAllByRole('link', { name: '뒤로가기' }).find((link) => !link.classList.contains('tm-desktop-back'))!;
 
     expect(desktopBack).toHaveAttribute('href', from);
     expect(mobileBack).toHaveAttribute('href', from);

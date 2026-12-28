@@ -41,9 +41,14 @@ export function listStandIn<T>(
   seed: T | undefined,
   { regionShown, defaultOrder }: { regionShown?: boolean; defaultOrder?: boolean } = {},
 ): T | undefined {
-  const wasRegion = Boolean((previousKey?.at(-1) as { preferRegionId?: string } | undefined)?.preferRegionId);
+  // 매치·팀 매치는 지역을 `regionId`(거르기)로, 팀·대회는 `preferRegionId`(순서)로 싣는다.
+  const regionOf = (value: unknown) => {
+    const params = value as { preferRegionId?: string; regionId?: string } | undefined;
+    return params?.preferRegionId ?? params?.regionId;
+  };
+  const wasRegion = Boolean(regionOf(previousKey?.at(-1)));
   if (defaultOrder && wasRegion) return seed;
-  if (regionShown && !wasRegion && (filters as { preferRegionId?: string } | undefined)?.preferRegionId) return undefined;
+  if (regionShown && !wasRegion && regionOf(filters)) return undefined;
   return previous ?? seed;
 }
 

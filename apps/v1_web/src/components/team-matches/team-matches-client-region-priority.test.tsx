@@ -1,11 +1,12 @@
 /**
- * /team-matches "내 지역 먼저" — 저장한 활동 지역을 목록 요청에 싣는지, 목록 머리 안내가 맞는지.
+ * /team-matches "내 지역 먼저" — 저장한 활동 지역을 목록 요청에 싣는지, 날짜 기본값과 함께 거르는지.
  * 지역 판정 자체는 lib/list-region-preference.test.ts, 순서는 API(team-matches.service.spec.ts)가 맡는다.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render as rtlRender, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { toKstDateString } from '@/lib/kst-calendar';
 
 const searchParamsMock = vi.hoisted(() => ({ value: new URLSearchParams('') }));
 
@@ -64,43 +65,42 @@ describe('TeamMatchListPageClient — 내 지역 먼저', () => {
     hookMocks.useV1Profile.mockReturnValue({ data: { regions: [{ regionId: 'r-mapo', regionName: '서울 마포구', primary: true }] }, isPending: false, isError: false });
   });
 
-  it('저장한 활동 지역(구/군)의 시/도를 목록 요청에 싣고, 안내만 한다', () => {
+  it('저장한 활동 지역(구/군)의 시/도를 목록 요청에 오늘 날짜와 함께 싣는다', () => {
     render(<TeamMatchListPageClient />);
 
-    expect(listCalls().some((filters) => filters?.preferRegionId === 'r-seoul')).toBe(true);
-    expect(screen.getByText('내 활동 지역(서울)의 팀 매치를 먼저 보여 줘요')).toBeTruthy();
-    expect(screen.queryByRole('link', { name: /지역 설정/ })).toBeNull();
+    expect(listCalls().some((filters) => filters?.regionId === 'r-seoul')).toBe(true);
+    expect(listCalls().some((filters) => filters?.regionId === 'r-seoul' && filters?.date === toKstDateString(new Date()))).toBe(true);
+    expect(screen.queryByText(/먼저 보여 줘요/)).toBeNull();
   });
 
-  it('건수(facets) 조회에는 내 지역을 싣지 않는다 — 순서와 무관한 숫자라 seed 를 그대로 쓴다', () => {
+  it('건수(facets) 조회도 목록과 같은 지역·날짜로 센다', () => {
     render(<TeamMatchListPageClient />);
 
     const facetCalls = listCalls().filter((filters) => filters?.includeFacets === true);
     expect(facetCalls.length).toBeGreaterThan(0);
-    for (const filters of facetCalls) expect(filters).not.toHaveProperty('preferRegionId');
+    expect(facetCalls.at(-1)).toMatchObject({ regionId: 'r-seoul', date: toKstDateString(new Date()) });
   });
 
   it('정렬·종류 필터를 바꿔도 내 지역을 싣는다 — 현재 정렬은 그대로 두고 묶음 안에서만 내 지역이 먼저다', () => {
     searchParamsMock.value = new URLSearchParams('sort=deadline&kind=friendly');
     render(<TeamMatchListPageClient />);
 
-    expect(listCalls().some((filters) => filters?.sort === 'deadline' && filters?.kind === 'friendly' && filters?.preferRegionId === 'r-seoul')).toBe(true);
+    expect(listCalls().some((filters) => filters?.sort === 'deadline' && filters?.kind === 'friendly' && filters?.regionId === 'r-seoul')).toBe(true);
   });
 
-  it('저장한 활동 지역이 없는 로그인 사용자는 요청을 그대로 두고 "내 지역 설정하기" 링크를 본다', () => {
+  it('저장한 활동 지역이 없는 로그인 사용자는 지역으로 거르지 않고 설정 안내도 없다', () => {
     hookMocks.useV1Profile.mockReturnValue({ data: { regions: [] }, isPending: false, isError: false });
     render(<TeamMatchListPageClient />);
 
-    expect(listCalls().some((filters) => filters?.preferRegionId !== undefined)).toBe(false);
-    expect(screen.getByText('내 주변 팀 매치를 보려면?')).toBeTruthy();
-    expect(screen.getByRole('link', { name: '내 지역 설정하기' }).getAttribute('href')).toBe('/my/settings/location');
+    expect(listCalls().some((filters) => filters?.regionId !== undefined)).toBe(false);
+    expect(screen.queryByRole('link', { name: '내 지역 설정하기' })).toBeNull();
   });
 
   it('비로그인은 지금과 같고 안내도 없다', () => {
     hookMocks.useV1AuthMe.mockReturnValue({ data: undefined, isPending: false });
     render(<TeamMatchListPageClient />);
 
-    expect(listCalls().some((filters) => filters?.preferRegionId !== undefined)).toBe(false);
+    expect(listCalls().some((filters) => filters?.regionId !== undefined)).toBe(false);
     expect(screen.queryByText(/먼저 보여 줘요/)).toBeNull();
   });
 
@@ -108,7 +108,7 @@ describe('TeamMatchListPageClient — 내 지역 먼저', () => {
     hookMocks.useV1Profile.mockReturnValue({ data: undefined, isPending: true, isError: false });
     render(<TeamMatchListPageClient />);
 
-    expect(listCalls().some((filters) => filters?.preferRegionId !== undefined)).toBe(false);
+    expect(listCalls().some((filters) => filters?.regionId !== undefined)).toBe(false);
     expect(screen.queryByText(/먼저 보여 줘요/)).toBeNull();
   });
 
@@ -121,6 +121,23 @@ describe('TeamMatchListPageClient — 내 지역 먼저', () => {
     const reads = hookMocks.useV1TeamMatches.mock.calls
       .filter(([filters, options]) => options?.enabled !== false && filters?.includeFacets !== true)
       .map(([filters]) => JSON.stringify(filters));
-    expect([...new Set(reads)]).toEqual([JSON.stringify({ preferRegionId: 'r-seoul' })]);
+    expect([...new Set(reads)]).toEqual([JSON.stringify({ date: toKstDateString(new Date()), regionId: 'r-seoul' })]);
+  });
+
+  it('regionId=all&date=all 은 지역·날짜 어느 것도 거르지 않는다', () => {
+    searchParamsMock.value = new URLSearchParams('regionId=all&date=all');
+    render(<TeamMatchListPageClient />);
+
+    expect(listCalls().some((filters) => filters?.regionId !== undefined || filters?.date !== undefined)).toBe(false);
+  });
+
+  it('필터가 걸린 화면은 오늘치 서버 seed 를 날짜 없는 전체 목록 키에 넣지 않는다', () => {
+    searchParamsMock.value = new URLSearchParams('sportId=s1');
+    const page = { items: [], pageInfo: { hasNext: false, nextCursor: null } };
+    render(<TeamMatchListPageClient seed={{ query: '', page, sports: [], fetchedAt: Date.now() } as never} />);
+
+    const unfiltered = hookMocks.useV1TeamMatches.mock.calls.filter(([filters]) => filters === undefined);
+    expect(unfiltered.length).toBeGreaterThan(0);
+    expect(unfiltered.some(([, options]) => options?.seed !== undefined)).toBe(false);
   });
 });

@@ -243,7 +243,7 @@ export class TeamMatchesService {
     const publicHistoryFrom = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
     const constraints: Prisma.V1TeamMatchWhereInput[] = [
       ...(query.today ? [startsTodayWhere(now)] : []),
-      ...(query.date ? [startsOnWhere(query.date)] : []),
+      ...(query.date ? [startsOnWhere(query.date, query.fromHour)] : []),
       ...(query.recruitingOnly
         ? [recruitingNowWhere(now), { OR: [{ deadlineAt: null }, { deadlineAt: { gt: now } }] } satisfies Prisma.V1TeamMatchWhereInput]
         : []),

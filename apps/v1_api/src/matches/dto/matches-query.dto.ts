@@ -65,6 +65,14 @@ export class MatchesQueryDto {
   @IsISO8601({ strict: true })
   date?: string;
 
+  /** `date` 와 함께 — 그 날 이 시(KST) 이후에 시작하는 경기만. `date` 없이 보내면 무시한다. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(23)
+  fromHour?: number;
+
   /** 오늘(KST) 시작하는 경기만. 첫 페이지 `facets.today` 는 다른 필터는 그대로 두고 이 토글을 켠 건수다. */
   @IsOptional()
   @Transform(queryBoolean)

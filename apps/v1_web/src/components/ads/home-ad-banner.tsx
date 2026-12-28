@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactElement } from 'react';
 import { useAdImpression } from '@/hooks/use-ad-impression';
 import { useV1ActiveAds } from '@/hooks/use-v1-ads';
 import { resolveAdLink } from '@/lib/ad-link';
@@ -19,16 +19,24 @@ const AUTO_SLIDE_MS = 5_000;
  * Home banner ads. Renders nothing while loading, when no banner is live or when the request fails; a slide whose
  * link is not safe or whose image fails is dropped. Two or more slide sideways (swipe, arrows, auto).
  */
-export function HomeAdBanner() {
+export function HomeAdBanner({ leading = [], fallback = null }: { leading?: ReactElement[]; fallback?: ReactElement | null } = {}) {
   const { data } = useV1ActiveAds();
+  const [failed, setFailed] = useState<string[]>([]);
   const ads = data?.banners ?? (data?.banner ? [data.banner] : []);
-  if (ads.length === 0) return null;
-  // A new creative starts from a clean loaded/failed state; the same creative keeps it across refetches.
-  const slides = ads.map((ad) => <HomeAdBannerCreative key={`${ad.campaignId}:${ad.imageUrl}`} ad={ad} />);
+  // 링크가 안전하지 않거나 이미지가 깨진 광고는 빈 칸으로 남기지 않고 목록에서 뺀다.
+  const live = ads.filter((ad) => !failed.includes(adKey(ad)));
+  const slides = [
+    ...leading,
+    // A new creative starts from a clean loaded state; the same creative keeps it across refetches.
+    ...live.map((ad) => <HomeAdBannerCreative key={adKey(ad)} ad={ad} onFail={() => setFailed((prev) => [...prev, adKey(ad)])} />),
+  ];
+  if (slides.length === 0) return fallback;
   return slides.length === 1 ? slides[0] : <HomeAdBannerCarousel slides={slides} />;
 }
 
-function HomeAdBannerCarousel({ slides }: { slides: ReactNode[] }) {
+const adKey = (ad: V1PublicAd) => `${ad.campaignId}:${ad.imageUrl}`;
+
+function HomeAdBannerCarousel({ slides }: { slides: ReactElement[] }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -65,24 +73,23 @@ function HomeAdBannerCarousel({ slides }: { slides: ReactNode[] }) {
           if (clientWidth > 0) setIndex(Math.round(scrollLeft / clientWidth));
         }}
       >
-        {slides.map((slide, i) => <div key={i} className="tm-home-ad-slide">{slide}</div>)}
+        {slides.map((slide, i) => <div key={slide.key ?? i} className="tm-home-ad-slide">{slide}</div>)}
       </div>
       <div className="tm-home-ad-controls">
         <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost" aria-label="이전 광고" onClick={() => go(index - 1)}>‹</button>
         <span className="tm-text-caption tab-num">{index + 1} / {count}</span>
         <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost" aria-label="다음 광고" onClick={() => go(index + 1)}>›</button>
-        <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" aria-pressed={paused} onClick={() => setPaused(!paused)}>
-          {paused ? '자동 넘김 켜기' : '자동 넘김 멈춤'}
+        <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost" aria-label="자동 넘김 멈추기" aria-pressed={paused} onClick={() => setPaused(!paused)}>
+          {paused ? '▶' : '⏸'}
         </button>
       </div>
     </section>
   );
 }
 
-function HomeAdBannerCreative({ ad }: { ad: V1PublicAd }) {
+function HomeAdBannerCreative({ ad, onFail }: { ad: V1PublicAd; onFail: () => void }) {
   const linkRef = useRef<HTMLAnchorElement>(null);
   const [loaded, setLoaded] = useState(false);
-  const [failed, setFailed] = useState(false);
   const link = resolveAdLink(ad.linkUrl);
 
   // Only a painted image can be seen, so the impression clock starts at `load`, not at render.
@@ -96,11 +103,15 @@ function HomeAdBannerCreative({ ad }: { ad: V1PublicAd }) {
       context: { campaignId: ad.campaignId, channel: 'banner' },
     });
   }, [link, ad.campaignId]);
+  useEffect(() => {
+    if (!link) onFail();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 한 번만 알린다.
+  }, []);
 
-  if (!link || failed) return null;
+  if (!link) return null;
 
   const handleImageError = () => {
-    setFailed(true);
+    onFail();
     reportClientError({
       message: 'Ad banner image failed to load',
       context: { campaignId: ad.campaignId, channel: 'banner', imageUrl: ad.imageUrl },

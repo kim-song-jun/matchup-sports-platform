@@ -12,6 +12,10 @@ describe('목록 date 필터', () => {
     });
   });
 
+  it('fromHour 는 그 날의 KST 시각부터로 좁힌다', () => {
+    expect(startsOnWhere('2026-12-29', 20).startAt.gte).toEqual(new Date('2026-12-29T11:00:00.000Z'));
+  });
+
   it.each([MatchesQueryDto, TeamMatchesQueryDto])('%p 는 날짜 형식이 아니면 거절한다', (Dto) => {
     const errors = (date: string) => validateSync(plainToInstance(Dto as typeof MatchesQueryDto, { date }));
     expect(errors('2026-12-29')).toHaveLength(0);

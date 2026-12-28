@@ -12,13 +12,13 @@ import {
   type TeamCalendarKind,
 } from './team-schedule-calendar.model';
 
-/** 달력의 날짜 한 칸 — 팀 달력(한 주·한 달)과 마이페이지의 한 주 줄·월 달력이 같이 쓴다. */
 function dayKinds(entries: readonly TeamCalendarEntry[] | undefined): TeamCalendarKind[] {
   const kinds = new Set<TeamCalendarKind>();
   for (const entry of entries ?? []) if (countsOnCalendar(entry)) kinds.add(entry.kind);
   return TEAM_CALENDAR_KINDS.filter((kind) => kinds.has(kind));
 }
 
+/** 달력의 날짜 한 칸 — 팀 달력(한 주·한 달)과 마이페이지의 한 주 줄·월 달력이 같이 쓴다. */
 export function CalendarDayButton({ day, selected, today, entries, outside, onSelect, compact }: {
   day: string;
   selected: boolean;

@@ -83,6 +83,21 @@ final class WidgetTests: XCTestCase {
         XCTAssertTrue(try widget.update(revision: first.revision) { $0.notice = "확인" })
         XCTAssertEqual(try app.read().notice, "확인")
     }
+    /// 0.1.9 가 UserDefaults 에 저장한 상태는 첫 읽기에서 파일로 옮겨지고, 옛 값은 지워진다.
+    func testStoreMigratesLegacyDefaultsOnce() throws {
+        let group = "WidgetTests." + UUID().uuidString
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(group)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: group))
+        defer { defaults.removePersistentDomain(forName: group); try? FileManager.default.removeItem(at: dir) }
+        var old = WidgetStore.State(); old.owner = "account-a"; old.token = "test-only-placeholder"
+        defaults.set(try JSONEncoder().encode(old), forKey: "widget.state.v1")
+        let store = WidgetStore(group: group, directory: dir)
+        let migrated = try store.read()
+        XCTAssertEqual(migrated.token, "test-only-placeholder")
+        XCTAssertEqual(migrated.revision, old.revision)
+        XCTAssertNil(defaults.data(forKey: "widget.state.v1"))
+        XCTAssertEqual(try WidgetStore(group: group, directory: dir).read().token, "test-only-placeholder")
+    }
     func testAnsweredMovesScheduleOutOfPendingAndKeepsSavedStatus() {
         let p = WidgetModel.Schedule(scheduleId: "p", canRespond: true)
         let other = WidgetModel.Schedule(scheduleId: "o", canRespond: true)

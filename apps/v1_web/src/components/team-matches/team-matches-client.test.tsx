@@ -5,12 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { trackEvent } from '@/lib/analytics';
 import { V1ApiError } from '@/lib/api-client';
 import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { toKstDateString } from '@/lib/kst-calendar';
 import { v1Keys } from '@/lib/query-keys';
 import { enterFrom, openColdTab } from '@/test/back-origin';
 import type { V1TeamMatch, V1TeamMatchViewerState } from '@/types/api';
 import type { TeamMatchDetailViewModel, TeamMatchListViewModel, TeamMatchModel, TeamMatchStateViewModel } from './team-matches.types';
 import { TeamMatchDetailPageClient, TeamMatchListPageClient } from './team-matches-client';
 import { toTeamMatch } from './team-matches.card-model';
+
+const TODAY = toKstDateString(new Date());
 
 // 목록 client의 navigation snapshot은 앱과 동일한 QueryClient Provider가 필요하다.
 function render(ui: ReactElement, options?: RenderOptions) {
@@ -1667,17 +1670,17 @@ describe('TeamMatchListPageClient — 커서 페이지네이션 누적', () => {
         return filters.cursor ? { items: [], nextCursor: null, pageInfo: { nextCursor: null, hasNext: false } } : refreshedPage;
       },
     });
-    client.setQueryData(v1Keys.teamMatches({}), {
+    client.setQueryData(v1Keys.teamMatches({ date: TODAY }), {
       items: [expiredItem],
       nextCursor: 'cursor-page-2',
       pageInfo: { nextCursor: 'cursor-page-2', hasNext: true },
     });
-    client.setQueryData(v1Keys.teamMatches({ cursor: 'cursor-page-2' }), {
+    client.setQueryData(v1Keys.teamMatches({ date: TODAY, cursor: 'cursor-page-2' }), {
       items: [{ id: 'tm-page-2', teamMatchId: 'tm-page-2', title: '두 번째 페이지', sportName: '풋살', startsAt: '2026-09-01T10:00:00.000Z', status: 'recruiting' }],
       nextCursor: null,
       pageInfo: { nextCursor: null, hasNext: false },
     });
-    client.setQueryData([...v1Keys.teamMatchesAll(), 'pagination', ''], {
+    client.setQueryData([...v1Keys.teamMatchesAll(), 'pagination', JSON.stringify({ date: TODAY })], {
       cursor: 'cursor-page-2',
       accumulated: [expiredItem],
     });
@@ -1729,26 +1732,26 @@ describe('TeamMatchListPageClient — 커서 페이지네이션 누적', () => {
         return { items: [], nextCursor: null, pageInfo: { nextCursor: null, hasNext: false } };
       },
     });
-    client.setQueryData(v1Keys.teamMatches({ sort: 'recommended' }), {
+    client.setQueryData(v1Keys.teamMatches({ sort: 'recommended', date: TODAY }), {
       items: [expiredItem],
       nextCursor: 'cursor-page-2',
       pageInfo: { nextCursor: 'cursor-page-2', hasNext: true },
     });
-    client.setQueryData(v1Keys.teamMatches({ sort: 'recommended', cursor: 'cursor-page-2' }), {
+    client.setQueryData(v1Keys.teamMatches({ sort: 'recommended', date: TODAY, cursor: 'cursor-page-2' }), {
       items: [failedRefreshItem],
       nextCursor: 'cursor-page-3',
       pageInfo: { nextCursor: 'cursor-page-3', hasNext: true },
     });
-    client.setQueryData(v1Keys.teamMatches({ sort: 'recommended', cursor: 'cursor-page-3' }), {
+    client.setQueryData(v1Keys.teamMatches({ sort: 'recommended', date: TODAY, cursor: 'cursor-page-3' }), {
       items: [{ id: 'tm-current-recommended', teamMatchId: 'tm-current-recommended', title: '현재 추천 경기', sportName: '풋살', startsAt: '2026-09-01T10:00:00.000Z', status: 'recruiting' }],
       nextCursor: null,
       pageInfo: { nextCursor: null, hasNext: false },
     });
-    client.setQueryData([...v1Keys.teamMatchesAll(), 'pagination', '{"sort":"recommended"}'], {
+    client.setQueryData([...v1Keys.teamMatchesAll(), 'pagination', JSON.stringify({ sort: 'recommended', date: TODAY })], {
       cursor: 'cursor-page-3',
       accumulated: [expiredItem, failedRefreshItem],
     });
-    client.setQueryData([...v1Keys.teamMatchesAll(), 'pagination', '{"sort":"recommended"}', 'loaded-page-cursors'], ['cursor-page-2']);
+    client.setQueryData([...v1Keys.teamMatchesAll(), 'pagination', JSON.stringify({ sort: 'recommended', date: TODAY }), 'loaded-page-cursors'], ['cursor-page-2']);
     const currentPageResponse = page([{ id: 'tm-current-recommended', title: '현재 추천 경기' }], null);
     let currentPageDataUpdatedAt = 1;
     useV1TeamMatchesMock.mockImplementation((filters?: { cursor?: string }) => ({
@@ -1796,20 +1799,20 @@ describe('TeamMatchListPageClient — 커서 페이지네이션 누적', () => {
         return { items: [], nextCursor: null, pageInfo: { nextCursor: null, hasNext: false } };
       },
     });
-    client.setQueryData(v1Keys.teamMatches({ sort: 'recommended' }), {
+    client.setQueryData(v1Keys.teamMatches({ sort: 'recommended', date: TODAY }), {
       items: [movedItem, removedItem], nextCursor: 'cursor-page-2', pageInfo: { nextCursor: 'cursor-page-2', hasNext: true },
     });
-    client.setQueryData(v1Keys.teamMatches({ sort: 'recommended', cursor: 'cursor-page-2' }), {
+    client.setQueryData(v1Keys.teamMatches({ sort: 'recommended', date: TODAY, cursor: 'cursor-page-2' }), {
       items: [pageTwoB, pageTwoD], nextCursor: 'cursor-page-3', pageInfo: { nextCursor: 'cursor-page-3', hasNext: true },
     });
-    client.setQueryData(v1Keys.teamMatches({ sort: 'recommended', cursor: 'cursor-page-3' }), {
+    client.setQueryData(v1Keys.teamMatches({ sort: 'recommended', date: TODAY, cursor: 'cursor-page-3' }), {
       items: [{ id: 'tm-current-moved', teamMatchId: 'tm-current-moved', title: '현재 추천 경기', sportName: '풋살', startsAt: '2026-09-01T10:00:00.000Z', status: 'recruiting' }],
       nextCursor: null, pageInfo: { nextCursor: null, hasNext: false },
     });
-    client.setQueryData([...v1Keys.teamMatchesAll(), 'pagination', '{"sort":"recommended"}'], {
+    client.setQueryData([...v1Keys.teamMatchesAll(), 'pagination', JSON.stringify({ sort: 'recommended', date: TODAY })], {
       cursor: 'cursor-page-3', accumulated: [removedItem, movedItem, pageTwoB, pageTwoD],
     });
-    client.setQueryData([...v1Keys.teamMatchesAll(), 'pagination', '{"sort":"recommended"}', 'loaded-page-cursors'], ['cursor-page-2']);
+    client.setQueryData([...v1Keys.teamMatchesAll(), 'pagination', JSON.stringify({ sort: 'recommended', date: TODAY }), 'loaded-page-cursors'], ['cursor-page-2']);
     useV1TeamMatchesMock.mockImplementation(() => ({
       ...page([{ id: 'tm-current-moved', title: '현재 추천 경기' }], null), dataUpdatedAt: 1, isSuccess: true, isPlaceholderData: false,
     }));
@@ -1840,7 +1843,7 @@ describe('TeamMatchListPageClient — 커서 페이지네이션 누적', () => {
 
   // 훅의 기본값은 폴링 없음이다(use-v1-api.team-match-expiry-refresh.test.tsx) — 이 화면만 직접 켠다.
   it.each([
-    ['필터 없는 목록', '', (filters?: { includeFacets?: boolean }) => filters === undefined],
+    ['필터 없는 목록', '', (filters?: { date?: string; sportId?: string; includeFacets?: boolean }) => filters?.date === TODAY && !filters.sportId && !filters.includeFacets],
     ['필터를 건 목록', 'sportId=futsal-id', (filters?: { sportId?: string; includeFacets?: boolean }) => filters?.sportId === 'futsal-id' && !filters.includeFacets],
   ])('%s 조회는 15초마다 다시 받고, 건수 조회는 폴링하지 않는다', (_label, query, isVisibleList) => {
     searchParamsRef.current = new URLSearchParams(query);

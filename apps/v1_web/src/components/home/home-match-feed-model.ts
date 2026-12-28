@@ -43,7 +43,7 @@ export function buildHomeFeed(matches: V1Match[], teamMatches: V1TeamMatch[], fi
       href: `/team-matches/${match.teamMatchId ?? match.id}`,
       startsAt: match.startsAt,
       title: match.title,
-      detail: join(match.hostTeam?.name ?? match.hostTeamName, match.place?.name ?? match.placeName, match.levelLabel),
+      detail: join(match.place?.name ?? match.placeName, match.levelLabel, isVenueFixed(match.place?.name ?? match.placeName) ? '구장 확정' : null),
       cost: teamCost(match.costNote),
       genderOnly: match.genderRule === '남' || match.genderRule === '여' ? match.genderRule : null,
       venueFixed: isVenueFixed(match.place?.name ?? match.placeName),

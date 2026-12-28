@@ -36,7 +36,6 @@ const UI_CONTROLS = {
   nav_search: {},
   nav_notifications: {},
   // Home
-  home_weather_refresh: {},
   home_record_consent: { options: ['open', 'learn', 'decline', 'dismiss'] },
   // Lists
   match_type_segment: { options: ['team', 'personal'] },

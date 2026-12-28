@@ -5,9 +5,13 @@ import { useState } from 'react';
 import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { BrowseFilters, type BrowseFilterValue } from '@/components/browse/browse-filters';
 import { DateStrip } from '@/components/browse/date-strip';
-import { useV1Matches, useV1TeamMatches } from '@/hooks/use-v1-api';
+import { useMyRegion } from '@/components/browse/use-my-region';
+import { TrophyIcon } from '@/components/v1-ui/icons';
+import { competitionDetailHref } from '@/lib/fixture-detail-route';
+import { useV1AllTournaments, useV1Matches, useV1TeamMatches } from '@/hooks/use-v1-api';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { formatCardTime } from '@/lib/date-utils';
+import { isRecruitingNow } from './home-recruiting';
 import { buildHomeFeed } from './home-match-feed-model';
 import { optimizedCssUrl, responsiveBackgroundImageVars } from '@/lib/assets';
 import { SportIllustration } from '@/components/v1-ui/sport-illustration';
@@ -23,7 +27,11 @@ const THUMB_PX = 104;
 export function HomeMatchFeed() {
   const [today] = useState(() => toKstDateString(new Date()));
   const [date, setDate] = useState(today);
-  const [filter, setFilter] = useState<BrowseFilterValue>({ regionId: '', fromHour: null, fixedOnly: false, womenOnly: false });
+  const [filter, setFilter] = useState<Omit<BrowseFilterValue, 'regionId'>>({ fromHour: null, fixedOnly: false, womenOnly: false });
+  // null = 아직 안 고름(내 지역), '' = 전체를 직접 고름.
+  const [chosenRegion, setChosenRegion] = useState<string | null>(null);
+  const myRegion = useMyRegion();
+  const regionId = chosenRegion ?? myRegion.regionId ?? '';
   const [shown, setShown] = useState(SHOWN_STEP);
 
   const params = {
@@ -32,11 +40,22 @@ export function HomeMatchFeed() {
     sort: 'starts_at',
     limit: PAGE_LIMIT,
     ...(filter.fromHour !== null ? { fromHour: filter.fromHour } : {}),
-    ...(filter.regionId ? { regionId: filter.regionId } : {}),
+    ...(regionId ? { regionId } : {}),
     ...(filter.womenOnly ? { genderRule: '여' } : {}),
   };
-  const matches = useV1Matches(params);
-  const teamMatches = useV1TeamMatches({ ...params, kind: 'friendly' });
+  // 내 지역을 읽기 전에 전체 목록이 먼저 번쩍이지 않게 기다린다. 조회가 끝내 실패하면 전체로 푼다.
+  const ready = chosenRegion !== null || !myRegion.pending;
+  const matches = useV1Matches(params, { enabled: ready });
+  const teamMatches = useV1TeamMatches({ ...params, kind: 'friendly' }, { enabled: ready });
+  // 날짜 줄의 점과 목록 위 카드: 신청 받는 대회·리그의 경기 날짜와 신청 마감일.
+  const tournaments = useV1AllTournaments({ status: 'open' }).data ?? [];
+  const events = tournaments.filter((item) => isRecruitingNow(item, Date.now())).flatMap((item) => [
+    ...(item.scheduledAt ? [{ day: toKstDateString(new Date(item.scheduledAt)), label: item.kind === 'regular_league' ? '리그 시작' : '대회 날', item }] : []),
+    ...(item.registrationDeadlineAt ? [{ day: toKstDateString(new Date(item.registrationDeadlineAt)), label: '신청 마감', item }] : []),
+  ]);
+  const marked = new Set(events.map((event) => event.day));
+  // 시안: 경기 조건(구장 확정·여성 전용)을 켜면 대회 칸은 숨긴다.
+  const dayEvents = filter.fixedOnly || filter.womenOnly ? [] : events.filter((event) => event.day === date);
 
   // 날짜를 바꾸는 동안 이전 날짜의 목록이 새 날짜 아래에 남지 않게 한다.
   const loading = matches.isPending || teamMatches.isPending || matches.isPlaceholderData || teamMatches.isPlaceholderData;
@@ -45,10 +64,28 @@ export function HomeMatchFeed() {
 
   return (
     <section className="tm-home-feed" aria-label="날짜별 모집">
-      <DateStrip value={date} onChange={(next) => setDate(next ?? today)} />
+      <DateStrip value={date} onChange={(next) => setDate(next ?? today)} marked={marked} />
       <div className="tm-browse-layout">
-      <BrowseFilters kind="all" value={filter} onChange={(patch) => setFilter((prev) => ({ ...prev, ...patch }))} />
+      <BrowseFilters
+        kind="all"
+        value={{ ...filter, regionId }}
+        onChange={({ regionId: nextRegion, ...patch }) => {
+          if (nextRegion !== undefined) setChosenRegion(nextRegion);
+          setFilter((prev) => ({ ...prev, ...patch }));
+        }}
+      />
       <div className="tm-browse-result">
+      {dayEvents.length > 0 ? (
+        <div className="tm-home-feed-events">
+          <h3 className="tm-text-body-lg">신청 받는 대회·리그</h3>
+          {dayEvents.map(({ item, label }) => (
+            <Link key={`${item.id}-${label}`} className="tm-home-comp tm-pressable" href={competitionDetailHref({ isRegularLeague: item.kind === 'regular_league', competitionId: item.id })}>
+              <span className="tm-home-comp-icon"><TrophyIcon size={18} strokeWidth={2} aria-hidden="true" /></span>
+              <span><strong>{item.title}</strong><small>{[label, item.venue].filter(Boolean).join(' · ')}</small></span>
+            </Link>
+          ))}
+        </div>
+      ) : null}
       {failed ? (
         <ErrorState
           title="목록을 불러오지 못했어요"
@@ -93,8 +130,8 @@ export function HomeMatchFeed() {
 
       {/* 한 쪽(50건)씩만 받는다 — 나머지와 다른 날짜는 전체 목록에서 본다. */}
       <div className="tm-home-feed-more">
-        <Link className="tm-btn tm-btn-sm tm-btn-ghost" href="/team-matches">팀매치 전체 보기</Link>
-        <Link className="tm-btn tm-btn-sm tm-btn-ghost" href="/matches">용병 전체 보기</Link>
+        <Link className="tm-btn tm-btn-sm tm-btn-ghost" href="/team-matches?date=all">팀매치 전체 보기</Link>
+        <Link className="tm-btn tm-btn-sm tm-btn-ghost" href="/matches?date=all">용병 전체 보기</Link>
       </div>
       </div>
       </div>

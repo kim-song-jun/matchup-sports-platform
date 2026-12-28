@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { MapPinIcon } from 'lucide-react';
 import { useV1MasterRegions } from '@/hooks/use-v1-api';
 
 export type BrowseFilterValue = { regionId: string; fromHour: number | null; fixedOnly: boolean; womenOnly: boolean };
@@ -16,7 +17,7 @@ const KINDS = [
 ] as const;
 
 /** 조건. 데스크톱은 왼쪽 열(제목 있음), 모바일은 칩 한 줄. */
-export function BrowseFilters({ kind, value, onChange, children }: { kind: BrowseKind; value: BrowseFilterValue; onChange: (patch: Partial<BrowseFilterValue>) => void; children?: ReactNode }) {
+export function BrowseFilters({ kind, value, onChange, children, conditions }: { kind: BrowseKind; value: BrowseFilterValue; onChange: (patch: Partial<BrowseFilterValue>) => void; children?: ReactNode; conditions?: ReactNode }) {
   const regions = useV1MasterRegions();
   const chip = (label: string, active: boolean, onClick: () => void) => (
     <button key={label} type="button" className={`tm-chip${active ? ' tm-chip-active' : ''}`} aria-pressed={active} onClick={onClick}>
@@ -27,12 +28,20 @@ export function BrowseFilters({ kind, value, onChange, children }: { kind: Brows
     <aside className="tm-browse-filters" aria-label="조건">
       <div className="tm-browse-filter-group">
         <h3>지역</h3>
-        <select className={`tm-chip${value.regionId ? ' tm-chip-active' : ''}`} aria-label="지역" value={value.regionId} onChange={(event) => onChange({ regionId: event.target.value })}>
-          <option value="">전체 지역</option>
-          {(regions.data ?? []).filter((region) => region.parentId === null).map((region) => (
-            <option key={region.id} value={region.id}>{region.name}</option>
-          ))}
-        </select>
+        {/* 시안: 📍지역 + 바꾸기. 고르는 창은 기기 기본 선택기를 위에 겹쳐 쓴다. */}
+        <span className="tm-region-pick">
+          <span className={`tm-chip${value.regionId ? ' tm-chip-active' : ''}`} aria-hidden="true">
+            <MapPinIcon size={16} strokeWidth={2} />
+            {(regions.data ?? []).find((region) => region.id === value.regionId)?.name ?? '전체'}
+          </span>
+          <span className="tm-chip tm-region-change" aria-hidden="true">바꾸기</span>
+          <select aria-label="지역" value={value.regionId} onChange={(event) => onChange({ regionId: event.target.value })}>
+            <option value="">전체 지역</option>
+            {(regions.data ?? []).filter((region) => region.parentId === null).map((region) => (
+              <option key={region.id} value={region.id}>{region.name}</option>
+            ))}
+          </select>
+        </span>
       </div>
       <div className="tm-browse-filter-group tm-browse-filter-kind">
         <h3>종류</h3>
@@ -47,7 +56,7 @@ export function BrowseFilters({ kind, value, onChange, children }: { kind: Brows
       </div>
       <div className="tm-browse-filter-group">
         <h3>조건</h3>
-        {chip('구장 확정', value.fixedOnly, () => onChange({ fixedOnly: !value.fixedOnly }))}
+        {kind === 'personal' ? conditions : chip('구장 확정', value.fixedOnly, () => onChange({ fixedOnly: !value.fixedOnly }))}
         {chip('여성 전용', value.womenOnly, () => onChange({ womenOnly: !value.womenOnly }))}
       </div>
       {children}

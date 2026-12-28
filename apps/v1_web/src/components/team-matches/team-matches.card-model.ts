@@ -66,6 +66,7 @@ export function toTeamMatch(match: V1TeamMatch, fallback: TeamMatchModel): TeamM
     style: match.matchStyle?.length ? match.matchStyle.join(' · ') : legacyNote,
     cost: costs.cost,
     opponentCost: costs.opponentCost,
+    costText: costs.cost === null && costs.opponentCost === null ? match.costNote ?? null : null,
     league: match.league ?? null,
     opponentTeam: match.approvedOpponentTeam?.name ?? null,
     uniform: match.uniformColor || '',

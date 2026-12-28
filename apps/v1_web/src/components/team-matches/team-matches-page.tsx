@@ -74,7 +74,7 @@ export function TeamMatchListPageView({ model }: { model: TeamMatchListViewModel
       <div className={`tm-match-list${!model.isLoading && model.matches.length === 0 ? ' tm-list-empty' : ''}`}>
         <h1 className="sr-only">{buildTeamMatchSummaryLabel()}</h1>
         <h2 className="sr-only">{buildTeamMatchSummaryLabel()}</h2>
-        <ListBrowseLayout kind="team" browse={model.browse}>
+        <ListBrowseLayout kind="team" browse={model.browse} filterHref={model.filterHref}>
         <ListRegionNotice notice={model.regionPriorityNotice} />
         {/* #5: 로딩 중엔 행 모양 스켈레톤, 완료 후 비어 있으면 EmptyState — 빈/로딩 구분 */}
         {model.isLoading
@@ -147,7 +147,7 @@ export function TeamMatchStatePageView({ model }: { model: TeamMatchStateViewMod
 }
 
 function TeamMatchListCards({ model }: { model: TeamMatchListViewModel }) {
-  const list = <TeamMatchScheduleList matches={model.matches} dateHeaders={isChronologicalSort(model.filterSheet?.sort) && !model.browse?.date} />;
+  const list = <TeamMatchScheduleList matches={model.matches} dateHeaders={isChronologicalSort(model.filterSheet?.sort) && !model.browse?.date} plain={Boolean(model.browse)} hideDate={Boolean(model.browse?.date)} />;
   if (!model.regionHold) return list;
   return (
     <ListRegionHold hold={model.regionHold} skeleton={<TeamMatchScheduleSkeletonRows rows={model.matches.length} />}>

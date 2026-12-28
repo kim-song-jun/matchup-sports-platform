@@ -152,21 +152,11 @@ describe('MD-QA #30 팀매치 건수 — 서버가 센 전체 건수', () => {
     expect(screen.getByRole('link', { name: '농구 48' })).toBeVisible();
   });
 
-  it("'마감 가리기'를 누르면 신청 가능한 매치만 조회하고, 다시 누르면 푼다", async () => {
-    window.history.replaceState({}, '', '/team-matches');
+  it('?recruitingOnly=1 링크는 신청 가능한 매치만 조회한다(팀매치에는 「마감 가리기」 칩이 없다)', async () => {
+    window.history.replaceState({}, '', '/team-matches?recruitingOnly=1');
     mount();
-    await expectLoaded(20);
-    const chip = screen.getByRole('button', { name: '마감 가리기' });
-    expect(chip).toHaveAttribute('aria-pressed', 'false');
-
-    fireEvent.click(chip);
-    await waitFor(() => expect(new URLSearchParams(window.location.search).get('recruitingOnly')).toBe('1'));
     await waitFor(() => expect(apiGet).toHaveBeenCalledWith('/team-matches', expect.objectContaining({ recruitingOnly: true })));
-    expect(screen.getByRole('button', { name: '마감 가리기' })).toHaveAttribute('aria-pressed', 'true');
-
-    fireEvent.click(screen.getByRole('button', { name: '마감 가리기' }));
-    await waitFor(() => expect(new URLSearchParams(window.location.search).get('recruitingOnly')).toBeNull());
-    expect(screen.getByRole('button', { name: '마감 가리기' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('button', { name: '마감 가리기' })).not.toBeInTheDocument();
   });
 
   it('검색 결과 0건이면 종목 칩 건수도 0건이다', async () => {

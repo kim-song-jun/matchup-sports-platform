@@ -3,6 +3,7 @@
  * API 가 실패하면 "…가 없어요" 빈 상태를 사실처럼 그리지 않고 로딩 스켈레톤을 낸다.
  * API 경계(fetch)만 바꾸고 페이지 → 클라이언트 → React Query 는 실제 코드로 렌더한다.
  */
+import { toKstDateString } from '@/lib/kst-calendar';
 import { IsRestoringProvider, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
@@ -77,11 +78,14 @@ function pageOf(items: unknown[]) {
   return { items, pageInfo: { nextCursor: null, hasNext: false, totalCount: items.length } };
 }
 
+/** 매치·팀 매치의 첫 화면은 오늘 날짜다. */
+const todaySeed = (path: string) => `${path}&date=${toKstDateString(new Date())}`;
+
 /** 목록 경로마다 한 항목짜리 첫 페이지, 마스터 종목은 풋살 하나. */
 function healthyApi(path: string): Response {
   if (path === '/master/sports') return envelope([FUTSAL]);
-  if (path === MATCH_LIST_SEED_PATH) return envelope(pageOf([CLOSED_MATCH, MATCH]));
-  if (path === TEAM_MATCH_LIST_SEED_PATH) return envelope(pageOf([TEAM_MATCH]));
+  if (path === todaySeed(MATCH_LIST_SEED_PATH)) return envelope(pageOf([CLOSED_MATCH, MATCH]));
+  if (path === todaySeed(TEAM_MATCH_LIST_SEED_PATH)) return envelope(pageOf([TEAM_MATCH]));
   if (path === TEAM_LIST_SEED_PATH || path.startsWith('/teams?sportId=sport-futsal-uuid&')) {
     return envelope(pageOf([TEAM]));
   }
@@ -232,7 +236,7 @@ describe('공개 목록 첫 HTML — seed 성공', () => {
 
   it('/matches 는 필터가 걸려도 전체 목록 쿼리용 seed 를 받는다', async () => {
     await serverHtml(MatchesPage, 'regionId=region-1');
-    expect(requested).toContain(MATCH_LIST_SEED_PATH);
+    expect(requested).toContain(todaySeed(MATCH_LIST_SEED_PATH));
   });
 });
 

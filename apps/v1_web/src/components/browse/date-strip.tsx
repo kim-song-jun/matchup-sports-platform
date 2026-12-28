@@ -7,7 +7,7 @@ import { toKstDateString } from '@/lib/kst-calendar';
 const DAY_COUNT = 14;
 
 /** 달력 버튼 + 오늘부터 2주. `value` 가 null 이면 어느 날도 고르지 않은 상태다. */
-export function DateStrip({ value, onChange }: { value: string | null; onChange: (date: string | null) => void }) {
+export function DateStrip({ value, onChange, marked }: { value: string | null; onChange: (date: string | null) => void; marked?: ReadonlySet<string> }) {
   const [today] = useState(() => toKstDateString(new Date()));
   const pickerRef = useRef<HTMLInputElement>(null);
   const start = Date.parse(`${today}T12:00:00+09:00`);
@@ -34,6 +34,8 @@ export function DateStrip({ value, onChange }: { value: string | null; onChange:
           >
             <span>{day === today ? '오늘' : weekday}</span>
             <strong>{Number(day.slice(8))}</strong>
+            {marked?.has(day) ? <i className="tm-date-strip-dot" aria-hidden="true" /> : null}
+            {marked?.has(day) ? <span className="sr-only">대회·리그 일정 있음</span> : null}
           </button>
         );
       })}

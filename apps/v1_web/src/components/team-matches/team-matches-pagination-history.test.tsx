@@ -3,6 +3,7 @@ import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { useSyncExternalStore, type ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createV1QueryClient } from '@/lib/query-client';
+import { toKstDateString } from '@/lib/kst-calendar';
 import { clearV1IdentityCache, v1Keys } from '@/lib/query-keys';
 import { shouldPersistQuery } from '@/lib/query-persist';
 import { __resetNavigationHistoryForTests, installNavigationHistory } from '@/lib/navigation-history';
@@ -258,7 +259,7 @@ describe('#1568 실제 팀매치 목록 누적 상태와 상세 복귀', () => {
 
   it.each(['removed', 'invalidated'] as const)('저장된 cursor의 실제 페이지 캐시가 %s 상태면 첫 페이지부터 조회한다', async (state) => {
     const rendered = mount(); await loadTo(40); rendered.unmount();
-    const key = v1Keys.teamMatches({ cursor: 'page-20' });
+    const key = v1Keys.teamMatches({ date: toKstDateString(new Date()), cursor: 'page-20' });
     if (state === 'removed') client.removeQueries({ queryKey: key, exact: true });
     else await client.invalidateQueries({ queryKey: key, exact: true, refetchType: 'none' });
     mount(); await expectCards(20);

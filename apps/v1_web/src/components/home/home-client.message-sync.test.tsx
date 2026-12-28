@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HOME_CHAT_ROW_LIMIT } from '@/lib/home-layout-hint';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { ReactNode } from 'react';
 import { v1Keys } from '@/lib/query-keys';
 import type { V1ChatRoom, V1Home } from '@/types/api';
 import { HomePageClient } from './home-client';
@@ -32,7 +33,12 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
 }));
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
-vi.mock('@/components/v1-ui/shell-override', () => ({ useShellOverride: () => undefined }));
+// The chat button lives in the shell's floating slot, so the slot the page hands over is read directly.
+const shell = vi.hoisted(() => ({ floatingSlot: null as unknown }));
+vi.mock('@/components/v1-ui/shell-override', () => ({
+  useShellOverride: (override: { floatingSlot?: unknown }) => { shell.floatingSlot = override.floatingSlot; },
+}));
+const badge = () => /tm-floating-count[^>]*>(\d+)</.exec(renderToStaticMarkup(shell.floatingSlot as ReactNode))?.[1] ?? null;
 // Unrelated banners do not own the home or chat HTTP/query contract under test.
 vi.mock('./use-record-consent-nudge', () => ({ useRecordConsentNudge: () => ({ nudge: undefined, pending: false }) }));
 vi.mock('@/components/lineup/lineup-todo-card', () => ({ LineupTodoCard: () => null }));
@@ -83,6 +89,7 @@ beforeEach(() => {
   home = signedInHome;
   listReads = 0;
   memberAccessReads = 0;
+  shell.floatingSlot = null;
   room = {
     roomId: 'room-1', roomType: 'team', title: '동기화 팀', status: 'active',
     linkedTarget: { type: 'team', id: 'team-1', title: '동기화 팀', route: '/teams/team-1' },
@@ -107,13 +114,12 @@ function renderHome() {
   return { client, ...view };
 }
 
-it('shows a restriction instead of fetching or displaying chat during member lookup', async () => {
+it('fetches no chat and shows no unread badge during member lookup', async () => {
   window.localStorage.setItem('teameet.member-access', 'active');
   server.use(http.get('*/api/v1/admin/member-access', () => success({ active: true, userId: 'user-a' })));
   renderHome();
-  expect(await screen.findByText('회원 조회 중에는 채팅을 볼 수 없어요')).toBeInTheDocument();
-  expect(screen.queryByText('새 메시지 없음')).not.toBeInTheDocument();
-  expect(screen.queryByText('이전 홈 미리보기')).not.toBeInTheDocument();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(badge()).toBeNull();
   expect(listReads).toBe(0);
   expect(socket.connections).not.toHaveBeenCalled();
 });
@@ -126,29 +132,26 @@ function emitMessage() {
 }
 
 describe('HomePageClient 실제 최근 채팅 HTTP 소비자', () => {
-  it('메시지 이벤트만으로 실제 미리보기와 읽지 않은 총계를 갱신하고 구독을 정리한다', async () => {
+  it('메시지 이벤트만으로 읽지 않은 총계를 갱신하고 구독을 정리한다', async () => {
     // Given the real home page has hydrated its authenticated HTTP response and chat list.
     const { client, unmount } = renderHome();
-    await screen.findByText('이전 홈 미리보기');
-    expect(screen.getByText('읽지 않은 메시지 1개')).toBeInTheDocument();
+    await waitFor(() => expect(badge()).toBe('1'));
     // Without the member-access hint the home screen does not ask for the status at all.
     expect(memberAccessReads).toBe(0);
     room = { ...room, unreadCount: 2, lastMessageAt: timestamp,
       lastMessage: { messageId: 'msg-new', contentPreview: '다른 탭에서 갱신한 홈 메시지', sentAt: timestamp } };
     // When the same-account event arrives, without notification:new or navigation.
     emitMessage();
-    // Then real query hooks render new HTTP data in both home chat surfaces.
-    expect(await screen.findByText('다른 탭에서 갱신한 홈 메시지')).toBeInTheDocument();
-    expect(screen.getByText('읽지 않은 메시지 2개')).toBeInTheDocument();
+    // Then the real query hook turns the new HTTP data into the badge total.
+    await waitFor(() => expect(badge()).toBe('2'));
     expect(listReads).toBe(2);
     act(() => client.setQueryData(v1Keys.home(), signedOutHome));
-    await screen.findByText('로그인하면 매치와 팀 채팅을 이어볼 수 있어요.');
-    expect(socket.listeners.get('chat:message')?.size ?? 0).toBe(0);
+    await waitFor(() => expect(socket.listeners.get('chat:message')?.size ?? 0).toBe(0));
     unmount();
     expect(socket.listeners.get('chat:message')?.size ?? 0).toBe(0);
   });
 
-  it('21번째 방의 안 읽음도 배지에 더하고, 최근 채팅 줄 수는 늘리지 않는다', async () => {
+  it('21번째 방의 안 읽음도 배지에 더한다', async () => {
     // Like the server: 20 rooms a page unless a limit is asked for.
     server.use(http.get('*/api/v1/chat/rooms', ({ request }) => {
       const limit = Number(new URL(request.url).searchParams.get('limit') ?? 20);
@@ -156,21 +159,20 @@ describe('HomePageClient 실제 최근 채팅 HTTP 소비자', () => {
       return success({ items: rooms.slice(0, limit), pageInfo });
     }));
     renderHome();
-    expect(await screen.findByText('읽지 않은 메시지 21개')).toBeInTheDocument();
-    expect(screen.getAllByText('이전 홈 미리보기')).toHaveLength(HOME_CHAT_ROW_LIMIT);
+    await waitFor(() => expect(badge()).toBe('21'));
   });
 
   it('비로그인 홈은 socket을 만들지 않고 인증된 HTTP 상태로 바뀐 뒤에만 구독한다', async () => {
     // Given an anonymous page consumes the actual signed-out home HTTP contract.
     home = signedOutHome;
     const { client } = renderHome();
-    await screen.findByText('로그인하면 매치와 팀 채팅을 이어볼 수 있어요.');
+    await waitFor(() => expect(client.getQueryData(v1Keys.home())).toEqual(signedOutHome));
     expect(socket.connections).not.toHaveBeenCalled();
     expect(listReads).toBe(0);
     // When the authenticated home response is hydrated in the existing query cache.
     act(() => client.setQueryData(v1Keys.home(), signedInHome));
     // Then the actual list loads and only that session mounts the message listener.
-    await screen.findByText('이전 홈 미리보기');
+    await waitFor(() => expect(badge()).toBe('1'));
     await waitFor(() => expect(socket.listeners.get('chat:message')?.size).toBe(1));
     expect(socket.connections).toHaveBeenCalledTimes(1);
     expect(listReads).toBe(1);

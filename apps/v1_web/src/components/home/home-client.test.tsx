@@ -84,7 +84,7 @@ describe('HomePageClient phone verify nudge banner', () => {
       </Providers>,
     );
 
-    await screen.findByText('안녕하세요, 테스터님');
+    expect(screen.getByRole('heading', { level: 1, name: 'Teameet 홈' })).toBeInTheDocument();
     expect(screen.queryByText('휴대폰 본인인증이 필요해요')).not.toBeInTheDocument();
   });
 

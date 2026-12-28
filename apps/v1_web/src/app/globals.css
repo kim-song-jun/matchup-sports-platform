@@ -333,7 +333,7 @@
   --teameet-visual-viewport-height: 100dvh;
   --teameet-keyboard-inset: 0px;
 
-  /* 홈 공유 추천 미디어(.tm-featured-media)는 모든 소비자와 뷰포트에서 2:1 crop을 유지한다. */
+  /* 공유 추천 미디어(.tm-featured-media)는 모든 소비자와 뷰포트에서 2:1 crop을 유지한다. */
   --tm-featured-media-ratio: 2 / 1;
 
   /* /tournaments 목록 상단 추천 배너(.tm-tournament-featured-banner) 데스크톱 사진 crop
@@ -2692,7 +2692,7 @@ button:disabled {
 /* [알파 감사 A] 아이콘·색상 스와치처럼 하드코딩된 색(text-green-600,
    bg-red-500 등)을 쓰는 자식 요소는 위 color 오버라이드가 닿지 않아 비활성
    버튼 안에서도 원래 색 그대로 선명하게 남는다 — 이 프로젝트의 기존 관례
-   (.tm-quick-action:disabled, .tm-team-logo-preset:disabled 등이 이미
+   (.tm-team-logo-preset:disabled 등이 이미
    opacity로 자식을 죽이는 패턴)와 동일하게 opacity로 통일해 죽인다.
    버튼 자체(background/border/color)는 위에서 이미 비활성 토큰으로
    덮어썼으므로 opacity: 1을 유지하고, 여기서는 "색이 살아있는 자식 요소"만
@@ -3178,30 +3178,6 @@ label.tm-btn:focus-within {
   line-height: 1;
 }
 
-.tm-home-stats {
-  margin-top: 12px;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-}
-
-/* 이번 달 경기 부제의 「대기 중인 신청 N건」 링크 — 글자 줄(16px)은 그대로 두고 누르는 영역만 44px 로 넓힌다. */
-.tm-home-pending-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  min-height: var(--spacing-11);
-  margin: calc((16px - var(--spacing-11)) / 2) 0;
-  color: var(--blue700);
-  font-weight: 600;
-}
-
-.tm-home-pending-link:focus-visible {
-  outline: 2px solid var(--blue500);
-  outline-offset: 2px;
-  border-radius: var(--radius-control);
-}
-
 .tm-featured-media {
   /* 고정 height 대신 비율 고정 — 카드 폭이 breakpoint별로 달라져도 동일한 crop 유지 */
   aspect-ratio: var(--tm-featured-media-ratio);
@@ -3220,10 +3196,6 @@ label.tm-btn:focus-within {
   right: 16px;
   bottom: 14px;
   color: var(--static-white);
-}
-
-.tm-featured-link {
-  display: block;
 }
 
 .tm-featured-card {
@@ -3247,34 +3219,21 @@ label.tm-btn:focus-within {
   flex-direction: column;
 }
 
-.tm-featured-content-with-cta {
-  row-gap: 12px;
-}
-
-.tm-featured-content-with-cta .tm-featured-cta {
-  margin-top: auto;
-}
-
 .tm-featured-cta {
   margin-top: 12px;
   width: 100%;
-}
-
-/* 헤더와 인사 사이 숨 트이게 (헤더에 붙어 겹쳐 보이던 문제) */
-.tm-home-greeting-block {
-  padding-top: 16px;
 }
 
 /*
  * 홈 상단 배너(알림 · 휴대폰 인증 · 남은 후기) 슬롯.
  * 홈 본문 컨테이너(.tm-scroll-area)는 좌우 패딩이 0 이고 섹션마다 각자 20px 을 준다.
  * 배너 카드에는 그게 없어 화면 끝까지 늘어나 아래 콘텐츠와 여백선이 어긋났다.
- * 데스크톱에서는 .tm-home-main 이 그리드 컬럼이라 컬럼 자체가 여백을 갖는다 — 그때는 0.
+ * 데스크톱에서는 상단 그리드(.tm-home-hero)가 여백을 정한다 — 그때는 0.
  */
 .tm-home-banner-slot {
   /* 상단 16px: 이게 없으면 배너 카드가 헤더 바로 아래(스크롤 영역 top)에 딱 붙어 카드 윗변이
      헤더에 먹힌 것처럼 보인다(390 실측: 헤더 아래 56, 카드 top 56). 배너가 없을 때 첫 요소가
-     되는 .tm-home-greeting-block 이 이미 padding-top:16px 을 갖고 있어 값도 그와 맞춘다. */
+     된다. */
   padding: 16px 20px 0;
   /* 마지막 카드의 아래 여백을 슬롯 안에 가둔다 — 밖으로 새면 잰 높이에서 빠지고, min-height 로 자리를 잡을 때 사라진다. */
   display: flow-root;
@@ -3291,76 +3250,6 @@ label.tm-btn:focus-within {
   padding: var(--spacing-3) var(--spacing-2) var(--spacing-5);
 }
 
-/* 오늘의 추천 — 세로 스택 대신 가로 캐러셀(스와이프, 다음 카드 살짝 peek). 스크롤바는 전역 숨김. */
-.tm-home-featured-carousel {
-  display: flex;
-  gap: 12px;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-}
-
-.tm-home-featured-carousel > * {
-  /* 88% (card + peek) on mobile, capped so the hero cards don't balloon on
-     wider/tablet widths — keeps it reading as a carousel, not one giant card. */
-  flex: 0 0 min(88%, 400px);
-  scroll-snap-align: start;
-}
-
-/* 카드가 1개뿐일 때는 "다음 카드 peek" 여지를 남길 이유가 없다 — 88% 고정폭이
-   오른쪽에 의도된 듯한 빈 여백을 남기므로, 유일한 자식일 때는 폭을 꽉 채운다.
-   단 **로딩 스켈레톤은 제외**한다: 스켈레톤은 늘 한 장이라 항상 이 규칙에 걸리는데,
-   미디어가 aspect-ratio 라 폭이 곧 높이여서 실제 카드(여러 장이면 88%)와 높이가
-   어긋나고, 데이터가 도착하는 순간 그 차이만큼 화면이 밀린다. */
-.tm-home-featured-carousel > *:only-child:not(.tm-featured-skeleton) {
-  flex: 1 1 100%;
-}
-
-.tm-quick-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-  padding: 20px 12px;
-  /* 페이지 배경(--bg) 위에 한 단계 얹는 서브 패널 — main과 동일하게 --grey50. */
-  background: var(--grey50);
-  border-radius: var(--radius-container);
-}
-
-.tm-quick-action {
-  border: 0;
-  background: transparent;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 0;
-  color: inherit;
-  min-width: 0;
-  min-height: 44px; /* WS5 a11y — 명시적 터치 타깃(아이콘 자식에만 의존하지 않음) */
-}
-
-.tm-quick-action:disabled {
-  opacity: 0.58;
-}
-
-.tm-quick-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-field);
-  display: grid;
-  place-items: center;
-  font-weight: 800;
-  background: var(--grey100);
-}
-
-/* [토큰 충돌 fix] 다크모드에서 --grey50(#1a1c22, 부모 .tm-quick-grid)과
-   --grey100(#1c1e24)의 명도차가 거의 없어 아이콘 배지 경계가 사라진다(라이트는
-   grey50 #f9fafb vs grey100 #f2f4f6로 구분됨). 신규 토큰 없이 --grey150(다크
-   #20222a)으로 다크 전용 오버라이드 — SidebarTournamentsWidget
-   아이콘(.tm-tournament-widget-icon)과 동일 패턴. */
-:root.dark .tm-quick-icon {
-  background: var(--grey150);
-}
-
 /* [인라인 style 우선순위 fix] 아래 클래스는 JSX에 인라인 style={{ background: 'var(--grey100)' }}가
    같이 있으면 다크 전용 클래스 오버라이드를 인라인이 항상 이긴다 — 라이트/다크 전부 이 CSS로만
    배경을 관리한다. */
@@ -3371,7 +3260,7 @@ label.tm-btn:focus-within {
    Card(--card-surface, #1c1e24)와 완전히 같아 번호 배지 경계가 사라진다(라이트모드는
    grey100 #f2f4f6 vs card-surface #fff라 구분됨, tournament-event-hub-sections.tsx
    TournamentApplicationGuideSection). 신규 토큰 없이 --grey150(다크 #20222a,
-   card-surface와 구분)으로 다크 전용 오버라이드 — .tm-quick-icon과 동일 패턴. */
+   card-surface와 구분)으로 다크 전용 오버라이드. */
 :root.dark .tm-guide-step-num {
   background: var(--grey150);
 }
@@ -4097,7 +3986,6 @@ label.tm-btn:focus-within {
    ────────────────────────────────────────────────────────────────────────── */
 .tm-badge-grey,
 .tm-segmented-tabs,
-.tm-quick-grid,
 .tm-match-summary-row,
 .tm-team-card-corner-badge,
 .tm-weather-strip,
@@ -4268,8 +4156,7 @@ label.tm-btn:focus-within {
 /*
  * 사진이 없는 매치 카드·홈 레일의 미디어 영역 — 목업 사진 대신 종목 그래픽(sportIllustration).
  * 영상(pCc9GspeYfg) 03·07 을 따라 밝은 바탕 위 중앙에, 크게, 방해 요소 없이 둔다. 예전에는
- * --blue700 진한 패널에 112px 아이콘을 얹고 그 위에 배지까지 겹쳤다. 홈 히어로는 이 클래스를
- * 쓰지 않고 .tm-home-featured-stack 으로 쌓는다.
+ * --blue700 진한 패널에 112px 아이콘을 얹고 그 위에 배지까지 겹쳤다.
  */
 .tm-match-media-sport {
   background: var(--grey50);
@@ -4298,55 +4185,6 @@ label.tm-btn:focus-within {
   border: 1px solid var(--grey200);
 }
 
-/*
- * 홈 추천 히어로(.tm-featured-media)의 사진 없음 변형 — 그래픽 위, 카피 아래.
- *
- * 밴드 비율(2:1)은 사진 변형과 같게 유지한다. aspect-ratio 를 풀면 밴드가 내용만큼
- * 커져 같은 그리드 행의 사진 카드가 텍스트만 위에 뜬 채 아래가 비어 보인다
- * (alpha 실측 2026-09-07: 그래픽 308px vs 사진 152px).
- *
- * 바탕은 목록 카드의 사진 없음 변형(.tm-match-media-sport)과 같은 --grey50 을 쓴다 —
- * 카드면과 같은 흰색이면 2:1 빈 밴드가 미디어 영역으로 안 읽힌다.
- */
-.tm-home-featured-stack {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  background: var(--grey50);
-}
-
-.tm-home-featured-stack .tm-match-hero-graphic .tm-match-sport-illustration {
-  width: 112px;
-  height: 112px;
-}
-
-@media (min-width: 1024px) {
-  .tm-home-featured-stack .tm-match-hero-graphic .tm-match-sport-illustration {
-    width: 128px;
-    height: 128px;
-  }
-}
-
-/* 밴드 아래로 내려온 카피. 사진 변형의 오버레이와 같은 좌우 여백을 쓴다. */
-.tm-featured-stack-copy {
-  padding: 12px 16px 0;
-}
-
-.tm-featured-eyebrow,
-.tm-featured-headline {
-  color: var(--static-white);
-}
-
-.tm-featured-stack-copy .tm-featured-eyebrow {
-  color: var(--blue700);
-  font-weight: 700;
-}
-
-.tm-featured-stack-copy .tm-featured-headline {
-  color: var(--text-strong);
-}
-
 
 /*
  * 사진이 없는 매치 상세 히어로 — 그림 칸 없이 배지·제목·호스트만 페이지 바탕 위에 둔다.
@@ -4360,13 +4198,6 @@ label.tm-btn:focus-within {
   background: none;
   /* 데스크톱 .tm-match-detail-hero 의 overflow:hidden 은 사진 모서리용이다 — 가장자리에 붙은 공유 버튼의 포커스 링을 자르지 않게 푼다. */
   overflow: visible;
-}
-
-/* 홈 추천 히어로의 그래픽 칸 — 크기·여백은 .tm-home-featured-stack 이 정한다. */
-.tm-match-hero-graphic {
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 /* 오버레이가 아니라 평범한 카피 블록이 된다 — 그라디언트도 고정 높이도 필요 없다. */
@@ -10346,11 +10177,6 @@ textarea.tm-chat-input-placeholder::placeholder {
     --v1-shell-topbar-x: 10px;
   }
 
-  .tm-quick-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 16px;
-  }
-
   .tm-search-quick-grid,
   .tm-create-two-col {
     grid-template-columns: 1fr !important;
@@ -15826,7 +15652,7 @@ a.tm-rank-sheet-name {
 }
 
 /* 시안(첫 방문 화면) — 종류 탭 · 배너 · 대회 · 날짜 · 조건 · 목록 */
-.tm-match-type-segment { display: flex; gap: 16px; padding: 12px 20px 4px; }
+.tm-match-type-segment { display: flex; gap: 16px; margin-inline: 0; padding: 12px 20px 4px; }
 .tm-match-type-segment a { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--font-size-subhead); font-weight: 700; color: var(--text-muted); }
 .tm-match-type-segment a[aria-current='page'] { color: var(--text-strong); font-weight: 800; }
 .tm-home-hero { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 12px; }
@@ -15869,13 +15695,27 @@ a.tm-rank-sheet-name {
 .tm-browse-filters .tm-chip { min-height: 44px; border-color: transparent; background: var(--surface-soft); }
 .tm-browse-filters .tm-chip-active { background: var(--tint-blue); color: var(--blue700); }
 .tm-browse-filter-time { display: none; }
+.tm-region-pick { position: relative; display: inline-flex; gap: 8px; }
+.tm-region-pick .tm-chip { display: inline-flex; align-items: center; gap: 4px; }
+.tm-region-pick select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.tm-region-pick:focus-within { outline: 2px solid var(--blue500); outline-offset: 2px; border-radius: var(--radius-field); }
+.tm-region-change, .tm-browse-filter-more { display: none !important; }
+.tm-date-strip-day { position: relative; }
+.tm-date-strip-dot { position: absolute; bottom: 4px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: var(--radius-circle); background: var(--blue500); }
+.tm-date-strip-day[aria-pressed='true'] .tm-date-strip-dot { background: var(--static-white); }
+@media (max-width: 1023px) {
+  .tm-home-notice-more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+.tm-browse-page .tm-match-row-cost { font-weight: 700; color: var(--text-strong); }
+.tm-home-feed-events { display: grid; gap: 8px; margin-bottom: 16px; }
+.tm-home-feed-events h3 { margin: 0; }
 .tm-browse-result { min-width: 0; padding: 0 20px 24px; }
 .tm-home-feed-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .tm-home-feed-row { display: flex; gap: 12px; padding: 8px 0; min-height: 44px; }
 .tm-home-feed-row .tm-match-row-thumb { position: relative; flex: 0 0 84px; width: 84px; height: 84px; }
 .tm-home-feed-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .tm-home-feed-time { font-size: var(--font-size-body); font-variant-numeric: tabular-nums; }
-.tm-home-feed-body { display: grid; gap: 4px; justify-items: start; min-width: 0; }
+.tm-home-feed-body { display: grid; gap: 4px; align-content: start; justify-items: start; min-width: 0; }
 .tm-home-feed-title { overflow-wrap: anywhere; }
 .tm-home-feed-cost { font-weight: 700; color: var(--text-strong); }
 .tm-home-feed-skeleton { height: 96px; border-radius: var(--radius-field); }
@@ -15917,9 +15757,12 @@ a.tm-rank-sheet-name {
   .tm-home-hero { display: grid; grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr); grid-template-areas: 'banner mine' 'banner comps' 'notice notice'; grid-template-rows: auto 1fr auto; column-gap: 20px; }
   .tm-home-hero-banner { grid-area: banner; }
   .tm-home-hero-mine { grid-area: mine; }
-  .tm-home-comps { grid-area: comps; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-container); }
-  .tm-home-comps-list { flex-direction: column; }
+  .tm-home-comps { grid-area: comps; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-container); }
+  /* 시안 비율: 세 줄(56px×3)까지 보이고 나머지는 칸 안에서 스크롤한다. */
+  .tm-home-comps-list { flex-direction: column; gap: 0; max-height: 168px; overflow-y: auto; }
   .tm-home-comp { border: 0; padding-inline: 0; }
+  /* 위에 내 카드(다음 경기·남은 후기 등)가 있으면 두 줄만 보여 오른쪽 열이 배너 높이를 넘지 않게 한다. */
+  .tm-home-hero:has(.tm-home-hero-mine a, .tm-home-hero-mine button) .tm-home-comps-list { max-height: 112px; }
   .tm-home-notice-line { grid-area: notice; margin: 0; }
   .tm-home-promo, .tm-home-hero-banner .tm-home-ad-banner { height: 276px; }
   .tm-home-promo { padding: 0 48px; }
@@ -15929,6 +15772,21 @@ a.tm-rank-sheet-name {
   .tm-browse-filter-group, .tm-browse-filter-time { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
   .tm-browse-filter-group h3 { display: block; width: 100%; margin: 0; font-size: var(--font-size-body); font-weight: 700; }
   .tm-browse-filter-kind .tm-chip { display: inline-flex; }
+  .tm-region-change { display: inline-flex !important; }
+  .tm-browse-filter-more { display: flex !important; }
+  .tm-browse-page .tm-list-filter-button { display: none; }
+  /* 시안: 왼쪽 열은 요약부터, 오른쪽 신청 카드는 사진과 윗선이 같다. */
+  .tm-match-detail:has(.tm-solo-head) { display: grid; grid-template-columns: minmax(0, 1fr) min(360px, 34%); column-gap: 40px; align-content: start; }
+  .tm-match-detail > .tm-solo-head,
+  .tm-match-detail:has(.tm-solo-head) > .tm-match-detail-desktop-layout { display: contents; }
+  .tm-match-detail:has(.tm-solo-head) > * { grid-column: 1; }
+  .tm-solo-head > .tm-solo-topbar { grid-column: 1 / -1; padding: 16px 0 12px; }
+  .tm-solo-head > .tm-solo-summary { grid-column: 1; grid-row: 2; margin-bottom: 16px; }
+  .tm-match-detail:has(.tm-solo-head) .tm-match-detail-desktop-cta { grid-column: 2; grid-row: 2 / span 3; align-self: start; }
+  .tm-home-feed-events .tm-home-comp { border: 1px solid var(--border); padding: 8px 16px 8px 12px; }
   .tm-home-feed-list { grid-template-columns: 1fr 1fr; column-gap: 28px; }
   .tm-home-feed-row .tm-match-row-thumb { flex-basis: 104px; width: 104px; height: 104px; }
 }
+/* 시안: 용병 상세의 정보 줄에는 구분선이 없고, 상태는 굵은 글자다. */
+.tm-match-detail:has(.tm-solo-head) .tm-info-row { border-bottom: 0; }
+.tm-solo-head .tm-home-feed-head .tm-badge:first-child:not(.tm-badge-blue) { padding: 0; border: 0; background: transparent; font-size: var(--font-size-body); font-weight: 800; color: var(--text-strong); }

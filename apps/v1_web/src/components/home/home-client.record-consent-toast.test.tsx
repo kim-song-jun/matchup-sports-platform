@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import { HomePageClient } from './home-client';
@@ -64,7 +64,7 @@ describe('HomePageClient 경기 기록 공개 확인 안내', () => {
         <HomePageClient />
       </Providers>,
     );
-    await screen.findByText('안녕하세요, 테스터님');
+    await waitFor(() => expect(nudge.onGranted).toBeDefined());
     expect(screen.queryByText(/공개했어요/)).not.toBeInTheDocument();
 
     act(() => nudge.onGranted?.());
@@ -79,7 +79,7 @@ describe('HomePageClient 경기 기록 공개 확인 안내', () => {
         <HomePageClient />
       </Providers>,
     );
-    await screen.findByText('안녕하세요, 테스터님');
+    await waitFor(() => expect(nudge.onGranted).toBeDefined());
     expect(screen.queryByText(/공개하지 않기로/)).not.toBeInTheDocument();
 
     act(() => nudge.onDeclined?.());

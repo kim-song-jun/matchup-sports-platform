@@ -3,39 +3,6 @@ import type { PendingRecordLine } from '@/components/public-game-records/record-
 import type { V1HomeTeamActivity } from '@/types/api';
 import type { HomeBlockPhase } from './use-home-block-height';
 
-export type HomeMatchCard = {
-  id: string;
-  sport: string;
-  sportLabel: string;
-  title: string;
-  venue: string;
-  date: string;
-  time: string;
-  /**
-   * 인원을 **모르는 상태**는 null 이다(0명과 다르다). 서버가 참가 인원·정원을 주지 않으면
-   * 숫자를 지어내지 않고, 화면이 인원 줄과 "마감 임박" 배지를 그리지 않는다 — `homeCapacity()`.
-   */
-  currentParticipants: number | null;
-  maxParticipants: number | null;
-  actionLabel: string;
-  /**
-   * 매치가 실제로 가진 사진만. 없으면 null 로 두고 화면이 종목 그래픽을 그린다 —
-   * 예전엔 목업 사진 한 장을 모든 카드에 깔아, 서로 다른 실제 매치가 전부 같은 사진으로 보였다.
-   */
-  imageUrl: string | null;
-  reason?: string;
-};
-
-export type HomeQuickAction = {
-  key?: 'matches' | 'team_matches' | 'teams' | 'my_team';
-  label: string;
-  /** 이름이 이미 뜻을 말하므로 평소엔 없다. 쓸 수 없는 이유를 알릴 때만 채운다. */
-  sub?: string;
-  href?: string;
-  disabled?: boolean;
-  color: string;
-};
-
 export type HomeNotice = {
   id: string;
   title: string;
@@ -54,43 +21,12 @@ export type HomePopup = {
   linkLabel?: string | null;
 };
 
-export type HomeChatRoom = {
-  id: string;
-  title: string;
-  typeLabel: string;
-  lastMessage: string;
-  time: string;
-  unreadCount: number;
-  href: string;
-};
-
-export type HomeStats = {
-  monthlyActivity: number | '-';
-  monthlyActivitySub: string;
-  mannerScore: string;
-  mannerScoreSub: string;
-  joined: number | '-';
-  trustState: string;
-  pending: string;
-};
-
 export type HomeViewModel = {
-  viewerName: string | null;
   signedOut: boolean;
   network: boolean;
   hasNewNotification: boolean;
   chatUnreadCount: number;
   chatHref: string;
-  chatStatus: 'loading' | 'error' | 'ready' | 'restricted';
-  chatRooms: HomeChatRoom[];
-  retry?: () => void;
-  /** 채팅방 목록 조회 전용 재시도 — 전체 홈 데이터(retry)와 별도 쿼리이므로 분리한다. */
-  chatRetry?: () => void;
-  stats: HomeStats;
-  /** 대기 중인 신청이 있을 때만 — 이번 달 경기 부제(`대기 중인 신청 N건`)가 그 신청들을 보여 주는 화면으로 가는 링크가 된다. */
-  pendingApplicationsHref?: string;
-  /** 홈 요약을 아직 못 받은 상태. true면 통계 자리에 스켈레톤을 그린다(목업 숫자·'-' 대신). */
-  statsLoading?: boolean;
   /**
    * 홈 요약 전 — 누가 여는지 서버 렌더에서 모르므로 로그인 뼈대와 손님 모양을 둘 다 그리고 `<html>` 속성 CSS 가 하나만 보인다
    * (`lib/home-layout-hint.ts`). 로그인한 사람에게 손님 문구가, 손님에게 로그인 뼈대가 비치지 않는다.
@@ -103,21 +39,6 @@ export type HomeViewModel = {
    * 계산하지 못한 경우라 "팀이 없다"고 읽어 빈 상태를 띄우면 안 된다.
    */
   teamActivity?: V1HomeTeamActivity | null;
-  featuredMatch: HomeMatchCard | null;
-  recommendedMatches: HomeMatchCard[];
-  quickActions: HomeQuickAction[];
-  weather: {
-    city: string;
-    temp: number | string;
-    cond: string;
-    wind: number | string;
-    feelsLike?: number | string;
-    status?: string;
-    icon?: 'sun' | 'cloud-sun' | 'cloud' | 'fog' | 'drizzle' | 'rain' | 'snow' | 'thunderstorm';
-  };
-  weatherPermission?: 'checking' | 'prompt' | 'granted' | 'denied' | 'unsupported';
-  weatherRefreshing?: boolean;
-  refreshWeather?: () => void;
   popup: HomePopup | null;
   notices: HomeNotice[];
   /**

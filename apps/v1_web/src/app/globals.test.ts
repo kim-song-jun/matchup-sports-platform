@@ -598,44 +598,6 @@ describe('카드 광택 스윕(tmCardSweep)은 left 가 아니라 transform 을 
   });
 });
 
-describe('home featured media band', () => {
-  // 사진 없는 변형이 aspect-ratio 를 풀면 밴드가 내용만큼 자라, 같은 그리드 행의 사진
-  // 카드가 텍스트만 위에 뜬 채 아래가 비어 보인다(alpha 실측 2026-09-07: 308 vs 152px).
-  // 마크업 계약(카피는 밴드 밖)은 home-featured-slot.test.tsx 가 지키고, 여기서는
-  // 그 마크업이 전제하는 **밴드 높이 고정**만 지킨다.
-  it('keeps the photo-less variant on the same fixed aspect ratio as the photo variant', () => {
-    const rule = globalsCss.match(/\.tm-home-featured-stack\s*\{([^}]*)\}/)?.[1];
-
-    expect(rule).toBeDefined();
-    expect(rule).not.toMatch(/aspect-ratio/);
-    expect(rule).not.toMatch(/height/);
-  });
-});
-
-describe('home featured graphic size', () => {
-  // 3클래스 선택자라 기본 `.tm-match-sport-illustration`(132px)을 특이도로 이긴다 — 선언 순서에 기대지 않는다.
-  const homeRule = '.tm-home-featured-stack .tm-match-hero-graphic .tm-match-sport-illustration';
-
-  it('sizes the graphic to fit inside the 2:1 media band on both breakpoints', () => {
-    // 밴드 높이는 카드 폭의 절반이다(alpha 데스크톱 실측 304px 폭 → 152px). 그래픽이 그보다
-    // 크면 밴드가 밀려 커진다 — 그래서 128px 이하로 묶는다.
-    //
-    // width 만 보면 안 된다. 밴드를 실제로 밀어 올리는 건 height 이고, 이 그래픽은 정사각형이라
-    // 둘 중 하나만 커져도 회귀가 된다(#1090 Copilot).
-    const homeAt = globalsCss.indexOf(homeRule);
-    expect(homeAt).toBeGreaterThan(-1);
-    const block = globalsCss.slice(homeAt, homeAt + 400);
-    // `min-width: 1024px`(미디어 쿼리)가 잡히지 않도록 선언 줄만 본다.
-    const decls = [...block.matchAll(/\n\s*(width|height):\s*(\d+)px/g)].map((m) => ({ prop: m[1], px: Number(m[2]) }));
-
-    // 기본(112px) + ≥1024(128px) 두 블록 × width/height = 4개.
-    expect(decls).toHaveLength(4);
-    expect(decls.filter((d) => d.prop === 'width')).toHaveLength(2);
-    expect(decls.filter((d) => d.prop === 'height')).toHaveLength(2);
-    decls.forEach(({ px }) => expect(px).toBeLessThanOrEqual(128));
-  });
-});
-
 describe('세그먼트 탭 조작부 높이 — 기준 44px 밑으로 내려가지 않는다', () => {
   // 이 저장소의 조작부 기준은 44×44 이고, 같은 이유로 .tm-btn-sm 은 이미 40→44 로
   // 올려 둔 상태다("WS11 a11y 터치 타깃"). 세그먼트 탭의 sm 변형만 40px 로 남아
@@ -738,7 +700,6 @@ describe('틴트 지면 위 보조 텍스트 대비 — grey600 은 흰 배경�
   it.each([
     '.tm-badge-grey',
     '.tm-segmented-tabs',
-    '.tm-quick-grid',
     '.tm-match-summary-row',
     '.tm-team-card-corner-badge',
     '.tm-weather-strip',
@@ -967,8 +928,6 @@ describe('파랑 히어로 지면 — 다크에서 그라디언트 끝이 밝아
 
   it.each([
     'src/components/tournaments/tournament-promo-carousel.tsx',
-    'src/components/home/tournament-hero-card.tsx',
-    'src/components/home/featured-slot-skeleton.tsx',
     'src/components/admin/promo-card-preview.tsx',
     'src/app/tournaments/[id]/tournament-detail-client.tsx',
   ])('%s 는 그라디언트를 직접 쓰지 않고 토큰을 쓴다', (file) => {

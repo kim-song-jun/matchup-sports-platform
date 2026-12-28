@@ -74,16 +74,16 @@ describe('MyScheduleCalendarCard', () => {
     drag(100, 200);
     expect(screen.getByRole('heading', { name: '11/23 ~ 11/29' })).toBeInTheDocument();
 
-    expect(screen.getByText('이 주는 일정이 없어요')).toBeInTheDocument();
+    expect(screen.getByText('이 날은 일정이 없어요')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '이번 주로' }));
     expect(screen.getByRole('heading', { name: '이번 주 일정' })).toBeInTheDocument();
   });
 
-  it('폰에서는 접힌 채로 시작하고, [달력 펼치기]로 한 달 달력을 열어 고른 날 일정을 본 뒤 [달력 접기]로 한 주로 돌아온다', async () => {
+  it('폰에서는 접힌 채로 시작하고, [달력 펼치기]로 한 달 달력을 열어 고른 날 일정을 본 뒤 [달력 접기]로 고른 날의 주로 돌아온다', async () => {
     renderCard();
     const expand = screen.getByRole('button', { name: '달력 펼치기' });
     expect(expand).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('group', { name: '날짜 고르기' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^12월 12일/ })).not.toBeInTheDocument();
 
     fireEvent.click(expand);
     // The month panel is a lazy chunk; its first import transforms the whole calendar module.
@@ -102,20 +102,43 @@ describe('MyScheduleCalendarCard', () => {
     expect(screen.queryByRole('link', { name: /훈련 a/ })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '달력 접기' }));
-    expect(screen.getByRole('heading', { name: '이번 주 일정' })).toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: '날짜 고르기' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '12/7 ~ 12/13' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '다음 주' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '달력 펼치기' })).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('접힌 상태에서도 날짜를 누르면 그날 일정이 나오고, 고른 날은 펼치고 접어도 유지된다', async () => {
+    renderCard();
+    expect(screen.getByRole('heading', { name: /^오늘 · / })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^12월 3일/ }));
+    expect(screen.getByRole('button', { name: /^12월 3일/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { name: '12월 3일 (목)' })).toBeInTheDocument();
+    expect(screen.getByText('이 날은 일정이 없어요')).toBeInTheDocument();
+    // 그 주의 다른 일정은 고른 날 아래에 남는다.
+    expect(screen.getByRole('heading', { name: '이번 주 다른 일정' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '달력 펼치기' }));
+    expect(await screen.findByRole('group', { name: '날짜 고르기' }, { timeout: 8000 })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^12월 12일/ }, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^12월 3일/ })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: /^12월 12일/ }));
+
+    fireEvent.click(screen.getByRole('button', { name: '달력 접기' }));
+    expect(screen.getByRole('heading', { name: '12/7 ~ 12/13' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^12월 12일/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('link', { name: /훈련 b/ })).toBeInTheDocument();
+  });
+
   it('공휴일은 한 주 줄과 펼친 달력 모두 일요일처럼 빨갛고, 이름은 읽기 라벨과 고른 날 제목에 나온다(2026-12-22 A안)', async () => {
-    const { container } = renderCard();
+    renderCard();
     for (let i = 0; i < 3; i += 1) fireEvent.click(screen.getByRole('button', { name: '다음 주' }));
     expect(screen.getByRole('heading', { name: '12/21 ~ 12/27' })).toBeInTheDocument();
-    const cell = (n: number) => [...container.querySelectorAll('.tm-my-week-strip li')].find((li) => li.querySelector('.tm-my-week-num')?.textContent === String(n)) as HTMLElement;
-    expect(cell(25)).toHaveClass('is-red-day');
-    expect(cell(25)).toHaveTextContent('12월 25일 (금), 성탄절, 일정 없음');
-    expect(cell(27)).toHaveClass('is-red-day'); // 일요일
-    expect(cell(24)).not.toHaveClass('is-red-day');
+    const cell = (n: number) => screen.getByRole('button', { name: new RegExp(`^12월 ${n}일`) });
+    expect(cell(25)).toHaveClass('is-holiday');
+    expect(cell(25)).toHaveAccessibleName('12월 25일 (금), 성탄절, 일정 없음');
+    expect(cell(27)).toHaveClass('is-sunday');
+    expect(cell(24)).not.toHaveClass('is-holiday');
 
     fireEvent.click(screen.getByRole('button', { name: '달력 펼치기' }));
     const christmas = await screen.findByRole('button', { name: /^12월 25일 \(금\), 성탄절/ }, { timeout: 8000 });

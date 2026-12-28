@@ -6,29 +6,21 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import { Card, ErrorState } from '@/components/v1-ui/primitives';
 import { ChevronLeftIcon, ChevronRightIcon } from '@/components/v1-ui/icons';
 import { Legend } from '@/components/teams/team-calendar-legend';
+import { CalendarDayButton } from '@/components/teams/calendar-day-button';
 import {
-  TEAM_CALENDAR_KINDS,
-  TEAM_CALENDAR_KIND_LABEL,
-  TEAM_CALENDAR_KIND_TONE,
-  WEEKDAY_LABELS,
   addDays,
-  countsOnCalendar,
-  dayLabel,
   groupByDate,
   mergeTeamCalendarEntries,
   monthGrid,
-  myAnswer,
   todayKey,
   weekDays,
-  weekdayIndex,
 } from '@/components/teams/team-schedule-calendar.model';
-import { attendanceStatusLabel } from '@/components/team-schedules/team-schedules.view-model';
 import { TeamParticipationSkeleton } from '@/components/teams/team-participation-skeleton';
 import { LG_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { useV1MySchedule } from '@/hooks/use-v1-api';
-import { formatKstTime } from '@/lib/date-utils';
-import { krHolidayName } from '@/lib/kr-holidays';
 import { gaClick } from '@/lib/click-analytics';
+import { MyScheduleDay } from './my-schedule-day';
+import { MyScheduleEntryRow } from './my-schedule-entry-row';
 import { useMyMonthSchedule } from './use-my-month-schedule';
 
 // ponytail: 한 주에 100건(서버 상한)까지. 넘는 사용자가 생기면 커서로 이어 읽는다.
@@ -108,8 +100,9 @@ function MyScheduleMonthPlaceholder({ now, reveal }: { now?: Date; reveal: boole
 function MyScheduleWeek({ now: nowProp, reveal }: { now?: Date; reveal: boolean }) {
   const now = useMemo(() => nowProp ?? new Date(), [nowProp]);
   const today = todayKey(now);
-  const [anchor, setAnchor] = useState(today);
-  const days = weekDays(anchor);
+  // 고른 날이 든 주를 보인다. 펼친 달력도 같은 값을 쓴다.
+  const [selected, setSelected] = useState(today);
+  const days = weekDays(selected);
   const thisWeek = days.includes(today);
   const query = useV1MySchedule({
     from: new Date(`${days[0]}T00:00:00+09:00`).toISOString(),
@@ -122,10 +115,12 @@ function MyScheduleWeek({ now: nowProp, reveal }: { now?: Date; reveal: boolean 
     [items, now],
   );
   const byDate = useMemo(() => groupByDate(entries), [entries]);
-  const rows = days.flatMap((day) => byDate.get(day) ?? []);
+  // 고른 날은 위에 따로 보이니 아래 묶음에서는 뺀다.
+  const otherEntries = days.filter((day) => day !== selected).flatMap((day) => byDate.get(day) ?? []);
+  const dayEntries = byDate.get(selected) ?? [];
 
   const swipeStart = useRef<number | null>(null);
-  const move = (weeks: number) => setAnchor((current) => addDays(current, weeks * 7));
+  const move = (weeks: number) => setSelected((current) => addDays(current, weeks * 7));
   const onPointerUp = (event: PointerEvent) => {
     if (swipeStart.current === null) return;
     const dx = event.clientX - swipeStart.current;
@@ -179,14 +174,14 @@ function MyScheduleWeek({ now: nowProp, reveal }: { now?: Date; reveal: boolean 
           <p className="tm-text-caption" style={{ margin: 0 }}>
             {expanded
               ? '내가 속한 모든 팀의 일정을 한 달 단위로 보여줘요. 날짜를 누르면 그날 일정이 아래에 나와요. 날짜 아래 점은 일정 종류예요.'
-              : '내가 속한 모든 팀의 일정이에요. 옆으로 밀면 다른 주가 보여요. 날짜 아래 점은 일정 종류예요.'}
+              : '내가 속한 모든 팀의 일정이에요. 날짜를 누르면 그날 일정이 나오고, 옆으로 밀면 다른 주가 보여요. 날짜 아래 점은 일정 종류예요.'}
           </p>
           <Legend />
         </div>
       ) : null}
       {expanded ? (
         <Suspense fallback={<><TeamParticipationSkeleton label="한 달 달력 불러오는 중" />{toggle}</>}>
-          <MyScheduleMonthPanel now={now} today={today} toggle={toggle} />
+          <MyScheduleMonthPanel now={now} today={today} selected={selected} onSelect={setSelected} toggle={toggle} />
         </Suspense>
       ) : (
         <>
@@ -194,33 +189,18 @@ function MyScheduleWeek({ now: nowProp, reveal }: { now?: Date; reveal: boolean 
             <button type="button" className="tm-my-week-arrow" aria-label="이전 주" onClick={() => move(-1)} {...gaClick('my_schedule', { option: 'prev' })}>
               <ChevronLeftIcon size={18} strokeWidth={2} aria-hidden="true" />
             </button>
-            <ol
+            <div
               className="tm-my-week-strip"
+              role="group"
+              aria-label="날짜 고르기"
               onPointerDown={(event) => { swipeStart.current = event.clientX; }}
               onPointerUp={onPointerUp}
               onPointerCancel={() => { swipeStart.current = null; }}
             >
-              {days.map((day) => {
-                const counted = (byDate.get(day) ?? []).filter(countsOnCalendar);
-                const kinds = TEAM_CALENDAR_KINDS.filter((kind) => counted.some((entry) => entry.kind === kind));
-                // 일요일·공휴일은 빨간 글자 — 펼친 월 달력과 같은 규칙(2026-12-22 사용자 확정 A안). 공휴일 이름은 읽기 라벨로.
-                const holiday = krHolidayName(day);
-                return (
-                  <li key={day} className={weekdayIndex(day) === 6 || holiday ? 'is-red-day' : undefined}>
-                    <span className="sr-only">
-                      {`${dayLabel(day)}${day === today ? ', 오늘' : ''}${holiday ? `, ${holiday}` : ''}, ${counted.length > 0 ? `일정 ${counted.length}개` : '일정 없음'}`}
-                    </span>
-                    <span className="tm-text-caption" aria-hidden="true">{WEEKDAY_LABELS[weekdayIndex(day)]}</span>
-                    <span className={`tm-my-week-num tab-num${day === today ? ' is-today' : ''}`} aria-hidden="true">{Number(day.slice(8))}</span>
-                    <span className="tm-team-cal-dots" aria-hidden="true">
-                      {kinds.slice(0, 3).map((kind) => (
-                        <span key={kind} className={`tm-team-cal-dot tm-team-cal-dot-${TEAM_CALENDAR_KIND_TONE[kind]}`} />
-                      ))}
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
+              {days.map((day) => (
+                <CalendarDayButton key={day} day={day} selected={day === selected} today={day === today} entries={byDate.get(day)} onSelect={setSelected} />
+              ))}
+            </div>
             <button type="button" className="tm-my-week-arrow" aria-label="다음 주" onClick={() => move(1)} {...gaClick('my_schedule', { option: 'next' })}>
               <ChevronRightIcon size={18} strokeWidth={2} aria-hidden="true" />
             </button>
@@ -230,41 +210,21 @@ function MyScheduleWeek({ now: nowProp, reveal }: { now?: Date; reveal: boolean 
             <TeamParticipationSkeleton label="내 일정 불러오는 중" />
           ) : query.isError ? (
             <ErrorState message="내 일정을 불러오지 못했어요. 잠시 후 다시 시도해 주세요." onRetry={() => void query.refetch()} />
-          ) : rows.length === 0 ? (
-            <div className="tm-my-week-empty">
-              <p className="tm-text-caption" style={{ margin: 0 }}>이 주는 일정이 없어요</p>
-              {thisWeek ? null : (
-                <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" onClick={() => setAnchor(today)} {...gaClick('my_schedule', { option: 'this_week' })}>이번 주로</button>
-              )}
-            </div>
           ) : (
-            <ul className="tm-my-rows">
-              {rows.map((entry) => {
-                const item = items?.find((row) => `schedule-${row.id}` === entry.key);
-                if (!item || !entry.dateKey || !entry.startAt) return null;
-                const cancelled = item.state === 'CANCELLED';
-                const answer = myAnswer(entry);
-                return (
-                  <li key={entry.key}>
-                    <Link className="tm-my-row tm-pressable" href={`/teams/${item.teamId}/schedules/${item.id}`}>
-                      <span className="tm-my-row-body">
-                        <span className="tm-text-label">
-                          {WEEKDAY_LABELS[weekdayIndex(entry.dateKey)]} {formatKstTime(entry.startAt)} · {entry.title}
-                        </span>
-                        <span className="tm-text-caption">
-                          {[
-                            item.teamName,
-                            TEAM_CALENDAR_KIND_LABEL[entry.kind],
-                            cancelled ? '취소됨' : answer ? attendanceStatusLabel(answer) : null,
-                          ].filter(Boolean).join(' · ')}
-                        </span>
-                      </span>
-                      <ChevronRightIcon size={17} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
+            <>
+              <MyScheduleDay selected={selected} today={today} entries={dayEntries} items={items} />
+              {otherEntries.length > 0 ? (
+                <div className="tm-my-month-panel-day">
+                  <h3 className="tm-text-label">{thisWeek ? '이번 주 다른 일정' : '이 주의 다른 일정'}</h3>
+                  <ul className="tm-my-rows">
+                    {otherEntries.map((entry) => <MyScheduleEntryRow key={entry.key} entry={entry} items={items} withDate />)}
+                  </ul>
+                </div>
+              ) : null}
+              {thisWeek ? null : (
+                <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral tm-my-week-back" onClick={() => setSelected(today)} {...gaClick('my_schedule', { option: 'this_week' })}>이번 주로</button>
+              )}
+            </>
           )}
         </>
       )}

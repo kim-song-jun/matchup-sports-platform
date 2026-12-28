@@ -1,5 +1,6 @@
-import { Fragment } from 'react';
 import Link from 'next/link';
+import { SportIllustration } from '@/components/v1-ui/sport-illustration';
+import { optimizedCssUrl } from '@/lib/assets';
 import { formatAmountNumber, formatTournamentDateShort } from '@/lib/date-utils';
 import { gaClick } from '@/lib/click-analytics';
 import { buildTeamMatchRowBadges, type TeamMatchRowBadge } from './team-matches.card-model';
@@ -9,6 +10,7 @@ import type { TeamMatchModel } from './team-matches.types';
 export const TEAM_MATCH_COST_EXPLANATION = '신청하는 팀의 비용이에요';
 
 const SKELETON_ROWS = 4;
+const THUMB_PX = 104;
 
 function RowBadge({ badge }: { badge: TeamMatchRowBadge }) {
   return (
@@ -45,64 +47,36 @@ function TeamMatchScheduleRow({
   const scheduled = kstDateKey(match.startsAt) !== null;
   const conditions = [match.sport, match.grade ? `${match.grade}등급` : '', match.format, match.gender].filter(Boolean);
   const day = showDate && scheduled ? formatTournamentDateShort(match.startsAt) : null;
+  const image = match.listImageUrl ?? match.imageUrl;
   return (
-    <Link className={`tm-team-match-sched-row tm-pressable${closed ? ' tm-card-closed' : ''}`} href={`/team-matches/${match.id}`} {...gaClick('list_card', { position, section: 'list' })}>
-      <div className="tm-team-match-sched-when">
-        <span className="tm-team-match-sched-time tab-num">{scheduled ? match.time : '미정'}</span>
-        {day ? <span className="tm-text-micro tm-team-match-sched-day">{day}</span> : null}
-        {visibleState.map((badge) => <RowBadge key={badge.label} badge={badge} />)}
+    <Link className={`tm-home-feed-row tm-pressable${closed ? ' tm-card-closed' : ''}`} href={`/team-matches/${match.id}`} {...gaClick('list_card', { position, section: 'list' })}>
+      <div
+        className={`tm-match-row-thumb${image ? '' : ' tm-match-media-sport'}`}
+        style={image ? { backgroundImage: optimizedCssUrl(image, THUMB_PX) } : undefined}
+      >
+        {image ? null : <SportIllustration sport={match.sport} sizes="104px" />}
       </div>
-      <div className="tm-team-match-sched-main">
-        {extra.length > 0 ? (
-          <div className="tm-team-match-row-badges">
-            {extra.map((badge) => <RowBadge key={badge.label} badge={badge} />)}
+      <div className="tm-home-feed-body">
+        <div className="tm-home-feed-head">
+          <strong className="tm-home-feed-time">{scheduled ? match.time : '미정'}</strong>
+          {visibleState.map((badge) => <RowBadge key={badge.label} badge={badge} />)}
+          {extra.map((badge) => <RowBadge key={badge.label} badge={badge} />)}
+        </div>
+        <div className="tm-text-body-lg tm-home-feed-title">{match.title}</div>
+        <div className="tm-text-caption">
+          {[day, match.venue, match.opponentTeam ? `${match.hostTeam} vs ${match.opponentTeam}` : match.hostTeam, ...conditions, league?.title].filter(Boolean).join(' · ')}
+        </div>
+        {/* Unknown cost reads "비용 미정", never 0. League fixtures carry no opponent cost, so that slot says what a tap does. */}
+        {isLeagueFixture && match.opponentCost === null ? (
+          <div className="tm-text-label tm-match-row-act">경기 보기</div>
+        ) : match.opponentCost === null ? (
+          <div className="tm-text-caption tm-match-row-cost">비용 미정</div>
+        ) : (
+          <div className="tm-text-label tm-home-feed-cost">
+            <span className="sr-only">상대팀 부담금, {TEAM_MATCH_COST_EXPLANATION}. </span>
+            {match.opponentCost === 0 ? '무료초청' : `팀당 ${formatAmountNumber(match.opponentCost)}원`}
           </div>
-        ) : null}
-        <div className="tm-text-body-lg tm-match-row-title">{match.title}</div>
-        {match.venue ? <div className="tm-text-caption tm-team-match-sched-venue">{match.venue}</div> : null}
-        <div className="tm-text-caption tm-team-match-row-host">
-          <strong style={{ fontWeight: 600, color: 'var(--text-strong)' }}>
-            {match.opponentTeam ? `${match.hostTeam} vs ${match.opponentTeam}` : match.hostTeam}
-          </strong>
-          {match.manner !== null && match.wins !== null ? (
-            <> · 매너 <span className="tab-num">{match.manner}</span> · 승 <span className="tab-num">{match.wins}</span></>
-          ) : null}
-        </div>
-        <div className="tm-match-row-foot">
-          <span className="tm-text-caption tm-team-match-row-cond">
-            {conditions.length > 0 ? (
-              <span>
-                {conditions.map((condition, index) => (
-                  <Fragment key={index}>
-                    {index > 0 ? ' ' : null}
-                    <span className="inline-block max-w-full">{index > 0 ? `· ${condition}` : condition}</span>
-                  </Fragment>
-                ))}
-              </span>
-            ) : null}
-            {/* The dot stays with the league name so a wrapped line never starts with it. */}
-            {league ? (
-              <span className="tm-team-match-row-cond-league">
-                {conditions.length > 0 ? <span aria-hidden="true">{' · '}</span> : null}
-                {league.title}
-              </span>
-            ) : null}
-          </span>
-          {/* Unknown cost reads "비용 미정", never 0. League fixtures carry no opponent cost, so that slot says what a tap does. */}
-          {isLeagueFixture && match.opponentCost === null ? (
-            <span className="tm-text-label tm-match-row-act">경기 보기</span>
-          ) : match.opponentCost === null ? (
-            <span className="tm-text-caption tm-match-row-cost">비용 미정</span>
-          ) : match.opponentCost === 0 ? (
-            <span className="tm-text-label tm-match-row-act"><span className="sr-only">상대팀 부담금, {TEAM_MATCH_COST_EXPLANATION}. </span>무료초청</span>
-          ) : (
-            <span className="tab-num tm-match-row-cost" style={{ display: 'inline-flex', alignItems: 'baseline', gap: 1 }}>
-              <span className="sr-only">상대팀 부담금, {TEAM_MATCH_COST_EXPLANATION}. </span>
-              <span style={{ fontSize: 'var(--font-size-body-lg)', fontWeight: 700, color: 'var(--blue700)', fontVariantNumeric: 'tabular-nums' }}>{formatAmountNumber(match.opponentCost)}</span>
-              <span style={{ fontSize: 'var(--font-size-body-sm)', fontWeight: 500, color: 'var(--blue700)' }}>원</span>
-            </span>
-          )}
-        </div>
+        )}
       </div>
     </Link>
   );

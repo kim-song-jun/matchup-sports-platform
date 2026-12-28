@@ -15876,7 +15876,8 @@ a.tm-rank-sheet-name {
 .tm-date-strip-day.is-sat { color: var(--blue700); }
 .tm-date-strip-day.is-sun { color: var(--red500); }
 .tm-date-strip-day[aria-pressed='true'] { background: var(--blue500); color: var(--static-white); }
-.tm-browse-filters { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 12px; }
+.tm-browse-filters { display: flex; overflow-x: auto; scrollbar-width: none; gap: 8px; padding: 0 20px 12px; }
+.tm-browse-filters > * > * { flex-shrink: 0; white-space: nowrap; }
 .tm-browse-filter-group { display: contents; }
 .tm-browse-filter-group h3, .tm-browse-filter-kind .tm-chip { display: none; }
 .tm-browse-filters .tm-chip { min-height: 44px; border-color: transparent; background: var(--surface-soft); }
@@ -15894,10 +15895,38 @@ a.tm-rank-sheet-name {
 .tm-home-feed-skeleton { height: 96px; border-radius: var(--radius-field); }
 .tm-home-feed-expand { width: 100%; margin-top: 8px; min-height: 44px; }
 .tm-home-feed-more { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
+.tm-browse-page .tm-match-list { padding: 0; }
+.tm-browse.tm-browse-page .tm-list-searchbar { border: 0; }
+.tm-browse-page .tm-match-type-segment + .tm-list-searchbar, .tm-browse-page .tm-list-searchbar { padding-inline: 20px; }
+.tm-browse-tabs-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tm-browse-links { display: grid; gap: 8px; padding: 0 20px 12px; }
+.tm-browse-link { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 8px 16px; border-radius: var(--radius-field); background: var(--tint-blue); }
+.tm-browse-link strong { display: block; font-size: var(--font-size-label); color: var(--text-strong); }
+.tm-browse-link small { display: block; font-size: var(--font-size-micro); color: var(--text-muted); }
+.tm-browse-link svg { color: var(--blue700); flex-shrink: 0; }
+.tm-browse-list { min-width: 0; padding: 0 20px 96px; }
+.tm-browse-page .tm-team-match-schedule, .tm-browse-page .tm-match-card-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; }
+.tm-browse-page .tm-team-match-schedule > h3, .tm-browse-page .tm-team-match-schedule > h4 { grid-column: 1 / -1; }
+@media (min-width: 1024px) {
+  .tm-browse .tm-browse-page .tm-list-searchbar, .tm-browse.tm-browse-page .tm-list-searchbar { padding-inline: 0; }
+  .tm-browse-links, .tm-browse-list { padding-inline: 0; }
+  .tm-browse-page .tm-team-match-schedule, .tm-browse-page .tm-match-card-stack { grid-template-columns: 1fr 1fr; column-gap: 28px; }
+}
+.tm-solo-head { display: grid; gap: 12px; padding: 8px 20px 4px; }
+.tm-solo-topbar { display: flex; align-items: center; gap: 4px; }
+.tm-solo-actions { display: flex; gap: 4px; margin-left: auto; }
+.tm-solo-summary { display: flex; gap: 16px; align-items: center; }
+.tm-solo-summary .tm-match-row-thumb { position: relative; flex: 0 0 90px; width: 90px; height: 90px; }
+.tm-solo-summary-text { display: grid; gap: 4px; justify-items: start; min-width: 0; }
+.tm-solo-summary-text h1 { margin: 0; }
+.tm-solo-quote { margin: 12px 0 0; padding: 16px; border-radius: var(--radius-field); background: var(--surface-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tm-solo-cta-head { display: grid; gap: 4px; margin-bottom: 12px; }
 @media (min-width: 1024px) {
   .tm-browse { width: min(100%, 1040px); margin: 0 auto; padding-bottom: 40px; }
   .tm-match-type-segment, .tm-home-hero-banner, .tm-home-comps, .tm-date-strip, .tm-browse-filters, .tm-browse-result { padding-inline: 0; }
+  .tm-match-type-segment { gap: 28px; }
   .tm-match-type-segment a { font-size: var(--font-size-heading); }
+  .tm-solo-head { padding-inline: 0; }
   .tm-home-hero { display: grid; grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr); grid-template-areas: 'banner mine' 'banner comps' 'notice notice'; grid-template-rows: auto 1fr auto; column-gap: 20px; }
   .tm-home-hero-banner { grid-area: banner; }
   .tm-home-hero-mine { grid-area: mine; }
@@ -15909,7 +15938,7 @@ a.tm-rank-sheet-name {
   .tm-home-promo { padding: 0 48px; }
   .tm-home-promo strong { font-size: var(--font-size-kpi); }
   .tm-browse-layout { display: grid; grid-template-columns: 216px minmax(0, 1fr); column-gap: 40px; align-items: start; margin-top: 12px; }
-  .tm-browse-filters { display: block; }
+  .tm-browse-filters { display: block; overflow: visible; }
   .tm-browse-filter-group, .tm-browse-filter-time { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
   .tm-browse-filter-group h3 { display: block; width: 100%; margin: 0; font-size: var(--font-size-body); font-weight: 700; }
   .tm-browse-filter-kind .tm-chip { display: inline-flex; }

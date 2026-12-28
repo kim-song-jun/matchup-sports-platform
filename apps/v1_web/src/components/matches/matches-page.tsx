@@ -8,10 +8,11 @@ import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
 import { Card, EmptyState, ErrorState, InfoRow, ListItem } from '@/components/v1-ui/primitives';
 import { Button } from '@/components/v1-ui/button';
-import { ChevronLeftIcon, FilterIcon, PlusIcon, SearchIcon, ShareIcon } from '@/components/v1-ui/icons';
+import { ChevronLeftIcon, ChevronRightIcon, FilterIcon, PlusIcon, SearchIcon, ShareIcon } from '@/components/v1-ui/icons';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { optimizedCssUrl, responsiveBackgroundImageVars } from '@/lib/assets';
 import { SportIllustration } from '@/components/v1-ui/sport-illustration';
+import { ListBrowseLayout } from '@/components/browse/list-browse-bar';
 import { MatchTypeSegment } from '@/components/v1-ui/match-type-segment';
 import { ListRegionNotice } from '@/components/v1-ui/list-region-notice';
 import { ListRegionHold } from '@/components/v1-ui/list-region-hold';
@@ -112,27 +113,23 @@ export function MatchListPageView({ model }: { model: MatchListViewModel }) {
   useShellOverride({ floatingSlot: model.filterSheet?.open ? undefined : <MatchCreateFloatingButton /> });
   return (
     <>
-      {/* Desktop-only page header with inline "매치 만들기" CTA */}
-      <div className="tm-match-desktop-header tm-show-desktop">
-        <h1 className="tm-text-heading tm-match-desktop-header-title">매치</h1>
-        <Link className="tm-match-desktop-create-btn" href="/matches/new/sport" aria-label="새 매치 만들기" {...gaClick('match_create_start')}>
-          <PlusIcon size={18} strokeWidth={2.5} aria-hidden="true" />
-          매치 만들기
+      <div className="tm-browse tm-browse-page">
+      <MatchTypeSegment active="personal" />
+      <MatchSearchBar query={model.query} filterCount={model.filterCount} search={model.search} filterHref={model.filterHref} />
+      <div className="tm-browse-links">
+        <Link className="tm-browse-link" href="/matches/new/sport" {...gaClick('match_create_start')}>
+          <span><strong>우리 팀 용병 구하기</strong><small>사람이 모자란 경기에 바로 올려요</small></span>
+          <ChevronRightIcon size={18} strokeWidth={2} aria-hidden="true" />
+        </Link>
+        <Link className="tm-browse-link" href="/my/matches">
+          <span><strong>받은 신청</strong><small>내가 올린 모집의 신청을 확인해요</small></span>
+          <ChevronRightIcon size={18} strokeWidth={2} aria-hidden="true" />
         </Link>
       </div>
-      <MatchSearchBar query={model.query} filterCount={model.filterCount} search={model.search} filterHref={model.filterHref} />
-      <MatchTypeSegment active="personal" personalCount={!model.isLoading ? model.summary.count : undefined} />
       {/* 결과가 0건일 때만 tm-list-empty — 카드가 있는 평소 레이아웃은 건드리지 않는다. */}
       <div className={`tm-match-list${!model.isLoading && model.matches.length === 0 ? ' tm-list-empty' : ''}`}>
-        <SportSelector sports={model.sports} />
-        <div className="tm-match-summary-row">
-          {/* 이 화면의 유일한 헤딩이다 — 데스크톱 전용 헤더(.tm-match-desktop-header)가
-              모바일에서 display:none 이라 그 안의 h1 이 접근성 트리에서 빠진다.
-              줄을 더하지 않고 요약 행 안에서 제목 역할을 한다(2026-09-07 사용자 확정). */}
-          <h2 className="tm-list-scope-heading">{model.summary.label}</h2>
-          {/* summary.urgent = status==='open'(모집중) 매치 수 — '마감'은 의미 반대였음(WS11 Rank6) */}
-          <ListSummaryCounts summary={model.summary} />
-        </div>
+        <h1 className="sr-only">{model.summary.label}</h1>
+        <ListBrowseLayout kind="personal" browse={model.browse}>
         <ListRegionNotice notice={model.regionPriorityNotice} />
         {/* team-matches-page.tsx #5와 동일 — 로딩 중(isLoading)엔 PageSkeleton, 완료 후
             비어 있으면 EmptyState. 이 분기 없이는 필터를 바꿔 새 쿼리가 도는 동안에도
@@ -175,6 +172,8 @@ export function MatchListPageView({ model }: { model: MatchListViewModel }) {
             </button>
           </>
         ) : null}
+        </ListBrowseLayout>
+      </div>
       </div>
       {model.filterSheet?.open ? <MatchFilterSheet model={model} /> : null}
     </>
@@ -320,7 +319,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
   const locked = mode === 'pending' || mode === 'approved' || mode === 'closed' || match.status === 'full';
   const canRunAction = Boolean(model.onApply);
   const applyTracking = model.startsApply ? gaClick('match_apply_start') : undefined;
-  const cta = model.applyLabel ?? (mode === 'mine' ? '매치 관리' : mode === 'approved' ? '승인 완료' : mode === 'pending' ? '신청 취소' : mode === 'closed' || match.status === 'full' ? '신청 마감' : '참가 신청');
+  const cta = model.applyLabel ?? (mode === 'mine' ? '매치 관리' : mode === 'approved' ? '승인 완료' : mode === 'pending' ? '신청 취소' : mode === 'closed' || match.status === 'full' ? '신청 마감' : '용병 신청하기');
   const ctaTone = mode === 'pending' ? 'tm-btn-warning' : mode === 'approved' ? 'tm-btn-success' : locked ? 'tm-btn-neutral' : 'tm-btn-primary';
   // [P2] 마감 시각이 지나 닫힌 매치(lifecycleStatus==='closed')만 정확히 구분한다 — 정원이
   // 찬 경우(full)·취소·만료는 별개 사유라 기존 문구를 유지한다. 완료는 종료 안내로 구분한다.
@@ -401,50 +400,36 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
         <AppBackLink className="tm-desktop-back" fallbackHref="/matches">
           <ChevronLeftIcon size={20} strokeWidth={2.2} aria-hidden="true" />
         </AppBackLink>
-        <h1 className="tm-text-heading" style={{ margin: 0 }}>{match.title}</h1>
+        <span className="tm-text-label">용병</span>
       </div>
 
       <article className="tm-match-detail tm-content-enter">
-        {/* 사진이 없으면 그림 칸 없이 배지·제목부터 시작한다(종목은 배지가 말한다).
-            뒤로가기·공유는 얹힐 면이 없어 카피 위 첫 줄에 둔다. */}
-        <div className={`tm-match-detail-hero${match.image ? ' tm-responsive-bg' : ' tm-match-detail-hero-plain'}`} style={match.image ? responsiveBackgroundImageVars(match.image, MATCH_DETAIL_HERO_NARROW_PX, MATCH_DETAIL_HERO_WIDE_PX) : undefined}>
-          <div className="tm-match-detail-overlay">
-            <div className="tm-match-hero-actions" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              {/* Mobile back button — hidden on desktop (desktop back is in the page head above) */}
-              <Link className="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button tm-hide-desktop" href={model.backHref ?? '/matches'} aria-label="뒤로가기">
-                <ChevronLeftIcon size={22} strokeWidth={2.2} />
-              </Link>
-              <div style={{ display: 'flex', gap: 4, marginLeft: 'auto' }}>
-                <button className="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" type="button" aria-label="공유" onClick={() => runHeroAction(model.onShare, '링크를 복사했어요')} {...gaClick('detail_share')}><ShareIcon size={20} /></button>
-                {model.reportable ? <ReportMenu target={{ type: 'match', id: match.id }} triggerClassName="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" /> : null}
-              </div>
+        <div className="tm-solo-head">
+          <div className="tm-solo-topbar">
+            <Link className="tm-btn tm-btn-icon tm-btn-ghost tm-hide-desktop" href={model.backHref ?? '/matches'} aria-label="뒤로가기">
+              <ChevronLeftIcon size={22} strokeWidth={2.2} />
+            </Link>
+            <span className="tm-text-body-lg tm-hide-desktop">용병 상세</span>
+            <div className="tm-solo-actions">
+              <button className="tm-btn tm-btn-icon tm-btn-ghost" type="button" aria-label="공유" onClick={() => runHeroAction(model.onShare, '링크를 복사했어요')} {...gaClick('detail_share')}><ShareIcon size={20} /></button>
+              {model.reportable ? <ReportMenu target={{ type: 'match', id: match.id }} triggerClassName="tm-btn tm-btn-icon tm-btn-ghost" /> : null}
             </div>
-            <div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-                {/* 종목 배지: blue solid → sport dot + 텍스트(중립 배지).
-                    R-C1 준수: 단일 블루 액센트는 상태 배지에만 예약. */}
-                <span className="tm-badge tm-match-detail-sport-badge">
-                  <span
-                    className="tm-match-detail-sport-dot"
-                    style={{ background: sportDotColor(match.sport) }}
-                    aria-hidden="true"
-                  />
-                  {match.sport}
-                </span>
-                <span className="tm-badge tm-badge-grey">{match.level}</span>
-                {match.capacity > 0 && !capacitySettled ? <span className="tm-badge tm-badge-blue">{match.capacity}명 중 {match.current}명 찼어요</span> : null}
-                {/* 성별을 안 정한 매치에는 배지를 붙이지 않는다 — 카드 모델이 빈 값을
-                    문자열로 채우지 않게 바뀌면서 이 가드가 비로소 의미를 갖는다. */}
-                {match.gender ? <span className="tm-badge tm-badge-grey">{match.gender}</span> : null}
-                {/* 마감 시각이 지난 경우 상태는 본문 상태 카드가 유일한 자리다 — 여기서 또
-                    말하면 "모집 완료" 배지 · 상태 카드 · 하단 바가 같은 뜻을 세 번 반복한다. */}
+          </div>
+          <div className="tm-solo-summary">
+            <div className={`tm-match-row-thumb${match.image ? '' : ' tm-match-media-sport'}`} style={match.image ? { backgroundImage: optimizedCssUrl(match.image, MATCH_ROW_THUMB_PX) } : undefined}>
+              {match.image ? null : <SportIllustration sport={match.sport} sizes="90px" />}
+            </div>
+            <div className="tm-solo-summary-text">
+              <div className="tm-home-feed-head">
+                {/* 마감 시각이 지난 경우 상태는 본문 상태 카드가 유일한 자리다. */}
                 {isDeadlinePassedClosed ? null : (
                   <span className={`tm-badge ${matchStatusBadgeClass(mode, match.status, match.lifecycleStatus)}`}>{matchStatusBadgeLabel(mode, match.status, model.completed, match.lifecycleStatus)}</span>
                 )}
+                {match.capacity > 0 && !capacitySettled ? <span className="tm-badge tm-badge-blue">{match.capacity}명 중 {match.current}명 찼어요</span> : null}
               </div>
-              <h2 className="tm-match-detail-title tm-hide-desktop">{match.title}</h2>
-              <div className="tm-text-caption tm-match-detail-meta">{match.host} 호스트</div>
-              {heroMessage ? <div className="tm-text-caption tm-match-detail-heromsg" role="status" style={{ marginTop: 8 }}>{heroMessage}</div> : null}
+              <h1 className="tm-text-body-lg tm-home-feed-title">{match.title}</h1>
+              <div className="tm-text-caption">{match.host} · {match.sport}</div>
+              {heroMessage ? <div className="tm-text-caption" role="status">{heroMessage}</div> : null}
             </div>
           </div>
         </div>
@@ -455,13 +440,10 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
         <div className="tm-match-detail-desktop-layout tm-show-desktop">
           {/* Left column */}
           <div className="tm-match-detail-body">
-            <InfoRow label="지역" value={match.region} />
-            <InfoRow label="날짜와 시간" value={`${match.date} ${timeRange}`} />
-            <InfoRow label="신청 마감" value={match.deadlineDetail ?? match.deadline} sub={match.deadline} />
+            <InfoRow label="언제" value={`${match.date} ${timeRange}`} />
             <DetailPlace place={match.place} fallbackName={match.venue} isOnline={match.isOnline} />
-            {/* [P1 숫자:단위 2:1 + tabular-nums] 인원 — 숫자(subhead/heading 크기) + 단위(body) 2:1 비율 */}
-            <CapacityRow current={match.current} capacity={match.capacity} settled={capacitySettled} />
-            <InfoRow label="레벨" value={match.level} />
+            <InfoRow label="신청 마감" value={match.deadlineDetail ?? match.deadline} sub={match.deadline} />
+            <InfoRow label="수준" value={match.level} />
             {/* **빈 값을 그대로 넘기면 값 슬롯이 통째로 빈다.** 공유 `InfoRow`
                 (`@/components/v1-ui/primitives`)는 `{value}` 를 그대로 그린다 — 팀매치
                 화면의 로컬 InfoRow 와 달리 빈 값 처리가 없다(같은 파일 아래 `isMissing`
@@ -472,10 +454,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
                 0원으로 단정하지 않는다, team-matches의 '비용 미정' 관례와 같은 이유). */}
             {match.costNote ? <InfoRow label="참가비" value={match.costNote} /> : null}
             {match.description?.trim() ? (
-              <Card pad={16} style={{ marginTop: 12 }}>
-                <div className="tm-text-body-lg">매치 소개</div>
-                <p className="tm-text-body" style={{ marginTop: 8, color: 'var(--text-body)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{match.description}</p>
-              </Card>
+              <p className="tm-text-body tm-solo-quote">{match.description}</p>
             ) : null}
             {lifecycleCard}
             {endedNoticeCard}
@@ -522,6 +501,11 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
             {/* [P2] 마감 시각이 지난 경우 상태는 본문 상태 카드가 이미 말했다 — 여기서
                 캡션으로 다시 말하지 않는다. 버튼 문구(cta)가 상태와 같은 말이라 그 자체로
                 충분하다. */}
+            <div className="tm-solo-cta-head">
+              <div className="tm-text-body-lg">{match.title}</div>
+              <div className="tm-text-caption">{match.date} {timeRange}</div>
+              {match.costNote ? <div className="tm-text-caption">참가비 {match.costNote}</div> : null}
+            </div>
             {isDeadlinePassedClosed ? null : (
               <div className="tm-match-detail-desktop-cta-label">
                 <span className="tm-text-caption">{mode === 'mine' ? '내가 만든 매치' : '신청 상태'}</span>
@@ -560,21 +544,15 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
 
         {/* Mobile: original single-column body (hidden on desktop) */}
         <div className="tm-match-detail-body tm-hide-desktop">
-          <InfoRow label="지역" value={match.region} />
-          <InfoRow label="날짜와 시간" value={`${match.date} ${timeRange}`} />
-          <InfoRow label="신청 마감" value={match.deadlineDetail ?? match.deadline} sub={match.deadline} />
+          <InfoRow label="언제" value={`${match.date} ${timeRange}`} />
           <DetailPlace place={match.place} fallbackName={match.venue} isOnline={match.isOnline} />
-          {/* [P1 숫자:단위 2:1 + tabular-nums] 인원 (모바일) */}
-          <CapacityRow current={match.current} capacity={match.capacity} settled={capacitySettled} />
-          <InfoRow label="레벨" value={match.level} />
+          <InfoRow label="신청 마감" value={match.deadlineDetail ?? match.deadline} sub={match.deadline} />
+          <InfoRow label="수준" value={match.level} />
           {/* 위 상세와 같은 이유 — 공유 InfoRow 는 빈 값을 그대로 그린다. */}
           <InfoRow label="성별 조건" value={match.gender} />
           {match.costNote ? <InfoRow label="참가비" value={match.costNote} /> : null}
           {match.description?.trim() ? (
-            <Card pad={16} style={{ marginTop: 12 }}>
-              <div className="tm-text-body-lg">매치 소개</div>
-              <p className="tm-text-body" style={{ marginTop: 8, color: 'var(--text-body)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{match.description}</p>
-            </Card>
+            <p className="tm-text-body tm-solo-quote">{match.description}</p>
           ) : null}
           {lifecycleCard}
           {endedNoticeCard}
@@ -815,6 +793,10 @@ function MatchFilterSheet({ model }: { model: MatchListViewModel }) {
           <Link className="tm-btn tm-btn-sm tm-btn-ghost" href={sheet.resetHref} style={{ color: 'var(--text-caption)' }} {...gaClick('filter_reset')}>초기화</Link>
         </div>
         <div className="tm-filter-section">
+          <div className="tm-text-label">종목</div>
+          <SportSelector sports={model.sports} />
+        </div>
+        <div className="tm-filter-section">
           <div className="tm-text-label">지역</div>
           <div className="tm-filter-chip-wrap">
             {sheet.regionOptions.map((option) => (
@@ -899,55 +881,24 @@ function matchStateBadge(match: MatchCardModel): { label: string; className: str
   };
 }
 
-/**
- * 목록의 기본 단위 — 좌측 96px 썸네일 + 비교 축(시간·장소·인원) 한 줄.
- * 배너 카드는 미디어가 카드의 절반(146/286px)을 써서 390 폭에서 2.95장밖에 안 보였다.
- * 목록은 이해시키는 화면이 아니라 비교시키는 화면이라 개수가 먼저다(browse-density 스킬).
- */
+/** 목록의 기본 단위 — 썸네일 · 시간과 표시 · 제목 · 장소와 수준 · 참가비(시안). */
 function MatchRowItem({ match, position }: { match: MatchCardModel; position: number }) {
   const stateBadge = matchStateBadge(match);
   return (
-    <Link className={`tm-match-row tm-card-interactive tm-pressable${stateBadge?.subdued ? ' tm-card-closed' : ''}`} href={`/matches/${match.id}`} {...gaClick('list_card', { position, section: 'list' })}>
+    <Link className={`tm-home-feed-row tm-card-interactive tm-pressable${stateBadge?.subdued ? ' tm-card-closed' : ''}`} href={`/matches/${match.id}`} {...gaClick('list_card', { position, section: 'list' })}>
       <div className={`tm-match-row-thumb${match.image ? '' : ' tm-match-media-sport'}`} style={match.image ? { backgroundImage: optimizedCssUrl(match.image, MATCH_ROW_THUMB_PX) } : undefined}>
-        {match.image ? null : <SportIllustration sport={match.sport} sizes="76px" />}
+        {match.image ? null : <SportIllustration sport={match.sport} sizes="104px" />}
       </div>
-      <div className="tm-match-row-main">
-        {/* 빈 값을 그대로 이으면 "풋살 · 3-5 · " 처럼 구분점만 남는다 — 있는 것만 잇는다. */}
-        <div className="tm-text-caption tm-match-row-meta">{[match.sport, match.level, match.gender, match.costNote ? `참가비 설명: ${match.costNote}` : null].filter(Boolean).join(' · ')}</div>
-        <div className="tm-text-caption tm-match-row-when">
-          <strong style={{ fontWeight: 600 }}>{match.date} {match.time}</strong>
-          {' · '}{match.venue}
-        </div>
-        <div className="tm-match-row-headline">
+      <div className="tm-home-feed-body">
+        <div className="tm-home-feed-head">
+          <strong className="tm-home-feed-time">{match.time}</strong>
           {stateBadge ? <span className={`tm-badge ${stateBadge.className} tm-card-closed-badge`}>{stateBadge.label}</span> : null}
-          <div className="tm-text-body-lg tm-match-row-title">{match.title}</div>
+          {match.capacity > 0 ? <span className="tm-badge tm-badge-blue">모집 {match.current}/{match.capacity}명</span> : null}
+          {match.gender === '여' ? <span className="tm-badge tm-badge-grey">여성 전용</span> : null}
         </div>
-        {/* DESIGN.md 11절: 참가 현황은 "숫자를 크게 쓰지 않고 시각적 밀도로 전달" — 오버레이 배지
-            아니면 프로그레스 바다. 행 카드엔 오버레이가 없으니 바를 쓴다. 숫자도 남겨 스크린리더와
-            정확한 값을 지킨다(바는 aria-hidden).
-            정원이 없으면(0·미정) 분모가 없어 채움을 정할 수 없다 — 바를 아예 그리지 않는다.
-            Math.max(1, capacity) 로 막으면 "3/0명" 옆에 100% 로 찬 바가 붙는다(#1065 Copilot). */}
-        {match.capacity > 0 ? (
-          <div
-            aria-hidden="true"
-            className="tm-match-row-gauge"
-            style={{ ['--tm-fill' as string]: `${Math.min(100, Math.max(0, Math.round((match.current / match.capacity) * 100)))}%` }}
-          />
-        ) : null}
-        <div className="tm-match-row-foot">
-          {/* [P1 숫자:단위 2:1 + tabular-nums] 배너에 있던 인원 배지를 텍스트로 내렸다 —
-              미디어 위에 겹치면 그래픽도 숫자도 안 읽힌다. */}
-          <span className="tm-text-caption">
-            <strong style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{match.current}</strong>
-            /{match.capacity}명 · {match.host}
-          </span>
-          {/* [P2] closedLabel 이 있으면 배지가 이미 상태를 말했다 — 여기서 같은 상태
-              단어(actionLabel)를 또 붙이지 않고 실제 마감 시각(사실)으로 바꾼다.
-              단, deadlineAt 자체가 없는 매치(match.deadline==='')는 deadlineDetail이
-              '경기 시작 전까지'로 떨어져 "닫힘"과 모순되는 문구가 되므로 그때는
-              actionLabel을 그대로 둔다(Copilot 리뷰 지적). */}
-          <span className="tm-text-label tm-match-row-act">{stateBadge?.useDeadline && match.deadline ? match.deadlineDetail : match.actionLabel}</span>
-        </div>
+        <div className="tm-text-body-lg tm-home-feed-title">{match.title}</div>
+        <div className="tm-text-caption">{[match.date, match.venue, match.level, match.sport].filter(Boolean).join(' · ')}</div>
+        {match.costNote ? <div className="tm-text-label tm-home-feed-cost">참가비 {match.costNote}</div> : null}
       </div>
     </Link>
   );

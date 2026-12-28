@@ -1,3 +1,4 @@
+import type { ListBrowse } from '@/components/browse/browse-params';
 import type { TeamMatchRuleDraft } from './team-match-rules-draft';
 import type { ConfirmOptions, ConfirmReasonConfig } from '@/components/v1-ui/confirm-modal';
 import type { ListRegionSlot } from '@/lib/list-region-preference';
@@ -72,6 +73,7 @@ export type TeamMatchModel = {
 };
 
 export type TeamMatchListViewModel = {
+  browse?: ListBrowse;
   query: string;
   search?: {
     value: string;

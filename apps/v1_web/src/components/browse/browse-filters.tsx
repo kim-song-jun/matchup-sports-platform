@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { useV1MasterRegions } from '@/hooks/use-v1-api';
 
@@ -15,7 +16,7 @@ const KINDS = [
 ] as const;
 
 /** 조건. 데스크톱은 왼쪽 열(제목 있음), 모바일은 칩 한 줄. */
-export function BrowseFilters({ kind, value, onChange }: { kind: BrowseKind; value: BrowseFilterValue; onChange: (patch: Partial<BrowseFilterValue>) => void }) {
+export function BrowseFilters({ kind, value, onChange, children }: { kind: BrowseKind; value: BrowseFilterValue; onChange: (patch: Partial<BrowseFilterValue>) => void; children?: ReactNode }) {
   const regions = useV1MasterRegions();
   const chip = (label: string, active: boolean, onClick: () => void) => (
     <button key={label} type="button" className={`tm-chip${active ? ' tm-chip-active' : ''}`} aria-pressed={active} onClick={onClick}>
@@ -49,6 +50,7 @@ export function BrowseFilters({ kind, value, onChange }: { kind: BrowseKind; val
         {chip('구장 확정', value.fixedOnly, () => onChange({ fixedOnly: !value.fixedOnly }))}
         {chip('여성 전용', value.womenOnly, () => onChange({ womenOnly: !value.womenOnly }))}
       </div>
+      {children}
     </aside>
   );
 }

@@ -9,6 +9,9 @@ export type HomeFeedRow = {
   title: string;
   detail: string;
   cost: string | null;
+  sport: string | null;
+  image: string | null;
+  count: string | null;
 };
 
 /** 두 목록을 시작 시각순으로 섞는다. `fromHour` 는 KST 시(時) 기준. */
@@ -22,8 +25,11 @@ export function buildHomeFeed(matches: V1Match[], teamMatches: V1TeamMatch[], fr
         href: `/matches/${match.matchId ?? match.id}`,
         startsAt: match.startsAt,
         title: match.title,
-        detail: join(match.place?.name ?? match.placeName, match.levelLabel, match.genderRule, capacity > 0 ? `${current}/${capacity}명` : null),
+        detail: join(match.place?.name ?? match.placeName, match.levelLabel, match.genderRule),
         cost: match.costNote ?? null,
+        sport: match.sport?.name ?? match.sportName ?? null,
+        image: match.imageUrl ?? null,
+        count: capacity > 0 ? `모집 ${current}/${capacity}명` : null,
       };
     }),
     ...teamMatches.flatMap((match): HomeFeedRow[] => match.startsAt ? [{
@@ -33,6 +39,9 @@ export function buildHomeFeed(matches: V1Match[], teamMatches: V1TeamMatch[], fr
       title: match.title,
       detail: join(match.hostTeam?.name ?? match.hostTeamName, match.place?.name ?? match.placeName, match.levelLabel, match.genderRule),
       cost: match.costNote ?? null,
+      sport: match.sport?.name ?? match.sportName ?? null,
+      image: match.imageUrl ?? null,
+      count: null,
     }] : []),
   ];
   return rows

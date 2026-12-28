@@ -227,7 +227,7 @@ export function getMatchListViewModel(): MatchListViewModel {
       { key: 'swimming', label: '수영', count: 5 },
     ],
     summary: {
-      label: '개인 매치',
+      label: '용병',
       count: 34,
       today: 7,
       urgent: 4,

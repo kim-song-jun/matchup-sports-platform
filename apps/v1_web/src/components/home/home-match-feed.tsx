@@ -7,9 +7,13 @@ import { useV1MasterRegions, useV1Matches, useV1TeamMatches } from '@/hooks/use-
 import { toKstDateString } from '@/lib/kst-calendar';
 import { formatCardTime } from '@/lib/date-utils';
 import { buildHomeFeed } from './home-match-feed-model';
+import { optimizedCssUrl, responsiveBackgroundImageVars } from '@/lib/assets';
+import { SportIllustration } from '@/components/v1-ui/sport-illustration';
 
 const DAY_COUNT = 14;
 const PAGE_LIMIT = 50;
+const SHOWN_STEP = 10;
+const THUMB_PX = 76;
 const HOURS = [18, 20, 22] as const;
 
 /**
@@ -22,6 +26,7 @@ export function HomeMatchFeed() {
   const [regionId, setRegionId] = useState('');
   const [fromHour, setFromHour] = useState<number | null>(null);
   const [womenOnly, setWomenOnly] = useState(false);
+  const [shown, setShown] = useState(SHOWN_STEP);
 
   const filters = {
     date,
@@ -85,18 +90,24 @@ export function HomeMatchFeed() {
         />
       ) : loading ? (
         <div className="tm-home-feed-list" aria-busy="true">
-          {[0, 1, 2].map((index) => <div key={index} className="tm-skeleton tm-home-feed-skeleton" aria-hidden="true" />)}
+          {[0, 1, 2, 3, 4].map((index) => <div key={index} className="tm-skeleton tm-home-feed-skeleton" aria-hidden="true" />)}
         </div>
       ) : rows.length === 0 ? (
         <EmptyState title="조건에 맞는 모집이 없어요" sub="날짜나 조건을 바꿔 보세요." />
       ) : (
         <ul className="tm-home-feed-list">
-          {rows.map((row) => (
+          {rows.slice(0, shown).map((row) => (
             <li key={row.href}>
               <Link className="tm-home-feed-row tm-card-interactive tm-pressable" href={row.href}>
-                <strong className="tm-home-feed-time">{formatCardTime(row.startsAt)}</strong>
+                <span className={`tm-match-row-thumb${row.image ? '' : ' tm-match-media-sport'}`} style={row.image ? { backgroundImage: optimizedCssUrl(row.image, THUMB_PX) } : undefined}>
+                  {row.image ? null : <SportIllustration sport={row.sport ?? undefined} sizes="76px" />}
+                </span>
                 <span className="tm-home-feed-body">
-                  <span className={`tm-badge ${row.kind === 'team' ? 'tm-badge-blue' : 'tm-badge-grey'}`}>{row.kind === 'team' ? '팀매치' : '용병'}</span>
+                  <span className="tm-home-feed-head">
+                    <strong className="tm-home-feed-time">{formatCardTime(row.startsAt)}</strong>
+                    <span className={`tm-badge ${row.kind === 'team' ? 'tm-badge-blue' : 'tm-badge-grey'}`}>{row.kind === 'team' ? '팀매치' : '용병'}</span>
+                    {row.count ? <span className="tm-badge tm-badge-blue">{row.count}</span> : null}
+                  </span>
                   <span className="tm-text-body-lg tm-home-feed-title">{row.title}</span>
                   <span className="tm-text-caption">{row.detail}</span>
                   {row.cost ? <span className="tm-text-caption tm-home-feed-cost">{row.cost}</span> : null}
@@ -106,6 +117,10 @@ export function HomeMatchFeed() {
           ))}
         </ul>
       )}
+
+      {!loading && !failed && rows.length > shown ? (
+        <button type="button" className="tm-btn tm-btn-md tm-btn-neutral tm-home-feed-expand" onClick={() => setShown(shown + SHOWN_STEP)}>더 보기</button>
+      ) : null}
 
       {/* 한 쪽(50건)씩만 받는다 — 나머지와 다른 날짜는 전체 목록에서 본다. */}
       <div className="tm-home-feed-more">

@@ -15850,17 +15850,21 @@ a.tm-rank-sheet-name {
 .tm-input.tm-home-feed-control { width: auto; min-height: 44px; }
 .tm-home-feed-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .tm-home-feed-row { display: flex; gap: 12px; padding: 12px 0; min-height: 44px; }
-.tm-home-feed-time { flex: 0 0 52px; font-variant-numeric: tabular-nums; }
+.tm-home-feed-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.tm-home-feed-time { font-variant-numeric: tabular-nums; }
+.tm-home-feed-row .tm-match-row-thumb { position: relative; }
+.tm-home-feed-expand { width: 100%; margin-top: 8px; min-height: 44px; }
 .tm-home-feed-body { display: grid; gap: 4px; justify-items: start; min-width: 0; }
 .tm-home-feed-title { overflow-wrap: anywhere; }
 .tm-home-feed-cost { font-weight: 600; }
-.tm-home-feed-skeleton { height: 72px; border-radius: var(--radius-control); }
+.tm-home-feed-skeleton { height: 96px; border-radius: var(--radius-control); }
 .tm-home-feed-more { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
 .tm-home-desktop-only { display: none; }
 .tm-home-live-strip { display: flex; gap: 8px; overflow-x: auto; padding: 0 20px 12px; scrollbar-width: none; }
-.tm-home-live-strip .tm-chip { flex: 0 0 auto; min-height: 44px; }
+.tm-home-live-strip .tm-chip { flex: 0 0 auto; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 56px; border-radius: var(--radius-control); }
+.tm-home-live-strip small { font-size: var(--font-size-micro); color: var(--text-muted); }
 .tm-home-notice-line { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 20px 12px; padding: 0 12px; border-radius: var(--radius-control); background: var(--surface-soft); }
-.tm-home-notice-line span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-home-notice-title { flex: 1; min-width: 0; min-height: 44px; line-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 1024px) {
   .tm-home-live-strip, .tm-home-notice-line { display: none; }
   .tm-home-desktop-only { display: contents; }

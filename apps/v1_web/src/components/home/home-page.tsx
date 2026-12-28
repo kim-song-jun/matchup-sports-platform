@@ -230,11 +230,14 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
             ) : null}
           </div>
 
+          {/* 라인업을 아직 넣지 않은 경기가 있으면 가장 먼저 보여준다 — 놓치면 경기 당일에
+              발을 구르게 되는 일이라, 모집 목록·추천·채팅보다 위에 온다. 할 일이 없으면
+              컴포넌트가 스스로 아무것도 그리지 않으므로 빈 자리가 생기지 않는다. */}
+          <LineupTodoCard enabled={!model.signedOut} />
+
           {model.notices[0] ? (
             <div className="tm-home-notice-line">
-              <Link href={`/notices/${model.notices[0].id}`} style={{ display: 'contents' }}>
-                <span className="tm-text-caption">{model.notices[0].title}</span>
-              </Link>
+              <Link className="tm-home-notice-title tm-text-caption" href={`/notices/${model.notices[0].id}`}>{model.notices[0].title}</Link>
               <Link className="tm-btn tm-btn-sm tm-btn-ghost" href="/notices">전체 보기</Link>
             </div>
           ) : null}
@@ -242,10 +245,10 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
           {(sidebarTournaments.data?.items.length ?? 0) + leagueItems.length > 0 ? (
             <nav className="tm-home-live-strip" aria-label="진행 중인 대회와 리그">
               {(sidebarTournaments.data?.items ?? []).map((t) => (
-                <Link key={t.id} className="tm-chip" href={competitionDetailHref({ isRegularLeague: t.kind === 'regular_league', competitionId: t.id })}>{t.title}</Link>
+                <Link key={t.id} className="tm-chip" href={competitionDetailHref({ isRegularLeague: t.kind === 'regular_league', competitionId: t.id })}>{t.title}<small>대회 진행 중</small></Link>
               ))}
               {leagueItems.map((l) => (
-                <Link key={l.leagueId} className="tm-chip" href={`/tournaments/${l.leagueId}`}>{l.title}</Link>
+                <Link key={l.leagueId} className="tm-chip" href={`/tournaments/${l.leagueId}`}>{l.title}<small>정규 리그 진행 중</small></Link>
               ))}
             </nav>
           ) : null}
@@ -381,12 +384,6 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
           ) : null}
 
           <div className="tm-home-below-featured" data-featured-hold={featuredHold}>
-          {/* 라인업을 아직 넣지 않은 경기가 있으면 가장 먼저 보여준다 — 놓치면 경기 당일에
-              발을 구르게 되는 일이라, 추천 매치나 채팅보다 위에 온다. 할 일이 없으면
-              컴포넌트가 스스로 아무것도 그리지 않으므로 빈 자리가 생기지 않는다. */}
-          <LineupTodoCard enabled={!model.signedOut} />
-
-
           <HomeChatSummary model={model} />
 
           {/* Recommended matches — horizontal rail on mobile, wrapped grid on desktop */}

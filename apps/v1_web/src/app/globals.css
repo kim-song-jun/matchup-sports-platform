@@ -15681,6 +15681,11 @@ a.tm-rank-sheet-name {
 .tm-home-ad-controls { position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center; border-radius: var(--radius-pill); background: rgb(0 0 0 / 0.55); color: var(--static-white); }
 .tm-home-ad-controls .tm-btn { min-width: 44px; min-height: 44px; color: var(--static-white); }
 .tm-home-ad-controls .tm-text-caption { color: var(--static-white); }
+/* 시안: 좁은 화면은 장수와 멈춤만 둔다(넘기기는 밀기). 자동 넘김이 꺼지는 「동작 줄이기」에서는 화살표를 남긴다. */
+@media (max-width: 1023px) and (prefers-reduced-motion: no-preference) {
+  .tm-home-hero-banner .tm-home-ad-controls button:not([aria-pressed]) { display: none; }
+  .tm-home-hero-banner .tm-home-ad-controls .tm-text-caption { padding-left: 12px; }
+}
 .tm-home-notice-line { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 20px; padding: 0 12px; border-radius: var(--radius-control); background: var(--surface-soft); }
 .tm-home-notice-label { font-size: var(--font-size-label); font-weight: 700; color: var(--blue700); }
 .tm-home-notice-title { flex: 1; min-width: 0; min-height: 44px; line-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

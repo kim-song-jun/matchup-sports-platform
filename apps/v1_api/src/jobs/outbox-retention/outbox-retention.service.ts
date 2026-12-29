@@ -22,6 +22,7 @@ import {
 } from '../league-roster/league-roster-autoconfirm.service';
 import { LINEUP_REMINDER_SCAN_TYPE } from '../lineup-reminders/lineup-reminder.service';
 import { LOGIN_SECURITY_RETENTION_SCAN_TYPE } from '../login-security-retention/login-security-retention.service';
+import { RENTAL_EXPIRY_SCAN_TYPE } from '../rental-expiry/rental-expiry-scan.service';
 import { TEAM_MATCH_NO_OPPONENT_SCAN_TYPE } from '../team-match-no-opponent/team-match-no-opponent-cancel.service';
 import { TEAM_RECRUITMENT_SCAN_TYPE } from '../team-recruitment/team-recruitment-scan.service';
 import { TEAM_SCHEDULE_AUTO_COMPLETE_SCAN_TYPE } from '../team-schedule-auto-complete/team-schedule-auto-complete.service';
@@ -46,6 +47,7 @@ export const PRUNABLE_COMPLETED_OUTBOX_TYPES: readonly string[] = [
   OUTBOX_RETENTION_SCAN_TYPE,
   LINEUP_REMINDER_SCAN_TYPE,
   TEAM_MATCH_NO_OPPONENT_SCAN_TYPE,
+  RENTAL_EXPIRY_SCAN_TYPE,
   TEAM_SCHEDULE_AUTO_COMPLETE_SCAN_TYPE,
   ABSENCE_ATTENDANCE_SCAN_TYPE,
   TEAM_RECRUITMENT_SCAN_TYPE,

@@ -1,7 +1,8 @@
-import { PartialType } from '@nestjs/swagger';
+import { PartialType, PickType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsIn,
@@ -273,4 +274,60 @@ export class BookingListQueryDto {
 
   @IsOptional() @Matches(DATE_ONLY, { message: DATE_MESSAGE })
   to?: string;
+}
+
+// ── 이용자·구장주 ─────────────────────────────────────────────────────────
+
+/** 대관한 사람은 로그인한 본인이다 — 본문으로 받지 않는다. */
+export class UserCreateBookingDto extends PickType(CreateBookingDto, ['courtId', 'teamId', 'startsAt']) {}
+
+export class DateQueryDto {
+  @Matches(DATE_ONLY, { message: DATE_MESSAGE })
+  date!: string;
+}
+
+export class WeekQueryDto {
+  @Matches(DATE_ONLY, { message: DATE_MESSAGE })
+  from!: string;
+}
+
+export class OwnerDiscountDto extends PartialType(PickType(VenueFieldsDto, ['discount24hPercent', 'discount6hPercent', 'minPriceWon', 'discountExcludedHours'])) {}
+
+export class OwnerCourtDto extends PartialType(PickType(CourtInputDto, ['bookingMode', 'priceWon', 'discountEnabled'])) {}
+
+export class ToggleSlotDto {
+  @Matches(DATE_ONLY, { message: DATE_MESSAGE })
+  date!: string;
+
+  @IsInt() @Min(0) @Max(1439)
+  startMinute!: number;
+
+  /** weekly 는 매주 이 요일, date 는 이 날만. */
+  @IsIn(OPEN_TIME_KINDS)
+  repeat!: (typeof OPEN_TIME_KINDS)[number];
+}
+
+export class OpenRangeDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(7) @IsInt({ each: true }) @Min(0, { each: true }) @Max(6, { each: true })
+  weekdays!: number[];
+
+  @IsInt() @Min(0) @Max(1439)
+  startMinute!: number;
+
+  @IsInt() @Min(1) @Max(1440)
+  endMinute!: number;
+
+  @IsInt() @Min(0) @Max(10_000_000)
+  priceWon!: number;
+
+  @IsOptional() @IsBoolean()
+  allCourts?: boolean;
+}
+
+export class RulePriceDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @IsUUID(undefined, { each: true })
+  openTimeIds!: string[];
+
+  @ValidateIf((_o, v) => v !== null) @IsInt() @Min(0) @Max(10_000_000)
+  priceWon!: number | null;
 }

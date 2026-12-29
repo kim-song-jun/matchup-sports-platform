@@ -45,6 +45,8 @@ services:
       V1_ENABLE_MOCK_SEED: "true"
       # Flexible bracket settings are available for validation on alpha.
       V1_FLEXIBLE_BRACKETS_ENABLED: "true"
+      # 구장 대관의 이용자·구장주 화면. 프로덕션 compose 에는 없어서 그쪽은 「추후 공개 예정」이다. 워커에도 같은 값을 둔다.
+      V1_RENTAL_ENABLED: "true"
       # 예약된 테스트 주소만 실발송 없이 devCode를 받는다. 실제 주소는 제공자를 사용한다.
       # SES 키는 Alpha 전용 최소 권한 키이며 인스턴스 역할을 컨테이너에 노출하지 않는다.
       V1_VERIFICATION_DEV_ECHO: "true"
@@ -90,6 +92,8 @@ services:
       ALIMTALK_RECIPIENT_ALLOWLIST: ${ALIMTALK_RECIPIENT_ALLOWLIST:-}
       # 리그 명단 자동 확정 잡은 이 값이 "false" 일 때만 돈다. 프로덕션은 alpha 실측 뒤 따로 켠다(Task 170 D3).
       DISABLE_LEAGUE_ROSTER_AUTOCONFIRM_CRON: "false"
+      # 대관 신청의 기한 만료 작업(1분마다). API 의 V1_RENTAL_ENABLED 와 같이 켠다.
+      V1_RENTAL_ENABLED: "true"
     # 간격·명령 방식은 docker-compose.prod.yml 의 x-v1-web 건강검사와 같다. alpha 워커는 상태 코드만 본다.
     healthcheck:
       test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:${WORKER_PORT:-8122}/api/v1/game-operations-worker/health"]

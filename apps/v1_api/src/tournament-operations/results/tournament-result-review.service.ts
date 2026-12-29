@@ -17,6 +17,7 @@ import { resolveGameSource } from '../resolve-game-source';
 import { commandConcurrencyConflict } from '../../games/command-concurrency-error';
 import { assertPenaltyShootoutPersistable } from '../../games/core/penalty-shootout-outcome';
 import { lacksSendOff, SEND_OFF_DUPLICATED_CODE, SEND_OFF_DUPLICATED_MESSAGE, SEND_OFF_MISSING_CODE, SEND_OFF_MISSING_MESSAGE } from '../../games/core/second-yellow';
+import { readTeamMatchKnockoutFacts } from '../../games/knockout-facts';
 import { parseLineupCatalog, parseResultPolicy } from '../../tournaments/competition-config/competition-config.parse';
 import {
   Prisma,
@@ -1641,7 +1642,7 @@ export class TournamentResultReviewService {
     if (game.teamMatchId === null) {
       throw this.notFound('GAME_NOT_FOUND');
     }
-    const facts = await this.readTeamMatchKnockoutFacts(tx, game.teamMatchId);
+    const facts = await readTeamMatchKnockoutFacts(tx, game.teamMatchId);
     if (submitted !== undefined) {
       // 클라이언트가 킥 수·우회 표식을 빠뜨렸으면 **base 에서 메운다.** 정정 폼에는
       // 승부차기 입력란이 아예 없어(2026-08-18 실측: 폼 필드 186개 중 0개) 폼이 보내는
@@ -1707,25 +1708,6 @@ export class TournamentResultReviewService {
 
   private async gameHasLiveRecords(tx: Transaction, gameId: string): Promise<boolean> {
     return (await loadLiveRecordGameIds(tx, [gameId])).has(gameId);
-  }
-
-  /** Canonical tournament bracket facts live on Details, not the legacy fixture. */
-  private async readTeamMatchKnockoutFacts(
-    tx: Transaction,
-    teamMatchId: string,
-  ): Promise<{ isKnockoutFixture: boolean; hasAdvancementEdges: boolean }> {
-    const details = await tx.v1TournamentMatchDetails.findUnique({
-      where: { teamMatchId },
-      select: {
-        group: { select: { phase: true } },
-        _count: { select: { advancementSources: true } },
-      },
-    });
-    return {
-      isKnockoutFixture:
-        details?.group !== null && details?.group !== undefined && details.group.phase !== 'group',
-      hasAdvancementEdges: (details?._count.advancementSources ?? 0) > 0,
-    };
   }
 
   private async assertStoredPenaltiesPersistable(

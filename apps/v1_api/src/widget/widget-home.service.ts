@@ -381,6 +381,7 @@ export class WidgetHomeService {
         currentOfficialRevision: { select: { score: true, state: true, goalEvents: true, createdAt: true } },
         sharedRecord: { select: { goals: true } },
         periods: { select: { number: true, state: true, startedAt: true, endedAt: true, pausedTotalMs: true, pausedAt: true } },
+        competitionConfig: { select: { sportCode: true, periods: true } },
         teamMatch: { select: { title: true, startAt: true, placeName: true, tournamentId: true, leagueId: true, league: { select: { title: true } }, tournament: { select: { title: true } } } },
       },
       orderBy: { updatedAt: 'desc' },
@@ -433,7 +434,7 @@ export class WidgetHomeService {
         score,
         penalties,
         period: state === 'ENDED' ? null : readPeriod(game.state, game.periods),
-        stats: score === null ? null : tallyGameStats(game.sides, game.periods, events.filter((event) => event.gameId === game.id), mine.sideKey),
+        stats: score === null ? null : tallyGameStats(game.sides, game.periods, events.filter((event) => event.gameId === game.id), mine.sideKey, game.competitionConfig),
         scorers: [],
       });
       // 점수를 보여 줄 수 있는 경기만 득점자도 — 점수를 가린 경기(`status_only` 등)는 골 요약도 가린다.

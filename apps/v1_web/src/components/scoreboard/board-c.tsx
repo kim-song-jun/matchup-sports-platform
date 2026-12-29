@@ -77,7 +77,7 @@ function clockTextOf(
   frozenAtMs: number | null,
 ): string | null {
   const anchor = entry.status === 'live' ? (clocks.get(entry.fixtureId) ?? null) : null;
-  return anchor === null ? null : formatBoardClock(anchor, nowMs, frozenAtMs, entry.periodCount);
+  return anchor === null ? null : formatBoardClock(anchor, nowMs, frozenAtMs, entry.periodCount, entry.decider?.extraMinutes.length === 1);
 }
 
 function OtherLine({
@@ -200,7 +200,7 @@ function LeftMatch({
             <TeamEventChip chip={motion.chips.away} />
           </div>
         </div>
-        {anchor === null ? null : <p className={styles.cClock}>{formatBoardClock(anchor, nowMs, frozenAtMs, entry.periodCount)}</p>}
+        {anchor === null ? null : <p className={styles.cClock}>{formatBoardClock(anchor, nowMs, frozenAtMs, entry.periodCount, entry.decider?.extraMinutes.length === 1)}</p>}
         {hasMetaZone ? (
           <div className={styles.matchMetaZone} data-density="c">
             <div className={styles.metaZoneCol} data-meta-side="home">

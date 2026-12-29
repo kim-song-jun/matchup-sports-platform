@@ -61,7 +61,7 @@ import {
 } from './rest-timer';
 import { RedCardPenaltyBanner, type PenaltyNowAnchor } from './red-card-penalty-banner';
 import { useEventToast, EventToasts, type EventToastItem } from './event-toast';
-import { deriveFoulCounts, resolveTeamFoulThreshold } from '@/lib/team-foul-counter';
+import { deriveFoulCounts, resolveTeamFoulThreshold, teamFoulFromPeriod } from '@/lib/team-foul-counter';
 import {
   countActiveSubstitutions,
   deriveOnPitchParticipantIds,
@@ -70,7 +70,7 @@ import {
   type SentOffRedCard,
 } from '@/lib/on-pitch-state';
 import { formatMatchClock } from '@/lib/game-operations-clock';
-import { endPeriodLabel, periodLabel, periodPrefix, regularPeriodCountOf } from './period-label';
+import { endPeriodLabel, isSingleExtraPeriod, pendingExtraPeriodNumber, periodLabel, periodPrefix, regularPeriodCountOf } from './period-label';
 import {
   clockCheckConfirmCopy,
   commandConfirmCopy,
@@ -259,15 +259,14 @@ function isBreakRecordableAction(type: string): boolean {
   return type === 'GOAL' || type === 'OWN_GOAL' || type === 'CARD' || type === 'FOUL';
 }
 
-function endPeriodCommandLabel(currentPeriodNumber: number, periodCount: number | null): string {
-  return endPeriodLabel(currentPeriodNumber, periodCount);
+function endPeriodCommandLabel(currentPeriodNumber: number, periodCount: number | null, singleExtra: boolean): string {
+  return endPeriodLabel(currentPeriodNumber, periodCount, singleExtra);
 }
 
-/** `nextPeriodNumber`는 지금 HALFTIME인 피리어드의 번호다(halftimePeriod?.
- * number) — currentPeriod(=LIVE 피리어드)가 아니다, 하프타임 중엔 LIVE인
- * 피리어드가 없기 때문이다. */
-function startPeriodCommandLabel(nextPeriodNumber: number, periodCount: number | null): string {
-  return `${periodLabel(nextPeriodNumber, periodCount)} 시작`;
+/** `nextPeriodNumber`는 지금 HALFTIME이거나 아직 열지 않은 연장 피리어드의 번호다 —
+ * currentPeriod(=LIVE 피리어드)가 아니다, 그 구간에는 LIVE인 피리어드가 없기 때문이다. */
+function startPeriodCommandLabel(nextPeriodNumber: number, periodCount: number | null, singleExtra: boolean): string {
+  return `${periodLabel(nextPeriodNumber, periodCount, singleExtra)} 시작`;
 }
 
 function commandLabel(
@@ -275,12 +274,13 @@ function commandLabel(
   currentPeriodNumber: number | null,
   nextPeriodNumber: number | null,
   periodCount: number | null,
+  singleExtra: boolean,
 ): string {
   if (command === 'end-period') {
-    return endPeriodCommandLabel(currentPeriodNumber ?? 1, periodCount);
+    return endPeriodCommandLabel(currentPeriodNumber ?? 1, periodCount, singleExtra);
   }
   if (command === 'start-period') {
-    return startPeriodCommandLabel(nextPeriodNumber ?? 2, periodCount);
+    return startPeriodCommandLabel(nextPeriodNumber ?? 2, periodCount, singleExtra);
   }
   if (command === 'revert-period') {
     return '되돌리기';
@@ -752,12 +752,78 @@ export function OperateConsoleCore({
   // `gameState !== 'LIVE'`를 먼저 배제해야 한다 — 경기가 ENDED된 뒤에도
   // 모든 피리어드는 ENDED이므로 그 상태까지 이 값이 참이 되면 종료된 경기에
   // "경기 종료" 버튼이 다시 살아난다.
+  // 연장 설정이 있는 경기는 정규 시간 뒤의 연장 행이 `SCHEDULED` 로 남는다 — 동점일 때만 열고, 아니면 그대로 끝낸다.
+  const singleExtra = isSingleExtraPeriod(gameDetail.data?.periodDurations);
+  const pendingExtra = useMemo(
+    () =>
+      gameState === 'LIVE' && !gameDetailBehind
+        ? pendingExtraPeriodNumber(gameDetail.data?.periods ?? [], gameDetail.data?.periodDurations)
+        : null,
+    [gameState, gameDetailBehind, gameDetail.data?.periods, gameDetail.data?.periodDurations],
+  );
+  const nextPeriodNumber = halftimePeriod?.number ?? pendingExtra;
   const regulationEnded = useMemo(() => {
     if (gameState !== 'LIVE' || gameDetailBehind) return false;
     const periods = gameDetail.data?.periods ?? [];
     if (periods.length === 0) return false;
-    return periods.every((period) => period.state === 'ENDED');
-  }, [gameState, gameDetailBehind, gameDetail.data?.periods]);
+    return pendingExtra !== null || periods.every((period) => period.state === 'ENDED');
+  }, [gameState, gameDetailBehind, gameDetail.data?.periods, pendingExtra]);
+
+  // UX 감사 item 6 — 경기장에서 가장 먼저 봐야 할 정보 중 하나인데도 헤더에
+  // 점수가 아예 없었다. 확정 이벤트에서 파생하되, `on-pitch-state.ts`가 쓰는
+  // 것과 동일한 규칙으로 되돌려진(reversed) 이벤트는 제외한다 — 서버
+  // `scoreFromEvents`(games.service.ts)와 같은 정의다(어시스트 사후 기록이
+  // GOAL을 되돌렸다 재기록하는 동안 잠깐 스코어가 흔들리지 않아야 한다는
+  // 요건과도 맞는다).
+  const scoreBySideId = useMemo(() => {
+    const sidesList = gameDetail.data?.sides ?? [];
+    // Realtime scoreboard bug (2026-08) hardening: `GameEventRecord.
+    // reversesEventId`/`.id` are typed `string | null` — never `undefined`
+    // — but that's a compile-time promise, not a runtime guarantee for data
+    // that crossed an untyped WS boundary. The actual bug (fixed at its
+    // source in `RealtimeGateway.acknowledgeGameEvent`, see that function's
+    // comment) was a self-committed event missing BOTH fields: `undefined
+    // !== null` let its own `reversesEventId` slip into this set, and
+    // `.has(event.id)` then matched it — and every OTHER `id: undefined`
+    // event — against itself, silently excluding real goals from the score.
+    // Guarding `undefined` here too keeps this exact silent-exclusion
+    // failure mode from recurring if a future WS/REST path repeats that
+    // mistake — it does not paper over the source bug, which is still fixed
+    // upstream.
+    const reversedIds = new Set(
+      ops.liveEvents
+        .map((event) => event.reversesEventId)
+        .filter((id): id is string => id !== null && id !== undefined),
+    );
+    const score = new Map<string, number>(sidesList.map((side) => [side.id, 0]));
+    for (const event of ops.liveEvents) {
+      // Note: NOT excluding `event.id === undefined` here — a malformed
+      // event missing `id` is still a real, valid goal that must count
+      // (that's the whole point of this fix). What must never happen is an
+      // `undefined` id being treated as "this exact event was reversed" —
+      // handled above by keeping `undefined` out of `reversedIds` in the
+      // first place, not by disqualifying events that lack an `id`.
+      if (
+        (event.type !== 'GOAL' && event.type !== 'OWN_GOAL') ||
+        event.sideId === null ||
+        event.sideId === undefined ||
+        reversedIds.has(event.id)
+      ) {
+        continue;
+      }
+      score.set(event.sideId, (score.get(event.sideId) ?? 0) + 1);
+    }
+    return score;
+  }, [gameDetail.data?.sides, ops.liveEvents]);
+
+  const penaltyShootoutTied = useMemo(() => {
+    if (!allowPenaltyShootout) return false;
+    const sidesList = gameDetail.data?.sides ?? [];
+    if (sidesList.length !== 2) return false;
+    return (scoreBySideId.get(sidesList[0].id) ?? 0) === (scoreBySideId.get(sidesList[1].id) ?? 0);
+  }, [allowPenaltyShootout, gameDetail.data?.sides, scoreBySideId]);
+  // 승부를 가려야 하는 경기가 동점이면 승부차기보다 연장이 먼저다. 서버도 같은 조건으로만 연장을 연다.
+  const extraTimeStartable = pendingExtra !== null && penaltyShootoutTied;
 
   // alpha "452′" 사고 대응 — 현재 피리어드의 설정된 길이(분). `periodDurations`는
   // `GameDetail.periods`와 배열 인덱스로 정렬된다(`GamePeriodDuration` 타입
@@ -803,7 +869,7 @@ export function OperateConsoleCore({
     if (
       gameDetail.data?.substitutionPolicy?.mode !== 'rolling' ||
       (gameState !== 'LIVE' && gameState !== 'PAUSED') ||
-      regulationEnded
+      (regulationEnded && pendingExtra === null)
     ) {
       return null;
     }
@@ -818,12 +884,12 @@ export function OperateConsoleCore({
       };
     }
     // 하프타임에는 흐르는 경기 시간이 없다 — 직전 피리어드가 끝난 시점에 멈춘 값을 보여 준다.
-    if (halftimePeriod !== null) {
-      const previousLengthMs = penaltyPeriodLengthMs(halftimePeriod.number - 1);
-      return previousLengthMs === null ? null : { kind: 'frozen', period: halftimePeriod.number - 1, clockMs: previousLengthMs };
+    if (nextPeriodNumber !== null) {
+      const previousLengthMs = penaltyPeriodLengthMs(nextPeriodNumber - 1);
+      return previousLengthMs === null ? null : { kind: 'frozen', period: nextPeriodNumber - 1, clockMs: previousLengthMs };
     }
     return null;
-  }, [gameDetail.data?.substitutionPolicy?.mode, gameState, regulationEnded, currentPeriod, halftimePeriod, ops.clockOffsetMs, penaltyPeriodLengthMs]);
+  }, [gameDetail.data?.substitutionPolicy?.mode, gameState, regulationEnded, pendingExtra, nextPeriodNumber, currentPeriod, ops.clockOffsetMs, penaltyPeriodLengthMs]);
 
   // 하프타임이거나 정규 시간이 끝났어도(모든 피리어드 ENDED, 경기는 아직 LIVE) 경기 종료 전에는
   // 빠진 골·카드·파울을 넣을 수 있어야 한다(2026-11-18 사용자 확정). 사건은 방금 끝난 피리어드
@@ -834,7 +900,7 @@ export function OperateConsoleCore({
     const periods = gameDetail.data?.periods ?? [];
     let target: (typeof periods)[number] | undefined;
     if (regulationEnded) {
-      target = [...periods].sort((a, b) => b.number - a.number)[0];
+      target = periods.filter((period) => period.state === 'ENDED').sort((a, b) => b.number - a.number)[0];
     } else if (halftimePeriod !== null) {
       target = periods.find((period) => period.number === halftimePeriod.number - 1 && period.state === 'ENDED');
     }
@@ -943,6 +1009,9 @@ export function OperateConsoleCore({
     // 승부차기 입력)뿐이다. 되돌릴 피리어드 전환이 없으므로
     // `revert-period`도 넣지 않는다(백엔드가 PERIOD_REVERT_NOT_AVAILABLE로
     // 거부한다 — 누를 수 없는 버튼을 만들지 않는다).
+    if (gameState === 'LIVE' && extraTimeStartable) {
+      return ['start-period', 'end'];
+    }
     if (gameState === 'LIVE' && regulationEnded) {
       return ['end'];
     }
@@ -964,16 +1033,20 @@ export function OperateConsoleCore({
       default:
         return [];
     }
-  }, [gameState, halftimePeriod, regulationEnded]);
+  }, [gameState, halftimePeriod, regulationEnded, extraTimeStartable]);
   const availableCommands = !leaseRequired
     ? commandsForState.filter((command) => command !== 'end')
     : commandsForState;
 
   /** 풋살 — 카드를 기록할 때 팀 파울에 넣을지 묻고, "고치기"에서 바꿀 수 있다. */
   const cardTeamFoulChoice = gameDetail.data?.cardTeamFoulChoice === true;
+  // 풋살 연장은 후반 팀 파울을 이어 센다 — 화면·카드 질문·고치기가 같은 첫 피리어드를 쓴다.
+  const foulFromPeriod = (period: number) => teamFoulFromPeriod(period, periodCount, cardTeamFoulChoice);
+  const foulPeriod = periodForDisplay?.number ?? 1;
+  const foulFrom = foulFromPeriod(foulPeriod);
   const foulCounts = useMemo(
-    () => deriveFoulCounts(ops.liveEvents, periodForDisplay?.number ?? 1),
-    [ops.liveEvents, periodForDisplay?.number],
+    () => deriveFoulCounts(ops.liveEvents, foulPeriod, foulFrom),
+    [ops.liveEvents, foulPeriod, foulFrom],
   );
 
   // 선수 교체: "지금 피치 위" 는 저장된 컬럼이 아니라 started + 확정 SUBSTITUTION
@@ -1009,52 +1082,6 @@ export function OperateConsoleCore({
   );
 
 
-  // UX 감사 item 6 — 경기장에서 가장 먼저 봐야 할 정보 중 하나인데도 헤더에
-  // 점수가 아예 없었다. 확정 이벤트에서 파생하되, `on-pitch-state.ts`가 쓰는
-  // 것과 동일한 규칙으로 되돌려진(reversed) 이벤트는 제외한다 — 서버
-  // `scoreFromEvents`(games.service.ts)와 같은 정의다(어시스트 사후 기록이
-  // GOAL을 되돌렸다 재기록하는 동안 잠깐 스코어가 흔들리지 않아야 한다는
-  // 요건과도 맞는다).
-  const scoreBySideId = useMemo(() => {
-    const sidesList = gameDetail.data?.sides ?? [];
-    // Realtime scoreboard bug (2026-08) hardening: `GameEventRecord.
-    // reversesEventId`/`.id` are typed `string | null` — never `undefined`
-    // — but that's a compile-time promise, not a runtime guarantee for data
-    // that crossed an untyped WS boundary. The actual bug (fixed at its
-    // source in `RealtimeGateway.acknowledgeGameEvent`, see that function's
-    // comment) was a self-committed event missing BOTH fields: `undefined
-    // !== null` let its own `reversesEventId` slip into this set, and
-    // `.has(event.id)` then matched it — and every OTHER `id: undefined`
-    // event — against itself, silently excluding real goals from the score.
-    // Guarding `undefined` here too keeps this exact silent-exclusion
-    // failure mode from recurring if a future WS/REST path repeats that
-    // mistake — it does not paper over the source bug, which is still fixed
-    // upstream.
-    const reversedIds = new Set(
-      ops.liveEvents
-        .map((event) => event.reversesEventId)
-        .filter((id): id is string => id !== null && id !== undefined),
-    );
-    const score = new Map<string, number>(sidesList.map((side) => [side.id, 0]));
-    for (const event of ops.liveEvents) {
-      // Note: NOT excluding `event.id === undefined` here — a malformed
-      // event missing `id` is still a real, valid goal that must count
-      // (that's the whole point of this fix). What must never happen is an
-      // `undefined` id being treated as "this exact event was reversed" —
-      // handled above by keeping `undefined` out of `reversedIds` in the
-      // first place, not by disqualifying events that lack an `id`.
-      if (
-        (event.type !== 'GOAL' && event.type !== 'OWN_GOAL') ||
-        event.sideId === null ||
-        event.sideId === undefined ||
-        reversedIds.has(event.id)
-      ) {
-        continue;
-      }
-      score.set(event.sideId, (score.get(event.sideId) ?? 0) + 1);
-    }
-    return score;
-  }, [gameDetail.data?.sides, ops.liveEvents]);
 
   /* 종료된 경기의 확정 결과 — 승부차기는 골 이벤트가 아니라 `end` 커맨드의
    * `payload.penalties`로 결과 리비전에 저장된다. 그래서 위 `scoreBySideId`(이벤트
@@ -1129,14 +1156,13 @@ export function OperateConsoleCore({
   //
   // The host adapter supplies this capability from the server's fixture classification.
   // The shared console only decides whether the two sides are tied at regulation end.
-  const penaltyShootoutTied = useMemo(() => {
-    if (!allowPenaltyShootout) return false;
-    const sidesList = gameDetail.data?.sides ?? [];
-    if (sidesList.length !== 2) return false;
-    return (scoreBySideId.get(sidesList[0].id) ?? 0) === (scoreBySideId.get(sidesList[1].id) ?? 0);
-  }, [allowPenaltyShootout, gameDetail.data?.sides, scoreBySideId]);
 
-  const penaltyShootoutEligible = penaltyShootoutTied && regulationEnded;
+  const penaltyShootoutEligible = penaltyShootoutTied && regulationEnded && !extraTimeStartable;
+  /** 지금 뛰는 구간이 마지막 정규 구간이고 다음이 연장인가 — 이 종료는 되돌릴 수 없다. */
+  const entersExtraTime =
+    currentPeriod !== null &&
+    gameDetail.data?.periodDurations?.[currentPeriod.number]?.extraTime === true &&
+    gameDetail.data.periodDurations[currentPeriod.number - 1]?.extraTime !== true;
 
   // 요구사항 4 — 결선 무승부인데 승부차기가 비어 있으면 경기 종료를 막는다.
   // 예전엔 그대로 보냈고, 서버도 받아 리비전을 SUBMITTED로 저장한 뒤
@@ -1167,7 +1193,11 @@ export function OperateConsoleCore({
   // useMemo인 이유: 매 렌더 새 객체를 만들면 이 값을 dep으로 쓰는 콜백
   // (`handleFinishPenaltyShootout`)이 매번 새로 만들어진다.
   const penaltyEarlyStop = gameDetail.data?.penaltyShootoutPolicy?.earlyStop ?? true;
-  const penaltyPolicy = useMemo(() => ({ earlyStop: penaltyEarlyStop }), [penaltyEarlyStop]);
+  const penaltyInitialKicks = gameDetail.data?.penaltyShootoutPolicy?.initialKicks;
+  const penaltyPolicy = useMemo(
+    () => ({ earlyStop: penaltyEarlyStop, initialKicks: penaltyInitialKicks }),
+    [penaltyEarlyStop, penaltyInitialKicks],
+  );
 
 
   // 다른 기기가 기록 중이면 콘솔은 보기 모드로 열린다. 가져오기는 확인을 거친 이 경로뿐이다.
@@ -1535,7 +1565,7 @@ export function OperateConsoleCore({
       const warningMinutes = clockWarningMinutes(input.clockMs);
       if (
         warningMinutes !== null &&
-        !(await confirm(clockCheckConfirmCopy(input, sidesNow, lineupsNow, warningMinutes, periodCount)))
+        !(await confirm(clockCheckConfirmCopy(input, sidesNow, lineupsNow, warningMinutes, periodCount, singleExtra)))
       ) {
         return;
       }
@@ -1827,7 +1857,7 @@ export function OperateConsoleCore({
       // halftimePeriod가 곧장 바뀌어서(하프타임 진입/탈출), 완료 후에 다시
       // 계산하면 "방금 무엇을 끝냈는지"가 아니라 "다음에 뭘 할 수 있는지"로
       // 라벨이 뒤바뀐다.
-      const label = commandLabel(command, currentPeriod?.number ?? null, halftimePeriod?.number ?? null, periodCount);
+      const label = commandLabel(command, currentPeriod?.number ?? null, nextPeriodNumber, periodCount, singleExtra);
       if (!isCommandScopeCurrent(scope)) {
         if (isCommandIdentityCurrent(scope)) setCommandError(commandGateFailureMessage(command, label));
         return false;
@@ -1972,7 +2002,7 @@ export function OperateConsoleCore({
         if (!ownsAttempt()) return false;
         // 마지막 경기 시간을 닫는 종료는 서버에 되감을 다음 구간이 없어 되돌릴 수 없다 — 누르면 실패만 하는
         // 되돌리기를 붙이지 않는다. 되돌리기가 거절되면(다음 구간에 이미 기록이 있음) 공용 오류 안내로 뜬다.
-        if (command === 'end-period' && hasNextPeriod) {
+        if (command === 'end-period' && hasNextPeriod && !entersExtraTime) {
           showToast(`${label}했어요`, {
             action: {
               label: '되돌리기',
@@ -1990,7 +2020,7 @@ export function OperateConsoleCore({
         }
       }
     },
-    [gameId, myUserId, ops, gameDetail, currentPeriod, halftimePeriod, hasNextPeriod, periodCount, pendingCommandRetry, showToast, leaseRequired, captureCommandScope, isCommandScopeCurrent, isCommandIdentityCurrent, commandGateFailureMessage, refreshLineupsAfterStart, describeError],
+    [gameId, myUserId, ops, gameDetail, currentPeriod, halftimePeriod, nextPeriodNumber, entersExtraTime, singleExtra, hasNextPeriod, periodCount, pendingCommandRetry, showToast, leaseRequired, captureCommandScope, isCommandScopeCurrent, isCommandIdentityCurrent, commandGateFailureMessage, refreshLineupsAfterStart, describeError],
   );
 
   // 진행 명령 버튼의 진입점 — 단계 전환 명령별 확인 문구를 보여 주고 확인해야만 실행한다.
@@ -1999,7 +2029,7 @@ export function OperateConsoleCore({
     async (command: Exclude<GameCommandName, 'revert-period' | 'pause' | 'resume'>) => {
       if (commandBlocked) return;
       const confirmedScope = captureCommandScope();
-      const label = commandLabel(command, currentPeriod?.number ?? null, halftimePeriod?.number ?? null, periodCount);
+      const label = commandLabel(command, currentPeriod?.number ?? null, nextPeriodNumber, periodCount, singleExtra);
       if (command === 'revert-start') {
         const reversed = new Set(ops.liveEvents.map(event => event.reversesEventId));
         const counts = new Map<string, number>();
@@ -2034,14 +2064,20 @@ export function OperateConsoleCore({
         // 같은 `end-period` 커맨드라도 "전반 종료"(하프타임으로 넘어감,
         // 되돌릴 수 있음)와 "후반 종료"(정규 시간이 끝남, 되돌릴 수 없음)는
         // 사용자에게 전혀 다른 일이다 — 문구가 그 차이를 정확히 말해야 한다.
-        isFinalPeriod: !hasNextPeriod,
+        isFinalPeriod: !hasNextPeriod || entersExtraTime,
+        extraTimeFollows: entersExtraTime && penaltyShootoutTied,
+        opensExtraTime: command === 'start-period' && halftimePeriod === null,
+        breakLabel: breakLabelBefore(
+          command === 'start-period' ? (nextPeriodNumber ?? 2) : (currentPeriod?.number ?? 1) + 1,
+          periodCount,
+        ),
         penaltyShootoutPossible: penaltyShootoutTied,
         substitutionTracked,
       });
       if (!(await confirm(copy))) return;
       await handleRunCommand(command, {}, undefined, confirmedScope);
     },
-    [ops.liveEvents, commandBlocked, confirm, currentPeriod, halftimePeriod, hasNextPeriod, periodCount, gameDetail.data?.sides, scoreBySideId, penaltyShootoutTied, substitutionTracked, handleRunCommand, captureCommandScope, isCommandScopeCurrent],
+    [ops.liveEvents, commandBlocked, confirm, currentPeriod, halftimePeriod, nextPeriodNumber, entersExtraTime, singleExtra, hasNextPeriod, periodCount, gameDetail.data?.sides, scoreBySideId, penaltyShootoutTied, substitutionTracked, handleRunCommand, captureCommandScope, isCommandScopeCurrent],
   );
 
   // 승부차기 시작 — 서버에는 아무것도 보내지 않지만(패널을 여는 로컬 상태 전환) 진행 단계를 바꾸므로 확인을 거친다.
@@ -2221,7 +2257,7 @@ export function OperateConsoleCore({
     cardTeamFoulChoice && ops.changeCardTeamFoul !== undefined ? teamFoulCardOf(editTarget, editLinked, ops.liveEvents) : null;
   const halftime = halftimePeriod !== null && gameState === 'LIVE';
   const labelOf = (command: GameCommandName) =>
-    commandLabel(command, currentPeriod?.number ?? null, halftimePeriod?.number ?? null, periodCount);
+    commandLabel(command, currentPeriod?.number ?? null, nextPeriodNumber, periodCount, singleExtra);
 
   // 진행 바에는 지금 단계의 명령만 둔다 — 일시 중지와 "다음 걸음" 하나(시작·종료·재개·후반 시작).
   // 정규 시간이 끝나면 다음 걸음은 "경기 종료"(동점 결선이면 "승부차기 시작")다.
@@ -2261,7 +2297,7 @@ export function OperateConsoleCore({
     });
   }
   if (availableCommands.includes('revert-period') && halftimePeriod !== null) {
-    const endedLabel = endPeriodCommandLabel(halftimePeriod.number - 1, periodCount);
+    const endedLabel = endPeriodCommandLabel(halftimePeriod.number - 1, periodCount, singleExtra);
     moreActions.push({
       key: 'revert-period',
       label: `${endedLabel} 되돌리기`,
@@ -2369,7 +2405,7 @@ export function OperateConsoleCore({
       failed: unconfirmedQueueItems.filter((item) => item.status === 'failed').length,
     },
     undo: undoPhase,
-    endPeriodLabel: endPeriodCommandLabel(currentPeriod?.number ?? 1, periodCount),
+    endPeriodLabel: endPeriodCommandLabel(currentPeriod?.number ?? 1, periodCount, singleExtra),
     gameOperationsErrorMessage,
   });
   // 명단의 단일 출처: 선수 시트가 쓰는 목록(`rosterForSide`)을 그대로 센다. 뛰는 동안에만 보여 준다 —
@@ -2391,13 +2427,17 @@ export function OperateConsoleCore({
       // 폰에서는 한 문장씩 줄을 나눠 뒷문장 끝이 혼자 다음 줄로 떨어지지 않게 한다.
       <p className={STAGE_CAPTION_CLASS}>
         <span className="block sm:inline">
-          빠진 기록은 지금 남겨도 {periodLabel(halftimePeriod.number - 1, periodCount)} 끝 시각이에요.
+          빠진 기록은 지금 남겨도 {periodLabel(halftimePeriod.number - 1, periodCount, singleExtra)} 끝 시각이에요.
         </span>{' '}
-        <span className="block sm:inline">{periodLabel(halftimePeriod.number, periodCount)} 팀 파울은 0부터 세요.</span>
+        <span className="block sm:inline">
+          {periodLabel(halftimePeriod.number, periodCount, singleExtra)} 팀 파울은 {foulFromPeriod(halftimePeriod.number) < halftimePeriod.number ? '이어서' : '0부터'} 세요.
+        </span>
       </p>
     );
   } else if (regulationEnded) {
-    stageCaption = penaltyShootoutEligible ? (
+    stageCaption = extraTimeStartable ? (
+      <p className={STAGE_CAPTION_CLASS}>무승부예요. 연장전으로 이어가요.</p>
+    ) : penaltyShootoutEligible ? (
       <p className={STAGE_CAPTION_CLASS}>무승부예요.</p>
     ) : leaseRequired ? (
       <p className={STAGE_CAPTION_CLASS}>기록을 확인한 뒤 경기를 끝내 주세요.</p>
@@ -2415,16 +2455,25 @@ export function OperateConsoleCore({
   }
 
   // 진행 단계 줄 — 뛰는 동안 점수 아래에 둔다. 위치를 못 읽는 순간(상세가 뒤처진 때 등)에는 지어내지 않고 줄을 뺀다.
+  // 연장 행은 승부를 가려야 하는 경기에서만 단계가 된다. 열지 않고 끝나기로 정해지면 줄에서 뺀다.
+  const isExtraRow = (number: number) => gameDetail.data?.periodDurations?.[number - 1]?.extraTime === true;
+  const extraTimeEntered = (gameDetail.data?.periods ?? []).some(
+    (period) => isExtraRow(period.number) && period.state !== 'SCHEDULED',
+  );
+  const extraTimeRuledOut = !allowPenaltyShootout || (regulationEnded && !extraTimeStartable);
   const progressSteps = matchInPlay
     ? matchProgressSteps({
-        periods: (gameDetail.data?.periods ?? []).map((period) => ({
-          number: period.number,
-          label: periodLabel(period.number, periodCount),
-        })),
+        periods: (gameDetail.data?.periods ?? [])
+          .filter((period) => !(isExtraRow(period.number) && period.state === 'SCHEDULED' && !extraTimeEntered && extraTimeRuledOut))
+          .map((period) => ({
+            number: period.number,
+            label: periodLabel(period.number, periodCount, singleExtra),
+            conditional: isExtraRow(period.number) && !extraTimeEntered && !extraTimeStartable,
+          })),
         regularPeriodCount: periodCount,
         livePeriodNumber: currentPeriod?.number ?? null,
-        breakBeforePeriodNumber: halftimePeriod?.number ?? null,
-        regulationEnded,
+        breakBeforePeriodNumber: halftimePeriod?.number ?? (extraTimeStartable ? pendingExtra : null),
+        regulationEnded: regulationEnded && !extraTimeStartable,
         allowPenaltyShootout,
         penaltyShootoutEligible,
       })
@@ -2442,6 +2491,7 @@ export function OperateConsoleCore({
         pausedTotalMs={currentPeriod.pausedTotalMs}
         pausedAtMs={currentPeriod.pausedAt === null ? null : new Date(currentPeriod.pausedAt).getTime()}
         periodCount={periodCount}
+        singleExtra={singleExtra}
         periodDurationMinutes={currentPeriodDurationMinutes}
         onExpiryChange={handlePeriodExpiryChange}
       />
@@ -2449,7 +2499,9 @@ export function OperateConsoleCore({
       // 뛰는 경기 시간이 없어 잴 시계가 없다 — 이 칩이 그 이유를 말한다. 쉬는 단계는 단계 줄이 말하므로 줄을 못 그릴 때만 칩이 대신한다.
       <span className={STAGE_CHIP_CLASS}>
         <Timer size={16} aria-hidden="true" />
-        {halftime && halftimePeriod !== null ? breakLabelBefore(halftimePeriod.number, periodCount) : '정규 시간 종료'}
+        {halftime && halftimePeriod !== null
+          ? breakLabelBefore(halftimePeriod.number, periodCount)
+          : extraTimeEntered ? '연장전 종료' : '정규 시간 종료'}
       </span>
     ) : null;
 
@@ -2596,6 +2648,7 @@ export function OperateConsoleCore({
         sides={sides}
         lineups={lineups}
         periodCount={periodCount}
+        singleExtra={singleExtra}
         compact={options.compact}
         // 기록 카드는 되돌린 골과 「기록 취소」 줄을 빼고, 전체 보기 시트에서만 회색으로 보여 준다.
         cancelledRecords={options.fromSheet === true ? 'show' : 'hide'}
@@ -2817,6 +2870,7 @@ export function OperateConsoleCore({
           cardColor={pendingAction.cardColor}
           frozen={pendingAction.frozen}
           periodCount={periodCount}
+          singleExtra={singleExtra}
           sides={sides}
           lineups={lineups}
           allowTeamOnly={pendingAction.allowTeamOnly}
@@ -2829,7 +2883,7 @@ export function OperateConsoleCore({
           teamFoulChoice={
             cardTeamFoulChoice
               ? {
-                  foulsOf: (sideId) => deriveFoulCounts(ops.liveEvents, pendingAction.frozen.period)[sideId] ?? 0,
+                  foulsOf: (sideId) => deriveFoulCounts(ops.liveEvents, pendingAction.frozen.period, foulFromPeriod(pendingAction.frozen.period))[sideId] ?? 0,
                   skipFor: (participantId) =>
                     pendingAction.cardColor === 'RED' && hasTwoYellows(ops.liveEvents, ops.queue.items, participantId),
                 }
@@ -2853,7 +2907,7 @@ export function OperateConsoleCore({
               ? {
                   noun: eventTypeLabel(editTarget),
                   assistParticipantId: editTarget.assistParticipantId,
-                  ...playerChangeCandidates({ event: editTarget, events: ops.liveEvents, sides, lineups, sentOffRedCards, periodCount }),
+                  ...playerChangeCandidates({ event: editTarget, events: ops.liveEvents, sides, lineups, sentOffRedCards, periodCount, singleExtra }),
                   onSubmit: (participantId) => changePlayer(editTarget, participantId),
                   failureMessage: (err) =>
                     isGloballyHandledError(err) ? null : describeError(err, '선수를 바꾸지 못했어요. 다시 시도해 주세요.'),
@@ -2864,7 +2918,7 @@ export function OperateConsoleCore({
             canOperate && matchInPlay && teamFoulCard !== null
               ? {
                   otherFouls:
-                    (deriveFoulCounts(ops.liveEvents, teamFoulCard.period)[teamFoulCard.sideId ?? ''] ?? 0) -
+                    (deriveFoulCounts(ops.liveEvents, teamFoulCard.period, foulFromPeriod(teamFoulCard.period))[teamFoulCard.sideId ?? ''] ?? 0) -
                     (teamFoulCard.payload.teamFoul === false ? 0 : 1),
                   selected: teamFoulCard.payload.teamFoul !== false,
                   secondYellow: editLinked.length > 0,
@@ -2877,7 +2931,7 @@ export function OperateConsoleCore({
           title={`${editLinked.length > 0 ? SECOND_YELLOW_RED_LABEL : eventTypeLabel(editTarget)} 기록 고치기`}
           summary={eventTimeSummary(editTarget, sides, lineups, editLinked.length > 0 ? SECOND_YELLOW_RED_LABEL : eventTypeLabel(editTarget))}
           linkedNotice={editLinked.length > 0 ? '옐로카드와 레드카드가 함께 옮겨져요.' : undefined}
-          periodLabel={periodLabel(editTarget.period, periodCount)}
+          periodLabel={periodLabel(editTarget.period, periodCount, singleExtra)}
           currentClockMs={collectEventTimeCorrections(ops.liveEvents).get(editTarget.id)?.currentClockMs ?? editTarget.clockMs}
           maxClockMs={eventClockUpperBoundMs({
             configuredMinutes: gameDetail.data?.periodDurations?.[editTarget.period - 1]?.durationMinutes ?? null,
@@ -2925,10 +2979,11 @@ export function OperateConsoleCore({
           event={assistTarget.event}
           scorerName={playerLabel(assistTarget.event.participantId, lineups)}
           teamName={sides.find((side) => side.id === assistTarget.event.sideId)?.displayNameSnapshot}
-          whenLabel={`${periodPrefix(assistTarget.event.period, periodCount)}${formatMatchClock(assistTarget.event.clockMs)}`}
+          whenLabel={`${periodPrefix(assistTarget.event.period, periodCount, singleExtra)}${formatMatchClock(assistTarget.event.clockMs)}`}
           teammates={teammatesForSide(assistTarget.event.sideId, lineups, assistTarget.event.participantId)}
           sentOffRedCards={sentOffRedCards}
           periodCount={periodCount}
+          singleExtra={singleExtra}
           onAttach={(assistParticipantId) => attachAssist(assistTarget.event, assistParticipantId)}
           failureMessage={(err, fallback) => (isGloballyHandledError(err) ? null : describeError(err, fallback))}
           onClose={() => setAssistTarget(null)}
@@ -3017,6 +3072,7 @@ function playerChangeCandidates({
   lineups,
   sentOffRedCards,
   periodCount,
+  singleExtra,
 }: {
   readonly event: GameEventRecord;
   readonly events: readonly GameEventRecord[];
@@ -3024,6 +3080,7 @@ function playerChangeCandidates({
   readonly lineups: readonly GameLineup[];
   readonly sentOffRedCards: ReadonlyMap<string, SentOffRedCard>;
   readonly periodCount: number | null | undefined;
+  readonly singleExtra: boolean;
 }): Pick<EventPlayerChangePanelProps, 'candidates' | 'blockedReason'> {
   const sideId = event.type === 'OWN_GOAL' ? (sides.find((side) => side.id !== event.sideId)?.id ?? null) : event.sideId;
   const reversedIds = new Set(events.map((item) => item.reversesEventId));
@@ -3046,7 +3103,7 @@ function playerChangeCandidates({
       participant,
       note: participant.id === event.assistParticipantId ? '어시스트한 선수' : undefined,
       sentOffWhen:
-        red !== undefined && wasSentOffAt(red, event) ? `${periodPrefix(red.period, periodCount)}${formatMatchClock(red.clockMs)}` : undefined,
+        red !== undefined && wasSentOffAt(red, event) ? `${periodPrefix(red.period, periodCount, singleExtra)}${formatMatchClock(red.clockMs)}` : undefined,
     };
   });
   return { candidates };

@@ -66,15 +66,17 @@ function FoulCell({
 export function PublicTeamFoulsRow({
   teamFouls,
   periodCount,
+  singleExtra,
   homeName,
   awayName,
 }: {
   readonly teamFouls: PublicTeamFouls;
   readonly periodCount?: number | null;
+  readonly singleExtra?: boolean;
   readonly homeName: string;
   readonly awayName: string;
 }) {
-  const periodName = periodLabel(teamFouls.periodNumber, periodCount);
+  const periodName = periodLabel(teamFouls.periodNumber, periodCount, singleExtra);
   return (
     // 스코어 줄(이름 · 84px 점수 · 이름)과 같은 열 폭·간격이라 바가 이름 바로 아래에 놓인다.
     <div

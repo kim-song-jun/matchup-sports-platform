@@ -30,10 +30,12 @@ export function LiveBadge({
   clock,
   periodBreak,
   periodCount,
+  singleExtra,
 }: {
   clock: PublicGameClock | null;
   periodBreak: PublicPeriodBreak | null;
   periodCount?: number | null;
+  singleExtra?: boolean;
 }) {
   const breakLabel = clock === null && periodBreak !== null ? PERIOD_BREAK_LABEL[periodBreak] : null;
 
@@ -42,7 +44,7 @@ export function LiveBadge({
       role="status"
       aria-label={
         clock !== null
-          ? `진행 중, ${periodPrefix(clock.periodNumber, periodCount)}${formatElapsedClock(clock.elapsedMs)}${clock.isPaused ? ' (일시 중지)' : ''}`
+          ? `진행 중, ${periodPrefix(clock.periodNumber, periodCount, singleExtra)}${formatElapsedClock(clock.elapsedMs)}${clock.isPaused ? ' (일시 중지)' : ''}`
           : breakLabel !== null
             ? `진행 중, ${breakLabel}`
             : '진행 중'
@@ -78,7 +80,7 @@ export function LiveBadge({
       </span>
       {clock !== null ? (
         <span className="tab-num" style={{ fontSize: 12, fontWeight: 700, color: 'var(--red700)' }}>
-          {periodPrefix(clock.periodNumber, periodCount)}{formatElapsedClock(clock.elapsedMs)}
+          {periodPrefix(clock.periodNumber, periodCount, singleExtra)}{formatElapsedClock(clock.elapsedMs)}
         </span>
       ) : null}
     </span>

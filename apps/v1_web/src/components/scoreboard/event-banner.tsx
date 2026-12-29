@@ -23,16 +23,16 @@ function whoOf(person: ScoreboardEvent['person']): string | null {
 }
 
 /** 「후반 12′」. 단판의 정규 구간은 구간 이름 없이 「12′」. 기록 시각이 없으면 `null` */
-function timeOf(at: ScoreboardEvent['at'], periodCount: number | null | undefined): string | null {
+function timeOf(at: ScoreboardEvent['at'], periodCount: number | null | undefined, singleExtra: boolean): string | null {
   if (at === null || at.clockMs === null) return null;
   const minute = formatGoalMinute(at.clockMs);
-  return at.period === null ? minute : `${periodPrefix(at.period, periodCount)}${minute}`;
+  return at.period === null ? minute : `${periodPrefix(at.period, periodCount, singleExtra)}${minute}`;
 }
 
 /** 둘째 줄. 자책골은 득점 팀 쪽에 얹히는 골이라 자책한 선수 이름을 쓰지 않고 「자책골」 만 적는다. */
 function detailOf(event: ScoreboardEvent, fieldName: string, entry: PublicScheduleEntry | undefined): string {
   const ownGoal = event.person?.ownGoal === true;
-  return [fieldName, ownGoal ? '자책골' : whoOf(event.person), timeOf(event.at, entry?.periodCount)]
+  return [fieldName, ownGoal ? '자책골' : whoOf(event.person), timeOf(event.at, entry?.periodCount, entry?.decider?.extraMinutes.length === 1)]
     .filter((part) => part !== null && part !== '')
     .join(' · ');
 }

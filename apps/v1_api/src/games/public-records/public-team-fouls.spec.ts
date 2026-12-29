@@ -1,4 +1,4 @@
-import { tallyTeamFouls, type TeamFoulEventRow } from './public-team-fouls';
+import { tallyTeamFouls, teamFoulFromPeriod, type TeamFoulEventRow } from './public-team-fouls';
 
 const sides = new Map([['home', 'HOME'], ['away', 'AWAY']] as const);
 let sequence = 0;
@@ -29,5 +29,23 @@ describe('tallyTeamFouls — 카드의 팀 파울 선택', () => {
   it('구간마다 따로 센다', () => {
     const cards = [event('CARD', { card: 'YELLOW', teamFoul: true }), event('CARD', { card: 'RED', teamFoul: true }, { period: 2, participantId: 'p-2' })];
     expect([home(cards, 1), home(cards, 2)]).toEqual([1, 1]);
+  });
+});
+
+describe('풋살 연장의 팀 파울 누적(FIFA Law 13)', () => {
+  const regular = [{ extraTime: false }, { extraTime: false }, { extraTime: true }, { extraTime: true }];
+  const from = (period: number, sportCode = 'futsal') => teamFoulFromPeriod(period, { sportCode, periods: regular });
+
+  it('연장은 후반부터 이어 세고, 정규 피리어드와 축구는 구간마다 센다', () => {
+    expect([1, 2, 3, 4].map((period) => from(period))).toEqual([1, 2, 2, 2]);
+    expect(from(3, 'football')).toBe(3);
+    expect(teamFoulFromPeriod(2, { sportCode: 'futsal', periods: [{ extraTime: false }, { extraTime: true }] })).toBe(1);
+    expect(teamFoulFromPeriod(3, null)).toBe(3);
+  });
+
+  it('첫 피리어드부터 지금 피리어드까지의 파울만 더한다', () => {
+    const fouls = [1, 2, 3, 4].map((period) => event('FOUL', {}, { period }));
+    expect(tallyTeamFouls(fouls, sides, 3, from(3)).home).toBe(2);
+    expect(tallyTeamFouls(fouls, sides, 4, from(4)).home).toBe(3);
   });
 });

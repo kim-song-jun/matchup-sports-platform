@@ -93,9 +93,11 @@ export interface PenaltyShootoutPolicy {
    * 끝난 뒤 점수가 갈려야 종료한다.
    */
   readonly earlyStop: boolean;
+  /** 한 팀이 먼저 차는 횟수(대회·리그 설정). 없으면 기본 3킥이다. 아래 설명의 "3킥"은 이 값을 말한다. */
+  readonly initialKicks?: number;
 }
 
-/** Teameet tournament shootouts use a three-kick opening series. */
+/** 설정이 없을 때의 승부차기 인원. */
 export const PENALTY_SHOOTOUT_INITIAL_KICKS = 3;
 
 /**
@@ -126,7 +128,7 @@ export function penaltyShootoutOutcome(
   const takenSecond = kicks.filter((kick) => kick.sideId === second.id).length;
   const scoreFirst = kicks.filter((kick) => kick.sideId === first.id && kick.result === 'SCORED').length;
   const scoreSecond = kicks.filter((kick) => kick.sideId === second.id && kick.result === 'SCORED').length;
-  const initialKicks = PENALTY_SHOOTOUT_INITIAL_KICKS;
+  const initialKicks = policy.initialKicks ?? PENALTY_SHOOTOUT_INITIAL_KICKS;
 
   // 두 정책이 **공유하는** 불변식이라 분기보다 먼저, 한 번만 둔다: 한쪽이라도 아직
   // 차지 않았으면 어떤 정책에서도 확정하지 않는다.

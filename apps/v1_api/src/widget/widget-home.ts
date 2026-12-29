@@ -3,7 +3,7 @@ import { parseOfficialScore } from '../game-operations/parse-official-score';
 import type { GamePeriodClockRow } from '../games/public-records/public-clock';
 import { tallyLiveScore } from '../games/public-records/public-live-score';
 import { parseCardColor } from '../games/public-records/participant-name-gating';
-import { resolveTeamFoulPeriod, tallyTeamFouls, type TeamFoulEventRow } from '../games/public-records/public-team-fouls';
+import { resolveTeamFoulPeriod, tallyTeamFouls, teamFoulFromPeriod, type TeamFoulEventRow } from '../games/public-records/public-team-fouls';
 
 /** 진행 중인 경기는 시작한 지 이만큼까지만 보여준다 — 운영자가 종료를 깜빡한 경기가 위젯에 계속 남지 않게(대부분 30분 안에 끝난다). */
 export const WIDGET_LIVE_MAX_AGE_MS = 12 * 60 * 60 * 1_000;
@@ -82,10 +82,11 @@ export function tallyGameStats(
   periods: readonly GamePeriodClockRow[],
   events: readonly TeamFoulEventRow[],
   mineSideKey: 'HOME' | 'AWAY',
+  config?: Parameters<typeof teamFoulFromPeriod>[1],
 ): WidgetStats {
   const sideKeyById = new Map(sides.map((side) => [side.id, side.sideKey] as const));
   const period = resolveTeamFoulPeriod(periods);
-  const fouls = period === null ? { home: 0, away: 0 } : tallyTeamFouls(events, sideKeyById, period);
+  const fouls = period === null ? { home: 0, away: 0 } : tallyTeamFouls(events, sideKeyById, period, teamFoulFromPeriod(period, config));
   const reversed = new Set(events.map((event) => event.reversesEventId).filter((id): id is string => id !== null));
   const yellow = { home: 0, away: 0 };
   const red = { home: 0, away: 0 };

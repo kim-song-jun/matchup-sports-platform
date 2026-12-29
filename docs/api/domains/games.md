@@ -180,6 +180,11 @@ re-evaluates the same kick counts before persisting the result.
   없거나 유효한 기간 시간이 없으면 자동 종료하지 않고, 예정 일정의 `endAt`으로 추정하지 않는다.
 - 만료되면 현재 기간만 `ENDED`와 `endedAt`을 저장하고 Game `version`을 1 올린다. 다음
   기간이 있으면 그 기간은 `HALFTIME`으로 두며 시작은 운영자의 `start-period`가 맡는다.
+  연장(2026-12-29): 정규 시간 마지막 구간의 `end-period` 는 첫 연장 구간을 `HALFTIME` 으로 올리지 않고 `SCHEDULED` 로 둔다.
+  `start-period` 는 승자를 가려야 하는 경기(결선 대회 경기, 승부 가리기를 켠 리그)가 동점일 때만 연장을 연다 —
+  아니면 `409 EXTRA_TIME_NOT_ALLOWED` / `409 EXTRA_TIME_NOT_TIED`. 연장 전·후반 사이는 보통의 `HALFTIME` 이다.
+  열지 않은 연장 행이 남은 채 `end` 할 수 있고, 그 구간 앞에서는 방금 끝난 정규 구간에 빠진 골·카드·파울을 넣을 수 있다.
+  `penaltyShootoutPolicy` 는 `{ earlyStop, initialKicks }` 다.
   마지막 기간이 끝나도 **Game은 `LIVE`를 유지**한다. 운영자의 기존 경기 종료/결과 제출과
   결과 확인 절차가 뒤따르며, 만료 처리 자체는 결과 revision·제출·공식 확정·완료 알림을 만들지 않는다.
 - 운영자 명령과 같은 canonical Game 행을 `FOR UPDATE`로 잠근 뒤 상태·기간·버전·시계를

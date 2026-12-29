@@ -20,6 +20,7 @@ import {
 } from './league-promotion';
 import { ListLeagueMatchesQueryDto } from './dto/league-match.dto';
 import { bucketLeagueFixtures } from './league-standings-source';
+import { parseDrawDecider } from '../tournaments/competition-config/competition-config.parse';
 import {
   LEAGUE_FIXTURE_FACT_SELECT,
   leagueFixtureListOrder,
@@ -654,7 +655,7 @@ export class LeagueMatchPublicService {
       ? []
       : await this.prisma.v1GameOfficialFact.findMany({
           where: { revisionId: { in: currentRevisionIds } },
-          select: { gameId: true, homeScore: true, awayScore: true },
+          select: { gameId: true, homeScore: true, awayScore: true, score: true },
         });
     const factByGameId = new Map(facts.map((fact) => [fact.gameId, fact]));
 
@@ -685,6 +686,7 @@ export class LeagueMatchPublicService {
           id: true,
           status: true,
           tier: true,
+          competitionConfig: { select: { result: true } },
           registrations: {
             where: { status: 'confirmed' },
             select: { teamId: true, team: { select: { name: true, profile: { select: { logoUrl: true } } } } },
@@ -717,7 +719,7 @@ export class LeagueMatchPublicService {
       ? []
       : await this.prisma.v1GameOfficialFact.findMany({
           where: { revisionId: { in: currentRevisionIds } },
-          select: { gameId: true, homeScore: true, awayScore: true },
+          select: { gameId: true, homeScore: true, awayScore: true, score: true },
         });
     const factByGameId = new Map(facts.map((fact) => [fact.gameId, fact]));
 
@@ -744,6 +746,7 @@ export class LeagueMatchPublicService {
           league: {
             id: row.id,
             tier: row.tier,
+            competitionConfig: row.competitionConfig,
             state: LEAGUE_STATE_BY_STATUS[row.status],
             participantsHidden: shouldHideLeagueParticipants(row.status, false),
             teams: row.registrations,
@@ -763,6 +766,7 @@ export class LeagueMatchPublicService {
       id: string;
       tier: number | null;
       state: LeagueState;
+      competitionConfig?: { result: Prisma.JsonValue } | null;
       /** 접수 전·접수 중이면 순위 줄·남은 대진에 팀을 싣지 않는다. */
       participantsHidden: boolean;
       teams: ReadonlyArray<{ teamId: string; team: { name: string; profile: { logoUrl: string | null } | null } }>;
@@ -780,7 +784,7 @@ export class LeagueMatchPublicService {
         currentOfficialRevision: { state: string } | null;
       } | null;
     }>;
-    factByGameId: ReadonlyMap<string, { gameId: string; homeScore: number; awayScore: number }>;
+    factByGameId: ReadonlyMap<string, { gameId: string; homeScore: number; awayScore: number; score?: Prisma.JsonValue }>;
     promotions: ReadonlyArray<{ teamId: string; kind: V1LeaguePromotionKind; toTier: number }>;
   }) {
     const { league, teamMatches, factByGameId, promotions } = input;
@@ -805,7 +809,12 @@ export class LeagueMatchPublicService {
     // 정렬을 하면서 tie-break 가 전부 소진돼 팀ID 사전순 폴백으로 갈린 그룹도 함께
     // 돌려준다(감사 H-5) -- "강등당한 팀이 왜 강등인지 납득할 근거가 없다"는 문제를
     // 승강 확정 화면뿐 아니라 이 공개 순위표에서도 같은 계산 한 번으로 함께 해결한다.
-    const { standings, tieGroups } = calculateLeagueStandingsWithTieBreakInfo({ teamIds, fixtures: confirmedFixtures, tieBreakOrder });
+    const { standings, tieGroups } = calculateLeagueStandingsWithTieBreakInfo({
+      teamIds,
+      fixtures: confirmedFixtures,
+      tieBreakOrder,
+      shootoutWinPoints: parseDrawDecider(league.competitionConfig?.result ?? null).shootoutWinPoints,
+    });
     const teamNameById = new Map(league.teams.map((entry) => [entry.teamId, entry.team.name]));
     const teamLogoById = new Map(league.teams.map((entry) => [entry.teamId, entry.team.profile?.logoUrl ?? null]));
 
@@ -1026,6 +1035,7 @@ export class LeagueMatchPublicService {
         ...TOURNAMENT_VENUE_SELECT,
         sport: { select: { id: true, code: true, name: true } },
         region: { select: { id: true, name: true } },
+        competitionConfig: { select: { result: true } },
         // 로스터 = confirmed 등록.
         registrations: {
           where: { status: 'confirmed' },

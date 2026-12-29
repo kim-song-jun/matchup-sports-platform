@@ -1,3 +1,5 @@
+import { readStoredPenalties } from '../games/core/knockout-penalties';
+
 /**
  * 리그 순위 계산의 **입력을 만드는 한 곳**.
  *
@@ -49,13 +51,25 @@ export type LeagueTeamMatchRow = {
 };
 
 export type LeagueFixtureBuckets = {
-  confirmed: Array<{ homeTeamId: string; awayTeamId: string; homeScore: number; awayScore: number }>;
+  confirmed: Array<{
+    homeTeamId: string;
+    awayTeamId: string;
+    homeScore: number;
+    awayScore: number;
+    homePenaltyScore?: number;
+    awayPenaltyScore?: number;
+  }>;
   pending: Array<{ teamMatchId: string; homeTeamId: string; awayTeamId: string | null; startAt: Date }>;
   /** 취소된 대진 수. 집계에서 빠지므로 "팀마다 치른 경기 수가 다른" 이유를 화면이 설명할 수 있다. */
   cancelledCount: number;
   /** 무효(VOID) 처리된 대진 수. **confirmed·pending 어느 쪽에도 안 들어간다.** */
   voidedCount: number;
 };
+
+function penaltyScores(score: unknown) {
+  const penalties = readStoredPenalties(score);
+  return penalties ? { homePenaltyScore: penalties.home, awayPenaltyScore: penalties.away } : {};
+}
 
 /**
  * 대진을 confirmed / pending / cancelled / voided 로 가른다. **순수 함수** — 조회는 호출부가 한다.
@@ -69,7 +83,7 @@ export type LeagueFixtureBuckets = {
  */
 export function bucketLeagueFixtures(
   teamMatches: readonly LeagueTeamMatchRow[],
-  factByGameId: ReadonlyMap<string, { homeScore: number; awayScore: number }>,
+  factByGameId: ReadonlyMap<string, { homeScore: number; awayScore: number; score?: unknown }>,
 ): LeagueFixtureBuckets {
   const confirmed: LeagueFixtureBuckets['confirmed'] = [];
   const pending: LeagueFixtureBuckets['pending'] = [];
@@ -100,6 +114,7 @@ export function bucketLeagueFixtures(
       awayTeamId: teamMatch.approvedApplicantTeamId,
       homeScore: fact.homeScore,
       awayScore: fact.awayScore,
+      ...penaltyScores(fact.score),
     });
   }
 

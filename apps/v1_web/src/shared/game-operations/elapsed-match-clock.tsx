@@ -25,6 +25,7 @@ export interface ElapsedMatchClockProps {
   readonly pausedAtMs: number | null;
   /** 정규 피리어드 수. 1이면 단판이라 스크린리더용 이름에 구간 이름을 붙이지 않는다. 구간은 화면에서 단계 줄이 보인다. */
   readonly periodCount?: number | null;
+  readonly singleExtra?: boolean;
   /** 현재 기간의 설정 시간. 연장 기간도 자기 durationMinutes를 사용한다. */
   readonly periodDurationMinutes?: number | null;
   /** 만료는 안내만 하며 기간 종료의 확정은 서버 응답을 따른다. */
@@ -50,6 +51,7 @@ export function ElapsedMatchClock({
   pausedTotalMs,
   pausedAtMs,
   periodCount,
+  singleExtra,
   periodDurationMinutes,
   onExpiryChange,
 }: ElapsedMatchClockProps) {
@@ -87,7 +89,7 @@ export function ElapsedMatchClock({
                 ? 'text-[var(--orange700)]'
                 : 'text-[var(--text-strong)]'
           }`}
-          aria-label={`${periodPrefix(periodNumber, periodCount)}경과 시간 ${formatStopwatchClock(elapsedMs)}${
+          aria-label={`${periodPrefix(periodNumber, periodCount, singleExtra)}경과 시간 ${formatStopwatchClock(elapsedMs)}${
             isPaused ? ' (일시 중지됨)' : expired ? ' (시간 경과)' : ''
           }`}
         >

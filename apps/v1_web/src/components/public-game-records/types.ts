@@ -171,6 +171,8 @@ export interface PublicScheduleEntry {
    * 쓴다(`formatPeriodFormat`). null·누락이면 길이를 모르는 것이라 줄을 그리지 않는다.
    */
   readonly periodMinutes?: readonly number[] | null;
+  /** 동점이면 승자를 가리는 경기의 연장·승부차기 설정. 조별리그·무승부 리그·친선은 null. */
+  readonly decider?: PublicDeciderFormat | null;
   readonly scorers: readonly PublicScheduleScorer[];
   readonly cards: readonly PublicScheduleCard[];
   readonly teamFouls?: PublicTeamFouls | null;
@@ -378,6 +380,8 @@ export interface PublicMatchDetail {
    * 쓴다(`formatPeriodFormat`). null·누락이면 길이를 모르는 것이라 줄을 그리지 않는다.
    */
   readonly periodMinutes?: readonly number[] | null;
+  /** 동점이면 승자를 가리는 경기의 연장·승부차기 설정. 조별리그·무승부 리그·친선은 null. */
+  readonly decider?: PublicDeciderFormat | null;
   /**
    * 경기의 교체 방식. `'rolling'`(풋살처럼 교체를 기록하지 않는 종목)이면 진행 중 경기에 퇴장 패널티 줄을 보여 준다.
    * null·누락이면 종목을 모르는 것이라 줄을 그리지 않는다(옛 응답·설정 없음).
@@ -724,4 +728,9 @@ export interface PublicTournamentPlayerRecordsResponse {
   readonly assists: readonly PublicTournamentPlayerRecordRow[];
   /** 리그 `V1LeaguePlayerRecordsResponse.hiddenByEligibility` 와 같은 의미 — 빈 상태 문구를 가른다. */
   readonly hiddenByEligibility: boolean;
+}
+
+export interface PublicDeciderFormat {
+  readonly extraMinutes: readonly number[];
+  readonly shootoutKicks: number;
 }

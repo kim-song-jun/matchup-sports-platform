@@ -84,6 +84,7 @@ function createGameService(options: {
     v1TeamMembership: { findMany: jest.fn().mockResolvedValue(options.memberships ?? []) },
     // 자기 팀 경기 판정(findOwnTeamFixtureIds)이 읽는 이 경기의 두 팀.
     v1TeamMatch: {
+      findUnique: jest.fn().mockResolvedValue(null),
       findMany: jest.fn().mockResolvedValue([{
         id: gameFixture.id,
         hostTeamId: gameFixture.hostTeamId,

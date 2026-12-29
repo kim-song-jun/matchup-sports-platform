@@ -3,6 +3,8 @@
 import { useRef, useState, type MouseEvent } from 'react';
 import Link from 'next/link';
 import type { UseQueryResult } from '@tanstack/react-query';
+import { deciderFieldId, MatchDeciderFields } from '@/components/admin/match-decider-fields';
+import { SplitButtons } from '@/components/admin/period-split-buttons';
 import { Button } from '@/components/v1-ui/button';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { revealAndFocus } from '@/components/v1-ui/reveal-and-focus';
@@ -15,6 +17,7 @@ import {
   type TournamentPeriodSettingsResponse,
 } from '@/hooks/use-tournament-period-settings';
 import { extractErrorCode, extractOperatorErrorMessage } from '@/lib/error-message';
+import { deciderError, deciderFormOf, deciderPayloadOf, deciderSummaryText, type MatchDeciderForm } from '@/lib/match-decider';
 import { onlyDigits } from '@/lib/number-format';
 import { runSaveSteps, saveStep, type SavedSteps, type SaveStep } from '@/lib/sequential-save';
 import {
@@ -35,6 +38,7 @@ const STEP_LABEL = '경기 시간';
 interface PeriodBase {
   defaultMinutes: string[];
   stages: Partial<Record<TournamentPeriodPhase, string[]>>;
+  decider: MatchDeciderForm;
 }
 
 function minutesOf(periods: TournamentPeriodSetting[] | null, legacyPeriodCount: number | null): string[] {
@@ -48,6 +52,7 @@ function baseOf(settings: TournamentPeriodSettingsResponse): PeriodBase {
     stages: Object.fromEntries(
       settings.stageOverrides.map((override) => [override.phase, minutesOf(override.periods, override.legacyPeriodCount)]),
     ),
+    decider: deciderFormOf(settings.decider),
   };
 }
 
@@ -96,6 +101,9 @@ export function usePeriodSettingsDraft({
   defaultMinutes: string[];
   setDefaultMinute(index: number, value: string): void;
   setDefaultCount(count: 1 | 2): void;
+  /** 서버가 `decider` 를 주지 않는 응답에서는 null — 연장·승부차기 칸을 그리지 않는다. */
+  decider: MatchDeciderForm | null;
+  setDecider(next: MatchDeciderForm): void;
   stages: StageRow[];
   expandStage(phase: TournamentPeriodPhase): void;
   setStageMinute(phase: TournamentPeriodPhase, index: number, value: string): void;
@@ -108,6 +116,7 @@ export function usePeriodSettingsDraft({
   const [defaultEdit, setDefaultEdit] = useState<string[] | null>(null);
   const [stageEdits, setStageEdits] = useState<Partial<Record<TournamentPeriodPhase, string[] | null>>>({});
   const [expanded, setExpanded] = useState<ReadonlySet<TournamentPeriodPhase>>(() => new Set());
+  const [deciderEdit, setDeciderEdit] = useState<MatchDeciderForm | null>(null);
 
   const defaultMinutes = defaultEdit ?? base?.defaultMinutes ?? [];
   const stageValue = (phase: TournamentPeriodPhase): string[] | null =>
@@ -120,6 +129,12 @@ export function usePeriodSettingsDraft({
     : [];
 
   const defaultChanged = defaultEdit !== null && !sameMinutes(defaultEdit, base?.defaultMinutes);
+  const isLeague = query.data?.kind === 'regular_league';
+  const decider = query.data?.decider ? (deciderEdit ?? base?.decider ?? null) : null;
+  const deciderChanged =
+    deciderEdit !== null &&
+    base !== null &&
+    JSON.stringify(deciderPayloadOf(deciderEdit, isLeague)) !== JSON.stringify(deciderPayloadOf(base.decider, isLeague));
   const changedStages = stages.filter(({ phase, minutes }) => {
     if (!(phase in stageEdits)) return false;
     const saved = base?.stages[phase];
@@ -127,7 +142,10 @@ export function usePeriodSettingsDraft({
   });
 
   let invalid: PeriodSettingsDraft['invalid'] = null;
-  if (defaultChanged && !hasValidPeriodDurations(defaultMinutes)) {
+  const deciderIssue = deciderChanged && deciderEdit ? deciderError(deciderEdit, isLeague) : null;
+  if (deciderIssue) invalid = { fieldId: deciderFieldId(deciderIssue.field), message: deciderIssue.message };
+  // 연장·승부차기는 기본 경기 시간과 함께 저장한다(서버가 `periods` 를 요구한다).
+  if ((defaultChanged || deciderChanged) && !hasValidPeriodDurations(defaultMinutes)) {
     const index = defaultMinutes.findIndex((value) => !hasValidPeriodDurations([value]));
     invalid = { fieldId: periodInputId('default', Math.max(index, 0)), message: INVALID_MESSAGE };
   }
@@ -146,12 +164,14 @@ export function usePeriodSettingsDraft({
     query,
     tournamentId,
     ready: base !== null,
-    dirty: defaultChanged || changedStages.length > 0,
+    dirty: defaultChanged || deciderChanged || changedStages.length > 0,
     invalid,
     defaultMinutes,
     setDefaultMinute: (index, value) =>
       setDefaultEdit(defaultMinutes.map((current, at) => (at === index ? onlyDigits(value) : current))),
     setDefaultCount: (count) => setDefaultEdit(switchPeriodCount(defaultMinutes, count)),
+    decider,
+    setDecider: setDeciderEdit,
     stages,
     expandStage: (phase) => setExpanded((current) => new Set(current).add(phase)),
     setStageMinute: (phase, index, value) =>
@@ -169,14 +189,19 @@ export function usePeriodSettingsDraft({
       if (invalid) return [];
       const steps: SaveStep[] = [];
       // 저장된 부분은 기준을 그 값으로 옮긴다 — 뒤 단계가 실패한 뒤 값을 되돌려도 「바뀐 게 없음」으로 읽지 않게.
-      if (defaultChanged) {
+      if (defaultChanged || deciderChanged) {
         const saved = defaultMinutes;
-        const periods = toPeriods(saved);
+        const savedDecider = deciderChanged ? deciderEdit : null;
+        const change = {
+          periods: toPeriods(saved),
+          ...(savedDecider ? { decider: deciderPayloadOf(savedDecider, isLeague) } : {}),
+        };
         steps.push(
-          saveStep('periods:default', STEP_LABEL, periods, async () => {
-            await patchPeriods({ periods });
-            setBase((current) => current && { ...current, defaultMinutes: saved });
+          saveStep('periods:default', defaultChanged ? STEP_LABEL : '연장·승부차기', change, async () => {
+            await patchPeriods(change);
+            setBase((current) => current && { ...current, defaultMinutes: saved, decider: savedDecider ?? current.decider });
             setDefaultEdit(null);
+            setDeciderEdit(null);
           }),
         );
       }
@@ -207,36 +232,6 @@ function hasCustomEdit(edits: Partial<Record<TournamentPeriodPhase, string[] | n
 }
 
 const periodInputId = (scope: 'default' | TournamentPeriodPhase, index: number) => `period-${scope}-${index}`;
-
-const segmentCls = (selected: boolean) =>
-  `inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-4 text-[length:var(--font-size-body-sm)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:opacity-50 ${
-    selected
-      ? 'border-blue-500 bg-[var(--blue50)] text-[var(--blue700)]'
-      : 'border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)]'
-  }`;
-
-function SplitButtons({
-  label,
-  count,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  count: number;
-  onChange: (count: 1 | 2) => void;
-  disabled: boolean;
-}) {
-  return (
-    <div role="group" aria-label={label} className="flex gap-2">
-      <button type="button" aria-pressed={count === 2} disabled={disabled} onClick={() => onChange(2)} className={segmentCls(count === 2)}>
-        전·후반
-      </button>
-      <button type="button" aria-pressed={count === 1} disabled={disabled} onClick={() => onChange(1)} className={segmentCls(count === 1)}>
-        단판
-      </button>
-    </div>
-  );
-}
 
 function MinuteInputs({
   scope,
@@ -462,6 +457,17 @@ export function PeriodSettingsFields({
           ) : null}
         </div>
       ) : null}
+
+      {draft.decider ? (
+        <MatchDeciderFields
+          value={draft.decider}
+          onChange={draft.setDecider}
+          isLeague={settings.kind === 'regular_league'}
+          pointsLocked={settings.decider?.shootoutPointsLocked}
+          disabled={disabled}
+          invalidFieldId={invalidFieldId}
+        />
+      ) : null}
     </div>
   );
 }
@@ -494,6 +500,11 @@ export function TournamentPeriodSettingsEditor({ tournamentId, canWrite, showToa
                   ? '각 길이를 입력해 주세요.'
                   : periodSummaryText(query.data.periods)}
           </p>
+          {query.data?.decider ? (
+            <p className="mt-1 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+              {query.data.kind === 'regular_league' ? '무승부일 때' : '동점일 때'} · {deciderSummaryText(query.data.decider, query.data.kind === 'regular_league')}
+            </p>
+          ) : null}
         </div>
         {query.isError ? (
           <Button type="button" variant="neutral" size="sm" onClick={() => void query.refetch()}>

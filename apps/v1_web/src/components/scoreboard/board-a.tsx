@@ -114,7 +114,7 @@ function Status({
   return (
     <div className={styles.aClock}>
       <b className={styles.aClockText} data-sb-clock>
-        {formatBoardClock(anchor, nowMs, frozenAtMs, entry.periodCount)}
+        {formatBoardClock(anchor, nowMs, frozenAtMs, entry.periodCount, entry.decider?.extraMinutes.length === 1)}
       </b>
     </div>
   );

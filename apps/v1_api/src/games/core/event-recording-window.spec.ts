@@ -88,6 +88,16 @@ describe('isRecordableDuringBreak — 쉬는 구간의 사건 기록', () => {
       }
     });
 
+    it('아직 열지 않은 연장 기간이 남아 있어도 방금 끝난 기간에 받는다', () => {
+      const periods = [
+        { number: 1, state: ENDED },
+        { number: 2, state: ENDED },
+        { number: 3, state: SCHEDULED },
+      ];
+      expect(isRecordableDuringBreak(input({ periodNumber: 2, periods }))).toBe(true);
+      expect(isRecordableDuringBreak(input({ periodNumber: 1, periods }))).toBe(false);
+    });
+
     it('교체는 막는다', () => {
       expect(
         isRecordableDuringBreak(

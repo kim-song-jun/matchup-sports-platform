@@ -28,7 +28,7 @@ import {
   officializeAlwaysAllowed,
 } from './result-review-copy';
 import { AdminListSkeleton } from '@/components/admin/admin-skeleton';
-import { EventTimeCorrectionSheet, RecordedEventList, eventTimeSummary, eventTypeLabel, periodLabel as periodNameOf, regularPeriodCountOf } from '@/shared/game-operations';
+import { EventTimeCorrectionSheet, RecordedEventList, eventTimeSummary, eventTypeLabel, periodLabel as periodNameOf, isSingleExtraPeriod, regularPeriodCountOf } from '@/shared/game-operations';
 import { collectEventTimeCorrections, eventTimeCorrectionErrorMessage } from '@/lib/event-time-correction';
 import { SECOND_YELLOW_RED_LABEL } from '@/lib/second-yellow-red';
 import type { GameEventRecord } from '@/types/game-operations';
@@ -324,6 +324,7 @@ export function GameResultCorrectionPanel({
         events={eventsQuery.data?.events ?? []}
         periods={game.periods}
         periodCount={regularPeriodCountOf(game.periods.length, game.periodDurations)}
+        singleExtra={isSingleExtraPeriod(game.periodDurations)}
         isKnockoutFixture={game.isKnockoutFixture}
         presentation={inline ? 'inline' : 'modal'}
         submitting={createCorrection.isPending}
@@ -541,6 +542,7 @@ export function GameResultCorrectionPanel({
               sides={game.sides}
               lineups={lineupsQuery.data ?? []}
               periodCount={regularPeriodCountOf(game.periods.length, game.periodDurations)}
+              singleExtra={isSingleExtraPeriod(game.periodDurations)}
               cancelledRecords="toggle"
               onEditEvent={(event, linkedEvents) => {
                 correctEventTime.reset();
@@ -566,7 +568,7 @@ export function GameResultCorrectionPanel({
           title="기록 시각 고치기"
           summary={[timeLinked.length > 0 ? SECOND_YELLOW_RED_LABEL : eventTypeLabel(timeTarget), eventTimeSummary(timeTarget, game.sides, lineupsQuery.data ?? [], '')].filter((part) => part.length > 0).join(' · ')}
           linkedNotice={timeLinked.length > 0 ? '옐로카드와 레드카드가 함께 옮겨져요.' : undefined}
-          periodLabel={periodNameOf(timeTarget.period, regularPeriodCountOf(game.periods.length, game.periodDurations))}
+          periodLabel={periodNameOf(timeTarget.period, regularPeriodCountOf(game.periods.length, game.periodDurations), isSingleExtraPeriod(game.periodDurations))}
           currentClockMs={
             collectEventTimeCorrections(eventsQuery.data?.events ?? []).get(timeTarget.id)?.currentClockMs ??
             timeTarget.clockMs

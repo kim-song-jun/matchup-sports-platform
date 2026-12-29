@@ -6,6 +6,7 @@ import { useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { v1Get, v1Patch } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
+import type { MatchDecider } from '@/lib/match-decider';
 
 export interface TournamentPeriodSetting {
   code: string;
@@ -21,6 +22,8 @@ export interface TournamentPeriodSettingsResponse {
   expectedVersion: string | null;
   compositionOverrides?: Array<{ scope: 'stage' | 'pool'; key: string; competitionConfigVersionId: string; periods: TournamentPeriodSetting[] }>;
   periods: TournamentPeriodSetting[] | null;
+  /** 동점일 때 승부를 가리는 설정(연장 구간은 `periods` 에 들어가지 않는다). */
+  decider?: MatchDecider;
   legacyPeriodCount: number | null;
   requiresDurationInput: boolean;
   stageOverrides: Array<{
@@ -76,6 +79,8 @@ export interface UpdateTournamentPeriodSettingsPayload {
   teamMatchId?: string;
   inheritDefault?: boolean;
   periods?: Array<{ durationMinutes: number }>;
+  /** 기본값(phase 등이 없는 저장)에만 보낸다. */
+  decider?: MatchDecider;
 }
 
 const periodSettingsKey = (tournamentId: string) =>

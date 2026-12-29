@@ -202,10 +202,12 @@ export function formatClock(clockMs: number | null): string {
  * always-exactly-2-period games; a numbered fallback once a sport/format
  * has more periods than that.
  */
-export function periodLabel(periodNumber: number, periodCount?: number | null): string {
-  // 단판(정규 구간 1개) 뒤의 둘째·셋째 구간은 연장이다.
-  if (isSinglePeriod(periodCount) && periodNumber === 2) return '연장 전반';
-  if (isSinglePeriod(periodCount) && periodNumber === 3) return '연장 후반';
+export function periodLabel(periodNumber: number, periodCount?: number | null, singleExtra?: boolean): string {
+  // 정규 구간 수(1 또는 2)를 알면 그 뒤 구간은 연장이다. 한 구간뿐인 연장은 "연장"이다.
+  if (periodCount === 1 || periodCount === 2) {
+    if (periodNumber === periodCount + 1) return singleExtra === true ? '연장' : '연장 전반';
+    if (periodNumber === periodCount + 2) return '연장 후반';
+  }
   if (periodNumber === 1) return '전반';
   if (periodNumber === 2) return '후반';
   return `${periodNumber}피리어드`;
@@ -219,8 +221,8 @@ export function isSinglePeriod(periodCount: number | null | undefined): boolean 
 }
 
 /** 시각 앞에 붙는 피리어드 말머리. 단판의 정규 구간은 구분할 피리어드가 없으니 빈 문자열이고, 연장 구간은 이름이 붙는다. */
-export function periodPrefix(periodNumber: number, periodCount: number | null | undefined): string {
-  return isSinglePeriod(periodCount) && periodNumber === 1 ? '' : `${periodLabel(periodNumber, periodCount)} `;
+export function periodPrefix(periodNumber: number, periodCount: number | null | undefined, singleExtra?: boolean): string {
+  return isSinglePeriod(periodCount) && periodNumber === 1 ? '' : `${periodLabel(periodNumber, periodCount, singleExtra)} `;
 }
 
 /**
@@ -234,7 +236,23 @@ export function periodPrefix(periodNumber: number, periodCount: number | null | 
  * 길이를 모르면(null·빈 배열·양수가 아닌 값이 하나라도 섞임) **null** — 일부만 적어 "전반 10분" 같은 틀린 말을
  * 만들지 않고, 줄 자체를 그리지 않는다.
  */
-export function formatPeriodFormat(periodMinutes: readonly number[] | null | undefined): string | null {
+export function formatPeriodFormat(
+  periodMinutes: readonly number[] | null | undefined,
+  decider?: { readonly extraMinutes: readonly number[]; readonly shootoutKicks: number } | null,
+): string | null {
+  const regular = formatRegularPeriods(periodMinutes);
+  // 연장이 없고 승부차기도 기본 3명이면 덧붙일 말이 없다.
+  if (regular === null || !decider || (decider.extraMinutes.length === 0 && decider.shootoutKicks === 3)) return regular;
+  const [first, second] = decider.extraMinutes;
+  const extra =
+    first === undefined ? null
+      : second === undefined ? `연장 ${first}분`
+        : first === second ? `연장 전·후반 ${first}분`
+          : `연장 전반 ${first}분, 연장 후반 ${second}분`;
+  return [regular, extra, `승부차기 ${decider.shootoutKicks}명`].filter((part) => part !== null).join(' · ');
+}
+
+function formatRegularPeriods(periodMinutes: readonly number[] | null | undefined): string | null {
   if (!periodMinutes || periodMinutes.length === 0) return null;
   if (periodMinutes.some((minutes) => !Number.isFinite(minutes) || minutes <= 0)) return null;
   if (periodMinutes.length === 1) return `단판 ${periodMinutes[0]}분`;

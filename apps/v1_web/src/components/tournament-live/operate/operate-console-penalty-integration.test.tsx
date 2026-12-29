@@ -133,7 +133,8 @@ describe('OperateConsole — 승부차기 (과제 2)', () => {
       periods?: ReadonlyArray<Record<string, unknown>>;
       /** 서버가 대회 설정에서 해석해 내려주는 승부차기 종료 정책. 생략하면 서버가
        *  이 필드를 안 보낸 상태(레거시 응답)를 그대로 재현한다. */
-      penaltyShootoutPolicy?: { earlyStop: boolean };
+      penaltyShootoutPolicy?: { earlyStop: boolean; initialKicks?: number };
+      periodDurations?: ReadonlyArray<{ durationMinutes: number; extraTime: boolean }>;
       substitutionPolicy?: { mode: 'limited' | 'rolling'; maxSubstitutions: number | null };
     } = {},
   ) {
@@ -152,6 +153,7 @@ describe('OperateConsole — 승부차기 (과제 2)', () => {
         sides: PENALTY_SIDES,
         lineups: [],
         penaltyShootoutPolicy: overrides.penaltyShootoutPolicy,
+        periodDurations: overrides.periodDurations,
         substitutionPolicy: overrides.substitutionPolicy,
       },
       isLoading: false, isError: false, status: 'success', refetch: vi.fn(),
@@ -221,6 +223,45 @@ describe('OperateConsole — 승부차기 (과제 2)', () => {
     const card = document.querySelector('[data-console-guide="overview"]');
     expect(card).toHaveClass('sticky', 'top-[var(--tournament-ops-mobile-header-offset,52px)]');
     expect(card?.className).not.toMatch(/(^|\s)(lg:)?top-(0|\[52px\])(\s|$)/);
+  });
+
+  const extraRow = (number: number) => ({
+    id: `period-${number}`, gameId: 'game-1', number, state: 'SCHEDULED',
+    startedAt: null, endedAt: null, pausedTotalMs: 0, pausedAt: null,
+  });
+  const REGULAR = { durationMinutes: 20, extraTime: false };
+  const EXTRA = { durationMinutes: 5, extraTime: true };
+
+  it.each([
+    ['전·후반', [3, 4], '연장 전반 시작'],
+    ['단판', [3], '연장 시작'],
+  ])('연장(%s) 설정 경기가 동점이면 승부차기 대신 연장을 연다', async (_name, extraNumbers, buttonName) => {
+    setup({
+      periods: [FIRST_PERIOD, FINAL_PERIOD, ...extraNumbers.map(extraRow)],
+      periodDurations: [REGULAR, REGULAR, ...extraNumbers.map(() => EXTRA)],
+    });
+    render(<OperateConsole tournamentId="t-1" fixtureId="f-1" />);
+
+    expect(screen.queryByRole('button', { name: /승부차기 시작/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: buttonName }));
+    const dialog = await screen.findByRole('alertdialog').catch(() => screen.findByRole('dialog'));
+    expect(dialog).toHaveTextContent('동점이라 연장전을 시작해요.');
+    fireEvent.click(within(dialog).getByRole('button', { name: buttonName }));
+    await waitFor(() => expect(mocks.postV1GameCommand).toHaveBeenCalledWith(
+      'game-1', 'start-period', expect.anything(), COMMAND_OPTIONS,
+    ));
+  });
+
+  it('연장 설정 경기라도 승부가 났으면 연장 없이 경기를 끝낸다', () => {
+    setup({
+      periods: [FIRST_PERIOD, FINAL_PERIOD, extraRow(3), extraRow(4)],
+      periodDurations: [REGULAR, REGULAR, EXTRA, EXTRA],
+      liveEvents: [tiedGoal(1, 'side-home', 'e1')],
+    });
+    render(<OperateConsole tournamentId="t-1" fixtureId="f-1" />);
+
+    expect(screen.queryByRole('button', { name: /연장 .*시작/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '경기 종료' })).toBeEnabled();
   });
 
   it('[MD-QA #180] 대회 knockout 경기가 정규시간 종료 후 동점이면 "승부차기 시작" 버튼이 보이고, "경기 종료" 버튼은 숨는다', () => {

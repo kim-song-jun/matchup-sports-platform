@@ -1,10 +1,15 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { Prisma, V1CompetitionKind, V1TournamentGroupPhase } from '@prisma/client';
+import { Prisma, V1CompetitionKind, V1TournamentGroupPhase, type V1CompetitionConfigVersion } from '@prisma/client';
 import { V1AuthUser } from '../../auth/v1-auth-user';
 import { AdminContextService, type V1TournamentManager } from '../../common/admin-context.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { readStoredPenalties } from '../../games/core/knockout-penalties';
 import { competitionConfigContentHash, validateCompetitionConfig } from './competition-config';
-import { isReusableCompetitionPeriodConfig, normalizeCompetitionPeriods as normalizeTournamentPeriods } from './competition-config-periods';
+import { parseDrawDecider, parseResultPolicy } from './competition-config.parse';
+import { canonicalize } from './competition-config.validator';
+import {
+  isReusableCompetitionPeriodConfig, normalizeCompetitionPeriods as normalizeTournamentPeriods, withDeciderFrom, withMatchDecider,
+} from './competition-config-periods';
 import { UpdateTournamentPeriodSettingsDto } from './tournament-period-settings.dto';
 import { ALL_COMPETITION_KINDS, findTournamentOnSurface } from '../tournament-surface-lookup';
 import {
@@ -29,6 +34,11 @@ const PERIOD_SETTINGS_INCLUDE = {
 type PeriodSettingsTournament = Prisma.V1TournamentGetPayload<{ include: typeof PERIOD_SETTINGS_INCLUDE }>;
 
 export { normalizeCompetitionPeriods as normalizeTournamentPeriods } from './competition-config-periods';
+
+/** 화면의 경기 시간 입력은 정규 피리어드만 다룬다. 연장은 `decider` 로 따로 내려간다. */
+function regularOnly(read: PeriodRead): PeriodRead {
+  return { ...read, periods: read.periods?.filter((period) => !period.extraTime) ?? null };
+}
 
 function periodsEqual(left: readonly StoredPeriod[], right: readonly StoredPeriod[]) {
   return JSON.stringify(left) === JSON.stringify(right);
@@ -58,7 +68,10 @@ export class TournamentPeriodSettingsService {
     const matchOverrideCount = await this.prisma.v1TeamMatch.count({
       where: { ...teamMatchOwnershipWhere(row.kind, row.id), deletedAt: null, periodOverride: true },
     });
-    return { ...this.serialize(row), matchOverrideCount };
+    const settings = this.serialize(row);
+    if (row.kind !== V1CompetitionKind.regular_league) return { ...settings, matchOverrideCount };
+    const shootoutPointsLocked = await this.hasShootoutResult(this.prisma, row);
+    return { ...settings, decider: { ...settings.decider, shootoutPointsLocked }, matchOverrideCount };
   }
 
   async update(user: V1AuthUser, tournamentId: string, dto: UpdateTournamentPeriodSettingsDto) {
@@ -111,9 +124,29 @@ export class TournamentPeriodSettingsService {
 
       const currentRead = this.readPeriods(row.competitionConfig.periods);
       const currentPeriods = currentRead.periods ?? [];
-      const nextPeriods = normalizeTournamentPeriods(currentPeriods, dto.periods);
+      const nextPeriods = normalizeTournamentPeriods(currentPeriods, dto.periods, dto.decider?.extraTimeMinutes);
+      if (dto.decider?.decideDraws !== undefined && row.kind !== V1CompetitionKind.regular_league) {
+        throw new BadRequestException({ code: 'TOURNAMENT_DRAW_DECIDER_LEAGUE_ONLY', message: '승부 가리기는 정규 리그에서만 설정할 수 있어요.' });
+      }
+      const nextResult = dto.decider
+        ? withMatchDecider(row.competitionConfig.result, dto.decider)
+        : row.competitionConfig.result;
+      const resultChanged = dto.decider !== undefined && canonicalize(nextResult) !== canonicalize(row.competitionConfig.result);
+      if (
+        parseDrawDecider(nextResult).shootoutWinPoints !== parseDrawDecider(row.competitionConfig.result).shootoutWinPoints &&
+        await this.hasShootoutResult(tx, row)
+      ) {
+        throw new ConflictException({
+          code: 'LEAGUE_SHOOTOUT_POINTS_LOCKED',
+          message: '승부차기로 끝난 경기가 있어 승부차기 승점은 바꿀 수 없어요.',
+        });
+      }
+      const extraChanged = !periodsEqual(
+        currentPeriods.filter((period) => period.extraTime),
+        nextPeriods.filter((period) => period.extraTime),
+      );
       const defaultOwnership = await this.periodOwnership(tx, row, { kind: 'default' });
-      if (currentRead.periods && periodsEqual(currentPeriods, nextPeriods)) {
+      if (currentRead.periods && !resultChanged && periodsEqual(currentPeriods, nextPeriods)) {
         // 같은 값을 다시 저장하면 예전 설정에 남은 시작 전 경기만 지금 설정으로 맞춘다.
         const fixturesRepointed = await this.followPeriods(tx, row, row.competitionConfig, nextPeriods, defaultOwnership);
         if (fixturesRepointed > 0) {
@@ -131,7 +164,7 @@ export class TournamentPeriodSettingsService {
         periods: nextPeriods,
         events: row.competitionConfig.events,
         lineup: row.competitionConfig.lineup,
-        result: row.competitionConfig.result,
+        result: nextResult,
         tieBreak: row.competitionConfig.tieBreak,
         visibility: row.competitionConfig.visibility,
       }, { preserveMissingCatalogKeys: true });
@@ -151,7 +184,9 @@ export class TournamentPeriodSettingsService {
       if (updated.count !== 1) {
         throw new ConflictException({ code: 'TOURNAMENT_VERSION_CONFLICT', message: '대회 설정이 다른 요청에서 변경됐어요. 다시 확인해 주세요.' });
       }
-      const fixturesRepointed = await this.followPeriods(tx, row, version, nextPeriods, defaultOwnership);
+      let fixturesRepointed = await this.followPeriods(tx, row, version, nextPeriods, defaultOwnership);
+      // 연장·승부차기는 대회 하나에 설정 하나다 — 단계·조·경기 재정의도 새 값을 따른다.
+      if (resultChanged || extraChanged) fixturesRepointed += await this.rebaseOverrides(tx, user.id, admin, row, version);
       const committedKinds = row.kind === V1CompetitionKind.regular_league
         ? [V1CompetitionKind.regular_league]
         : [V1CompetitionKind.regular_tournament];
@@ -163,8 +198,8 @@ export class TournamentPeriodSettingsService {
         action: 'tournament.period_settings.change',
         targetType: 'tournament',
         targetId: row.id,
-        beforeJson: { competitionConfigVersionId: row.competitionConfigVersionId, periods: row.competitionConfig.periods },
-        afterJson: { competitionConfigVersionId: version.id, periods: nextPeriods, fixturesRepointed },
+        beforeJson: { competitionConfigVersionId: row.competitionConfigVersionId, periods: row.competitionConfig.periods, result: row.competitionConfig.result },
+        afterJson: { competitionConfigVersionId: version.id, periods: nextPeriods, result: config.result, fixturesRepointed },
       }, tx);
       return {
         changed: true,
@@ -190,6 +225,101 @@ export class TournamentPeriodSettingsService {
       }
     }
     throw new ConflictException({ code: 'TOURNAMENT_PERIOD_SETTINGS_RETRYABLE', message: '대회 설정 저장을 다시 시도해 주세요.' });
+  }
+
+  /** 순위표는 리그의 지금 승점으로 지난 경기까지 다시 센다 — 승부차기 결과가 있으면 승점을 못 바꾼다. */
+  private async hasShootoutResult(
+    client: Pick<Prisma.TransactionClient, 'v1TeamMatch'>,
+    row: Pick<PeriodSettingsTournament, 'id' | 'kind'>,
+  ) {
+    const revision = { state: true, score: true } as const;
+    const matches = await client.v1TeamMatch.findMany({
+      where: { ...teamMatchOwnershipWhere(row.kind, row.id), deletedAt: null, status: { not: 'cancelled' } },
+      select: {
+        game: { select: {
+          currentOfficialRevision: { select: revision },
+          // 확정 전 결과(경기 종료 직후)도 확정되면 순위에 들어간다.
+          resultRevisions: { orderBy: { revision: 'desc' }, take: 1, select: revision },
+        } },
+      },
+    });
+    return matches.some(({ game }) =>
+      game !== null && game.currentOfficialRevision?.state !== 'VOID' &&
+      [game.currentOfficialRevision, game.resultRevisions[0]].some((found) => readStoredPenalties(found?.score) !== undefined));
+  }
+
+  private async rebaseOverrides(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    admin: V1TournamentManager,
+    row: PeriodSettingsTournament,
+    target: V1CompetitionConfigVersion,
+  ) {
+    const extra = (this.readPeriods(target.periods).periods ?? []).filter((period) => period.extraTime);
+    const withExtra = (value: Prisma.JsonValue) =>
+      [...(regularOnly(this.readPeriods(value)).periods ?? []), ...extra];
+    let moved = 0;
+    const rebase = async (periods: StoredPeriod[], scope: PeriodScope, label: Record<string, string>) => {
+      const materialized = await materializePeriodConfigVersion(tx, { source: target, periods: periods as unknown as Prisma.JsonValue, createdByUserId: userId });
+      await this.logVersionCreated(tx, admin, row.id, target, materialized, label);
+      moved += await this.followPeriods(tx, row, materialized.version, periods, await this.periodOwnership(tx, row, scope));
+      return materialized.version.id;
+    };
+
+    const plan = row.stagePlan as unknown as StoredStagePlan | null;
+    if (plan?.periodSettings) {
+      for (const kind of ['stages', 'pools'] as const) {
+        for (const [key, setting] of Object.entries(plan.periodSettings[kind] ?? {})) {
+          setting.periods = withExtra(setting.periods as unknown as Prisma.JsonValue);
+          setting.competitionConfigVersionId = await rebase(
+            setting.periods as unknown as StoredPeriod[],
+            kind === 'stages' ? { kind: 'competition_stage', stageKey: key } : { kind: 'pool', poolKey: key },
+            { [kind === 'stages' ? 'stageKey' : 'poolKey']: key },
+          );
+        }
+      }
+      await tx.v1Tournament.update({ where: { id: row.id }, data: { stagePlan: JSON.parse(JSON.stringify(plan)), stagePlanRevision: { increment: 1 } } });
+    }
+    for (const setting of row.stagePeriodSettings) {
+      const periods = withExtra(setting.periods);
+      const competitionConfigVersionId = await rebase(periods, { kind: 'stage', phase: setting.phase }, { phase: setting.phase });
+      await tx.v1TournamentStagePeriodSetting.update({
+        where: { id: setting.id },
+        data: { periods: periods as unknown as Prisma.InputJsonValue, competitionConfigVersionId },
+      });
+      setting.competitionConfigVersionId = competitionConfigVersionId;
+    }
+    for (const group of row.groups) {
+      if (group.periods === null) continue;
+      const periods = withExtra(group.periods);
+      const competitionConfigVersionId = await rebase(periods, { kind: 'group', groupId: group.id }, { groupId: group.id });
+      await tx.v1TournamentGroup.update({
+        where: { id: group.id },
+        data: { periods: periods as unknown as Prisma.InputJsonValue, competitionConfigVersionId },
+      });
+      group.competitionConfigVersionId = competitionConfigVersionId;
+    }
+    // 경기별 재정의는 자기 라인업 규칙을 지킨 채 연장·승부차기만 바꾼다.
+    const matches = await tx.v1TeamMatch.findMany({
+      where: {
+        ...teamMatchOwnershipWhere(row.kind, row.id), deletedAt: null, periodOverride: true,
+        status: { not: 'completed' }, OR: [{ game: null }, { game: { is: untouchedGameWhere(true) } }],
+      },
+      select: { id: true, competitionConfig: true },
+    });
+    for (const match of matches) {
+      if (!match.competitionConfig) continue;
+      const materialized = await materializePeriodConfigVersion(tx, {
+        source: { ...match.competitionConfig, result: withDeciderFrom(match.competitionConfig.result, target.result) },
+        periods: withExtra(match.competitionConfig.periods) as unknown as Prisma.JsonValue,
+        createdByUserId: userId,
+      });
+      await this.logVersionCreated(tx, admin, row.id, match.competitionConfig, materialized, { teamMatchId: match.id });
+      moved += await repointUntouchedFixtures(
+        tx, { ...teamMatchOwnershipWhere(row.kind, row.id), id: match.id }, materialized.version, { allowSubmittedLineups: true },
+      );
+    }
+    return moved;
   }
 
   private async updateStage(
@@ -484,8 +614,8 @@ export class TournamentPeriodSettingsService {
       expectedVersion: row.updatedAt.toISOString(),
       overridden: match.periodOverride,
       editable: match.editable,
-      ...this.readPeriods(match.competitionConfig.periods),
-      inherited: { source: inherited.source, phase: inherited.phase, groupName: inherited.groupName, ...this.readPeriods(inheritedConfig.periods) },
+      ...regularOnly(this.readPeriods(match.competitionConfig.periods)),
+      inherited: { source: inherited.source, phase: inherited.phase, groupName: inherited.groupName, ...regularOnly(this.readPeriods(inheritedConfig.periods)) },
     };
   }
 
@@ -574,7 +704,7 @@ export class TournamentPeriodSettingsService {
   private async followPeriods(
     tx: Prisma.TransactionClient,
     row: { id: string; kind: V1CompetitionKind | null },
-    target: { id: string; contentHash: string; periods: Prisma.JsonValue },
+    target: { id: string; contentHash: string; periods: Prisma.JsonValue; result: Prisma.JsonValue },
     nextPeriods: StoredPeriod[],
     ownership = teamMatchOwnershipWhere(row.kind, row.id),
   ) {
@@ -588,15 +718,17 @@ export class TournamentPeriodSettingsService {
       where: { id: { in: pinnedIds } },
       select: { id: true, periods: true, events: true, lineup: true, result: true, tieBreak: true, visibility: true },
     });
-    const fromVersionIds = candidates.filter((candidate) => this.sameExceptPeriods(candidate, nextPeriods, target.contentHash)).map((candidate) => candidate.id);
+    const fromVersionIds = candidates.filter((candidate) => this.sameExceptPeriods(candidate, nextPeriods, target)).map((candidate) => candidate.id);
     if (fromVersionIds.length === 0) return 0;
     return repointUntouchedFixtures(tx, ownership, target, { fromVersionIds, allowSubmittedLineups: true });
   }
 
-  private sameExceptPeriods(candidate: ConfigContent, periods: StoredPeriod[], targetHash: string) {
+  /** 피리어드와 승부 결정(승부차기 인원·승부 가리기) 말고는 `target` 과 같은가. */
+  private sameExceptPeriods(candidate: ConfigContent, periods: StoredPeriod[], target: { contentHash: string; result: Prisma.JsonValue }) {
     try {
-      const { events, lineup, result, tieBreak, visibility } = candidate;
-      return competitionConfigContentHash(validateCompetitionConfig({ periods, events, lineup, result, tieBreak, visibility }, { preserveMissingCatalogKeys: true })) === targetHash;
+      const { events, lineup, tieBreak, visibility } = candidate;
+      const result = withDeciderFrom(candidate.result, target.result);
+      return competitionConfigContentHash(validateCompetitionConfig({ periods, events, lineup, result, tieBreak, visibility }, { preserveMissingCatalogKeys: true })) === target.contentHash;
     } catch {
       return false;
     }
@@ -683,25 +815,39 @@ export class TournamentPeriodSettingsService {
     return row;
   }
 
+  private serializeDecider(row: Pick<PeriodSettingsTournament, 'kind' | 'competitionConfig'>) {
+    const periods = row.competitionConfig && this.readPeriods(row.competitionConfig.periods).periods;
+    const result = row.competitionConfig?.result ?? null;
+    const draw = parseDrawDecider(result);
+    return {
+      extraTimeMinutes: periods ? periods.filter((period) => period.extraTime).map((period) => period.durationMinutes) : [],
+      shootoutKicks: parseResultPolicy(result).initialKicks,
+      ...(row.kind === V1CompetitionKind.regular_league
+        ? { decideDraws: draw.enabled, shootoutWinPoints: draw.shootoutWinPoints }
+        : {}),
+    };
+  }
+
   private serialize(row: Pick<PeriodSettingsTournament, 'id' | 'kind' | 'updatedAt' | 'stagePlan' | 'competitionConfigVersionId' | 'competitionConfig' | 'stagePeriodSettings' | 'groups'>) {
     return {
       tournamentId: row.id,
       kind: row.kind ?? V1CompetitionKind.regular_tournament,
       competitionConfigVersionId: row.competitionConfigVersionId,
       expectedVersion: row.updatedAt.toISOString(),
-      compositionOverrides: (['stages', 'pools'] as const).flatMap(kind => Object.entries((row.stagePlan as unknown as StoredStagePlan | null)?.periodSettings?.[kind] ?? {}).map(([key, value]) => ({ scope: kind === 'stages' ? 'stage' as const : 'pool' as const, key, ...value }))),
-      ...(row.competitionConfig ? this.readPeriods(row.competitionConfig.periods) : { periods: null, legacyPeriodCount: null }),
+      compositionOverrides: (['stages', 'pools'] as const).flatMap(kind => Object.entries((row.stagePlan as unknown as StoredStagePlan | null)?.periodSettings?.[kind] ?? {}).map(([key, value]) => ({ scope: kind === 'stages' ? 'stage' as const : 'pool' as const, key, ...value, ...regularOnly(this.readPeriods(value.periods as unknown as Prisma.JsonValue)) }))),
+      ...(row.competitionConfig ? regularOnly(this.readPeriods(row.competitionConfig.periods)) : { periods: null, legacyPeriodCount: null }),
+      decider: this.serializeDecider(row),
       requiresDurationInput: row.competitionConfig ? this.readPeriods(row.competitionConfig.periods).periods === null : true,
       stageOverrides: row.stagePeriodSettings.map((setting) => ({
         phase: setting.phase,
         competitionConfigVersionId: setting.competitionConfigVersionId,
-        ...this.readPeriods(setting.periods),
+        ...regularOnly(this.readPeriods(setting.periods)),
       })),
       groupOverrides: row.groups.flatMap((group) => group.periods === null || group.competitionConfigVersionId === null ? [] : [{
         groupId: group.id,
         name: group.name,
         competitionConfigVersionId: group.competitionConfigVersionId,
-        ...this.readPeriods(group.periods),
+        ...regularOnly(this.readPeriods(group.periods)),
       }]),
     };
   }

@@ -198,6 +198,19 @@ export function validateCompetitionConfig(
   ) {
     invalidConfig('result.penaltyShootout.earlyStop은 true 또는 false여야 해요.');
   }
+  const initialKicks = penaltyShootoutProvided && isRecord(result) && isRecord(result.penaltyShootout)
+    ? result.penaltyShootout.initialKicks
+    : undefined;
+  if (initialKicks !== undefined && (!Number.isInteger(initialKicks) || Number(initialKicks) < 1 || Number(initialKicks) > 11)) {
+    invalidConfig('result.penaltyShootout.initialKicks는 1~11 사이의 정수여야 해요.');
+  }
+  const drawDecider = isRecord(result) ? result.drawDecider : undefined;
+  if (
+    drawDecider !== undefined &&
+    (!isRecord(drawDecider) || typeof drawDecider.enabled !== 'boolean' || ![2, 3].includes(drawDecider.shootoutWinPoints as number))
+  ) {
+    invalidConfig('result.drawDecider의 형식이 올바르지 않아요.');
+  }
   const tieBreak = value.tieBreak;
   const points = isRecord(tieBreak) ? tieBreak.points : null;
   if (

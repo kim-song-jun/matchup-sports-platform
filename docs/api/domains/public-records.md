@@ -303,6 +303,10 @@ projection, computed only when there is no official revision yet:
   config order (extra time excluded), read from the same competition-config snapshot
   (`regularPeriodMinutes`, `competition-config.parse.ts`). It counts regular periods by
   the same rule as `periodCount`, so a non-null value always has `periodCount` entries.
+- `decider` -- `{ extraMinutes: number[], shootoutKicks: number } | null`. Set only for matches that
+  must produce a winner when level (a knockout-phase tournament fixture, or a regular-league match
+  whose pinned config has `result.drawDecider.enabled`). Group-stage, friendly and draw-allowed league
+  matches are `null`. The web appends it to the format line and names a single extra period "연장".
   The web renders it as one "경기 방식" line under the venue/date row of the schedule
   card and under the date line of the match detail header (tournaments and regular
   leagues share both components): `[20]` → "단판 20분", `[15, 15]` → "전·후반 15분",
@@ -332,7 +336,8 @@ projection, computed only when there is no official revision yet:
   `getMatch` and `getLeagueFixtureRecord` only.
 - `teamFouls` -- `{ periodNumber, threshold, home, away } | null`, the live team-foul tally the
   spectator page draws as filling bars under the team names. `home`/`away` count the fouls of
-  `periodNumber` only (team fouls restart every period): the `LIVE` period, or during halftime /
+  `periodNumber` only (team fouls restart every period, except that in futsal the extra-time periods keep adding to the
+  last regulation period's count, FIFA Futsal Law 13): the `LIVE` period, or during halftime /
   after regulation the most recent period that has started. The counting rule is the operations
   console's `deriveFoulCounts` (`apps/v1_web/src/lib/team-foul-counter.ts`) copied verbatim in
   `public-team-fouls.ts` (the two apps cannot share code): one `FOUL` event = one foul, a card =

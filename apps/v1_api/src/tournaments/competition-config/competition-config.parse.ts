@@ -179,10 +179,25 @@ export function regulationMinutes(value: Prisma.JsonValue | null | undefined): n
  */
 export function parseResultPolicy(
   value: Prisma.JsonValue | null | undefined,
-): NonNullable<CompetitionConfig['result']['penaltyShootout']> {
+): { earlyStop: boolean; initialKicks: number } {
   const result = isRecord(value) ? value : {};
   const penaltyShootout = isRecord(result.penaltyShootout) ? result.penaltyShootout : {};
-  return { earlyStop: penaltyShootout.earlyStop !== false };
+  const kicks = penaltyShootout.initialKicks;
+  return {
+    earlyStop: penaltyShootout.earlyStop !== false,
+    initialKicks: typeof kicks === 'number' && Number.isInteger(kicks) && kicks >= 1 && kicks <= 11 ? kicks : DEFAULT_SHOOTOUT_KICKS,
+  };
+}
+
+/** 승부차기 인원 기본값. 설정에 없는 기존 대회·리그는 모두 이 값이다. */
+export const DEFAULT_SHOOTOUT_KICKS = 3;
+
+/** 리그 「승부 가리기」 설정. 키가 없으면 꺼짐(승 2·패 1). */
+export function parseDrawDecider(
+  value: Prisma.JsonValue | null | undefined,
+): NonNullable<CompetitionConfig['result']['drawDecider']> {
+  const decider = isRecord(value) && isRecord(value.drawDecider) ? value.drawDecider : {};
+  return { enabled: decider.enabled === true, shootoutWinPoints: decider.shootoutWinPoints === 3 ? 3 : 2 };
 }
 
 /**
@@ -219,4 +234,14 @@ export function regularPeriodMinutes(value: Prisma.JsonValue | null | undefined)
     minutes.push(durationMinutes);
   }
   return minutes.length > 0 ? minutes : null;
+}
+
+/** 연장 구간별 길이(분). 연장이 없거나 읽을 수 없으면 빈 배열이다. */
+export function extraPeriodMinutes(value: Prisma.JsonValue | null | undefined): number[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((raw) =>
+    isRecord(raw) && raw.extraTime === true && typeof raw.durationMinutes === 'number' && raw.durationMinutes > 0
+      ? [raw.durationMinutes]
+      : [],
+  );
 }

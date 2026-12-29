@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { endPeriodLabel, needsPeriodChoice, periodLabel, periodPrefix, regularPeriodCountOf } from './period-label';
+import {
+  endPeriodLabel,
+  isSingleExtraPeriod,
+  needsPeriodChoice,
+  pendingExtraPeriodNumber,
+  periodLabel,
+  periodPrefix,
+  regularPeriodCountOf,
+} from './period-label';
 
 describe('periodLabel', () => {
   it('1피리어드는 "전반", 2피리어드는 "후반"으로 부른다', () => {
@@ -135,5 +143,25 @@ describe('regularPeriodCountOf', () => {
     expect(regularPeriodCountOf(1, null)).toBe(1);
     expect(regularPeriodCountOf(2, undefined)).toBe(2);
     expect(regularPeriodCountOf(0, null)).toBeNull();
+  });
+});
+
+describe('연장 구간', () => {
+  const durations = [{ extraTime: false }, { extraTime: false }, { extraTime: true }];
+  const periods = (...states: string[]) => states.map((state, index) => ({ number: index + 1, state }));
+
+  it('연장이 한 구간이면 "연장"이라 부른다', () => {
+    expect(isSingleExtraPeriod(durations)).toBe(true);
+    expect(periodLabel(3, 2, true)).toBe('연장');
+    expect(periodLabel(2, 1, true)).toBe('연장');
+    expect(periodLabel(2, 2, true)).toBe('후반');
+  });
+
+  it('정규 시간이 끝나고 아직 열지 않은 연장만 남았을 때 그 번호를 준다', () => {
+    expect(pendingExtraPeriodNumber(periods('ENDED', 'ENDED', 'SCHEDULED'), durations)).toBe(3);
+    expect(pendingExtraPeriodNumber(periods('ENDED', 'HALFTIME', 'SCHEDULED'), durations)).toBeNull();
+    expect(pendingExtraPeriodNumber(periods('SCHEDULED', 'SCHEDULED', 'SCHEDULED'), durations)).toBeNull();
+    expect(pendingExtraPeriodNumber(periods('ENDED', 'SCHEDULED', 'SCHEDULED'), durations)).toBeNull();
+    expect(pendingExtraPeriodNumber(periods('ENDED', 'ENDED'), null)).toBeNull();
   });
 });

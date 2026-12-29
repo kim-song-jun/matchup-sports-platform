@@ -264,3 +264,18 @@ describe('resolveLeagueChampions', () => {
     expect(champions.map((c) => c.teamId).sort()).toEqual(['마포', '풋살']);
   });
 });
+
+describe('승부차기로 갈린 리그 경기', () => {
+  const fixtures = [{ homeTeamId: 'A', awayTeamId: 'B', homeScore: 1, awayScore: 1, homePenaltyScore: 3, awayPenaltyScore: 2 }];
+
+  it('기본은 승 2 · 패 1 이고 승패로 센다', () => {
+    const [first, second] = calculateLeagueStandings({ teamIds: ['A', 'B'], fixtures, tieBreakOrder: ORDER });
+    expect(first).toMatchObject({ teamId: 'A', points: 2, wins: 1, draws: 0 });
+    expect(second).toMatchObject({ teamId: 'B', points: 1, losses: 1, draws: 0 });
+  });
+
+  it('승 3 · 패 0 을 고르면 승부차기도 3점이다', () => {
+    const [first, second] = calculateLeagueStandings({ teamIds: ['A', 'B'], fixtures, tieBreakOrder: ORDER, shootoutWinPoints: 3 });
+    expect([first.points, second.points]).toEqual([3, 0]);
+  });
+});

@@ -57,6 +57,14 @@ export type CompetitionConfig = {
      */
     penaltyShootout?: {
       earlyStop: boolean;
+      /** 한 팀이 먼저 차는 횟수(1~11). 없으면 3. */
+      initialKicks?: number;
+    };
+    /** 정규 리그 「승부 가리기」. 없거나 꺼져 있으면 무승부 그대로다. */
+    drawDecider?: {
+      enabled: boolean;
+      /** 승부차기 승리 승점 — 2면 승 2·패 1, 3이면 승 3·패 0. */
+      shootoutWinPoints: 2 | 3;
     };
   };
   tieBreak: {

@@ -9,6 +9,8 @@ import { useLeagueToast } from './[leagueId]/league-admin-context';
 import { EntityPicker, type EntityPickerItem } from '@/components/admin/entity-picker';
 import { WizardStepper } from '@/components/admin/wizard-stepper';
 import { GenderCategoryField, genderCategoryLabel } from '@/components/admin/gender-category-field';
+import { deciderFieldId, MatchDeciderFields } from '@/components/admin/match-decider-fields';
+import { deciderError, deciderFormOf, deciderPayloadOf, deciderSummaryText, type MatchDecider } from '@/lib/match-decider';
 import { periodLabels, switchPeriodCount } from '@/lib/tournament-period-phases';
 import { v1Get } from '@/lib/api-client';
 import {
@@ -73,6 +75,8 @@ export interface LeagueCreatePrefill {
   showTeamFouls?: boolean;
   /** 지난 리그의 피리어드(분). 있으면 만든 직후 새 리그에 저장한다. */
   periodMinutes: string[] | null;
+  /** 지난 리그의 「승부 가리기」 설정. */
+  decider?: MatchDecider | null;
 }
 
 export function LeagueCreateWizard({
@@ -105,6 +109,8 @@ export function LeagueCreateWizard({
   // 다음 시즌은 지난 리그의 피리어드로 시작하고, 종목 기본값과 다를 수 있으니 만든 직후 저장한다(dirty).
   const [periodMinutes, setPeriodMinutes] = useState<string[]>(prefill?.periodMinutes ?? []);
   const [periodsDirty, setPeriodsDirty] = useState((prefill?.periodMinutes?.length ?? 0) > 0);
+  // 무승부일 때 승부를 가릴지 — 켜면 만든 직후 경기 시간과 함께 저장한다.
+  const [decider, setDecider] = useState(() => deciderFormOf(prefill?.decider));
   // 팀 명단 인원 — 리그는 팀 전원이 명단(=경기 출전자)에 오르는 것이 기본이라 '제한 없음'으로 시작한다.
   const [rosterLimit, setRosterLimit] = useState<RosterLimitValue>(prefill?.rosterLimit ?? { unlimited: true, minPlayers: '1', maxPlayers: '20' });
   const [plannedFixtureCount, setPlannedFixtureCount] = useState(prefill?.plannedFixtureCount ?? '');
@@ -165,6 +171,9 @@ export function LeagueCreateWizard({
   const periodNames = periodLabels(periodMinutes.length);
   const periodsInvalid = periodMinutes.some((value) => !/^\d+$/.test(value.trim()) || Number(value) < 1 || Number(value) > 240);
   const rosterLimitInvalid = rosterLimitError(rosterLimit);
+  // 종목에 경기 시간 설정이 없으면 승부 설정 칸도 없다.
+  const decidesDraws = periodMinutes.length > 0 && decider.decideDraws;
+  const deciderIssue = decidesDraws ? deciderError(decider, true) : null;
   const teamCapacityInvalid = leagueTeamCapacityError(maxTeams, selectedTeams.length);
   const plannedFixtureCountInvalid =
     plannedFixtureCount.trim() !== '' && !(/^\d+$/.test(plannedFixtureCount.trim()) && Number(plannedFixtureCount) >= 1 && Number(plannedFixtureCount) <= 500);
@@ -206,6 +215,7 @@ export function LeagueCreateWizard({
     }
     if (target === 2) {
       if (periodsInvalid) return '각 경기 시간은 1~240분 사이의 정수로 입력해 주세요.';
+      if (deciderIssue) return deciderIssue.message;
       if (rosterLimitInvalid) return rosterLimitInvalid;
       if (plannedFixtureCountInvalid) return '총 경기 수는 1~500 사이로 입력해 주세요.';
       const teamFoulThresholdInvalid = leagueTeamFoulThresholdError(teamFoulThreshold);
@@ -265,7 +275,7 @@ export function LeagueCreateWizard({
     setSubmitting(true);
     try {
       const result = await createLeague.mutateAsync(buildPayload());
-      if (periodsDirty) {
+      if (periodsDirty || decidesDraws) {
         // The create API takes no periods; the league row only gets a config version afterwards, so read its version first.
         try {
           const current = await v1Get<TournamentPeriodSettingsResponse>(`/admin/tournaments/${result.leagueId}/periods`);
@@ -277,11 +287,17 @@ export function LeagueCreateWizard({
             tournamentId: result.leagueId,
             expectedVersion: current.expectedVersion,
             periods: periodMinutes.map((value) => ({ durationMinutes: Number(value) })),
+            ...(decidesDraws ? { decider: deciderPayloadOf(decider, true) } : {}),
           });
         } catch (periodError) {
           setPeriodSaveFailure({
             leagueId: result.leagueId,
-            message: extractOperatorErrorMessage(periodError, '리그는 만들었지만 경기 시간을 저장하지 못했어요. 리그 경기 규칙에서 경기 시간을 다시 저장해 주세요.'),
+            message: extractOperatorErrorMessage(
+              periodError,
+              decidesDraws
+                ? '리그는 만들었지만 경기 시간과 승부 설정을 저장하지 못했어요. 리그 경기 규칙에서 다시 저장해 주세요.'
+                : '리그는 만들었지만 경기 시간을 저장하지 못했어요. 리그 경기 규칙에서 경기 시간을 다시 저장해 주세요.',
+            ),
           });
           return;
         }
@@ -537,6 +553,16 @@ export function LeagueCreateWizard({
                 </fieldset>
               )}
 
+              {periodMinutes.length > 0 && (
+                <MatchDeciderFields
+                  value={decider}
+                  onChange={setDecider}
+                  isLeague
+                  disabled={locked}
+                  invalidFieldId={deciderIssue ? deciderFieldId(deciderIssue.field) : undefined}
+                />
+              )}
+
               <LeagueTeamFoulThresholdField
                 value={teamFoulThreshold}
                 onChange={setTeamFoulThreshold}
@@ -567,6 +593,7 @@ export function LeagueCreateWizard({
                 ['팀 명단 인원', rosterLimit.unlimited ? '제한 없음' : `${rosterLimit.minPlayers}~${rosterLimit.maxPlayers}명`],
                 ['총 경기 수', plannedFixtureCount.trim() === '' ? '정하지 않음' : `${plannedFixtureCount}경기`],
                 ['경기 시간', periodMinutes.length === 0 ? '종목 기본값' : periodMinutes.map((value, index) => `${periodNames[index]} ${value}분`).join(' · ')],
+                ...(periodMinutes.length > 0 ? [['무승부일 때', deciderSummaryText(deciderPayloadOf(decider, true), true)]] : []),
                 ['팀 파울 기준', teamFoulThreshold.trim() === '' ? '기본 5개' : `${teamFoulThreshold.trim()}개`],
                 ['관전 화면 팀 파울', showTeamFouls ? '보여줌' : '보여주지 않음'],
               ].map(([label, value]) => (

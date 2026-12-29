@@ -118,6 +118,7 @@ export function resolvePeriodBreak(periods: readonly GamePeriodClockRow[]): Publ
   if (periods.length === 0) return null;
   if (periods.some((period) => period.state === 'LIVE')) return null;
   if (periods.some((period) => period.state === 'HALFTIME')) return 'halftime';
-  if (periods.every((period) => period.state === 'ENDED')) return 'regulation_ended';
+  // LIVE·HALFTIME 없이 끝난 피리어드가 있으면 정규 시간 종료다. 남은 SCHEDULED 는 아직 안 연 연장이다.
+  if (periods.some((period) => period.state === 'ENDED')) return 'regulation_ended';
   return null;
 }

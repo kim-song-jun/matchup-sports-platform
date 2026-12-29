@@ -257,11 +257,13 @@ function EventsSection({
   isStatusOnly,
   isForfeit,
   periodCount,
+  singleExtra,
 }: {
   events: readonly PublicMatchEvent[];
   isStatusOnly: boolean;
   isForfeit: boolean;
   periodCount?: number | null;
+  singleExtra?: boolean;
 }) {
   if (events.length === 0) {
     // status_only는 "이벤트가 없었다"가 아니라 "이 대회는 진행 상태만 공개해서
@@ -304,7 +306,7 @@ function EventsSection({
   const singleRegularEvents = [...periodNumbers.filter((period) => period < 2).flatMap((period) => byPeriod.get(period)!), ...unknownPeriodEvents];
   const singleExtraGroups = periodNumbers
     .filter((period) => period >= 2)
-    .map((period) => ({ id: `match-events-period-${period}`, label: periodLabel(period, periodCount), events: byPeriod.get(period)! }));
+    .map((period) => ({ id: `match-events-period-${period}`, label: periodLabel(period, periodCount, singleExtra), events: byPeriod.get(period)! }));
   const groups: Array<{ id: string; label: string; hideLabel?: boolean; events: readonly PublicMatchEvent[] }> = isSinglePeriod(periodCount)
     ? [
         ...(singleRegularEvents.length > 0 || singleExtraGroups.length === 0
@@ -313,7 +315,7 @@ function EventsSection({
         ...singleExtraGroups,
       ]
     : [
-        ...periodNumbers.map((period) => ({ id: `match-events-period-${period}`, label: periodLabel(period), events: byPeriod.get(period)! })),
+        ...periodNumbers.map((period) => ({ id: `match-events-period-${period}`, label: periodLabel(period, periodCount, singleExtra), events: byPeriod.get(period)! })),
         ...(unknownPeriodEvents.length > 0 ? [{ id: 'match-events-period-unknown', label: '기타', events: unknownPeriodEvents }] : []),
       ];
 
@@ -439,7 +441,8 @@ export function MatchDetailContent({
   placeBadge?: ReactNode;
 }) {
   const isStatusOnly = data.visibilityMode === 'status_only';
-  const periodFormat = formatPeriodFormat(data.periodMinutes);
+  const periodFormat = formatPeriodFormat(data.periodMinutes, data.decider);
+  const singleExtra = data.decider?.extraMinutes.length === 1;
   return (
     <div style={{ padding: '16px 20px 40px', display: 'flex', flexDirection: 'column', gap: 20 }}>
       <header>
@@ -481,6 +484,7 @@ export function MatchDetailContent({
             <PublicTeamFoulsRow
               teamFouls={data.teamFouls}
               periodCount={data.periodCount}
+              singleExtra={singleExtra}
               homeName={sideLabel(data.home)}
               awayName={sideLabel(data.away)}
             />
@@ -521,7 +525,7 @@ export function MatchDetailContent({
               {showInlineStatus && data.status !== 'live' ? ` · ${fixtureStatusLabel(data.status)}` : ''}
               {data.fieldName || data.venue ? ` · ${data.fieldName ?? data.venue}` : ''}
             </span>
-            {data.status === 'live' ? <LiveBadge clock={data.clock} periodBreak={data.periodBreak} periodCount={data.periodCount} /> : null}
+            {data.status === 'live' ? <LiveBadge clock={data.clock} periodBreak={data.periodBreak} periodCount={data.periodCount} singleExtra={singleExtra} /> : null}
           </div>
           {/* 퇴장 패널티 — 풋살처럼 교체를 기록하지 않는 종목(`substitutionMode === 'rolling'`)의 진행 중 경기에서만.
               퇴장 뒤 2분 또는 상대 득점까지 남은 시간을 LIVE 배지 바로 아래에 둔다. */}
@@ -611,6 +615,7 @@ export function MatchDetailContent({
             isStatusOnly={isStatusOnly}
             isForfeit={toDisplayableOutcomeReason(data.outcome?.reason) === 'FORFEIT'}
             periodCount={data.periodCount}
+            singleExtra={singleExtra}
           />
         </Card>
       </section>

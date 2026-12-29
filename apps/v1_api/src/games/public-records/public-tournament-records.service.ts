@@ -42,7 +42,7 @@ import {
   type PublicPeriodBreak,
 } from './public-clock';
 import { tallyLiveScore } from './public-live-score';
-import { resolveTeamFoulPeriod, tallyTeamFouls, type PublicTeamFouls } from './public-team-fouls';
+import { resolveTeamFoulPeriod, tallyTeamFouls, teamFoulFromPeriod, type PublicTeamFouls } from './public-team-fouls';
 import { resolveTeamFoulThreshold } from '../../tournaments/team-foul-threshold';
 import { selectLineupParticipantsWithDraftFallback } from '../core/latest-lineup-participants';
 import {
@@ -75,7 +75,7 @@ import { leagueWeekCounter } from '../../league-matches/league-week-number';
 import { SLOT_LABEL_SELECT, publicFixtureSideLabel } from '../../tournaments/slots/tournament-slot-label';
 import { tournamentRoundLabel } from '../../tournaments/tournament-round-label';
 import { PUBLIC_COMPETITION_STATUS_WHERE } from '../../tournaments/tournaments-read.query';
-import { parseLineupLimits, regularPeriodCount, regularPeriodMinutes } from '../../tournaments/competition-config/competition-config.parse';
+import { extraPeriodMinutes, parseDrawDecider, parseLineupLimits, parseResultPolicy, regularPeriodCount, regularPeriodMinutes } from '../../tournaments/competition-config/competition-config.parse';
 import { FORFEIT_REASON_MARKER, resolveIsForfeit } from '../../league-matches/league-forfeit-result';
 import { PLACE_SELECT } from '../../places/place-select';
 import { toPlaceView, type PlaceView } from '../../places/place-snapshot';
@@ -186,7 +186,9 @@ const GAME_MATCH_SELECT = {
   periods: { select: { number: true, state: true, startedAt: true, endedAt: true, pausedTotalMs: true, pausedAt: true } },
   // 정규 피리어드 수(`periodCount`) 산출용 — 연장은 `V1GamePeriod` 행이라 행 수로는 셀 수 없다.
   // `lineup`은 교체 방식(`substitutionMode`) 산출용이다.
-  competitionConfig: { select: { periods: true, lineup: true } },
+  // `result` 는 승부를 가리는 경기의 연장·승부차기 안내(`decider`) 산출용이다.
+  // `sportCode` 는 풋살 연장의 팀 파울 누적 판정용이다.
+  competitionConfig: { select: { sportCode: true, periods: true, lineup: true, result: true } },
 } satisfies Prisma.V1GameSelect;
 
 type GameMatchRow = Prisma.V1GameGetPayload<{ select: typeof GAME_MATCH_SELECT }>;
@@ -207,7 +209,7 @@ const CANONICAL_SCHEDULE_SELECT = {
     where: { source: { teamMatch: { deletedAt: null } } },
     select: { targetSide: true, sourceOutcome: true, source: { select: { round: true, fixtureNumber: true } } },
   },
-  group: { select: { name: true } },
+  group: { select: { name: true, phase: true } },
   homeRegistration: { select: { team: { select: { id: true, name: true } } } },
   awayRegistration: { select: { team: { select: { id: true, name: true } } } },
   teamMatch: {
@@ -358,7 +360,7 @@ type PublicFixtureMatchRow = {
   awayRegistrationId: string | null;
   homeRegistration: { team: { id: string; name: string } } | null;
   awayRegistration: { team: { id: string; name: string } } | null;
-  group: { name: string } | null;
+  group: { name: string; phase: string } | null;
   fieldId: string | null;
   field: { name: string } | null;
   videos: Array<{ id: string; title: string | null; url: string }>;
@@ -377,7 +379,7 @@ const CANONICAL_MATCH_SELECT = {
   legNumber: true,
   homeRegistrationId: true,
   awayRegistrationId: true,
-  group: { select: { name: true } },
+  group: { select: { name: true, phase: true } },
   homeRegistration: { select: { team: { select: { id: true, name: true } } } },
   awayRegistration: { select: { team: { select: { id: true, name: true } } } },
   teamMatch: {
@@ -1112,6 +1114,7 @@ export class PublicTournamentRecordsService {
       where: { id: leagueId, deletedAt: null },
       select: {
         tier: true,
+        competitionConfig: { select: { result: true } },
         // 로스터 = confirmed 등록.
         registrations: {
           where: { status: 'confirmed' },
@@ -1123,7 +1126,9 @@ export class PublicTournamentRecordsService {
         },
       },
     });
-    const league = leagueRow === null ? null : { tier: leagueRow.tier, teams: leagueRow.registrations };
+    const league = leagueRow === null
+      ? null
+      : { tier: leagueRow.tier, competitionConfig: leagueRow.competitionConfig, teams: leagueRow.registrations };
     if (league === null) {
       throw new NotFoundException(NOT_FOUND);
     }
@@ -1221,7 +1226,7 @@ export class PublicTournamentRecordsService {
         ? []
         : await this.prisma.v1GameOfficialFact.findMany({
             where: { revisionId: { in: revisionIds } },
-            select: { gameId: true, homeScore: true, awayScore: true },
+            select: { gameId: true, homeScore: true, awayScore: true, score: true },
           });
     const { confirmed } = bucketLeagueFixtures(
       resolvedTeamMatches,
@@ -1249,6 +1254,7 @@ export class PublicTournamentRecordsService {
         teamIds: league.teams.map((entry) => entry.teamId),
         fixtures: confirmed,
         tieBreakOrder,
+        shootoutWinPoints: parseDrawDecider(league.competitionConfig?.result ?? null).shootoutWinPoints,
       }).map((standing) => ({
         groupId: leagueId,
         groupName: standingsGroupName,
@@ -1378,7 +1384,7 @@ export class PublicTournamentRecordsService {
     // 대회가 관전 화면 표시를 껐으면(`showTeamFouls`) 라이브 중에도 싣지 않는다.
     const teamFoulsPromise =
       tournament.showTeamFouls && mode === 'live' && !showOfficialResult && status === 'live' && fixture.game !== null
-        ? this.computeLiveTeamFouls(fixture.game.id, fixture.game.sides, fixture.game.periods, tournament.teamFoulThreshold)
+        ? this.computeLiveTeamFouls(fixture.game.id, fixture.game.sides, fixture.game.periods, fixture.game.competitionConfig, tournament.teamFoulThreshold)
         : Promise.resolve(null);
 
     const participantIds = (fixture.game?.participants ?? []).map((participant) => participant.id);
@@ -1482,6 +1488,7 @@ export class PublicTournamentRecordsService {
       periodBreak,
       periodCount: gamePeriodCount(fixture.game),
       periodMinutes: gamePeriodMinutes(fixture.game),
+      decider: gameDeciderFormat(fixture.game, fixture.group),
       substitutionMode: gameSubstitutionMode(fixture.game),
       endedPeriods,
       teamFouls,
@@ -1649,12 +1656,12 @@ export class PublicTournamentRecordsService {
     fixtures: readonly FixtureScheduleRow[],
     storedThreshold: number | null,
   ): Promise<ReadonlyMap<string, PublicTeamFouls>> {
-    const targets: { gameId: string; sides: readonly { id: string; sideKey: 'HOME' | 'AWAY' }[]; periodNumber: number }[] = [];
+    const targets: { gameId: string; sides: readonly { id: string; sideKey: 'HOME' | 'AWAY' }[]; periodNumber: number; fromPeriod: number }[] = [];
     for (const fixture of fixtures) {
       if (fixture.game === null || (fixture.game.state !== 'LIVE' && fixture.game.state !== 'PAUSED')) continue;
       const periodNumber = resolveTeamFoulPeriod(fixture.game.periods);
       if (periodNumber === null) continue;
-      targets.push({ gameId: fixture.game.id, sides: fixture.game.sides, periodNumber });
+      targets.push({ gameId: fixture.game.id, sides: fixture.game.sides, periodNumber, fromPeriod: teamFoulFromPeriod(periodNumber, fixture.game.competitionConfig) });
     }
     if (targets.length === 0) return new Map();
 
@@ -1673,7 +1680,7 @@ export class PublicTournamentRecordsService {
     const foulsByGame = new Map<string, PublicTeamFouls>();
     for (const target of targets) {
       const sideKeyById = new Map(target.sides.map((side) => [side.id, side.sideKey] as const));
-      const { home, away } = tallyTeamFouls(eventsByGame.get(target.gameId) ?? [], sideKeyById, target.periodNumber);
+      const { home, away } = tallyTeamFouls(eventsByGame.get(target.gameId) ?? [], sideKeyById, target.periodNumber, target.fromPeriod);
       foulsByGame.set(target.gameId, { periodNumber: target.periodNumber, threshold, home, away });
     }
     return foulsByGame;
@@ -1704,6 +1711,7 @@ export class PublicTournamentRecordsService {
     gameId: string,
     sides: readonly { id: string; sideKey: 'HOME' | 'AWAY' }[],
     periods: Parameters<typeof resolveTeamFoulPeriod>[0],
+    config: Parameters<typeof teamFoulFromPeriod>[1],
     storedThreshold: number | null,
   ): Promise<PublicTeamFouls | null> {
     const periodNumber = resolveTeamFoulPeriod(periods);
@@ -1713,7 +1721,7 @@ export class PublicTournamentRecordsService {
       select: { id: true, type: true, sideId: true, participantId: true, period: true, sequence: true, reversesEventId: true, payload: true },
     });
     const sideKeyById = new Map(sides.map((side) => [side.id, side.sideKey] as const));
-    const { home, away } = tallyTeamFouls(events, sideKeyById, periodNumber);
+    const { home, away } = tallyTeamFouls(events, sideKeyById, periodNumber, teamFoulFromPeriod(periodNumber, config));
     return { periodNumber, threshold: resolveTeamFoulThreshold(storedThreshold), home, away };
   }
 
@@ -2182,7 +2190,7 @@ export class PublicTournamentRecordsService {
     // getMatch 의 같은 이름 주석 참고 — 라이브 전용이고 리그가 표시를 껐으면 싣지 않는다.
     const teamFouls =
       league.showTeamFouls && mode === 'live' && !showOfficialResult && status === 'live' && teamMatch.game !== null
-        ? await this.computeLiveTeamFouls(teamMatch.game.id, teamMatch.game.sides, teamMatch.game.periods, league.teamFoulThreshold)
+        ? await this.computeLiveTeamFouls(teamMatch.game.id, teamMatch.game.sides, teamMatch.game.periods, teamMatch.game.competitionConfig, league.teamFoulThreshold)
         : null;
 
     const participantIds = (teamMatch.game?.participants ?? []).map((participant) => participant.id);
@@ -2266,6 +2274,7 @@ export class PublicTournamentRecordsService {
       periodBreak,
       periodCount: gamePeriodCount(teamMatch.game),
       periodMinutes: gamePeriodMinutes(teamMatch.game),
+      decider: gameDeciderFormat(teamMatch.game, null),
       substitutionMode: gameSubstitutionMode(teamMatch.game),
       endedPeriods,
       teamFouls,
@@ -2589,6 +2598,21 @@ function gamePeriodMinutes(game: { competitionConfig?: { periods: Prisma.JsonVal
 }
 
 /**
+ * 동점이면 승자를 가리는 경기의 연장 길이·승부차기 인원. 조별리그 경기와 무승부로 끝나는 리그·친선은 null 이다
+ * (`readTeamMatchKnockoutFacts` 와 같은 판정 — 결선 단계이거나, 「승부 가리기」를 켠 리그).
+ */
+function gameDeciderFormat(
+  game: { competitionConfig?: { periods: Prisma.JsonValue; result: Prisma.JsonValue } | null } | null | undefined,
+  group: { phase: string } | null,
+): { extraMinutes: number[]; shootoutKicks: number } | null {
+  const config = game?.competitionConfig;
+  if (!config) return null;
+  const applies = group === null ? parseDrawDecider(config.result).enabled : group.phase !== 'group';
+  if (!applies) return null;
+  return { extraMinutes: extraPeriodMinutes(config.periods), shootoutKicks: parseResultPolicy(config.result).initialKicks };
+}
+
+/**
  * 경기의 교체 방식. 풋살처럼 교체를 기록하지 않는 롤링 교체면 `'rolling'`, 그 밖에는 `'limited'`.
  * 화면이 "퇴장 뒤 2분 또는 상대 득점까지" 패널티 줄을 켤지 가르는 값이고, 운영 콘솔이 `substitutionPolicy.mode`로
  * 같은 줄을 켜는 것과 같은 설정 키(`lineup.substitutions`)를 같은 파서로 읽는다.
@@ -2730,6 +2754,7 @@ function presentScheduleEntry(
     periodBreak,
     periodCount: gamePeriodCount(fixture.game),
     periodMinutes: gamePeriodMinutes(fixture.game),
+    decider: gameDeciderFormat(fixture.game, fixture.group),
     scorers,
     cards,
     teamFouls:

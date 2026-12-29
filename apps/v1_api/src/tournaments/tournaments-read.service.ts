@@ -26,6 +26,7 @@ import { loadGroupStandingSummaries } from './slots/load-group-rank-preview';
 import { hasTournamentFixtureOfficialResult } from './tournament-fixture-official-result';
 import { TOURNAMENT_DETAIL_INCLUDE, TOURNAMENT_LIST_INCLUDE } from './tournaments-read.query';
 import { bucketLeagueFixtures, leagueFixtureProgressInput } from '../league-matches/league-standings-source';
+import { parseDrawDecider } from './competition-config/competition-config.parse';
 import {
   LEAGUE_FIXTURE_FACT_SELECT,
   leagueFixtureListOrder,
@@ -502,6 +503,7 @@ export class TournamentsReadService {
       select: {
         id: true,
         title: true,
+        competitionConfig: { select: { result: true } },
         // 로스터 = confirmed 등록.
         registrations: {
           where: { status: 'confirmed' },
@@ -546,7 +548,7 @@ export class TournamentsReadService {
         ? []
         : await this.prisma.v1GameOfficialFact.findMany({
             where: { revisionId: { in: revisionIds } },
-            select: { gameId: true, homeScore: true, awayScore: true },
+            select: { gameId: true, homeScore: true, awayScore: true, score: true },
           });
     const factByGameId = new Map(facts.map((fact) => [fact.gameId, fact]));
 
@@ -563,6 +565,7 @@ export class TournamentsReadService {
       teamIds: league.teams.map((entry) => entry.teamId),
       fixtures: buckets.confirmed,
       tieBreakOrder,
+      shootoutWinPoints: parseDrawDecider(league.competitionConfig?.result ?? null).shootoutWinPoints,
     });
 
     // 그룹 B(시즌 결산·시상 화면 감사)와 같은 계산 — league-match-public.service.ts의

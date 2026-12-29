@@ -11,6 +11,7 @@ type Props = {
   participants: readonly { participantId: string; sideId: string; label: string }[];
   periods: readonly { number: number }[];
   periodCount?: number | null;
+  singleExtra?: boolean;
   /** 저장할 수 없는 카드 id → 이유. */
   problems: ReadonlyMap<string, string>;
   onChange: (events: EditableCardEvent[]) => void;
@@ -20,7 +21,7 @@ const CARD_FIELD_CONTROL =
   'w-full min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)] outline-none transition-colors focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue50)]';
 const CARD_SELECT_CONTROL = `${CARD_FIELD_CONTROL} tm-input-select`;
 
-export function CardTimelineEditor({ events, participants, periods, periodCount, problems, onChange }: Props) {
+export function CardTimelineEditor({ events, participants, periods, periodCount, singleExtra, problems, onChange }: Props) {
   const prefix = useId();
   const showPeriod = needsPeriodChoice(periodCount, periods.length);
   function update(id: string, patch: Partial<EditableCardEvent>) {
@@ -130,7 +131,7 @@ export function CardTimelineEditor({ events, participants, periods, periodCount,
                     onChange={(e) => update(event.id, { period: e.target.value ? Number(e.target.value) : undefined })}
                   >
                     <option value="">선택 안 함</option>
-                    {periods.map((period) => <option key={period.number} value={period.number}>{periodLabel(period.number, periodCount)}</option>)}
+                    {periods.map((period) => <option key={period.number} value={period.number}>{periodLabel(period.number, periodCount, singleExtra)}</option>)}
                   </select>
                 </div>
               )}

@@ -249,16 +249,25 @@ function MatchEventSummary({ entry }: { entry: PublicScheduleEntry }) {
   // 정규 구간뿐이면 가를 말이 없으니 머리말 글자는 그리지 않고 선만 둔다(`hideLabel`) — 이름은 스크린리더용 그룹 이름으로만 남는다.
   // 연장 구간(둘째 이후)은 정규 구간과 가를 이유가 있으니 이름을 단 구간으로 따로 둔다.
   type EventSection = { key: string; label: string; hideLabel?: boolean; items: ScheduleEventItem[] };
+  // 정규 구간 수(1 또는 2)를 아는 경기는 그 뒤 기록을 연장으로 가른다.
+  const regular = isSinglePeriod(entry.periodCount) ? 1 : 2;
+  const separatesExtra = entry.periodCount === 1 || entry.periodCount === 2;
+  const extraSections: EventSection[] = separatesExtra
+    ? [
+        { key: 'extra-first', label: entry.decider?.extraMinutes.length === 1 ? '연장' : '연장 전반', items: known.filter((item) => item.period === regular + 1).sort(byClock) },
+        { key: 'extra-second', label: '연장 후반', items: known.filter((item) => (item.period ?? 0) >= regular + 2).sort(byClock) },
+      ]
+    : [];
   const sections: EventSection[] = (
     isSinglePeriod(entry.periodCount)
       ? [
           { key: 'single', label: SINGLE_PERIOD_HEADING, hideLabel: true, items: [...known.filter((item) => (item.period ?? 1) < 2).sort(byClock), ...unknown] },
-          { key: 'extra-first', label: '연장 전반', items: known.filter((item) => item.period === 2).sort(byClock) },
-          { key: 'extra-second', label: '연장 후반', items: known.filter((item) => (item.period ?? 0) >= 3).sort(byClock) },
+          ...extraSections,
         ]
       : [
           { key: 'first', label: '전반', items: items.filter((item) => item.period === 1).sort(byClock) },
-          { key: 'second', label: '후반', items: known.filter((item) => item.period !== 1).sort(byClock) },
+          { key: 'second', label: '후반', items: known.filter((item) => (separatesExtra ? item.period === 2 : item.period !== 1)).sort(byClock) },
+          ...extraSections,
           { key: 'unknown', label: '기타', items: unknown },
         ]
   ).filter((section) => section.items.length > 0);
@@ -393,7 +402,7 @@ export function ScheduleRow({
   const dateLabel = formatTournamentDateTimeShort(entry.scheduledAt);
   const venue = venueLabel(entry);
   // 경기 방식("단판 20분"·"전·후반 15분") — 길이를 모르는 경기는 null 이라 줄 자체가 없다.
-  const periodFormat = formatPeriodFormat(entry.periodMinutes);
+  const periodFormat = formatPeriodFormat(entry.periodMinutes, entry.decider);
   const matchLabel = entry.displayTitle || competitionMatchLabel({
     groupName: entry.groupName,
     round: entry.round,
@@ -465,7 +474,7 @@ export function ScheduleRow({
         <span style={{ fontSize: 12, color: 'var(--text-caption)', display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0, marginLeft: 'auto' }}>
           {dateLabel ?? '일정 미정'}
           {entry.status === 'live' ? (
-            <LiveBadge clock={entry.clock} periodBreak={entry.periodBreak} periodCount={entry.periodCount} />
+            <LiveBadge clock={entry.clock} periodBreak={entry.periodBreak} periodCount={entry.periodCount} singleExtra={entry.decider?.extraMinutes.length === 1} />
           ) : (
             ` · ${fixtureStatusLabel(entry.status)}`
           )}

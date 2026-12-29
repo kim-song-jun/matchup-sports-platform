@@ -1,9 +1,11 @@
 'use client';
 
 import { useEffect, useId, useReducer, useRef, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, Check, ChevronDown, Info } from 'lucide-react';
 import { AdminButton, AdminPageHeader } from '@/components/admin';
+import { deciderFieldId, MatchDeciderFields } from '@/components/admin/match-decider-fields';
 import { PrizeBreakdownEditor } from '@/components/admin/tournaments/prize-breakdown-editor';
 import { TournamentDatetimeField } from '@/components/admin/tournaments/tournament-datetime-field';
 import {
@@ -13,7 +15,11 @@ import {
 import { AlertBanner } from '@/components/v1-ui/primitives';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1MasterSports } from '@/hooks/use-v1-api';
-import { useV1CreateTournament } from '@/hooks/admin/use-v1-admin-tournaments';
+import { useSaveTournamentPeriodSettings, type TournamentPeriodSettingsResponse } from '@/hooks/use-tournament-period-settings';
+import { v1Get } from '@/lib/api-client';
+import { deciderError, deciderFormOf, deciderPayloadOf, deciderSummaryText } from '@/lib/match-decider';
+import { tournamentInfoHref } from '../[id]/info-sections';
+import { useV1CreateTournament, useV1LineupSizeOptions } from '@/hooks/admin/use-v1-admin-tournaments';
 import { formatAdminKstDateTimeShort, formatAmountNumber } from '@/lib/date-utils';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { TOURNAMENT_TITLE_MAX_LENGTH } from '@/lib/tournament-limits';
@@ -176,6 +182,12 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
   // 서버가 거절한 이유. 사라지는 알림이 아니라 다음 제출이나 입력 수정 전까지 폼 안에 남긴다.
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [prizeOpen, setPrizeOpen] = useState(false);
+  const [decider, setDecider] = useState(() => deciderFormOf());
+  const [deciderOpen, setDeciderOpen] = useState(false);
+  const [deciderTried, setDeciderTried] = useState(false);
+  // 대회는 만들었는데 연장·승부차기만 저장하지 못한 경우 — 같은 대회를 또 만들지 않게 버튼을 잠근다.
+  const [deciderFailedId, setDeciderFailedId] = useState<string | null>(null);
+  const deciderPanelId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const submitErrorRef = useRef<HTMLDivElement>(null);
   const focusFirstErrorRef = useRef(false);
@@ -184,6 +196,13 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
   const prizePanelId = useId();
   const sports = useV1MasterSports();
   const createTournament = useV1CreateTournament();
+  const savePeriods = useSaveTournamentPeriodSettings();
+  const { data: lineupSizeOptions } = useV1LineupSizeOptions(state.sportId || null);
+  // 경기 시간이 있는 종목의 토너먼트가 있는 방식에서만 의미가 있다.
+  const showDecider = Boolean(lineupSizeOptions?.supported) && state.format !== 'league';
+  const deciderSummary = deciderSummaryText(deciderPayloadOf(decider, false), false);
+  const deciderChanged = showDecider && deciderSummary !== deciderSummaryText(deciderPayloadOf(deciderFormOf(), false), false);
+  const deciderIssue = showDecider ? deciderError(decider, false) : null;
   const deadlineHint = registrationDeadlineHint(state);
   const locked = pending || !canWrite;
   const isPrizeOpen = prizeOpen || Boolean(errors.prizePool);
@@ -237,17 +256,45 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (pending || !canWrite) return;
+    if (pending || !canWrite || deciderFailedId) return;
     const found = validateCreateForm(state);
     if (Object.keys(found).length > 0) {
       focusFirstErrorRef.current = true;
       setErrors(found);
       return;
     }
+    if (deciderIssue) {
+      setDeciderTried(true);
+      setDeciderOpen(true);
+      requestAnimationFrame(() => document.getElementById(deciderFieldId(deciderIssue.field))?.focus());
+      return;
+    }
     setSubmitError(null);
     setPending(true);
     createTournament.mutate(buildCreatePayload(state), {
-      onSuccess: (tournament) => {
+      onSuccess: async (tournament) => {
+        if (deciderChanged) {
+          // 생성 API 는 경기 설정을 받지 않는다 — 만든 뒤 설정 버전을 읽어 같은 경기 시간에 얹어 저장한다.
+          try {
+            const current = await v1Get<TournamentPeriodSettingsResponse>(`/admin/tournaments/${tournament.id}/periods`);
+            if (!current.expectedVersion || !current.periods) {
+              throw Object.assign(new Error('missing period settings'), { displayableMessage: false });
+            }
+            await savePeriods.mutateAsync({
+              tournamentId: tournament.id,
+              expectedVersion: current.expectedVersion,
+              periods: current.periods.map((period) => ({ durationMinutes: period.durationMinutes })),
+              decider: deciderPayloadOf(decider, false),
+            });
+          } catch (error) {
+            setDeciderFailedId(tournament.id);
+            setPending(false);
+            setSubmitError(
+              extractOperatorErrorMessage(error, '대회는 만들었지만 연장·승부차기 설정을 저장하지 못했어요. 대회 경기 규칙에서 다시 저장해 주세요.'),
+            );
+            return;
+          }
+        }
         router.push(`/admin/tournaments/${tournament.id}/overview?created=1`);
       },
       onError: (error) => {
@@ -506,6 +553,44 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
             ) : null}
           </TournamentGenderChoiceField>
 
+          {showDecider ? (
+            <div className="border-t border-[var(--list-row-border)] pt-5">
+              <button
+                type="button"
+                aria-expanded={deciderOpen}
+                aria-controls={deciderPanelId}
+                onClick={() => setDeciderOpen((open) => !open)}
+                className="flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-4 py-3 text-left transition-colors hover:bg-[var(--grey100)] focus-visible:outline-2 focus-visible:outline-[var(--blue500)]"
+              >
+                <span className="min-w-0">
+                  <span className="block text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">
+                    연장 · 승부차기 (선택)
+                  </span>
+                  <span className="mt-0.5 block text-[length:var(--font-size-caption)] text-[var(--grey700)]">
+                    {deciderChanged ? deciderSummary : '정하지 않으면 지금처럼 연장 없이 승부차기 3명이에요.'}
+                  </span>
+                </span>
+                <ChevronDown
+                  size={18}
+                  aria-hidden="true"
+                  className={`shrink-0 text-[var(--text-muted)] transition-transform ${deciderOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              {deciderOpen ? (
+                <div id={deciderPanelId} className="mt-4">
+                  <MatchDeciderFields
+                    value={decider}
+                    onChange={setDecider}
+                    isLeague={false}
+                    disabled={locked}
+                    invalidFieldId={deciderTried && deciderIssue ? deciderFieldId(deciderIssue.field) : undefined}
+                  />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
           <div className="border-t border-[var(--list-row-border)] pt-5">
             <button
               type="button"
@@ -650,6 +735,14 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
         {submitError ? (
           <div ref={submitErrorRef} className="mt-3 scroll-mb-28">
             <AlertBanner message={submitError} />
+            {deciderFailedId ? (
+              <Link
+                href={tournamentInfoHref(deciderFailedId, 'rules')}
+                className="inline-flex min-h-[44px] items-center text-[length:var(--font-size-label)] font-semibold text-[var(--blue700)] underline underline-offset-2"
+              >
+                대회 경기 규칙으로 이동
+              </Link>
+            ) : null}
           </div>
         ) : null}
 
@@ -661,7 +754,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
         <CreateBottomBar
           status={summarizeBarStatus(state, errors)}
           pending={pending}
-          disabled={!canWrite}
+          disabled={!canWrite || deciderFailedId !== null}
           cancelHref="/admin/tournaments"
         />
       </form>

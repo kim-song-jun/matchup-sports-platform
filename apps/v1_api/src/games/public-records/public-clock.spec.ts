@@ -168,3 +168,10 @@ describe('resolveEndedPeriods — 끝난 피리어드가 실제로 진행된 시
     ).toEqual([]);
   });
 });
+
+describe('resolvePeriodBreak — 아직 안 연 연장', () => {
+  it('정규 피리어드가 끝나고 연장이 SCHEDULED 면 정규 시간 종료다', () => {
+    const row = (number: number, state: 'ENDED' | 'SCHEDULED') => ({ number, state, startedAt: null, pausedTotalMs: 0, pausedAt: null });
+    expect(resolvePeriodBreak([row(1, 'ENDED'), row(2, 'ENDED'), row(3, 'SCHEDULED')])).toBe('regulation_ended');
+  });
+});

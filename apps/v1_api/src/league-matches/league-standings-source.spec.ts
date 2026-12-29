@@ -99,3 +99,14 @@ describe('leagueFixtureProgressInput', () => {
     expect(input.filter((fixture) => fixture.hasResult)).toHaveLength(2);
   });
 });
+
+describe('bucketLeagueFixtures — 승부차기', () => {
+  it('확정 사실의 score.penalties 를 순위 입력에 싣는다', () => {
+    const rows = [{
+      id: 'm1', hostTeamId: 'A', approvedApplicantTeamId: 'B', startAt: new Date(0), status: 'completed',
+      game: { id: 'g1', currentOfficialRevisionId: 'r1', currentOfficialRevision: { state: 'OFFICIAL' } },
+    }];
+    const facts = new Map([['g1', { homeScore: 1, awayScore: 1, score: { home: 1, away: 1, penalties: { home: 3, away: 2 } } }]]);
+    expect(bucketLeagueFixtures(rows, facts).confirmed[0]).toMatchObject({ homePenaltyScore: 3, awayPenaltyScore: 2 });
+  });
+});

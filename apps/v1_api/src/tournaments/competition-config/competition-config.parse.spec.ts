@@ -204,10 +204,10 @@ describe('regulationMinutes', () => {
 
 describe('parseResultPolicy', () => {
   it('키가 없으면 FIFA 정규(earlyStop: true)를 기본값으로 쓴다', () => {
-    expect(parseResultPolicy(null)).toEqual({ earlyStop: true });
-    expect(parseResultPolicy(undefined)).toEqual({ earlyStop: true });
-    expect(parseResultPolicy({})).toEqual({ earlyStop: true });
-    expect(parseResultPolicy({ tournamentScorerPolicy: 'required' })).toEqual({ earlyStop: true });
+    expect(parseResultPolicy(null)).toEqual({ earlyStop: true, initialKicks: 3 });
+    expect(parseResultPolicy(undefined)).toEqual({ earlyStop: true, initialKicks: 3 });
+    expect(parseResultPolicy({})).toEqual({ earlyStop: true, initialKicks: 3 });
+    expect(parseResultPolicy({ tournamentScorerPolicy: 'required' })).toEqual({ earlyStop: true, initialKicks: 3 });
   });
 
   /**
@@ -217,16 +217,16 @@ describe('parseResultPolicy', () => {
    * 의 해시 고정이 먼저 깨진다.
    */
   it('canonical 프리셋(무변경)도 기본값으로 읽힌다', () => {
-    expect(parseResultPolicy(FOOTBALL_V1_CONFIG.result)).toEqual({ earlyStop: true });
-    expect(parseResultPolicy(FUTSAL_V1_CONFIG.result)).toEqual({ earlyStop: true });
+    expect(parseResultPolicy(FOOTBALL_V1_CONFIG.result)).toEqual({ earlyStop: true, initialKicks: 3 });
+    expect(parseResultPolicy(FUTSAL_V1_CONFIG.result)).toEqual({ earlyStop: true, initialKicks: 3 });
   });
 
   it('명시적으로 꺼 둔 대회는 끝까지 차는 정책(earlyStop: false)을 그대로 읽는다', () => {
-    expect(parseResultPolicy({ penaltyShootout: { earlyStop: false } })).toEqual({ earlyStop: false });
+    expect(parseResultPolicy({ penaltyShootout: { earlyStop: false } })).toEqual({ earlyStop: false, initialKicks: 3 });
   });
 
   it('명시적으로 켜 둔 값도 그대로 읽는다', () => {
-    expect(parseResultPolicy({ penaltyShootout: { earlyStop: true } })).toEqual({ earlyStop: true });
+    expect(parseResultPolicy({ penaltyShootout: { earlyStop: true } })).toEqual({ earlyStop: true, initialKicks: 3 });
   });
 
   /**
@@ -245,7 +245,7 @@ describe('parseResultPolicy', () => {
     ['result 자체가 문자열', 'not-an-object'],
     ['result 자체가 배열', []],
   ])('%s이면 기본값으로 떨어진다', (_label, stored) => {
-    expect(parseResultPolicy(stored as never)).toEqual({ earlyStop: true });
+    expect(parseResultPolicy(stored as never)).toEqual({ earlyStop: true, initialKicks: 3 });
   });
 });
 

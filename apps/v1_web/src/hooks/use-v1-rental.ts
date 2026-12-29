@@ -65,7 +65,6 @@ export const useUpdateCourt = () => useWrite((s, v: { id: string; body: Partial<
 export const useDeleteCourt = () => useWrite((s, id: string) => s.v1Delete(`${BASE}/courts/${id}`));
 export const useCreateOpenTime = () => useWrite((s, v: { courtId: string; body: Partial<RentalOpenTime> }) => s.v1Post(`${BASE}/courts/${v.courtId}/open-times`, v.body));
 export const useDeleteOpenTime = () => useWrite((s, id: string) => s.v1Delete(`${BASE}/open-times/${id}`));
-export const useCreateBooking = () => useWrite((s, body: { courtId: string; bookerUserId: string; startsAt: string; teamId?: string; paymentMethod?: string }) => s.v1Post<{ booking: RentalBooking }>(`${BASE}/bookings`, body));
 export const useUpdateBooking = () => useWrite((s, v: { id: string; body: { status?: RentalBookingStatus; paymentMethod?: string; overlapNotified?: boolean } }) => s.v1Patch<{ booking: RentalBooking }>(`${BASE}/bookings/${v.id}`, v.body));
 export const useDeleteBooking = () => useWrite((s, id: string) => s.v1Delete(`${BASE}/bookings/${id}`));
 export const useCreatePhoneBooking = () => useWrite((s, body: { courtId: string; startsAt: string; guestName: string; guestPhone?: string; memo?: string; repeatWeeks?: number }) => s.v1Post<{ bookings: RentalBooking[] }>(`${BASE}/phone-bookings`, body));

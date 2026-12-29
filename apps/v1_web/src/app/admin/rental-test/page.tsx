@@ -3,9 +3,8 @@
 import { useState } from 'react';
 import { AdminButton, AdminPageHeader } from '@/components/admin';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1AdminMe } from '@/hooks/admin/use-v1-admin-console';
 import {
-  useCancelSeries, useCreateBooking, useCreateOpenTime, useCreatePhoneBooking, useDeleteBooking, useDeleteOpenTime, useRentalBookings,
+  useCancelSeries, useCreateOpenTime, useCreatePhoneBooking, useDeleteBooking, useDeleteOpenTime, useRentalBookings,
   useRentalSlots, useRentalVenue, useRentalVenues, useUpdateBooking,
 } from '@/hooks/use-v1-rental';
 import { BOOKING_NEXT, BOOKING_STATUS_LABEL, type RentalBookingStatus } from '@/types/rental';
@@ -22,10 +21,10 @@ const todayKst = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(
 /**
  * 대관 API 를 눌러 보는 임시 화면. 디자인 없이 조회·저장·수정·삭제만 되고, 서버가 준 응답(오류 포함)을 그대로 보여 준다.
  * 이용자 화면이 만들어지면 이 화면은 없앤다.
+ * 회원 대신 예약을 넣는 버튼은 두지 않는다. 그 회원이 동의한 적 없이 구장주에게 실명·번호가 간다.
  */
 export default function RentalTestPage() {
   const canWrite = useAdminCanWrite();
-  const { data: me } = useV1AdminMe();
   const venues = useRentalVenues();
   const [venueId, setVenueId] = useState<string | null>(null);
   const [courtId, setCourtId] = useState<string | null>(null);
@@ -36,7 +35,6 @@ export default function RentalTestPage() {
   const [from, setFrom] = useState('18:00');
   const [to, setTo] = useState('24:00');
   const [price, setPrice] = useState('');
-  const [bookerId, setBookerId] = useState('');
   const [phoneAt, setPhoneAt] = useState('20:00');
   const [guest, setGuest] = useState({ name: '', phone: '', memo: '', weeks: '1' });
 
@@ -46,7 +44,6 @@ export default function RentalTestPage() {
   const bookings = useRentalBookings({ venueId: venue?.id, status: statusFilter });
   const addOpen = useCreateOpenTime();
   const delOpen = useDeleteOpenTime();
-  const addBooking = useCreateBooking();
   const setBooking = useUpdateBooking();
   const delBooking = useDeleteBooking();
   const addPhone = useCreatePhoneBooking();
@@ -55,7 +52,6 @@ export default function RentalTestPage() {
   const run = async (call: () => Promise<unknown>) => {
     try { setResult(await call()); } catch (error) { setResult({ error: (error as { code?: string; message?: string }).code, message: (error as Error).message }); }
   };
-  const booker = bookerId || me?.userId || '';
 
   return (
     <div className="flex flex-col gap-5 text-[length:var(--font-size-label)]">
@@ -107,14 +103,12 @@ export default function RentalTestPage() {
         <section>
           <h2 className="mb-2 font-bold">빈 시간과 가격</h2>
           <input type="date" className={`${INPUT} mb-2`} value={date} onChange={(e) => setDate(e.target.value)} aria-label="날짜" />
-          <input className={`${INPUT} mb-2 ml-2 w-[22rem]`} placeholder="대관한 회원 ID (비우면 내 계정)" value={bookerId} onChange={(e) => setBookerId(e.target.value)} />
           <ul className="flex flex-col gap-1">
             {slots.data?.slots.map((s) => (
               <li key={s.startsAt} className="flex flex-wrap items-center gap-2">
                 <span className="w-24">{kstTime(s.startsAt).slice(6)}~{kstTime(s.endsAt).slice(6)}</span>
                 <span className="w-16">{s.state === 'free' ? '비어 있음' : s.state === 'booked' ? '예약됨' : '지남'}</span>
                 <span>{s.amountWon.toLocaleString()}원{s.discountPercent > 0 && ` (정가 ${s.baseAmountWon.toLocaleString()}원, ${s.discountPercent}% 할인)`}</span>
-                {canWrite && s.state === 'free' && <AdminButton size="sm" variant="accent" onClick={() => void run(() => addBooking.mutateAsync({ courtId: court.id, bookerUserId: booker, startsAt: s.startsAt }))}>예약 넣기</AdminButton>}
               </li>
             ))}
             {slots.data && slots.data.slots.length === 0 && <li className="text-[var(--text-muted)]">이 날은 여는 시간이 없어요.</li>}

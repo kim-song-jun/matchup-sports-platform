@@ -17,7 +17,6 @@ import styles from './rentals.module.css';
 
 /** 머리줄 제목은 시안처럼 예약 상태를 따라간다. 끝난 예약은 「예약」. */
 const HEADER_TITLE: Partial<Record<RentalUserBooking['status'], string>> = {
-  waiting: '구장 확인 중',
   requested: '구장 확인 중',
   awaiting_payment: '대관 결제',
   confirmed: '예약 확정',

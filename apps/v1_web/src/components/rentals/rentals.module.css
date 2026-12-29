@@ -210,9 +210,10 @@
 /* ── 시안의 글자 ── 앱 공통 부품(날짜 줄·칩·파란 버튼)은 대관 화면 안에서만 바꾼다. */
 .page :global(.tm-date-strip-day), .find :global(.tm-date-strip-day) { font-size: var(--font-size-caption); font-weight: 600; }
 .page :global(.tm-date-strip-day) strong, .find :global(.tm-date-strip-day) strong { font-size: var(--font-size-body-lg); font-weight: 900; }
-.page :global(.tm-date-strip-day)[aria-pressed='true'], .find :global(.tm-date-strip-day)[aria-pressed='true'] { background: var(--blue700); }
+/* 다크에서는 --blue700 이 밝은 파랑이라 흰 글자가 안 읽힌다 — 진한 배경은 라이트에서만. */
+:global(:root:not(.dark)) .page :global(.tm-date-strip-day)[aria-pressed='true'], :global(:root:not(.dark)) .find :global(.tm-date-strip-day)[aria-pressed='true'] { background: var(--blue700); }
 .find :global(.tm-chip) { font-size: var(--font-size-body-sm); font-weight: 600; }
-.page :global(.tm-btn-primary:not(:disabled)) { background: var(--blue700); }
+:global(:root:not(.dark)) .page :global(.tm-btn-primary:not(:disabled)) { background: var(--blue700); }
 .erp { font-size: var(--font-size-label); }
 .erp .tabs a { font-size: var(--font-size-body); }
 /* 코트 고르기와 시간 줄은 시안처럼 크게. */
@@ -226,6 +227,8 @@
 @media (min-width: 1024px) {
   .band { margin: 0; padding: 20px 0 0; border-top: 1px solid var(--border); }
   .anchors { top: 64px; }
+  /* 머리줄 64 + 탭 49 아래로 제목이 오게 한다. */
+  .page section { scroll-margin-top: 120px; }
 }
 .erp .hourRow .cell { font-size: var(--font-size-label); }
 /* 결제 전 예약: PC 는 왼쪽에 상태·구장, 오른쪽에 금액과 버튼. */

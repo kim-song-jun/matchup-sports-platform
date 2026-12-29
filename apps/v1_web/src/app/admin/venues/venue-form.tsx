@@ -3,10 +3,13 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { AdminButton, AdminToasts, useAdminToast } from '@/components/admin';
+import { PlacePicker } from '@/components/v1-ui/place-picker';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useCreateVenue, useUpdateVenue } from '@/hooks/use-v1-rental';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
+import { placeFromView, type PlaceValue } from '@/lib/place';
 import { AMENITY_OPTIONS, type RentalCourtInput, type RentalVenue } from '@/types/rental';
+import { OwnerPicker } from './owner-picker';
 
 const INPUT = 'h-10 w-full rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] text-[var(--text-strong)]';
 const CARD = 'rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5';
@@ -35,6 +38,12 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
   const [name, setName] = useState(venue?.name ?? '');
   const [phone, setPhone] = useState(venue?.phone ?? '');
   const [address, setAddress] = useState(venue?.address ?? '');
+  // 지도 핀. 검색에서 고른 장소만 좌표가 있고, 그래야 이용자 「지도로 보기」에 나온다.
+  const [place, setPlace] = useState<PlaceValue | null>(() =>
+    venue && venue.latitude !== null && venue.longitude !== null
+      ? placeFromView({ name: venue.name, address: venue.address, latitude: venue.latitude, longitude: venue.longitude, provider: venue.placeProvider === 'kakao' ? 'kakao' : null, providerPlaceId: venue.placeProviderId })
+      : null,
+  );
   const [parkingSpaces, setParkingSpaces] = useState(venue?.parkingSpaces?.toString() ?? '');
   const [parkingFee, setParkingFee] = useState(venue?.parkingFee ?? '');
   const [amenities, setAmenities] = useState<string[]>(venue?.amenities ?? []);
@@ -54,6 +63,9 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
   async function save(publish: boolean) {
     const body = {
       name, phone: phone || null, address,
+      ...(place?.kind === 'picked'
+        ? { latitude: place.latitude, longitude: place.longitude, placeProvider: 'kakao' as const, placeProviderId: place.providerPlaceId }
+        : { latitude: null, longitude: null, placeProvider: null, placeProviderId: null }),
       parkingSpaces: parkingSpaces === '' ? null : Number(parkingSpaces), parkingFee: parkingFee || null,
       amenities, usageRules: rules.split('\n').map((r) => r.trim()).filter(Boolean),
       discount24hPercent: Number(d24) || 0, discount6hPercent: Number(d6) || 0,
@@ -90,6 +102,19 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
           <Field label="구장 이름"><input className={INPUT} value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label="전화번호"><input className={INPUT} value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
           <div className="md:col-span-2"><Field label="주소"><input className={INPUT} value={address} onChange={(e) => setAddress(e.target.value)} /></Field></div>
+          <div className="md:col-span-2">
+            <PlacePicker
+              label="지도 위치 (선택)"
+              fieldTone="outlined"
+              maxLength={80}
+              value={place}
+              onChange={(next) => {
+                setPlace(next);
+                if (next?.kind === 'picked' && next.address) setAddress(next.address);
+              }}
+              manualHint="검색에서 고른 장소만 「지도로 보기」에 표시돼요."
+            />
+          </div>
         </div>
       </section>
 
@@ -162,8 +187,7 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
 
       <section className={CARD}>
         <h2 className="mb-3 font-bold text-[var(--text-strong)]">구장주 계정</h2>
-        <Field label="구장주로 연결할 회원 ID"><input className={INPUT} value={ownerUserId} onChange={(e) => setOwnerUserId(e.target.value)} /></Field>
-        {venue?.owner && <p className="mt-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">지금 연결: {venue.owner.name ?? venue.owner.email ?? venue.owner.id}</p>}
+        <OwnerPicker value={ownerUserId} connectedName={venue?.owner ? (venue.owner.name ?? venue.owner.email ?? venue.owner.id) : null} connectedId={venue?.owner?.id ?? null} onChange={setOwnerUserId} />
       </section>
 
       <div className="flex flex-wrap items-center gap-2">

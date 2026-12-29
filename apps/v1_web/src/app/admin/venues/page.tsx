@@ -30,7 +30,12 @@ export default function VenuesPage() {
       <AdminPageHeader
         title="구장"
         description="대관할 구장과 코트를 등록해요. 공개한 구장만 대관을 받을 수 있어요."
-        action={canWrite ? <AdminLinkButton href="/admin/venues/new" variant="primary" icon={<Plus size={16} />}>구장 등록</AdminLinkButton> : undefined}
+        action={
+          <div className="flex gap-2">
+            <AdminLinkButton href="/admin/venues/bookings" variant="secondary">예약 관리</AdminLinkButton>
+            {canWrite ? <AdminLinkButton href="/admin/venues/new" variant="primary" icon={<Plus size={16} />}>구장 등록</AdminLinkButton> : null}
+          </div>
+        }
       />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {CHIPS.map((chip) => (

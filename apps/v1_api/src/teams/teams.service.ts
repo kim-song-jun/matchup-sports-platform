@@ -27,6 +27,7 @@ import { RevealedTeamTrust, computeRevealedTeamTrustBatch } from '../reviews/tea
 import { SPORT_LEVEL_CODES, formatLevelRange, parseLevelCodes, resolveSportLevelRange } from '../sports/level-range';
 import { enqueueRosterResync, teamMembersTargets } from '../games/roster/roster-resync-events';
 import { removeUserFromActiveRosters } from '../tournaments/roster-cleanup';
+import { releaseDepartedAttendance } from '../team-schedules/attendance-write';
 import {
   ChangeTeamMembershipJerseyDto,
   ChangeTeamMembershipRoleDto,
@@ -1149,6 +1150,7 @@ export class TeamsService {
         teamId: target.teamId,
         at: removedAt,
       });
+      await releaseDepartedAttendance(tx, target.userId, { teamIds: [target.teamId], at: removedAt });
       await enqueueRosterResync(tx, teamMembersTargets([target.teamId]));
 
       return { updated, team, removedRosterCount, leftChat };
@@ -1242,6 +1244,7 @@ export class TeamsService {
         teamId,
         at: leftAt,
       });
+      await releaseDepartedAttendance(tx, user.id, { teamIds: [teamId], at: leftAt });
       await enqueueRosterResync(tx, teamMembersTargets([teamId]));
 
       return { updated, team: updatedTeam, removedRosterCount, leftChat };
@@ -1463,7 +1466,6 @@ export class TeamsService {
     if (application.team.status !== 'active' || application.team.joinPolicy === 'closed') {
       throw stateConflict('지금은 가입 신청을 받지 않는 팀이에요.');
     }
-    this.assertTeamHasCapacity(application.team);
 
     const result = await this.prisma.$transaction(async (tx) => {
       const updatedApplication = await tx.v1TeamJoinApplication.update({
@@ -1484,6 +1486,7 @@ export class TeamsService {
         },
       });
       const wasActive = existingMembership?.status === 'active';
+      if (!wasActive) await this.assertSeatForNewMember(tx, application.teamId);
       const membership = await tx.v1TeamMembership.upsert({
         where: {
           teamId_userId: {
@@ -2047,6 +2050,7 @@ export class TeamsService {
         where: { teamId_userId: { teamId: invitation.teamId, userId: user.id } },
       });
       const wasActive = existingMembership?.status === 'active';
+      if (!wasActive) await this.assertSeatForNewMember(tx, invitation.teamId);
 
       const membership = await tx.v1TeamMembership.upsert({
         where: { teamId_userId: { teamId: invitation.teamId, userId: user.id } },
@@ -2410,6 +2414,16 @@ export class TeamsService {
     if (isTeamFull(team)) {
       throw stateConflict(TEAM_FULL_MESSAGE, 'TEAM_FULL');
     }
+  }
+
+  /** 팀원을 늘리기 직전, 팀 행을 잠그고 다시 센다 — 승인·초대 수락이 동시에 들어와도 정원을 넘지 않는다. */
+  private async assertSeatForNewMember(tx: Prisma.TransactionClient, teamId: string) {
+    await tx.$queryRaw`SELECT id FROM v1_teams WHERE id = ${teamId} FOR UPDATE`;
+    const team = await tx.v1Team.findUniqueOrThrow({
+      where: { id: teamId },
+      select: { memberCount: true, profile: { select: { memberGoalCount: true } } },
+    });
+    this.assertTeamHasCapacity(team);
   }
 
   private async validateMasterRefs(sportId: string, regionId: string | null) {

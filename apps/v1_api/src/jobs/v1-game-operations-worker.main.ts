@@ -88,6 +88,8 @@ import {
   MARKETING_CONSENT_RECONFIRM_TYPE,
   MarketingConsentReconfirmService,
 } from './marketing-consent/marketing-consent-reconfirm.service';
+import { RentalBookingService } from '../rental/rental-booking.service';
+import { RENTAL_EXPIRY_SCAN_TYPE, RentalExpiryScanService, scheduleNextRentalExpiryScan } from './rental-expiry/rental-expiry-scan.service';
 import { V1GameOperationsWorkerModule } from './v1-game-operations-worker.module';
 import { V1GameOperationsWorkerService } from './v1-game-operations-worker.service';
 
@@ -179,6 +181,11 @@ async function bootstrap(): Promise<void> {
   const noOpponentCancel = new TeamMatchNoOpponentCancelService(prisma, webPush);
   worker.registerHandler(TEAM_MATCH_NO_OPPONENT_SCAN_TYPE, noOpponentCancel.scanHandler);
   await prisma.$transaction((tx) => scheduleNextNoOpponentScan(tx, new Date()));
+
+  // 대관 신청의 답·결제 기한 만료(2026-12-29). 같은 자기 예약 스캔이다.
+  const rentalExpiry = new RentalExpiryScanService(prisma, new RentalBookingService(prisma, notifications));
+  worker.registerHandler(RENTAL_EXPIRY_SCAN_TYPE, rentalExpiry.scanHandler);
+  await prisma.$transaction((tx) => scheduleNextRentalExpiryScan(tx, new Date()));
 
   // 끝난 지 24시간이 지난 「예정」 훈련·모임을 알림 없이 「완료」로 바꾼다(2026-11-23). 같은 자기 예약 스캔이다.
   const scheduleAutoComplete = new TeamScheduleAutoCompleteService(prisma);

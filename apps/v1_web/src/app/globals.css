@@ -7400,6 +7400,13 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
   color: var(--red700);
 }
 
+/* 취소 사유는 길 수 있어(최대 500자) 한 줄에서 자르고, 전문은 일정 상세에서 본다. */
+.tm-team-cal-row-reason {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .tm-team-cal-row-place-tbd {
   color: var(--orange700);
   font-weight: 700;
@@ -7463,10 +7470,6 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
   border-left: 1px solid var(--border);
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
-}
-
-.tm-team-cal-strike {
-  text-decoration: line-through;
 }
 
 .tm-team-cal-answer-error {
@@ -15721,8 +15724,10 @@ a.tm-rank-sheet-name {
   .tm-home-notice-more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 .tm-browse-page .tm-match-row-cost { font-weight: 700; color: var(--text-strong); }
-.tm-home-feed-events { display: grid; gap: 8px; margin-bottom: 16px; }
-.tm-home-feed-events h3 { margin: 0; }
+.tm-home-feed-heading { margin: 4px 0 12px; font-size: var(--font-size-body); font-weight: 700; }
+.tm-home-feed-heading > span { margin-left: 4px; color: var(--blue700); font-variant-numeric: tabular-nums; }
+.tm-home-feed-list + .tm-home-feed-heading { margin-top: 32px; }
+.tm-home-feed-none { margin: 0; padding: 48px 0; text-align: center; }
 .tm-browse-result { min-width: 0; padding: 0 20px 24px; }
 .tm-home-feed-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .tm-home-feed-row { display: flex; gap: 12px; padding: 8px 0; min-height: 44px; }
@@ -15734,7 +15739,25 @@ a.tm-rank-sheet-name {
 .tm-home-feed-cost { font-weight: 700; color: var(--text-strong); }
 .tm-home-feed-skeleton { height: 96px; border-radius: var(--radius-field); }
 .tm-home-feed-expand { width: 100%; margin-top: 8px; min-height: 44px; }
-.tm-home-feed-more { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
+.tm-home-feed-more { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.tm-home-comps.is-empty { display: none; }
+/* 홈 월 달력 — 모바일은 점, PC 는 칸 안에 이름. */
+.tm-home-cal { padding: 4px 20px 20px; }
+.tm-home-cal-head { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+.tm-home-cal-head > strong { min-width: 120px; text-align: center; font-size: var(--font-size-body); }
+.tm-home-cal-close { margin-left: auto; }
+.tm-home-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.tm-home-cal-weekday { padding: 4px 0; text-align: center; font-size: var(--font-size-caption); color: var(--text-muted); }
+.tm-home-cal-day { min-width: 0; min-height: 48px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border-radius: var(--radius-field); }
+.tm-home-cal-day:disabled strong { font-weight: 500; color: var(--text-muted); }
+.tm-home-cal-day[aria-pressed='true'] { background: var(--blue50); color: var(--blue700); }
+.tm-home-cal-marks { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; max-width: 100%; }
+.tm-home-cal-mark { display: block; width: 8px; height: 8px; border-radius: var(--radius-circle); background: var(--blue500); font-style: normal; }
+.tm-home-cal-mark.is-league { background: var(--green500); }
+.tm-home-cal-mark.is-deadline { background: var(--orange500); }
+.tm-home-cal-mark > span { display: none; }
+.tm-home-cal-legend { display: flex; gap: 16px; margin: 12px 0 16px; font-size: var(--font-size-caption); color: var(--text-muted); }
+.tm-home-cal-legend > span { display: flex; align-items: center; gap: 8px; }
 .tm-browse-page .tm-match-list { padding: 0; }
 .tm-browse.tm-browse-page .tm-list-searchbar { border: 0; }
 .tm-browse-page .tm-match-type-segment + .tm-list-searchbar, .tm-browse-page .tm-list-searchbar { padding-inline: 20px; }
@@ -15780,6 +15803,17 @@ a.tm-rank-sheet-name {
   .tm-home-comps-list::-webkit-scrollbar-thumb { background: var(--grey300); border-radius: var(--radius-pill); }
   @supports not selector(::-webkit-scrollbar) { .tm-home-comps-list { scrollbar-width: thin; } }
   .tm-home-comp { border: 0; padding-inline: 0; }
+  .tm-home-comps.is-empty { display: flex; }
+  .tm-home-comps-none { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+  .tm-home-comps-none p { margin: 0; }
+  .tm-home-comps-skeleton { width: 100%; height: 48px; border-radius: var(--radius-field); }
+  .tm-home-cal { padding-inline: 0; }
+  .tm-home-cal-day { min-height: 72px; align-items: stretch; text-align: center; }
+  .tm-home-cal-marks { display: grid; }
+  .tm-home-cal-day .tm-home-cal-mark { width: auto; height: auto; min-width: 0; padding: 0 4px; border-radius: var(--radius-field); background: var(--blue50); color: var(--blue700); font-size: var(--font-size-micro); font-weight: 600; text-align: left; }
+  .tm-home-cal-day .tm-home-cal-mark.is-league { background: var(--green50); color: var(--green700); }
+  .tm-home-cal-day .tm-home-cal-mark.is-deadline { background: var(--orange50); color: var(--orange700); }
+  .tm-home-cal-day .tm-home-cal-mark > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* 내 카드가 없으면 그 줄의 간격(12px)까지 없애 대회 칸 윗선을 배너에 맞춘다. */
   .tm-home-hero:not(:has(.tm-home-hero-mine a, .tm-home-hero-mine button)) { grid-template-areas: 'banner comps' 'notice notice'; grid-template-rows: auto auto; }
   .tm-home-notice-line { grid-area: notice; margin: 0; }
@@ -15802,7 +15836,6 @@ a.tm-rank-sheet-name {
   .tm-solo-head > .tm-solo-topbar { grid-column: 1 / -1; padding: 16px 0 12px; }
   .tm-solo-head > .tm-solo-summary { grid-column: 1; grid-row: 2; margin-bottom: 16px; }
   .tm-match-detail:has(.tm-solo-head) .tm-match-detail-desktop-cta { grid-column: 2; grid-row: 2 / span 3; align-self: start; }
-  .tm-home-feed-events .tm-home-comp { border: 1px solid var(--border); padding: 8px 16px 8px 12px; }
   .tm-home-feed-list { grid-template-columns: 1fr 1fr; column-gap: 28px; }
   .tm-home-feed-row .tm-match-row-thumb { flex-basis: 104px; width: 104px; height: 104px; }
 }

@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { AdminContextService } from '../../src/common/admin-context.service';
 import type { V1AuthUser } from '../../src/auth/v1-auth-user';
+import { NotificationsService } from '../../src/notifications/notifications.service';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { RentalAdminService } from '../../src/rental/rental-admin.service';
+import { RentalBookingService } from '../../src/rental/rental-booking.service';
 
 // 시간은 2026-12-15(화) 12:00 KST 로 고정한다. 12-17(목) 저녁 예약은 24시간을 넘게 남아 정가다.
 const NOW = new Date('2026-12-15T03:00:00.000Z');
@@ -10,7 +12,9 @@ const kst = (iso: string) => `${iso}+09:00`;
 
 describe('구장 대관 (PostgreSQL)', () => {
   const prisma = new PrismaService();
-  const service = new RentalAdminService(prisma, new AdminContextService(prisma));
+  const logger = { warn: jest.fn(), info: jest.fn(), error: jest.fn() };
+  const notifications = new NotificationsService(prisma, { emitToUser: jest.fn() } as never, { sendToUser: jest.fn().mockResolvedValue(undefined) } as never, logger as never);
+  const service = new RentalAdminService(prisma, new AdminContextService(prisma), new RentalBookingService(prisma, notifications));
   const actor = (id: string): V1AuthUser => ({ id, email: null, accountStatus: 'active', onboardingStatus: 'completed' });
   const prefix = `rental-${randomUUID().slice(0, 8)}`;
   const userIds: string[] = [];

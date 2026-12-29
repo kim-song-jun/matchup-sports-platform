@@ -1,0 +1,46 @@
+import type { RentalSlotItem } from '@/types/rental';
+import { clock } from './rental-format';
+
+/** 구장에는 지역 코드가 없어 주소 앞머리로 거른다. 긴 이름으로 적힌 주소도 같은 지역이다. */
+const FULL_PROVINCE: Record<string, string> = { 충북: '충청북', 충남: '충청남', 전북: '전라북', 전남: '전라남', 경북: '경상북', 경남: '경상남' };
+
+export const inRegion = (address: string, region: string) => address.startsWith(region) || (FULL_PROVINCE[region] !== undefined && address.startsWith(FULL_PROVINCE[region]));
+
+export const EVENING_HOUR = 20;
+
+export interface RentalListFilter {
+  region: string | null;
+  fromHour: number | null;
+  discountOnly: boolean;
+  query: string;
+}
+
+export interface RentalVenueCard {
+  venue: RentalSlotItem['venue'];
+  formats: string[];
+  /** 시작 시각마다 가장 싼 코트 하나. 코트는 상세에서 바꾼다. */
+  slots: RentalSlotItem[];
+  minAmountWon: number;
+}
+
+export function venueCards(items: RentalSlotItem[], filter: RentalListFilter): RentalVenueCard[] {
+  const words = filter.query.toLowerCase().split(/\s+/).filter(Boolean);
+  const byVenue = new Map<string, RentalSlotItem[]>();
+  for (const item of items) {
+    const text = [item.venue.name, item.venue.address, ...item.venue.amenities, item.court.name, item.court.format, item.court.indoor ? '실내' : '실외'].join(' ').toLowerCase();
+    if (filter.region && !inRegion(item.venue.address, filter.region)) continue;
+    if (filter.fromHour !== null && Number(clock(item.startsAt).slice(0, 2)) < filter.fromHour) continue;
+    if (filter.discountOnly && !item.discountPercent) continue;
+    if (!words.every((word) => text.includes(word))) continue;
+    byVenue.set(item.venue.id, [...(byVenue.get(item.venue.id) ?? []), item]);
+  }
+  return [...byVenue.values()].map((list) => {
+    const byStart = new Map<string, RentalSlotItem>();
+    for (const item of list) {
+      const best = byStart.get(item.startsAt);
+      if (!best || item.amountWon < best.amountWon) byStart.set(item.startsAt, item);
+    }
+    const slots = [...byStart.values()].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+    return { venue: list[0].venue, formats: [...new Set(list.map((item) => item.court.format))].sort(), slots, minAmountWon: Math.min(...slots.map((slot) => slot.amountWon)) };
+  });
+}

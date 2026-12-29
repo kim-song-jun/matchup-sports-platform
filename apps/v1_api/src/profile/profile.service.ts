@@ -39,6 +39,7 @@ import { isReviewRevealed } from '../reviews/review-visibility';
 import { pickReviewHighlight, type ReviewHighlight } from '../reviews/review-highlight';
 import { enqueueRosterResync, teamMembersTargets } from '../games/roster/roster-resync-events';
 import { removeUserFromActiveRosters } from '../tournaments/roster-cleanup';
+import { releaseDepartedAttendance } from '../team-schedules/attendance-write';
 import { verifyPhoneProofToken } from '../verification/phone-proof-token';
 import { isPhoneVerificationEnforced } from '../verification/phone-verification-access';
 import { SIGNUP_AGE_RESTRICTED_RESPONSE, isSignupAgeEligible, isValidBirthDateDigits, normalizeSignupDisplayName } from '../auth/dto/required-signup-profile.dto';
@@ -1078,6 +1079,10 @@ export class ProfileService {
       // 남아 정원만 차지한다 — 2026-08-03 프로덕션에서 실제로 이렇게 됐다.
       // 완료된 대회는 기록 보존을 위해 건드리지 않는다(roster-cleanup.ts 주석 참조).
       const removedRosterCount = await removeUserFromActiveRosters(tx, user.id, { at: withdrawnAt });
+      await releaseDepartedAttendance(tx, user.id, {
+        teamIds: memberships.map((membership) => membership.teamId),
+        at: withdrawnAt,
+      });
       await enqueueRosterResync(
         tx,
         teamMembersTargets(memberships.map((membership) => membership.teamId)),

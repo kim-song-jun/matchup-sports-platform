@@ -15,4 +15,10 @@ export const HOME_ROUTES: RouteChromeEntry[] = [
     },
   },
   { pattern: '/rentals', chrome: { title: '대관', activeTab: 'home', topBar: false } },
+  { pattern: '/rentals/:venueId', chrome: { title: '구장 상세', activeTab: 'home', bottomNav: false, backHref: '/rentals', desktopHead: true, pageOwnsHeading: true } },
+  { pattern: '/rentals/bookings', chrome: { title: '내 예약', activeTab: 'home', bottomNav: false, backHref: '/rentals', desktopHead: true } },
+  { pattern: '/rentals/bookings/:id', chrome: { title: '예약', activeTab: 'home', bottomNav: false, backHref: '/rentals/bookings', desktopHead: true } },
+  { pattern: '/rentals/owner', chrome: { title: '구장 관리', activeTab: 'home', bottomNav: false, backHref: '/rentals', desktopHead: true } },
+  { pattern: '/rentals/owner/times', chrome: { title: '구장 관리', activeTab: 'home', bottomNav: false, backHref: '/rentals/owner', desktopHead: true } },
+  { pattern: '/rentals/owner/discount', chrome: { title: '구장 관리', activeTab: 'home', bottomNav: false, backHref: '/rentals/owner', desktopHead: true } },
 ];

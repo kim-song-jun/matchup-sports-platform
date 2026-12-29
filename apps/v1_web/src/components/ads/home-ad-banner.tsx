@@ -17,9 +17,10 @@ const AUTO_SLIDE_MS = 5_000;
 
 /**
  * Home banner ads. Renders nothing while loading, when no banner is live or when the request fails; a slide whose
- * link is not safe or whose image fails is dropped. Two or more slide sideways (swipe, arrows, auto).
+ * link is not safe or whose image fails is dropped. The controls show even with one slide; two or more slide
+ * sideways (swipe, arrows, auto).
  */
-export function HomeAdBanner({ leading = [], fallback = null }: { leading?: ReactElement[]; fallback?: ReactElement | null } = {}) {
+export function HomeAdBanner({ leading = [], fallback = null, loading = false }: { leading?: ReactElement[]; fallback?: ReactElement | null; loading?: boolean } = {}) {
   const { data, isPending } = useV1ActiveAds();
   const [failed, setFailed] = useState<string[]>([]);
   const ads = data?.banners ?? (data?.banner ? [data.banner] : []);
@@ -31,8 +32,9 @@ export function HomeAdBanner({ leading = [], fallback = null }: { leading?: Reac
     ...live.map((ad) => <HomeAdBannerCreative key={adKey(ad)} ad={ad} onFail={() => setFailed((prev) => [...prev, adKey(ad)])} />),
   ];
   // 불러오는 동안에는 안내 배너를 먼저 띄웠다 바꾸지 않는다.
-  if (slides.length === 0) return isPending && fallback ? <div className="tm-home-promo tm-skeleton" aria-hidden="true" /> : fallback;
-  return slides.length === 1 ? slides[0] : <HomeAdBannerCarousel slides={slides} />;
+  if (slides.length === 0 && fallback && (isPending || loading)) return <div className="tm-home-promo tm-skeleton" aria-hidden="true" />;
+  const shown = slides.length > 0 ? slides : fallback ? [fallback] : [];
+  return shown.length > 0 ? <HomeAdBannerCarousel slides={shown} /> : null;
 }
 
 const adKey = (ad: V1PublicAd) => `${ad.campaignId}:${ad.imageUrl}`;
@@ -54,7 +56,7 @@ function HomeAdBannerCarousel({ slides }: { slides: ReactElement[] }) {
   };
 
   useEffect(() => {
-    if (paused || held || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (count < 2 || paused || held || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     const timer = setTimeout(() => go(index + 1), AUTO_SLIDE_MS);
     return () => clearTimeout(timer);
   });

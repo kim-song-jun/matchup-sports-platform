@@ -139,6 +139,8 @@ describe('TeamsService', () => {
     v1TournamentPlayer: { findMany: jest.Mock; updateMany: jest.Mock };
     // 멤버십이 바뀌면 팀원 기준(폴백) 리그 명단 재계산 이벤트를 남긴다.
     $executeRaw: jest.Mock;
+    // 팀 이탈 시 앞으로의 일정 참석·대기를 비운다.
+    v1ScheduleAttendance: { findMany: jest.Mock };
     v1Sport: { findFirst: jest.Mock };
     v1Region: { findFirst: jest.Mock };
     v1ChatRoom: { findUnique: jest.Mock; update: jest.Mock; updateMany: jest.Mock; create: jest.Mock; upsert: jest.Mock };
@@ -198,6 +200,7 @@ describe('TeamsService', () => {
       v1StatusChangeLog: { create: jest.fn(), createMany: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
       v1TournamentPlayer: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       $executeRaw: jest.fn().mockResolvedValue(1),
+      v1ScheduleAttendance: { findMany: jest.fn().mockResolvedValue([]) },
       v1Sport: { findFirst: jest.fn() },
       v1Region: { findFirst: jest.fn() },
       v1ChatRoom: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 1 }), create: jest.fn(), upsert: jest.fn() },
@@ -214,6 +217,8 @@ describe('TeamsService', () => {
       (cb: (tx: typeof prisma) => Promise<unknown>) => cb(prisma),
     );
     prisma.$queryRaw.mockResolvedValue([]);
+    // 새 팀원을 넣기 직전의 정원 재확인 — 기본은 자리가 있는 팀.
+    prisma.v1Team.findUniqueOrThrow.mockResolvedValue(teamRow());
     prisma.v1ChatRoom.upsert.mockResolvedValue({ id: 'room-1' });
     prisma.v1ChatRoomParticipant.upsert.mockResolvedValue({ id: 'participant-1' });
     prisma.v1ChatRoomParticipant.updateMany.mockResolvedValue({ count: 1 });
@@ -2077,6 +2082,12 @@ describe('TeamsService', () => {
     expect(prisma.v1TeamMembership.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { teamId: 'team-1', status: 'active', role: { in: ['owner', 'manager'] } } }),
     );
+    // 앞으로의 일정에서 떠난 사람의 참석·대기를 비운다.
+    expect(prisma.v1ScheduleAttendance.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ userId: member.id, schedule: expect.objectContaining({ teamId: { in: ['team-1'] } }) }),
+      }),
+    );
 
     // owner-only 확인 경로(count/row lock)는 member에게는 호출되지 않는다
     expect(prisma.v1TeamMembership.count).not.toHaveBeenCalled();
@@ -2354,25 +2365,23 @@ describe('TeamsService', () => {
   });
 
   it('approveJoinApplication: full team cannot approve a requested application', async () => {
-    const fullTeamApplication = applicationRow({
+    const application = applicationRow({
       status: 'requested',
-      team: teamRow({
-        joinPolicy: 'approval_required',
-        status: 'active',
-        memberCount: 5,
-        profile: { memberGoalCount: 5 },
-      }),
+      team: teamRow({ joinPolicy: 'approval_required', status: 'active', memberCount: 5 }),
     });
 
-    prisma.v1TeamJoinApplication.findFirst.mockResolvedValueOnce(fullTeamApplication);
+    prisma.v1TeamJoinApplication.findFirst.mockResolvedValueOnce(application);
     prisma.v1TeamMembership.findFirst.mockResolvedValueOnce({ id: 'manager-mem', role: 'manager' });
+    prisma.v1Team.findUniqueOrThrow.mockResolvedValueOnce(teamRow({ memberCount: 5, profile: { memberGoalCount: 5 } }));
 
     await expect(
       service.approveJoinApplication(manager, 'app-1', {}),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'TEAM_FULL' }),
     });
-    expect(prisma.$transaction).not.toHaveBeenCalled();
+    // 트랜잭션 안에서 던지므로 승인 표시는 되돌려지고, 팀원은 늘지 않는다.
+    expect(prisma.v1TeamMembership.upsert).not.toHaveBeenCalled();
+    expect(prisma.v1Team.update).not.toHaveBeenCalled();
   });
 
   // ─── approveJoinApplication: 이미 처리된 신청 → 409 STATE_CONFLICT ───────────
@@ -2809,6 +2818,12 @@ describe('TeamsService', () => {
     expect(notifications.emitNotification).toHaveBeenCalledWith('target-user', 'team_membership_removed', 'team-1', undefined, {
       vars: { team: '테스트팀' },
     });
+    // 앞으로의 일정에서 떠난 사람의 참석·대기를 비운다.
+    expect(prisma.v1ScheduleAttendance.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ userId: 'target-user', schedule: expect.objectContaining({ teamId: { in: ['team-1'] } }) }),
+      }),
+    );
   });
 
   it('removeMembership: 팀 채팅에는 탈퇴와 같은 "나갔어요" 줄만 남는다 — 내보냈다는 사실을 드러내지 않는다', async () => {

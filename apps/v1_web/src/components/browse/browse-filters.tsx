@@ -6,7 +6,7 @@ import { MapPinIcon } from 'lucide-react';
 import { useV1MasterRegions } from '@/hooks/use-v1-api';
 
 export type BrowseFilterValue = { regionId: string; fromHour: number | null; fixedOnly: boolean; womenOnly: boolean };
-export type BrowseKind = 'all' | 'team' | 'personal';
+export type BrowseKind = 'all' | 'team' | 'personal' | 'rental';
 
 const HOURS = [18, 20, 22] as const;
 const KINDS = [
@@ -56,8 +56,9 @@ export function BrowseFilters({ kind, value, onChange, children, conditions }: {
       </div>
       <div className="tm-browse-filter-group">
         <h3>조건</h3>
-        {kind === 'personal' ? conditions : chip('구장 확정', value.fixedOnly, () => onChange({ fixedOnly: !value.fixedOnly }))}
-        {chip('여성 전용', value.womenOnly, () => onChange({ womenOnly: !value.womenOnly }))}
+        {/* 용병·대관은 조건 칩을 화면이 직접 준다. 대관에는 성별 조건이 없다. */}
+        {kind === 'personal' || kind === 'rental' ? conditions : chip('구장 확정', value.fixedOnly, () => onChange({ fixedOnly: !value.fixedOnly }))}
+        {kind === 'rental' ? null : chip('여성 전용', value.womenOnly, () => onChange({ womenOnly: !value.womenOnly }))}
       </div>
       {children}
     </aside>

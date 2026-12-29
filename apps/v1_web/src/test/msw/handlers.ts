@@ -679,6 +679,7 @@ function scheduleSummary() {
     matchConfirmed: v1ScheduleFixture.matchConfirmed,
     goingCount: v1ScheduleAttendanceCounts.going,
     waitlistedCount: v1ScheduleAttendanceCounts.waitlisted,
+    cancelReason: v1ScheduleFixture.cancelReason,
   };
 }
 
@@ -692,7 +693,6 @@ const v1ScheduleAttendeesFixture: V1TeamScheduleDetail['attendees'] = [
 function scheduleDetail(): V1TeamScheduleDetail {
   return {
     ...scheduleSummary(),
-    cancelReason: v1ScheduleFixture.cancelReason,
     cancelledAt: v1ScheduleFixture.cancelledAt,
     guestRecruitment: v1GuestRecruitmentFixture,
     myAttendance: v1MyAttendance.status
@@ -1694,6 +1694,7 @@ export const v1MswHandlers = [
       );
     }
     if (body.title !== undefined) v1ScheduleFixture.title = body.title;
+    if (body.type !== undefined) v1ScheduleFixture.type = body.type;
     if (startAt != null) v1ScheduleFixture.startAt = startDate.toISOString();
     if (endAt != null) v1ScheduleFixture.endAt = endDate.toISOString();
     if (body.capacity !== undefined) v1ScheduleFixture.capacity = body.capacity;

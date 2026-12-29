@@ -187,7 +187,17 @@ export type NotificationEventType =
   | 'team_match_identity_attest_approved'
   | 'tournament_identity_attest_approved'
   | 'team_match_identity_attest_rejected'
-  | 'tournament_identity_attest_rejected';
+  | 'tournament_identity_attest_rejected'
+  // 구장 대관(2026-12-29). targetId 는 예약 id 다.
+  | 'rental_request_received'
+  | 'rental_booking_confirmed'
+  | 'rental_booking_withdrawn'
+  | 'rental_approved'
+  | 'rental_rejected'
+  | 'rental_cancelled'
+  | 'rental_expired'
+  | 'rental_turn'
+  | 'rental_overlap';
 
 /** V1NotificationPreference 컬럼 중 이벤트 발송을 게이트하는 필드들. */
 type NotificationPrefField = keyof Pick<
@@ -283,6 +293,8 @@ function preferenceFieldForEvent(type: NotificationEventType): NotificationPrefF
   if (type === 'inquiry_answered') {
     return 'importantEnabled';
   }
+  // 대관은 승인·결제 기한이 10~15분이라 놓치면 예약이 사라진다.
+  if (type.startsWith('rental_')) return 'importantEnabled';
   if (type === 'team_dissolved') {
     return 'teamEnabled';
   }
@@ -378,6 +390,8 @@ function preferenceFieldForEvent(type: NotificationEventType): NotificationPrefF
 }
 
 function targetTypeForEvent(type: NotificationEventType, competitionKind?: V1CompetitionKind | null): V1NotificationTargetType {
+  // 대관은 전용 targetType 없이 'system' 으로 두고 목적지는 deepLinkForEvent 가 정한다.
+  if (type.startsWith('rental_')) return 'system';
   if (type === 'inquiry_answered') {
     return 'inquiry';
   }
@@ -535,6 +549,10 @@ function deepLinkForEvent(
   targetType: V1NotificationTargetType,
   targetId: string | null,
 ): string | null {
+  if (type.startsWith('rental_')) {
+    if (type === 'rental_request_received' || type === 'rental_booking_confirmed' || type === 'rental_booking_withdrawn') return '/rentals/owner';
+    return targetId ? `/rentals/bookings/${targetId}` : '/rentals/bookings';
+  }
   // 취소된 팀매치는 사용자 상세에서 사라지므로 알림도 존재하는 목록으로 보낸다.
   if (type === 'team_match_cancelled') return '/team-matches';
   if (type === 'admin_team_match_application_received' && targetId) {
@@ -762,6 +780,15 @@ const EVENT_TITLES: Record<NotificationEventType, string> = {
   tournament_identity_attest_approved: '기록 연결이 승인됐어요',
   team_match_identity_attest_rejected: '기록 연결이 거절됐어요',
   tournament_identity_attest_rejected: '기록 연결이 거절됐어요',
+  rental_request_received: '대관 요청이 도착했어요',
+  rental_booking_confirmed: '대관 예약이 확정됐어요',
+  rental_booking_withdrawn: '대관 예약이 취소됐어요',
+  rental_approved: '구장이 확인했어요',
+  rental_rejected: '대관 요청이 거절됐어요',
+  rental_cancelled: '대관 예약이 취소됐어요',
+  rental_expired: '대관 신청 시간이 지났어요',
+  rental_turn: '대관 차례가 왔어요',
+  rental_overlap: '예약한 시간이 겹쳤어요',
 };
 
 /** 제목에 '대회'가 들어가는 신청 알림의 정규 리그판. */
@@ -876,6 +903,15 @@ const EVENT_BODIES: Record<NotificationEventType, string> = {
   tournament_identity_attest_approved: '연결이 승인됐어요. 내 활동 기록에 이 경기가 표시돼요.',
   team_match_identity_attest_rejected: '연결 요청이 거절됐어요. 다시 신청할 수 있어요.',
   tournament_identity_attest_rejected: '연결 요청이 거절됐어요. 다시 신청할 수 있어요.',
+  rental_request_received: '시간 안에 승인하거나 거절해 주세요.',
+  rental_booking_confirmed: '예약 내용을 확인해 주세요.',
+  rental_booking_withdrawn: '비워진 시간을 확인해 주세요.',
+  rental_approved: '10분 안에 결제하기를 눌러 주세요.',
+  rental_rejected: '다른 시간을 골라 주세요.',
+  rental_cancelled: '운영자가 예약을 취소했어요.',
+  rental_expired: '필요하면 다시 신청해 주세요.',
+  rental_turn: '기다리던 시간이 비었어요. 확인해 주세요.',
+  rental_overlap: '구장이 알려 왔어요. 확인해 주세요.',
 };
 
 /**

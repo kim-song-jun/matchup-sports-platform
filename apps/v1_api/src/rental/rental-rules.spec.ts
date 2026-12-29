@@ -1,4 +1,4 @@
-import { bookingNo, canTransition, findOpenSlot, overlaps, quotePrice, slotsOn, weeklyStarts, type DiscountRule, type OpenTimeRule } from './rental-rules';
+import { bookingNo, canTransition, carve, deadlinesFor, findOpenSlot, overlaps, quotePrice, slotsOn, weeklyStarts, type DiscountRule, type OpenTimeRule } from './rental-rules';
 
 const kst = (iso: string) => new Date(`${iso}+09:00`);
 const rule: DiscountRule = { enabled: true, discount24hPercent: 10, discount6hPercent: 20, minPriceWon: 90_000, excludedHours: [20] };
@@ -74,5 +74,37 @@ describe('겹침과 상태', () => {
   });
   it('예약번호는 TM- 로 시작한다', () => {
     expect(bookingNo(208)).toBe('TM-1208');
+  });
+});
+
+describe('기한', () => {
+  const now = kst('2026-12-17T12:00:00');
+  it('답 기한은 15분, 결제 기한은 10분이고 시작 시각을 넘지 않는다', () => {
+    const later = kst('2026-12-18T12:00:00');
+    expect(deadlinesFor('requested', now, later).respondByAt).toEqual(kst('2026-12-17T12:15:00'));
+    expect(deadlinesFor('awaiting_payment', now, later).payByAt).toEqual(kst('2026-12-17T12:10:00'));
+    expect(deadlinesFor('awaiting_payment', now, kst('2026-12-17T12:04:00')).payByAt).toEqual(kst('2026-12-17T12:04:00'));
+  });
+  it('답이나 결제가 늦은 신청은 끝낼 수 있고, 확정 예약은 만료되지 않는다', () => {
+    expect(canTransition('requested', 'expired')).toBe(true);
+    expect(canTransition('waiting', 'expired')).toBe(true);
+    expect(canTransition('confirmed', 'expired')).toBe(false);
+  });
+});
+
+describe('여는 시간에서 칸 덜어내기', () => {
+  const evening = { startMinute: 1080, endMinute: 1440 }; // 18~24시, 2시간 칸
+  it('가운데 칸을 닫으면 앞뒤가 남는다', () => {
+    expect(carve(evening, 1200, 1320, 120)).toEqual([{ startMinute: 1080, endMinute: 1200 }, { startMinute: 1320, endMinute: 1440 }]);
+  });
+  it('첫 칸을 닫으면 뒤만 남는다', () => {
+    expect(carve(evening, 1080, 1200, 120)).toEqual([{ startMinute: 1200, endMinute: 1440 }]);
+  });
+  it('칸 중간에 걸친 구간은 걸린 칸을 통째로 덜어낸다', () => {
+    expect(carve(evening, 1140, 1380, 120)).toEqual([]);
+  });
+  it('겹치지 않으면 손대지 않는다', () => {
+    expect(carve(evening, 600, 720, 120)).toBeNull();
+    expect(carve(evening, 960, 1080, 120)).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import { V1AuthProvider, type Prisma } from '@prisma/client';
 import { toKakaoUnlinkTargets } from '../auth/kakao-unlink.service';
 import { enqueueRosterResync, teamMembersTargets } from '../games/roster/roster-resync-events';
 import { removeUserFromActiveRosters } from '../tournaments/roster-cleanup';
+import { releaseDepartedAttendance } from '../team-schedules/attendance-write';
 
 /**
  * Placeholder values a deleted account keeps in rows that stay behind. Each is derived from the user id, so it is
@@ -154,7 +155,9 @@ export async function detachUserFromActiveCommitments(
       },
     });
   }
-  await enqueueRosterResync(tx, teamMembersTargets(memberships.map((membership) => membership.teamId)));
+  const teamIds = memberships.map((membership) => membership.teamId);
+  await releaseDepartedAttendance(tx, userId, { teamIds, at });
+  await enqueueRosterResync(tx, teamMembersTargets(teamIds));
 
   if (removedRosterCount > 0 || memberships.length > 0) {
     options.logger?.info(

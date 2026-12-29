@@ -606,7 +606,6 @@ export class TeamSchedulesService {
 
     return {
       ...this.toSummary(schedule, matchProjectionByTeamMatchId, activeMemberUserIds),
-      cancelReason: schedule.cancelReason,
       cancelledAt: schedule.state === V1ScheduleState.CANCELLED ? schedule.updatedAt : null,
       guestRecruitment:
         recruitment && canSeeRecruitment
@@ -840,6 +839,10 @@ export class TeamSchedulesService {
       if (schedule.state !== V1ScheduleState.SCHEDULED) {
         throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: '이미 종료된 일정이에요. 새로고침한 뒤 확인해 주세요.' });
       }
+      // 팀매치가 만든 일정은 종류가 경기와 묶여 있어 바꿀 수 없다.
+      if (dto.type && schedule.type === V1ScheduleType.MATCH) {
+        throw new UnprocessableEntityException({ code: 'SCHEDULE_MATCH_TYPE_SYSTEM_ONLY', message: '경기 일정은 종류를 바꿀 수 없어요.' });
+      }
 
       const nextStartAt = dto.startAt ? new Date(dto.startAt) : schedule.startAt;
       const nextEndAt = dto.endAt ? new Date(dto.endAt) : schedule.endAt;
@@ -901,6 +904,7 @@ export class TeamSchedulesService {
             capacity = ${nextCapacity},
             rsvp_deadline_at = ${nextRsvpDeadlineAt},
             visibility = ${(dto.visibility ?? schedule.visibility)}::"V1ScheduleVisibility",
+            type = ${(dto.type ?? schedule.type)}::"V1ScheduleType",
             version = version + 1,
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ${scheduleId} AND version = ${dto.expectedVersion}
@@ -1235,6 +1239,8 @@ export class TeamSchedulesService {
           : null,
       goingCount: attendance.filter((a) => a.status === 'GOING').length,
       waitlistedCount: attendance.filter((a) => a.status === 'WAITLISTED').length,
+      // 목록 줄도 취소 사유를 보인다. 상세를 볼 수 있는 사람과 목록에 이 행이 보이는 사람은 같다.
+      cancelReason: row.cancelReason ?? null,
     };
   }
 

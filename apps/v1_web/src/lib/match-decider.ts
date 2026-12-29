@@ -12,6 +12,8 @@ export interface MatchDecider {
   shootoutKicks: number;
   decideDraws?: boolean;
   shootoutWinPoints?: 2 | 3;
+  /** 응답에만 있다 — 승부차기로 끝난 경기가 있는 리그는 승점을 못 바꾼다. */
+  shootoutPointsLocked?: boolean;
 }
 
 export interface MatchDeciderForm {

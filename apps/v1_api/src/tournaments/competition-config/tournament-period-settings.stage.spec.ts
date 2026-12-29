@@ -66,6 +66,30 @@ describe('TournamentPeriodSettingsService stage overrides', () => {
     await fixture.module.close();
   });
 
+  it('locks a league\'s shoot-out points once a match was decided by shoot-out', async () => {
+    const fixture = await teamMatchPeriodsFixture();
+    fixture.tournament.kind = V1CompetitionKind.regular_league;
+    Object.assign(fixture.prisma.v1TeamMatch, { count: jest.fn().mockResolvedValue(0) });
+    const shootout = { state: 'SUBMITTED', score: { home: 1, away: 1, penalties: { home: 3, away: 2 } } };
+    fixture.prisma.v1TeamMatch.findMany.mockResolvedValue([{ game: { currentOfficialRevision: null, resultRevisions: [shootout] } }]);
+    const save = (shootoutWinPoints: 2 | 3) => fixture.tournamentService.update(periodsActor, fixture.tournament.id, {
+      expectedVersion: fixture.tournament.updatedAt.toISOString(),
+      periods: [{ durationMinutes: 20 }, { durationMinutes: 20 }],
+      decider: { extraTimeMinutes: [], shootoutKicks: 3, decideDraws: true, shootoutWinPoints },
+    });
+
+    await expect(save(3)).rejects.toMatchObject({ response: { code: 'LEAGUE_SHOOTOUT_POINTS_LOCKED' } });
+    // 승점이 그대로면 다른 설정은 저장된다.
+    await expect(save(2)).resolves.toMatchObject({ changed: true });
+    await expect(fixture.tournamentService.get(periodsActor, fixture.tournament.id))
+      .resolves.toMatchObject({ decider: { shootoutPointsLocked: true } });
+
+    // 무효 처리한 결과는 순위에 없으니 잠그지 않는다.
+    fixture.prisma.v1TeamMatch.findMany.mockResolvedValue([{ game: { currentOfficialRevision: { ...shootout, state: 'VOID' }, resultRevisions: [shootout] } }]);
+    await expect(save(3)).resolves.toMatchObject({ decider: { shootoutWinPoints: 3 } });
+    await fixture.module.close();
+  });
+
   it('rejects stage overrides for a regular league', async () => {
     const fixture = await teamMatchPeriodsFixture();
     fixture.tournament.kind = V1CompetitionKind.regular_league;

@@ -779,3 +779,7 @@ see `tournaments.md`). A level match then goes to extra time (if configured) and
 without a shootout is rejected with `409 TOURNAMENT_PENALTY_REQUIRED`. In standings a shootout winner gets
 `decider.shootoutWinPoints` (2 by default) and the loser `3 - shootoutWinPoints`; the match counts as a win and a loss.
 Matches decided in regulation or extra time score 3 / 0.
+
+Standings are recomputed with the league's current `shootoutWinPoints`, so once any match that is not cancelled, deleted
+or voided has a shootout result (submitted or official), changing the value is rejected with
+`409 LEAGUE_SHOOTOUT_POINTS_LOCKED`. `GET …/periods` reports this as `decider.shootoutPointsLocked` (leagues only).

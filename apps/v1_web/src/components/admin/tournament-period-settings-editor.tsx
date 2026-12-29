@@ -463,6 +463,7 @@ export function PeriodSettingsFields({
           value={draft.decider}
           onChange={draft.setDecider}
           isLeague={settings.kind === 'regular_league'}
+          pointsLocked={settings.decider?.shootoutPointsLocked}
           disabled={disabled}
           invalidFieldId={invalidFieldId}
         />

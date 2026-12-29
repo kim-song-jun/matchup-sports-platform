@@ -3,6 +3,7 @@ import { Prisma, V1CompetitionKind, V1TournamentGroupPhase, type V1CompetitionCo
 import { V1AuthUser } from '../../auth/v1-auth-user';
 import { AdminContextService, type V1TournamentManager } from '../../common/admin-context.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { readStoredPenalties } from '../../games/core/knockout-penalties';
 import { competitionConfigContentHash, validateCompetitionConfig } from './competition-config';
 import { parseDrawDecider, parseResultPolicy } from './competition-config.parse';
 import { canonicalize } from './competition-config.validator';
@@ -67,7 +68,10 @@ export class TournamentPeriodSettingsService {
     const matchOverrideCount = await this.prisma.v1TeamMatch.count({
       where: { ...teamMatchOwnershipWhere(row.kind, row.id), deletedAt: null, periodOverride: true },
     });
-    return { ...this.serialize(row), matchOverrideCount };
+    const settings = this.serialize(row);
+    if (row.kind !== V1CompetitionKind.regular_league) return { ...settings, matchOverrideCount };
+    const shootoutPointsLocked = await this.hasShootoutResult(this.prisma, row);
+    return { ...settings, decider: { ...settings.decider, shootoutPointsLocked }, matchOverrideCount };
   }
 
   async update(user: V1AuthUser, tournamentId: string, dto: UpdateTournamentPeriodSettingsDto) {
@@ -128,6 +132,15 @@ export class TournamentPeriodSettingsService {
         ? withMatchDecider(row.competitionConfig.result, dto.decider)
         : row.competitionConfig.result;
       const resultChanged = dto.decider !== undefined && canonicalize(nextResult) !== canonicalize(row.competitionConfig.result);
+      if (
+        parseDrawDecider(nextResult).shootoutWinPoints !== parseDrawDecider(row.competitionConfig.result).shootoutWinPoints &&
+        await this.hasShootoutResult(tx, row)
+      ) {
+        throw new ConflictException({
+          code: 'LEAGUE_SHOOTOUT_POINTS_LOCKED',
+          message: '승부차기로 끝난 경기가 있어 승부차기 승점은 바꿀 수 없어요.',
+        });
+      }
       const extraChanged = !periodsEqual(
         currentPeriods.filter((period) => period.extraTime),
         nextPeriods.filter((period) => period.extraTime),
@@ -212,6 +225,27 @@ export class TournamentPeriodSettingsService {
       }
     }
     throw new ConflictException({ code: 'TOURNAMENT_PERIOD_SETTINGS_RETRYABLE', message: '대회 설정 저장을 다시 시도해 주세요.' });
+  }
+
+  /** 순위표는 리그의 지금 승점으로 지난 경기까지 다시 센다 — 승부차기 결과가 있으면 승점을 못 바꾼다. */
+  private async hasShootoutResult(
+    client: Pick<Prisma.TransactionClient, 'v1TeamMatch'>,
+    row: Pick<PeriodSettingsTournament, 'id' | 'kind'>,
+  ) {
+    const revision = { state: true, score: true } as const;
+    const matches = await client.v1TeamMatch.findMany({
+      where: { ...teamMatchOwnershipWhere(row.kind, row.id), deletedAt: null, status: { not: 'cancelled' } },
+      select: {
+        game: { select: {
+          currentOfficialRevision: { select: revision },
+          // 확정 전 결과(경기 종료 직후)도 확정되면 순위에 들어간다.
+          resultRevisions: { orderBy: { revision: 'desc' }, take: 1, select: revision },
+        } },
+      },
+    });
+    return matches.some(({ game }) =>
+      game !== null && game.currentOfficialRevision?.state !== 'VOID' &&
+      [game.currentOfficialRevision, game.resultRevisions[0]].some((found) => readStoredPenalties(found?.score) !== undefined));
   }
 
   private async rebaseOverrides(

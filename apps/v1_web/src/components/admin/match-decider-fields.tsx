@@ -32,6 +32,7 @@ export function MatchDeciderFields({
   isLeague,
   disabled,
   invalidFieldId,
+  pointsLocked = false,
 }: {
   value: MatchDeciderForm;
   onChange: (next: MatchDeciderForm) => void;
@@ -39,6 +40,8 @@ export function MatchDeciderFields({
   disabled: boolean;
   /** 저장을 막는 칸(`deciderFieldId`) — 그 칸에 빨간 테두리와 이유를 보인다. */
   invalidFieldId?: string;
+  /** 승부차기로 끝난 경기가 있는 리그 — 승점만 잠근다. */
+  pointsLocked?: boolean;
 }) {
   const id = useId();
   const set = (patch: Partial<MatchDeciderForm>) => onChange({ ...value, ...patch });
@@ -171,9 +174,11 @@ export function MatchDeciderFields({
                 value={value.shootoutWinPoints}
                 options={[{ value: 2, label: '승 2 · 패 1' }, { value: 3, label: '승 3 · 패 0' }]}
                 onChange={(shootoutWinPoints) => set({ shootoutWinPoints: shootoutWinPoints === 3 ? 3 : 2 })}
-                disabled={disabled}
+                disabled={disabled || pointsLocked}
               />
-              <p className={hintCls}>연장에서 끝난 경기는 승 3 · 패 0으로 계산해요.</p>
+              <p className={hintCls}>
+                {pointsLocked ? '승부차기로 끝난 경기가 있어 승점은 바꿀 수 없어요. ' : ''}연장에서 끝난 경기는 승 3 · 패 0으로 계산해요.
+              </p>
             </div>
           ) : null}
         </>

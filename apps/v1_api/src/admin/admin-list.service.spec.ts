@@ -1399,7 +1399,7 @@ describe('AdminService — list/detail endpoints', () => {
     it('returns empty domains for blank q without touching the DB', async () => {
       prisma.v1AdminUser.findUnique.mockResolvedValue(activeAdminRecord);
       const result = await service.globalSearch(adminAuthUser, { q: '   ' });
-      expect(result).toEqual({ users: [], teams: [], tournaments: [], matches: [] });
+      expect(result).toEqual({ users: [], teams: [], tournaments: [], leagues: [], matches: [] });
       expect(prisma.v1User.findMany).not.toHaveBeenCalled();
       expect(prisma.v1Team.findMany).not.toHaveBeenCalled();
       expect(prisma.v1Tournament.findMany).not.toHaveBeenCalled();
@@ -1435,6 +1435,36 @@ describe('AdminService — list/detail endpoints', () => {
           sublabel: 'KUFF 중앙 풋살 스타디움',
           status: 'in_progress',
         },
+      ]);
+    });
+
+    it('finds regular leagues by league or series title, separately from tournaments', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(activeAdminRecord);
+      prisma.v1User.findMany.mockResolvedValue([]);
+      prisma.v1Team.findMany.mockResolvedValue([]);
+      prisma.v1Match.findMany.mockResolvedValue([]);
+      prisma.v1Tournament.findMany.mockImplementation(async (args: { where: { kind?: string } }) =>
+        args.where.kind === 'regular_league'
+          ? [{ id: 'lg-1', title: 'KUFF 정규 리그', status: 'in_progress', series: { title: 'KUFF 체계' } }]
+          : [],
+      );
+
+      const result = await service.globalSearch(adminAuthUser, { q: 'kuff' });
+
+      const contains = { contains: 'kuff', mode: 'insensitive' };
+      expect(prisma.v1Tournament.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            kind: 'regular_league',
+            deletedAt: null,
+            OR: [{ title: contains }, { series: { title: contains } }],
+          }),
+          take: 5,
+        }),
+      );
+      expect(result.tournaments).toEqual([]);
+      expect(result.leagues).toEqual([
+        { leagueId: 'lg-1', label: 'KUFF 정규 리그', sublabel: 'KUFF 체계', status: 'in_progress' },
       ]);
     });
 

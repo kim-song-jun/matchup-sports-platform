@@ -3216,6 +3216,14 @@ export type V1AdminGlobalSearchTournamentHit = {
   status: V1TournamentStatus;
 };
 
+export type V1AdminGlobalSearchLeagueHit = {
+  leagueId: string;
+  label: string;
+  /** 소속 리그 체계 이름. 무소속이면 null */
+  sublabel: string | null;
+  status: string;
+};
+
 export type V1AdminGlobalSearchMatchHit = {
   matchId: string;
   label: string;
@@ -3227,6 +3235,7 @@ export type V1AdminGlobalSearchResult = {
   users: V1AdminGlobalSearchUserHit[];
   teams: V1AdminGlobalSearchTeamHit[];
   tournaments: V1AdminGlobalSearchTournamentHit[];
+  leagues: V1AdminGlobalSearchLeagueHit[];
   matches: V1AdminGlobalSearchMatchHit[];
 };
 

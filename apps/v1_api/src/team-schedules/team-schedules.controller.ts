@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   UnprocessableEntityException,
   UseGuards,
@@ -17,6 +18,7 @@ import { V1AuthGuard } from '../auth/v1-auth.guard';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { CancelScheduleDto } from './dto/cancel-schedule.dto';
 import { CompleteScheduleDto } from './dto/complete-schedule.dto';
+import { SetScheduleHiddenDto } from './dto/set-schedule-hidden.dto';
 import { CreateScheduleDto, ScheduleListQueryDto, UpdateScheduleDto } from './dto/team-schedule.dto';
 import { TeamSchedulesService } from './team-schedules.service';
 
@@ -105,6 +107,17 @@ export class TeamSchedulesController {
     @Body() dto: CompleteScheduleDto,
   ) {
     return this.schedules.complete(user, teamId, scheduleId, dto, this.requireIdempotencyKey(idempotencyKey));
+  }
+
+  @Put('teams/:teamId/schedules/:scheduleId/hidden')
+  @UseGuards(V1AuthGuard)
+  setHidden(
+    @CurrentUser() user: V1AuthUser,
+    @Param('teamId') teamId: string,
+    @Param('scheduleId') scheduleId: string,
+    @Body() dto: SetScheduleHiddenDto,
+  ) {
+    return this.schedules.setHidden(user, teamId, scheduleId, dto);
   }
 
   private requireIdempotencyKey(idempotencyKey: string | undefined): string {

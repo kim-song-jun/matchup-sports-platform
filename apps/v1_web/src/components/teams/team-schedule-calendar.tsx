@@ -129,10 +129,20 @@ export function TeamScheduleCalendar({
   const gamesQuery = useV1TeamUpcomingGames(teamId, { enabled: isMember });
   const internalQuery = useTeamInternalMatches(teamId, INTERNAL_MATCH_LIMIT, isMember);
 
+  const hiddenEntries = useMemo(
+    () =>
+      mergeTeamCalendarEntries({
+        schedules: schedulesQuery.data?.items.filter((schedule) => schedule.hidden) ?? [],
+        games: [],
+        internalMatches: [],
+        now,
+      }),
+    [schedulesQuery.data, now],
+  );
   const entries = useMemo(
     () =>
       mergeTeamCalendarEntries({
-        schedules: schedulesQuery.data?.items ?? [],
+        schedules: schedulesQuery.data?.items.filter((schedule) => !schedule.hidden) ?? [],
         // 경기·팀 내 경기 조회가 실패해도 팀 일정은 보인다(예전 섹션들도 실패를 조용히 넘겼다).
         games: gamesQuery.data?.items ?? [],
         internalMatches: internalQuery.data?.items ?? [],
@@ -159,6 +169,7 @@ export function TeamScheduleCalendar({
     .filter((day) => day > today && day !== selected)
     .flatMap((day) => byDate.get(day) ?? []);
   const monthKey = monthKeyOf(selected);
+  const monthHiddenEntries = hiddenEntries.filter((entry) => entry.dateKey !== null && monthKeyOf(entry.dateKey) === monthKey);
   const monthEntries = entries.filter((entry) => entry.dateKey !== null && monthKeyOf(entry.dateKey) === monthKey && countsOnCalendar(entry));
   const unansweredEntries = isMember ? monthEntries.filter((entry) => answerableSchedule(entry, now) !== null) : [];
   const unanswered = unansweredEntries.length;
@@ -263,6 +274,9 @@ export function TeamScheduleCalendar({
           ) : null}
           {!expanded && undatedGames.length > 0 ? (
             <UndatedGamesFold readOnly={!isMember} entries={undatedGames} teamId={teamId} canManageRosters={canManageRosters} now={now} />
+          ) : null}
+          {monthHiddenEntries.length > 0 ? (
+            <HiddenSchedulesFold readOnly={!isMember} entries={monthHiddenEntries} teamId={teamId} canManageRosters={canManageRosters} now={now} />
           ) : null}
           {hasGames && rosterPermissionHint(canManageRosters) ? (
             <p className="tm-text-caption" style={{ margin: 0 }}>{rosterPermissionHint(canManageRosters)}</p>
@@ -547,6 +561,30 @@ function UndatedGamesFold(props: Omit<EntryListProps, 'teamOf'>) {
             접기
             <ChevronUp size={16} aria-hidden="true" />
           </button>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** 목록에서 숨긴 취소 일정(보고 있는 달) — 버튼 하나로 접어 두고, 누구나 펴 볼 수 있다. */
+function HiddenSchedulesFold(props: Omit<EntryListProps, 'teamOf'>) {
+  const listId = useId();
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="tm-team-cal-day-block" aria-label="숨긴 취소 일정">
+      <button
+        type="button"
+        className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        onClick={() => setOpen((value) => !value)}
+      >
+        {open ? '숨긴 취소 일정 접기' : `숨긴 취소 일정 ${props.entries.length}개 보기`}
+      </button>
+      {open ? (
+        <div id={listId}>
+          <EntryList {...props} />
         </div>
       ) : null}
     </section>

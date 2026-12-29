@@ -59,6 +59,8 @@ export type ScheduleListViewModel = {
   onNextMonth: () => void;
   /** 목록은 다가오는·오늘·지난 묶음, 캘린더는 제목 없는 한 묶음. 비어 있으면 빈 상태를 그린다. */
   sections: ScheduleListSection[];
+  /** 목록에서 숨긴 취소 일정 — 접어 두고 「보기」로 편다. */
+  hiddenItems: ScheduleListItemModel[];
   /** 「지난 일정 더 보기」 — 목록 보기에서만 true 가 된다. */
   hasNextPage: boolean;
   loadMorePending: boolean;
@@ -193,12 +195,23 @@ export type ScheduleDetailViewModel = {
   attendance: ScheduleAttendanceModel;
   attendees: ScheduleAttendeeListModel;
   manage: ScheduleManageActionsModel;
+  /** 취소된 일정을 목록에서 숨기기 — 숨겼는지는 모두에게, 바꾸기는 팀장·매니저에게. */
+  hidden: {
+    value: boolean;
+    canChange: boolean;
+    pending: boolean;
+    error: string | null;
+    onToggle: () => void;
+  };
   cancelModal: {
     open: boolean;
     /** 누구에게 취소 알림이 가는지 — scheduleCancelNoticeLine. */
     noticeLine: string;
     reason: string;
     onReasonChange: (value: string) => void;
+    /** 「일정 목록에서도 숨기기」 */
+    hide: boolean;
+    onHideChange: (hide: boolean) => void;
     onConfirm: () => void;
     onDismiss: () => void;
     pending: boolean;

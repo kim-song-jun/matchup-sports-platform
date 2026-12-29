@@ -79,10 +79,13 @@ function buildModel(
       autoReminderNotice: [],
       ...overrides,
     },
+    hidden: { value: false, canChange: false, pending: false, error: null, onToggle: () => undefined },
     cancelModal: {
       open: false,
       noticeLine: '팀원에게 알림이 가요.',
       reason: '',
+      hide: false,
+      onHideChange: () => undefined,
       onReasonChange: () => undefined,
       onConfirm: () => undefined,
       onDismiss: () => undefined,
@@ -276,9 +279,49 @@ describe('일정 상세 — 취소 확인 창 (H9 A-3)', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent('되돌릴 수 없어요. 팀원에게 알림이 가요.');
   });
 
+  it('「일정 목록에서도 숨기기」는 꺼진 채로 열리고, 켜지 않아도 취소할 수 있다', () => {
+    const onHideChange = vi.fn();
+    renderPage(<ScheduleDetailPageView model={withCancel({ reason: '우천', onHideChange })} />);
+    const dialog = screen.getByRole('dialog');
+    const option = within(dialog).getByRole('checkbox', { name: '일정 목록에서도 숨기기' });
+
+    expect(option).not.toBeChecked();
+    expect(option).toHaveAccessibleDescription('숨겨도 언제든 목록에 다시 표시할 수 있어요.');
+    expect(within(dialog).getByRole('button', { name: '일정 취소' })).toBeEnabled();
+    fireEvent.click(option);
+    expect(onHideChange).toHaveBeenCalledWith(true);
+  });
+
   it('취소 요청이 실패하면 창을 연 채로 사유를 알린다', () => {
     renderPage(<ScheduleDetailPageView model={withCancel({ reason: '우천', error: '이미 다른 사람이 일정을 바꿨어요.' })} />);
     expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('이미 다른 사람이 일정을 바꿨어요.');
+  });
+});
+
+describe('일정 상세 — 취소 일정 숨기기', () => {
+  function cancelled(hidden: Partial<ScheduleDetailViewModel['hidden']>) {
+    const base = buildModel({ visible: false });
+    return { ...base, hidden: { ...base.hidden, ...hidden } };
+  }
+
+  it('팀장·매니저는 취소된 일정을 목록에서 숨긴다', () => {
+    const onToggle = vi.fn();
+    renderPage(<ScheduleDetailPageView model={cancelled({ canChange: true, onToggle })} />);
+    fireEvent.click(screen.getByRole('button', { name: '목록에서 숨기기' }));
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/목록에서 숨긴 일정이에요/)).not.toBeInTheDocument();
+  });
+
+  it('숨긴 일정은 그렇다고 알리고 「목록에 다시 표시」를 준다', () => {
+    renderPage(<ScheduleDetailPageView model={cancelled({ canChange: true, value: true })} />);
+    expect(screen.getByText('목록에서 숨긴 일정이에요. 링크로는 계속 볼 수 있어요.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '목록에 다시 표시' })).toBeInTheDocument();
+  });
+
+  it('팀원에게는 숨김 안내만 보이고 바꾸는 버튼이 없다', () => {
+    renderPage(<ScheduleDetailPageView model={cancelled({ value: true })} />);
+    expect(screen.getByText(/목록에서 숨긴 일정이에요/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /목록에/ })).not.toBeInTheDocument();
   });
 });
 

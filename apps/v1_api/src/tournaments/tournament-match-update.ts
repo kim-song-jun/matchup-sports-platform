@@ -384,5 +384,5 @@ export async function upsertSchedule(
     await createTeamMatchScheduleInTx(tx, teamId, teamMatchId, title, startAt, endAt);
     return;
   }
-  await tx.v1TeamSchedule.update({ where: { id: schedule.id }, data: { title, startAt, endAt: effectiveEndAt, state: 'SCHEDULED', cancelReason: null, version: { increment: 1 } } });
+  await tx.v1TeamSchedule.update({ where: { id: schedule.id }, data: { title, startAt, endAt: effectiveEndAt, state: 'SCHEDULED', cancelReason: null, hiddenAt: null, version: { increment: 1 } } });
 }

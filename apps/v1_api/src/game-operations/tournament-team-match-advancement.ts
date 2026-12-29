@@ -560,7 +560,7 @@ async function ensureTargetSchedule(tx: Tx, target: MatchRow, teamId: string): P
   else {
     const endAt = target.endAt ?? new Date(target.startAt.getTime() + MATCH_SCHEDULE_DEFAULT_DURATION_MS);
     if (existing.title !== target.title || existing.startAt.getTime() !== target.startAt.getTime() || existing.endAt.getTime() !== endAt.getTime() || existing.state !== 'SCHEDULED' || existing.cancelReason !== null) {
-      await tx.v1TeamSchedule.update({ where: { id: existing.id }, data: { title: target.title, startAt: target.startAt, endAt, state: 'SCHEDULED', cancelReason: null, version: { increment: 1 } } });
+      await tx.v1TeamSchedule.update({ where: { id: existing.id }, data: { title: target.title, startAt: target.startAt, endAt, state: 'SCHEDULED', cancelReason: null, hiddenAt: null, version: { increment: 1 } } });
     }
   }
 }

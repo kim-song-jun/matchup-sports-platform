@@ -672,6 +672,7 @@ function scheduleSummary() {
     rsvpDeadlineAt: v1ScheduleFixture.rsvpDeadlineAt,
     visibility: v1ScheduleFixture.visibility,
     state: v1ScheduleFixture.state,
+    hidden: false,
     version: v1ScheduleFixture.version,
     teamMatchId: v1ScheduleFixture.teamMatchId,
     linkedMatch: v1ScheduleFixture.linkedMatch,
@@ -1710,6 +1711,10 @@ export const v1MswHandlers = [
     v1ScheduleFixture.cancelledAt = cancelledAt;
     v1ScheduleFixture.version += 1;
     return ok({ state: 'cancelled' as const, version: v1ScheduleFixture.version, cancelledAt, replayed: false });
+  }),
+  http.put(`${api}/teams/:teamId/schedules/:scheduleId/hidden`, async ({ request }) => {
+    const { hidden } = (await request.json()) as { hidden: boolean };
+    return ok({ hidden });
   }),
   http.post(`${api}/teams/:teamId/schedules/:scheduleId/complete`, () => {
     const completedAt = new Date().toISOString();

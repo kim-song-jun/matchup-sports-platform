@@ -50,6 +50,7 @@ An external review (2026-08-03, two independent sources — GPT Pro W1-W10/T1-T3
 | `PATCH` | `/api/v1/teams/:teamId/schedules/:scheduleId` | `V1AuthGuard` | team owner/manager | `TeamSchedulesController.update` |
 | `POST` | `/api/v1/teams/:teamId/schedules/:scheduleId/cancel` | `V1AuthGuard` | team owner/manager | `TeamSchedulesController.cancel` |
 | `POST` | `/api/v1/teams/:teamId/schedules/:scheduleId/complete` | `V1AuthGuard` | team owner/manager | `TeamSchedulesController.complete` |
+| `PUT` | `/api/v1/teams/:teamId/schedules/:scheduleId/hidden` | `V1AuthGuard` | team owner/manager | `TeamSchedulesController.setHidden` |
 | `PUT` | `/api/v1/teams/:teamId/schedules/:scheduleId/attendance/me` | `V1AuthGuard` | any active member (self only) | `ScheduleAttendanceController.setMyAttendance` |
 | `PUT` | `/api/v1/teams/:teamId/schedules/:scheduleId/attendance/:userId` | `V1AuthGuard` | team owner/manager, only for a member who has not answered | `ScheduleAttendanceController.setAttendanceOnBehalf` |
 | `GET` | `/api/v1/teams/:teamId/schedules/:scheduleId/guest-recruitment` | `OptionalV1AuthGuard` | gated by parent schedule visibility AND `recruitment.visibility` (Deviation 4) | `GuestRecruitmentController.get` |
@@ -65,6 +66,12 @@ Reminders and escalation reuse the existing Task 5 DB-leased worker (`V1GameOper
 ## Internal-match schedules (「자체전」)
 
 A schedule created by an internal match is stored with `type: EVENT`. List, detail and `/me/schedules` items carry `internalMatchId` (otherwise `null`). `GET /teams/:teamId/schedules?type=INTERNAL` returns only those schedules; `type=EVENT` excludes them. Items and detail also carry `isInternalMatch`. Deleting an open internal match leaves its schedule `CANCELLED` with a fixed `cancelReason` (「팀 내 경기가 취소됐어요」) and `internalMatchId: null`; such a schedule still has `isInternalMatch: true` and follows the same type filters. It is recognised by that reason, so an event cancelled by hand with the identical text is treated the same way.
+
+## Hiding cancelled schedules (2026-12-29)
+
+A cancelled schedule cannot be restored, so the team's owner or manager can take it out of the team's lists. `POST .../cancel` accepts an optional `hide: true` to do it in the same step, and `PUT .../hidden` with `{ "hidden": true | false }` changes it later and returns `{ hidden }`. The request sets the state it names, so repeating it is harmless: it takes no `expectedVersion` or `Idempotency-Key`, does not bump `version`, and leaves `updatedAt` (the source of `cancelledAt`) alone. A schedule that is not `CANCELLED` answers `409 SCHEDULE_NOT_CANCELLED`; a non-manager gets `403 PERMISSION_DENIED`.
+
+Hiding is team-wide, not per viewer. `GET /teams/:teamId/schedules` still returns hidden rows with `hidden: true` — the web keeps them out of the list and shows them behind 「숨긴 취소 일정 N개 보기」 to everyone who could already see them. `GET /me/schedule` leaves them out. Detail stays readable by link and carries `hidden`. Internal-match and team-match cancellations are not hidden automatically.
 
 ## Schedule date range and errors
 

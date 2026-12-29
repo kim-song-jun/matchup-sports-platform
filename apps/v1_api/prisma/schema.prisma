@@ -4333,6 +4333,8 @@ model V1TeamSchedule {
   state            V1ScheduleState             @default(SCHEDULED)
   version          Int                         @default(0)
   cancelReason     String?                     @map("cancel_reason")
+  /// 취소된 일정을 팀 목록에서 숨긴 시각. 비어 있으면 보인다.
+  hiddenAt         DateTime?                   @map("hidden_at")
   /// 장소 스냅샷(src/places/place-snapshot.ts). 비우면 '장소 미정', 직접 입력은 이름만.
   placeName        String?                     @map("place_name")
   placeAddress     String?                     @map("place_address")

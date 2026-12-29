@@ -1686,6 +1686,19 @@ export function useV1CancelTeamSchedule(teamId: string, scheduleId: string) {
   });
 }
 
+/** 취소된 일정을 팀 목록에서 숨기거나 다시 표시한다. */
+export function useV1SetTeamScheduleHidden(teamId: string, scheduleId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (hidden: boolean) => v1Put<{ hidden: boolean }>(`/teams/${teamId}/schedules/${scheduleId}/hidden`, { hidden }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: v1Keys.teamSchedule(teamId, scheduleId) });
+      queryClient.invalidateQueries({ queryKey: [...v1Keys.team(teamId), 'schedules'] });
+      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'me', 'schedule'] });
+    },
+  });
+}
+
 export function useV1CompleteTeamSchedule(teamId: string, scheduleId: string) {
   const queryClient = useQueryClient();
   return useMutation({

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   useV1CancelTeamSchedule,
+  useV1SetTeamScheduleHidden,
   useV1CompleteTeamSchedule,
   useV1CreateTeamSchedule,
   useV1MyScheduleInfinite,
@@ -159,16 +160,19 @@ export function TeamScheduleListPageClient({ teamId }: { teamId: string }) {
   }, [view, monthDate, typeFilter, stateFilter]);
 
   const query = useV1TeamScheduleList(teamId, filters);
-  const items = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const loaded = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const items = loaded.filter((item) => !item.hidden);
   const canManage = isScheduleManagerRole(team.data?.viewer.role);
   const todayKey = dateKeyOf(new Date().toISOString());
   const calendar = buildScheduleCalendarMonth(items, monthDate, todayKey);
   const monthKey = `${monthDate.getFullYear()}-${String(monthDate.getMonth() + 1).padStart(2, '0')}`;
-  const calendarItems = items
-    .filter((item) => {
-      const dateKey = dateKeyOf(item.startAt);
-      return selectedDateKey ? dateKey === selectedDateKey : dateKey.startsWith(monthKey);
-    })
+  const inCalendarScope = (item: { startAt: string }) => {
+    const dateKey = dateKeyOf(item.startAt);
+    return selectedDateKey ? dateKey === selectedDateKey : dateKey.startsWith(monthKey);
+  };
+  const calendarItems = items.filter(inCalendarScope).map((item) => toScheduleListItemModel(item, teamId));
+  const hiddenItems = loaded
+    .filter((item) => item.hidden && (view === 'list' || inCalendarScope(item)))
     .map((item) => toScheduleListItemModel(item, teamId));
   const sections = view === 'list'
     ? buildScheduleSections(items, teamId)
@@ -196,6 +200,7 @@ export function TeamScheduleListPageClient({ teamId }: { teamId: string }) {
     onPrevMonth: monthStep(-1),
     onNextMonth: monthStep(1),
     sections,
+    hiddenItems,
     hasNextPage: view === 'list' && query.hasNextPage,
     loadMorePending: query.isFetchingNextPage,
     loadMoreError: query.isFetchNextPageError,
@@ -235,12 +240,15 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
   const setAttendance = useV1SetMyScheduleAttendance(teamId, scheduleId);
   const cancelSchedule = useV1CancelTeamSchedule(teamId, scheduleId);
   const completeSchedule = useV1CompleteTeamSchedule(teamId, scheduleId);
+  const setHidden = useV1SetTeamScheduleHidden(teamId, scheduleId);
+  const [hiddenError, setHiddenError] = useState<string | null>(null);
   const [conflictBanner, setConflictBanner] = useState<string | null>(null);
   const [attendanceError, setAttendanceError] = useState<string | null>(null);
 
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [cancelHide, setCancelHide] = useState(false);
 
   const schedule = detail.data;
   // 데스크톱 뒤로가기(AppBackLink)의 fallback — 들어온 화면이 없을 때만 쓴다.
@@ -283,11 +291,13 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
     if (!schedule) return;
     setCancelError(null);
     cancelSchedule.mutate(
-      { expectedVersion: schedule.version, cancelReason: cancelReason.trim() },
+      // 끈 채면 필드를 빼 둔다 — 배포 중간의 옛 서버는 모르는 필드를 400 으로 막는다.
+      { expectedVersion: schedule.version, cancelReason: cancelReason.trim(), ...(cancelHide ? { hide: true } : {}) },
       {
         onSuccess: () => {
           setCancelOpen(false);
           setCancelReason('');
+          setCancelHide(false);
         },
         onError: (err) => setCancelError(reportPossibleConflict(err, '일정을 취소하지 못했어요.')),
       },
@@ -454,11 +464,25 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
         rsvpDeadlineAt: schedule?.rsvpDeadlineAt ?? null,
       }),
     },
+    hidden: {
+      value: Boolean(schedule?.hidden),
+      canChange: canManage && schedule?.state === 'CANCELLED',
+      pending: setHidden.isPending,
+      error: hiddenError,
+      onToggle: () => {
+        setHiddenError(null);
+        setHidden.mutate(!schedule?.hidden, {
+          onError: (err) => setHiddenError(mapScheduleErrorMessageUnlessGated(err, '바꾸지 못했어요. 다시 시도해 주세요.')),
+        });
+      },
+    },
     cancelModal: {
       open: cancelOpen,
       noticeLine: schedule ? scheduleCancelNoticeLine(schedule.visibility) : '',
       reason: cancelReason,
       onReasonChange: setCancelReason,
+      hide: cancelHide,
+      onHideChange: setCancelHide,
       onConfirm: onCancelConfirm,
       onDismiss: () => {
         setCancelOpen(false);

@@ -15721,8 +15721,9 @@ a.tm-rank-sheet-name {
   .tm-home-notice-more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 .tm-browse-page .tm-match-row-cost { font-weight: 700; color: var(--text-strong); }
-.tm-home-feed-heading { margin: 4px 0 12px; padding-bottom: 8px; border-bottom: 2px solid var(--grey800); font-size: var(--font-size-body); font-weight: 700; }
-.tm-home-feed-list + .tm-home-feed-heading { margin-top: 20px; }
+.tm-home-feed-heading { margin: 4px 0 12px; font-size: var(--font-size-body); font-weight: 700; }
+.tm-home-feed-heading > span { margin-left: 4px; color: var(--blue700); font-variant-numeric: tabular-nums; }
+.tm-home-feed-list + .tm-home-feed-heading { margin-top: 32px; }
 .tm-home-feed-none { margin: 0; padding: 48px 0; text-align: center; }
 .tm-browse-result { min-width: 0; padding: 0 20px 24px; }
 .tm-home-feed-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

@@ -79,11 +79,11 @@ export function HomeMatchFeed() {
       <div className="tm-browse-result">
       {competitions.length > 0 ? (
         <>
-          <h3 className="tm-home-feed-heading">신청 받는 대회·리그</h3>
+          <h3 className="tm-home-feed-heading">신청 받는 대회·리그 <span>{competitions.length}</span></h3>
           <ul className="tm-home-feed-list">
             {competitions.map(({ item, kind }) => <CompetitionRow key={item.id} item={item} kind={kind} />)}
           </ul>
-          <h3 className="tm-home-feed-heading">매치</h3>
+          <h3 className="tm-home-feed-heading">매치{loading || failed ? null : <> <span>{rows.length}</span></>}</h3>
         </>
       ) : null}
       {failed ? (

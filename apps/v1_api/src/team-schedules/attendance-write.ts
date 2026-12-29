@@ -43,23 +43,7 @@ export async function writeAttendance(tx: Tx, write: AttendanceWrite): Promise<A
   let waitlistPosition: number | null = previousWaitlistPosition;
 
   if (write.status === 'GOING' && schedule.capacity !== null) {
-    // 정원 산정 일원화 (M-F-team-schedule-attendance-orphan-cleanup fix): 팀을 나가거나
-    // 추방된 멤버의 GOING 행은 v1_schedule_attendance에서 지워지지 않는다 — 이탈 경로가
-    // teams.service.ts(leaveTeam/removeMembership)·profile.service.ts(회원탈퇴)·
-    // admin.service.ts(관리자 비활성화) 4곳으로 흩어져 있어 매 경로마다 정리 훅을 심으면
-    // 새 경로가 생길 때마다 또 빠뜨리기 쉽다. 대신 "누가 정원을 차지하는가"를 active
-    // 멤버십으로 정의해 원시 행은 그대로 두고(백필 불필요) 판정 시점에만 걸러낸다 — 이
-    // 팀의 attendees 목록(team-schedules.service.ts detail())이 이미 쓰는 것과 동일한
-    // 조건이라, 화면에 뜨는 참석자 수와 정원 판정이 항상 같은 정의를 쓰게 된다.
-    const goingCountRows = await tx.$queryRaw<Array<{ count: bigint }>>`
-      SELECT COUNT(*)::bigint AS count
-      FROM v1_schedule_attendance a
-      INNER JOIN v1_team_memberships m ON m.team_id = ${teamId} AND m.user_id = a.user_id AND m.status = 'active'
-      INNER JOIN v1_users u ON u.id = a.user_id AND u.account_status = 'active'
-      WHERE a.schedule_id = ${scheduleId} AND a.status = 'GOING'::"V1AttendanceStatus" AND a.user_id != ${targetUserId}
-    `;
-    const goingCount = Number(goingCountRows[0]?.count ?? 0);
-    if (goingCount >= schedule.capacity) {
+    if ((await countSeated(tx, teamId, scheduleId, targetUserId)) >= schedule.capacity) {
       nextStatus = 'WAITLISTED';
     }
   }
@@ -164,8 +148,14 @@ export async function writeAttendance(tx: Tx, write: AttendanceWrite): Promise<A
   // a capacity-bounded schedule, promote the lowest-waitlistPosition WAITLISTED row to
   // GOING and compact the remaining WAITLISTED positions down by one, so a freed slot is
   // never permanently stranded behind a waitlisted user.
-  if (previousStatus === 'GOING' && nextStatus !== 'GOING' && schedule.capacity !== null) {
-    // 승격 대상도 정원 산정과 **같은 정의**를 써야 한다: 위 goingCount 는 active
+  if (
+    previousStatus === 'GOING' &&
+    nextStatus !== 'GOING' &&
+    schedule.capacity !== null &&
+    // 빠진 사람이 애초에 자리를 안 차지하던 경우(정지 계정 등)까지 승격하면 정원을 넘긴다.
+    (await countSeated(tx, teamId, scheduleId, targetUserId)) < schedule.capacity
+  ) {
+    // 승격 대상도 정원 산정과 **같은 정의**를 써야 한다: countSeated 는 active
     // 멤버십으로 자리를 세는데, 승격만 맨 findFirst 로 고르면 이미 팀을 나갔거나
     // 추방된 사람(대기 행은 남아 있다)이 GOING 으로 올라와 자리를 차지한다 —
     // 그 사람은 정원 계산에서는 안 세어지므로 정원이 조용히 한 자리 새는 셈이고,
@@ -202,4 +192,61 @@ export async function writeAttendance(tx: Tx, write: AttendanceWrite): Promise<A
   }
 
   return { status: nextStatus, version: newVersion, waitlistPosition };
+}
+
+/**
+ * 정원을 차지하는 참석자 수. "누가 자리를 차지하는가"는 active 멤버·active 계정이다 — 화면의 참석자 목록
+ * (team-schedules.service.ts detail())과 같은 정의라 숫자와 정원 판정이 엇갈리지 않는다. 지난 일정의
+ * 행처럼 팀을 떠난 사람의 응답이 남아 있어도 여기서 걸러진다.
+ */
+async function countSeated(tx: Tx, teamId: string, scheduleId: string, excludeUserId: string): Promise<number> {
+  const rows = await tx.$queryRaw<Array<{ count: bigint }>>`
+    SELECT COUNT(*)::bigint AS count
+    FROM v1_schedule_attendance a
+    INNER JOIN v1_team_memberships m ON m.team_id = ${teamId} AND m.user_id = a.user_id AND m.status = 'active'
+    INNER JOIN v1_users u ON u.id = a.user_id AND u.account_status = 'active'
+    WHERE a.schedule_id = ${scheduleId} AND a.status = 'GOING'::"V1AttendanceStatus" AND a.user_id != ${excludeUserId}
+  `;
+  return Number(rows[0]?.count ?? 0);
+}
+
+/**
+ * 팀을 떠난 사람의 앞으로의 참석·대기를 지운다 — 비운 자리는 대기 1번이 이어받는다. 행을 남기면 다시
+ * 가입할 때 되살아나 정원을 넘긴다. 아직 시작하지 않은 일정만 본다(지난 응답은 기록). 정원이 없는 일정도
+ * 지운다 — 나중에 정원을 정할 수 있다.
+ * 멤버십을 끈 **뒤에** 같은 트랜잭션에서 부른다 — 승격 대상을 active 멤버로 고르기 때문이다.
+ */
+export async function releaseDepartedAttendance(
+  tx: Tx,
+  userId: string,
+  { teamIds, at }: { readonly teamIds: readonly string[]; readonly at: Date },
+): Promise<void> {
+  if (teamIds.length === 0) return;
+  const rows = await tx.v1ScheduleAttendance.findMany({
+    where: {
+      userId,
+      status: { in: ['GOING', 'WAITLISTED'] },
+      schedule: { teamId: { in: [...teamIds] }, state: 'SCHEDULED', startAt: { gt: at } },
+    },
+    select: { scheduleId: true },
+    orderBy: { scheduleId: 'asc' }, // 일정 행은 늘 id 순으로 잠근다(absence-attendance 와 같은 순서).
+  });
+  for (const { scheduleId } of rows) {
+    await tx.$queryRaw`SELECT id FROM v1_team_schedules WHERE id = ${scheduleId} FOR UPDATE`;
+    const schedule = await tx.v1TeamSchedule.findUniqueOrThrow({
+      where: { id: scheduleId },
+      select: { id: true, teamId: true, capacity: true },
+    });
+    // 잠그기 전에 읽은 값은 낡았을 수 있어 다시 읽는다.
+    const existing = await tx.v1ScheduleAttendance.findUnique({ where: { scheduleId_userId: { scheduleId, userId } } });
+    if (existing === null) continue;
+    await writeAttendance(tx, {
+      teamId: schedule.teamId,
+      schedule,
+      userId,
+      existing,
+      status: 'NO_RESPONSE',
+      source: existing.source,
+    });
+  }
 }

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { HttpException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ScheduleAttendanceService } from '../../src/team-schedules/attendance.service';
+import { releaseDepartedAttendance } from '../../src/team-schedules/attendance-write';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { holdRowLock, isStillPending } from './helpers/lock-barrier';
 
@@ -669,8 +670,8 @@ describe('Task 12 attendance lane — ScheduleAttendanceService', () => {
       await service.setMyAttendance(authUser(ids.userA), ids.team, schedule.id, { status: 'GOING', expectedVersion: 0 }, 'orphan-a-key');
       await service.setMyAttendance(authUser(ids.userB), ids.team, schedule.id, { status: 'GOING', expectedVersion: 0 }, 'orphan-b-key');
 
-      // userB leaves the team. Their v1_schedule_attendance row is left untouched (no cleanup
-      // hook exists for it — that is exactly the defect), only the membership row changes.
+      // userB's membership flips without releasing the attendance row (started schedules, and rows
+      // left from before releaseDepartedAttendance, stay like this), so the read side must ignore it.
       await prisma.v1TeamMembership.updateMany({
         where: { teamId: ids.team, userId: ids.userB },
         data: { status: 'left', leftAt: new Date() },
@@ -705,4 +706,47 @@ describe('Task 12 attendance lane — ScheduleAttendanceService', () => {
       }
     },
   );
+
+  it('팀을 떠난 사람의 앞으로의 참석은 지워지고 대기 1번이 올라간다. 지난 일정은 그대로다', async () => {
+    const schedule = await createSchedule({ capacity: 2 });
+    for (const userId of [ids.userA, ids.userB, ids.userC]) {
+      await service.setMyAttendance(authUser(userId), ids.team, schedule.id, { status: 'GOING', expectedVersion: 0 }, randomUUID());
+    }
+    // 정원 없는 일정의 응답도 지운다 — 나중에 정원을 정하면 되살아나기 때문이다.
+    const uncapped = await createSchedule();
+    await service.setMyAttendance(authUser(ids.userB), ids.team, uncapped.id, { status: 'GOING', expectedVersion: 0 }, randomUUID());
+    const uncappedCount = () => prisma.v1ScheduleAttendance.count({ where: { scheduleId: uncapped.id } });
+    const rows = () =>
+      prisma.v1ScheduleAttendance.findMany({
+        where: { scheduleId: schedule.id },
+        orderBy: { userId: 'asc' },
+        select: { userId: true, status: true, waitlistPosition: true },
+      });
+    await prisma.v1TeamMembership.updateMany({
+      where: { teamId: ids.team, userId: ids.userB },
+      data: { status: 'left', leftAt: new Date() },
+    });
+
+    try {
+      const release = (at: string) =>
+        prisma.$transaction((tx) => releaseDepartedAttendance(tx, ids.userB, { teamIds: [ids.team], at: new Date(at) }));
+
+      // 일정(2026-09-10)이 이미 지난 시점이면 기록이라 건드리지 않는다.
+      await release('2026-09-11T00:00:00.000Z');
+      expect(await rows()).toHaveLength(3);
+      expect(await uncappedCount()).toBe(1);
+
+      await release('2026-09-01T00:00:00.000Z');
+      expect(await rows()).toEqual([
+        { userId: ids.userA, status: 'GOING', waitlistPosition: null },
+        { userId: ids.userC, status: 'GOING', waitlistPosition: null },
+      ]);
+      expect(await uncappedCount()).toBe(0);
+    } finally {
+      await prisma.v1TeamMembership.updateMany({
+        where: { teamId: ids.team, userId: ids.userB },
+        data: { status: 'active', leftAt: null },
+      });
+    }
+  });
 });

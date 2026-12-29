@@ -48,6 +48,7 @@ describe('AdminService.changeUserStatus — realtime disconnect side effect', ()
     // 계정 비활성화 시 팀 권한 검사·명단 정리가 이 모델들을 쓴다.
     v1TeamMembership: { findFirst: jest.Mock; findMany: jest.Mock; update: jest.Mock };
     v1TournamentPlayer: { findMany: jest.Mock; updateMany: jest.Mock };
+    v1ScheduleAttendance: { findMany: jest.Mock };
     v1Team: { update: jest.Mock };
     $transaction: jest.Mock;
     $queryRaw: jest.Mock;
@@ -75,6 +76,7 @@ describe('AdminService.changeUserStatus — realtime disconnect side effect', ()
         findMany: jest.fn().mockResolvedValue([]),
         update: jest.fn().mockResolvedValue({}),
       },
+      v1ScheduleAttendance: { findMany: jest.fn().mockResolvedValue([]) },
       v1TournamentPlayer: {
         findMany: jest.fn().mockResolvedValue([]),
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
@@ -90,7 +92,7 @@ describe('AdminService.changeUserStatus — realtime disconnect side effect', ()
         cb: (
           tx: Pick<
             typeof p,
-            'v1AdminUser' | 'v1User' | 'v1AdminActionLog' | 'v1StatusChangeLog' | 'v1AuthIdentity' | 'v1UserProfile' | 'v1TeamMembership' | 'v1Team' | 'v1TournamentPlayer' | '$queryRaw'
+            'v1AdminUser' | 'v1User' | 'v1AdminActionLog' | 'v1StatusChangeLog' | 'v1AuthIdentity' | 'v1UserProfile' | 'v1TeamMembership' | 'v1Team' | 'v1TournamentPlayer' | 'v1ScheduleAttendance' | '$queryRaw'
           >,
         ) => Promise<unknown>,
       ) =>
@@ -104,6 +106,7 @@ describe('AdminService.changeUserStatus — realtime disconnect side effect', ()
           v1TeamMembership: p.v1TeamMembership,
           v1Team: p.v1Team,
           v1TournamentPlayer: p.v1TournamentPlayer,
+          v1ScheduleAttendance: p.v1ScheduleAttendance,
           $queryRaw: p.$queryRaw,
         }),
     );
@@ -297,6 +300,7 @@ describe('AdminService.deleteUser — realtime disconnect side effect', () => {
     // 계정 비활성화 시 팀 권한 검사·명단 정리가 이 모델들을 쓴다.
     v1TeamMembership: { findFirst: jest.Mock; findMany: jest.Mock; update: jest.Mock };
     v1TournamentPlayer: { findMany: jest.Mock; updateMany: jest.Mock };
+    v1ScheduleAttendance: { findMany: jest.Mock };
     v1Team: { update: jest.Mock };
     $transaction: jest.Mock;
     $queryRaw: jest.Mock;
@@ -333,6 +337,7 @@ describe('AdminService.deleteUser — realtime disconnect side effect', () => {
         findMany: jest.fn().mockResolvedValue([]),
         update: jest.fn().mockResolvedValue({}),
       },
+      v1ScheduleAttendance: { findMany: jest.fn().mockResolvedValue([]) },
       v1TournamentPlayer: {
         findMany: jest.fn().mockResolvedValue([]),
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
@@ -349,7 +354,7 @@ describe('AdminService.deleteUser — realtime disconnect side effect', () => {
         cb: (
           tx: Pick<
             typeof p,
-            'v1AdminUser' | 'v1User' | 'v1AdminActionLog' | 'v1StatusChangeLog' | 'v1AuthIdentity' | 'v1UserProfile' | 'v1UserRecordConsent' | 'v1PushSubscription' | 'v1PushDevice' | 'v1ChatUserBlock' | 'v1UserRegion' | 'v1UserSportPreference' | 'v1SearchHistory' | 'v1VerificationToken' | 'v1AccessToken' | 'v1UserOnboardingProgress' | 'v1TeamMembership' | 'v1Team' | 'v1TournamentPlayer' | '$queryRaw' | '$executeRaw'
+            'v1AdminUser' | 'v1User' | 'v1AdminActionLog' | 'v1StatusChangeLog' | 'v1AuthIdentity' | 'v1UserProfile' | 'v1UserRecordConsent' | 'v1PushSubscription' | 'v1PushDevice' | 'v1ChatUserBlock' | 'v1UserRegion' | 'v1UserSportPreference' | 'v1SearchHistory' | 'v1VerificationToken' | 'v1AccessToken' | 'v1UserOnboardingProgress' | 'v1TeamMembership' | 'v1Team' | 'v1TournamentPlayer' | 'v1ScheduleAttendance' | '$queryRaw' | '$executeRaw'
           >,
         ) => Promise<unknown>,
       ) =>
@@ -373,6 +378,7 @@ describe('AdminService.deleteUser — realtime disconnect side effect', () => {
           v1TeamMembership: p.v1TeamMembership,
           v1Team: p.v1Team,
           v1TournamentPlayer: p.v1TournamentPlayer,
+          v1ScheduleAttendance: p.v1ScheduleAttendance,
           $queryRaw: p.$queryRaw,
           $executeRaw: p.$executeRaw,
         }),

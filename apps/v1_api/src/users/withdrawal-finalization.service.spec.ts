@@ -154,6 +154,7 @@ function createDatabase(initial: Partial<State> = {}) {
       }),
     },
     v1TournamentPlayer: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn() },
+    v1ScheduleAttendance: { findMany: jest.fn().mockResolvedValue([]) },
     v1AuthIdentity: {
       findMany: jest.fn(async ({ where }: { where: { userId: string } }) => {
         hooks.onIdentityLookup?.(where.userId);

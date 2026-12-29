@@ -311,6 +311,10 @@ function ownerVenueView(row: OwnedVenue) {
     discount6hPercent: row.discount6hPercent,
     minPriceWon: row.minPriceWon,
     discountExcludedHours: row.discountExcludedHours,
+    // 칸이 시작하는 시(時). 할인할 시간을 고를 때 여는 시간만 보여 준다.
+    openHours: [...new Set(row.courts.flatMap((c) => c.openTimes
+      .filter((t) => (t.kind === 'date' ? dateOnly(t.date)! >= today : !t.validUntil || dateOnly(t.validUntil)! >= today))
+      .flatMap((t) => Array.from({ length: Math.floor((t.endMinute - t.startMinute) / c.slotMinutes) }, (_, i) => Math.floor((t.startMinute + i * c.slotMinutes) / 60)))))].sort((a, b) => a - b),
     courts: row.courts.map((c) => ({
       id: c.id,
       name: c.name,

@@ -27,13 +27,13 @@ export function OwnerShell({ path, title, children }: { path: (typeof TABS)[numb
   const hrefFor = (href: string, venueId: string) => (venues.data.items.length > 1 ? `${href}?venue=${venueId}` : href);
 
   return (
-    <div className={styles.page}>
+    <div className={`${styles.page} ${styles.erp}`}>
       <nav className={styles.tabs} aria-label="구장 관리">
         {TABS.map((tab) => (
           <Link key={tab.href} href={hrefFor(tab.href, venue.id)} aria-current={tab.href === path ? 'page' : undefined}>{tab.label}</Link>
         ))}
       </nav>
-      <header className={styles.line}>
+      <header className={styles.ownerHead}>
         <h1 className={styles.title}>{title}</h1>
         <span className="tm-text-caption">{venue.name} · {dayLabel(toKstDateString(new Date()))} 기준</span>
       </header>

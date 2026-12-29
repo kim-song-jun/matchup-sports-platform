@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { DateStrip } from '@/components/browse/date-strip';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useToast } from '@/components/v1-ui/toast';
 import { useCopyPrices, useOpenRange, useOwnerBookings, useOwnerCourt, useOwnerWeek, useRulePrice, useToggleSlot } from '@/hooks/use-v1-rental';
@@ -38,9 +39,9 @@ export function OwnerTimes({ venue }: { venue: RentalOwnerVenue }) {
   if (!court) return <p className={styles.note}>등록된 코트가 없어요. 팀밋에 문의해 주세요.</p>;
   return (
     <>
-      <div className={styles.actions} role="group" aria-label="코트">
+      <div className={styles.tabs} role="group" aria-label="코트">
         {venue.courts.map((c) => (
-          <button key={c.id} type="button" className={`tm-chip${c.id === court.id ? ' tm-chip-active' : ''}`} aria-pressed={c.id === court.id} onClick={() => setCourtId(c.id)}>{c.name}</button>
+          <button key={c.id} type="button" aria-pressed={c.id === court.id} onClick={() => setCourtId(c.id)}>{c.name}</button>
         ))}
       </div>
       <CourtTimes key={court.id} venue={venue} court={court} />
@@ -66,6 +67,12 @@ function CourtTimes({ venue, court }: { venue: RentalOwnerVenue; court: RentalOw
     const next = shiftDate(from, days);
     setFrom(next < today ? today : next);
     setDay(next < today ? today : next);
+  };
+
+  // 폰 날짜 줄에서 보이는 주를 벗어난 날을 고르면 그날부터 다시 읽는다.
+  const pick = (next: string) => {
+    setDay(next);
+    if (next < from || next > shiftDate(from, 6)) setFrom(next);
   };
 
   const press = (date: string, weekday: number, cell: RentalWeekCell) => {
@@ -102,25 +109,28 @@ function CourtTimes({ venue, court }: { venue: RentalOwnerVenue; court: RentalOw
       <div className={styles.section}>
         <div className={styles.modes}>
           {MODES.map(([value, label]) => (
-            <button key={value} type="button" className={`tm-chip${mode === value ? ' tm-chip-active' : ''}`} aria-pressed={mode === value} onClick={() => { setMode(value); setForm(null); setDetailId(null); }}>{label}</button>
+            <button key={value} type="button" className={styles.slot} aria-pressed={mode === value} onClick={() => { setMode(value); setForm(null); setDetailId(null); }}>{label}</button>
           ))}
         </div>
         <p className={styles.note}>{MODES.find(([value]) => value === mode)![2]}</p>
-        <div className={styles.line}>
-          <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" disabled={from <= today} onClick={() => move(-7)}>이전 주</button>
-          <b className="tm-text-label">{dayLabel(from)} ~ {dayLabel(shiftDate(from, 6))}</b>
-          <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" onClick={() => move(7)}>다음 주</button>
+        <div className={styles.weekNarrow}>
+          <DateStrip value={day} onChange={(next) => pick(next ?? today)} />
         </div>
         {!data || !shown ? (
           week.isError ? <p className={styles.note}>시간표를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</p> : <div className="tm-skeleton" style={{ height: 320 }} aria-hidden="true" />
         ) : (
           <>
             <div className={styles.weekWide}>
+              <div className={styles.line}>
+                <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" disabled={from <= today} onClick={() => move(-7)}>이전 주</button>
+                <b className="tm-text-label">{dayLabel(from)} ~ {dayLabel(shiftDate(from, 6))}</b>
+                <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" onClick={() => move(7)}>다음 주</button>
+              </div>
               <table className={styles.week}>
                 <thead>
                   <tr>
                     <td style={{ width: 52 }} />
-                    {data.days.map((d) => <th key={d.date} scope="col">{WEEKDAYS[d.weekday]}<br />{Number(d.date.slice(8))}</th>)}
+                    {data.days.map((d) => <th key={d.date} scope="col" className={d.weekday === 6 ? styles.sat : d.weekday === 0 ? styles.sun : undefined}>{WEEKDAYS[d.weekday]}<br />{Number(d.date.slice(8))}</th>)}
                   </tr>
                 </thead>
                 <tbody>
@@ -134,14 +144,9 @@ function CourtTimes({ venue, court }: { venue: RentalOwnerVenue; court: RentalOw
               </table>
             </div>
             <div className={styles.weekNarrow}>
-              <div className={styles.dayPick} role="group" aria-label="날짜">
-                {data.days.map((d) => (
-                  <button key={d.date} type="button" className={`tm-chip${d.date === shown.date ? ' tm-chip-active' : ''}`} aria-pressed={d.date === shown.date} onClick={() => setDay(d.date)}>{WEEKDAYS[d.weekday]} {Number(d.date.slice(8))}</button>
-                ))}
-              </div>
               {shown.cells.map((cell) => (
                 <div key={cell.startMinute} className={styles.hourRow}>
-                  <b>{minuteLabel(cell.startMinute)}</b>
+                  <b>{minuteLabel(cell.startMinute)} ~ {minuteLabel(cell.startMinute + court.slotMinutes)}</b>
                   {cellButton(data, shown.date, shown.weekday, cell)}
                 </div>
               ))}

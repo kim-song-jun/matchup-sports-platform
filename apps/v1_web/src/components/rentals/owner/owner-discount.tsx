@@ -21,30 +21,42 @@ export function OwnerDiscount({ venue }: { venue: RentalOwnerVenue }) {
   const court = useOwnerCourt();
   const { showToast, toast } = useToast();
   const fail = (error: unknown) => showToast(extractErrorMessage(error, '저장하지 못했어요.'), 'info');
+  // 여는 시간이 아직 없으면 전체 시각을 보여 준다. 빼 둔 시각은 다시 켤 수 있게 남긴다.
+  const hours = venue.openHours.length ? [...new Set([...venue.openHours, ...excluded])].sort((a, b) => a - b) : HOURS;
 
   return (
     <>
       <section className={styles.panel}>
         <header>할인 설정<span>안 팔린 시간에만 적용</span></header>
+        <table className={`${styles.table} ${styles.form}`}>
+          <tbody>
+            <tr><th scope="row">24시간 전부터</th><td><Stepper value={d24} label="24시간 전 할인" format={(v) => `${v}%`} step={5} max={90} onChange={setD24} /></td></tr>
+            <tr><th scope="row">6시간 전부터</th><td><Stepper value={d6} label="6시간 전 할인" format={(v) => `${v}%`} step={5} max={90} onChange={setD6} /></td></tr>
+            <tr><th scope="row">가장 낮은 가격</th><td><Stepper value={min} label="가장 낮은 가격" format={(v) => (v ? won(v) : '없음')} step={5000} onChange={setMin} /></td></tr>
+            <tr>
+              <th scope="row">할인할 코트</th>
+              <td>
+                <div className={styles.actions}>
+                  {venue.courts.map((c) => (
+                    <button key={c.id} type="button" className={`tm-chip${c.discountEnabled ? ' tm-chip-active' : ''}`} aria-pressed={c.discountEnabled} disabled={court.isPending} onClick={() => court.mutate({ id: c.id, body: { discountEnabled: !c.discountEnabled } }, { onError: fail })}>{c.name}</button>
+                  ))}
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">할인할 시간</th>
+              <td>
+                <div className={styles.actions}>
+                  {hours.map((hour) => {
+                    const on = !excluded.includes(hour);
+                    return <button key={hour} type="button" className={`tm-chip${on ? ' tm-chip-active' : ''}`} aria-pressed={on} onClick={() => setExcluded((now) => (on ? [...now, hour] : now.filter((h) => h !== hour)))}>{hour}시</button>;
+                  })}
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
         <div className={styles.panelBody}>
-          <div className={styles.line}><b>24시간 전부터</b><Stepper value={d24} label="24시간 전 할인" format={(v) => `${v}%`} step={5} max={90} onChange={setD24} /></div>
-          <div className={styles.line}><b>6시간 전부터</b><Stepper value={d6} label="6시간 전 할인" format={(v) => `${v}%`} step={5} max={90} onChange={setD6} /></div>
-          <div className={styles.line}><b>가장 낮은 가격</b><Stepper value={min} label="가장 낮은 가격" format={(v) => (v ? won(v) : '없음')} step={5000} onChange={setMin} /></div>
-          <div className={styles.field}>할인할 코트
-            <div className={styles.actions}>
-              {venue.courts.map((c) => (
-                <button key={c.id} type="button" className={`tm-chip${c.discountEnabled ? ' tm-chip-active' : ''}`} aria-pressed={c.discountEnabled} disabled={court.isPending} onClick={() => court.mutate({ id: c.id, body: { discountEnabled: !c.discountEnabled } }, { onError: fail })}>{c.name}</button>
-              ))}
-            </div>
-          </div>
-          <div className={styles.field}>할인할 시간
-            <div className={styles.actions}>
-              {HOURS.map((hour) => {
-                const on = !excluded.includes(hour);
-                return <button key={hour} type="button" className={`tm-chip${on ? ' tm-chip-active' : ''}`} aria-pressed={on} onClick={() => setExcluded((now) => (on ? [...now, hour] : now.filter((h) => h !== hour)))}>{hour}시</button>;
-              })}
-            </div>
-          </div>
           <button
             type="button"
             className="tm-btn tm-btn-md tm-btn-primary tm-btn-block"

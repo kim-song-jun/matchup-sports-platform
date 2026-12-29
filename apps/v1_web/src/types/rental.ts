@@ -69,6 +69,7 @@ export interface RentalVenueInput {
   longitude?: number | null;
   placeProvider?: 'kakao' | null;
   placeProviderId?: string | null;
+  photoUrls?: string[];
   parkingSpaces?: number | null;
   parkingFee?: string | null;
   parkingNote?: string | null;
@@ -211,6 +212,7 @@ export interface RentalOwnerVenue {
   discount6hPercent: number;
   minPriceWon: number | null;
   discountExcludedHours: number[];
+  openHours: number[];
   courts: RentalOwnerCourt[];
 }
 

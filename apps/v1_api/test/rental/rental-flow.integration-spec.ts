@@ -199,6 +199,9 @@ describe('rental booking flows against PostgreSQL', () => {
       await new Promise((resolve) => setTimeout(resolve, 500));
     });
     await calls;
+    const [mine] = (await owner.venues(boss)).items.filter((v) => v.id === venueId);
+    expect(mine.openHours).toEqual(expect.arrayContaining([10, 18, 20, 22]));
+    expect(mine.openHours).not.toContain(11);
     for (const courtId of [instantCourt, approvalCourt]) {
       expect(await prisma.v1VenueOpenTime.count({ where: { courtId, kind: 'weekly', weekday: 2, startMinute: 600, deletedAt: null } })).toBe(1);
     }

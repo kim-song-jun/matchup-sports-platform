@@ -18,7 +18,7 @@ export const HOME_ROUTES: RouteChromeEntry[] = [
   { pattern: '/rentals/:venueId', chrome: { title: '구장', activeTab: 'home', bottomNav: false, backHref: '/rentals', desktopHead: true, pageOwnsHeading: true } },
   { pattern: '/rentals/bookings', chrome: { title: '내 예약', activeTab: 'home', bottomNav: false, backHref: '/rentals', desktopHead: true } },
   { pattern: '/rentals/bookings/:id', chrome: { title: '예약', activeTab: 'home', bottomNav: false, backHref: '/rentals/bookings', desktopHead: true } },
-  { pattern: '/rentals/owner', chrome: { title: '예약 현황', activeTab: 'home', bottomNav: false, backHref: '/rentals', desktopHead: true } },
-  { pattern: '/rentals/owner/times', chrome: { title: '시간표·가격', activeTab: 'home', bottomNav: false, backHref: '/rentals/owner', desktopHead: true } },
-  { pattern: '/rentals/owner/discount', chrome: { title: '빈 시간 할인', activeTab: 'home', bottomNav: false, backHref: '/rentals/owner', desktopHead: true } },
+  { pattern: '/rentals/owner', chrome: { title: '구장 관리', activeTab: 'home', bottomNav: false, backHref: '/rentals', desktopHead: true } },
+  { pattern: '/rentals/owner/times', chrome: { title: '구장 관리', activeTab: 'home', bottomNav: false, backHref: '/rentals/owner', desktopHead: true } },
+  { pattern: '/rentals/owner/discount', chrome: { title: '구장 관리', activeTab: 'home', bottomNav: false, backHref: '/rentals/owner', desktopHead: true } },
 ];

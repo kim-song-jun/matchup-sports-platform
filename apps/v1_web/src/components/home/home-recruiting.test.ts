@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { V1TournamentListItem } from '@/types/api';
-import { isRecruitingNow } from './home-recruiting';
+import { isRecruitingNow, competitionEvents, competitionsOn } from './home-recruiting';
 
 function promo(id: string, priority: number, enabled = true): V1TournamentListItem {
   return {
@@ -88,5 +88,25 @@ describe('isRecruitingNow — 홈 배너의 현재 신청 게이트', () => {
     const item = { ...promo('league', 0), kind: 'regular_league', registrationDeadlineAt } satisfies V1TournamentListItem;
     delete item.teamCount;
     expect(isRecruitingNow(item, now)).toBe(shown);
+  });
+});
+
+describe('competitionsOn — 날짜 아래에 보이는 대회', () => {
+  const item = (id: string, scheduledAt: string | null, registrationDeadlineAt: string | null) =>
+    ({ id, kind: 'regular_tournament', scheduledAt, registrationDeadlineAt }) as never;
+  const events = competitionEvents([
+    item('undated', null, null),
+    item('later', '2027-03-20T01:00:00.000Z', '2027-03-05T01:00:00.000Z'),
+    item('sameDay', '2027-01-02T01:00:00.000Z', '2027-01-02T00:00:00.000Z'),
+    item('deadline', '2027-01-20T01:00:00.000Z', '2027-01-02T01:00:00.000Z'),
+  ]);
+  const shownOn = (date: string) => competitionsOn(events, date).map((event) => [(event.item as { id: string }).id, event.kind]);
+
+  it('그 날에 걸린 대회만, 시작과 마감이 같은 날이면 한 번만 보인다', () => {
+    expect(shownOn('2027-01-02')).toEqual([['sameDay', 'cup'], ['deadline', 'deadline']]);
+  });
+
+  it('걸린 것이 없는 날은 다른 대회나 날짜 없는 대회로 채우지 않는다', () => {
+    expect(shownOn('2027-02-01')).toEqual([]);
   });
 });

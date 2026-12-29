@@ -53,7 +53,7 @@ export function HomeBanner({ starterSlide = false }: { starterSlide?: boolean })
   );
 }
 
-/** 진행 중인 대회·정규 리그. 없으면 칸째 그리지 않는다. */
+/** 진행 중인 대회·정규 리그. 없어도 PC 에서는 배너 옆이 뚫리지 않게 칸을 남긴다(모바일은 CSS 로 숨김). */
 export function HomeCompetitions() {
   const tournaments = useV1Tournaments({ status: 'in_progress', limit: 20 });
   const leagues = useV1LeagueMatches({ state: 'active', limit: 20 });
@@ -66,7 +66,21 @@ export function HomeCompetitions() {
     })),
     ...(leagues.data?.items ?? []).map((item) => ({ id: item.leagueId, title: item.title, href: `/tournaments/${item.leagueId}`, status: '정규 리그 진행 중' })),
   ];
-  if (items.length === 0) return null;
+  if (items.length === 0) {
+    // 「없어요」는 두 조회가 모두 성공했을 때만 말한다.
+    const pending = tournaments.isPending || leagues.isPending;
+    const failed = tournaments.isError || leagues.isError;
+    return (
+      <section className="tm-home-comps is-empty" aria-label="진행 중인 대회">
+        <h2>진행 중인 대회</h2>
+        <div className="tm-home-comps-none">
+          {pending ? <div className="tm-skeleton tm-home-comps-skeleton" aria-hidden="true" /> : null}
+          {!pending && !failed ? <p className="tm-text-caption">지금 진행 중인 대회가 없어요</p> : null}
+          <Link className="tm-btn tm-btn-sm tm-btn-neutral" href="/tournaments">대회 둘러보기</Link>
+        </div>
+      </section>
+    );
+  }
   return (
     <section className="tm-home-comps" aria-label="진행 중인 대회">
       <h2>진행 중인 대회</h2>

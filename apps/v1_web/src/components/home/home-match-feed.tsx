@@ -2,16 +2,15 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
+import { ErrorState } from '@/components/v1-ui/primitives';
 import { BrowseFilters, type BrowseFilterValue } from '@/components/browse/browse-filters';
 import { DateStrip } from '@/components/browse/date-strip';
 import { useMyRegion } from '@/components/browse/use-my-region';
-import { TrophyIcon } from '@/components/v1-ui/icons';
-import { competitionDetailHref } from '@/lib/fixture-detail-route';
 import { useV1AllTournaments, useV1Matches, useV1TeamMatches } from '@/hooks/use-v1-api';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { formatCardTime } from '@/lib/date-utils';
-import { isRecruitingNow } from './home-recruiting';
+import { CompetitionRow, HomeMonthCalendar } from './home-competition-calendar';
+import { competitionEvents, competitionsOn, isRecruitingNow } from './home-recruiting';
 import { buildHomeFeed } from './home-match-feed-model';
 import { optimizedCssUrl, responsiveBackgroundImageVars } from '@/lib/assets';
 import { SportIllustration } from '@/components/v1-ui/sport-illustration';
@@ -33,6 +32,7 @@ export function HomeMatchFeed() {
   const myRegion = useMyRegion();
   const regionId = chosenRegion ?? myRegion.regionId ?? '';
   const [shown, setShown] = useState(SHOWN_STEP);
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
   const params = {
     date,
@@ -47,15 +47,13 @@ export function HomeMatchFeed() {
   const ready = chosenRegion !== null || !myRegion.pending;
   const matches = useV1Matches(params, { enabled: ready });
   const teamMatches = useV1TeamMatches({ ...params, kind: 'friendly' }, { enabled: ready });
-  // 날짜 줄의 점과 목록 위 카드: 신청 받는 대회·리그의 경기 날짜와 신청 마감일.
+  // 날짜 줄의 점, 달력, 목록 위 대회 칸이 같이 쓰는 「신청 받는 대회·리그」.
   const tournaments = useV1AllTournaments({ status: 'open' }).data ?? [];
-  const events = tournaments.filter((item) => isRecruitingNow(item, Date.now())).flatMap((item) => [
-    ...(item.scheduledAt ? [{ day: toKstDateString(new Date(item.scheduledAt)), label: item.kind === 'regular_league' ? '리그 시작' : '대회 날', item }] : []),
-    ...(item.registrationDeadlineAt ? [{ day: toKstDateString(new Date(item.registrationDeadlineAt)), label: '신청 마감', item }] : []),
-  ]);
+  const recruiting = tournaments.filter((item) => isRecruitingNow(item, Date.now()));
+  const events = competitionEvents(recruiting);
   const marked = new Set(events.map((event) => event.day));
-  // 시안: 경기 조건(구장 확정·여성 전용)을 켜면 대회 칸은 숨긴다.
-  const dayEvents = filter.fixedOnly || filter.womenOnly ? [] : events.filter((event) => event.day === date);
+  // 시안: 달력이 열려 있거나 경기 조건(구장 확정·여성 전용)을 켜면 대회 칸은 숨긴다.
+  const competitions = calendarOpen || filter.fixedOnly || filter.womenOnly ? [] : competitionsOn(events, date);
 
   // 날짜를 바꾸는 동안 이전 날짜의 목록이 새 날짜 아래에 남지 않게 한다.
   const loading = matches.isPending || teamMatches.isPending || matches.isPlaceholderData || teamMatches.isPlaceholderData;
@@ -64,7 +62,11 @@ export function HomeMatchFeed() {
 
   return (
     <section className="tm-home-feed" aria-label="날짜별 모집">
-      <DateStrip value={date} onChange={(next) => setDate(next ?? today)} marked={marked} />
+      {calendarOpen ? (
+        <HomeMonthCalendar today={today} value={date} events={events} onSelect={setDate} onClose={() => setCalendarOpen(false)} />
+      ) : (
+        <DateStrip value={date} onChange={(next) => setDate(next ?? today)} marked={marked} onOpenCalendar={() => setCalendarOpen(true)} />
+      )}
       <div className="tm-browse-layout">
       <BrowseFilters
         kind="all"
@@ -75,16 +77,14 @@ export function HomeMatchFeed() {
         }}
       />
       <div className="tm-browse-result">
-      {dayEvents.length > 0 ? (
-        <div className="tm-home-feed-events">
-          <h3 className="tm-text-body-lg">신청 받는 대회·리그</h3>
-          {dayEvents.map(({ item, label }) => (
-            <Link key={`${item.id}-${label}`} className="tm-home-comp tm-pressable" href={competitionDetailHref({ isRegularLeague: item.kind === 'regular_league', competitionId: item.id })}>
-              <span className="tm-home-comp-icon"><TrophyIcon size={18} strokeWidth={2} aria-hidden="true" /></span>
-              <span><strong>{item.title}</strong><small>{[label, item.venue].filter(Boolean).join(' · ')}</small></span>
-            </Link>
-          ))}
-        </div>
+      {competitions.length > 0 ? (
+        <>
+          <h3 className="tm-home-feed-heading">신청 받는 대회·리그</h3>
+          <ul className="tm-home-feed-list">
+            {competitions.map(({ item, kind }) => <CompetitionRow key={item.id} item={item} kind={kind} />)}
+          </ul>
+          <h3 className="tm-home-feed-heading">매치</h3>
+        </>
       ) : null}
       {failed ? (
         <ErrorState
@@ -98,7 +98,7 @@ export function HomeMatchFeed() {
           {[0, 1, 2, 3, 4].map((index) => <div key={index} className="tm-skeleton tm-home-feed-skeleton" aria-hidden="true" />)}
         </div>
       ) : rows.length === 0 ? (
-        <EmptyState title="조건에 맞는 모집이 없어요" sub="날짜나 조건을 바꿔 보세요." />
+        <p className="tm-text-caption tm-home-feed-none">조건에 맞는 모집이 없어요. 날짜나 조건을 바꿔 보세요.</p>
       ) : (
         <ul className="tm-home-feed-list">
           {rows.slice(0, shown).map((row) => (
@@ -132,6 +132,7 @@ export function HomeMatchFeed() {
       <div className="tm-home-feed-more">
         <Link className="tm-btn tm-btn-sm tm-btn-ghost" href="/team-matches?date=all">팀매치 전체 보기</Link>
         <Link className="tm-btn tm-btn-sm tm-btn-ghost" href="/matches?date=all">용병 전체 보기</Link>
+        <Link className="tm-btn tm-btn-sm tm-btn-ghost" href="/tournaments">대회 전체 보기</Link>
       </div>
       </div>
       </div>

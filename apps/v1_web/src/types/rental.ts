@@ -39,6 +39,10 @@ export interface RentalVenue {
   name: string;
   phone: string | null;
   address: string;
+  latitude: number | null;
+  longitude: number | null;
+  placeProvider: string | null;
+  placeProviderId: string | null;
   photoUrls: string[];
   parkingSpaces: number | null;
   parkingFee: string | null;
@@ -61,6 +65,10 @@ export interface RentalVenueInput {
   name?: string;
   phone?: string | null;
   address?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  placeProvider?: 'kakao' | null;
+  placeProviderId?: string | null;
   parkingSpaces?: number | null;
   parkingFee?: string | null;
   parkingNote?: string | null;
@@ -130,3 +138,113 @@ export const BOOKING_NEXT: Record<RentalBookingStatus, RentalBookingStatus[]> = 
   expired: [],
   cancelled: [],
 };
+
+// ── 이용자·구장주 ─────────────────────────────────────────────────────────
+
+export interface RentalSlotItem extends RentalSlot {
+  venue: { id: string; name: string; address: string; latitude: number | null; longitude: number | null; photoUrl: string | null; amenities: string[] };
+  court: { id: string; name: string; format: RentalCourtInput['format']; slotMinutes: number; indoor: boolean };
+}
+
+export type RentalPublicCourt = Omit<RentalCourtInput, 'discountEnabled'> & { id: string };
+
+export interface RentalPublicVenue {
+  id: string;
+  name: string;
+  phone: string | null;
+  address: string;
+  latitude: number | null;
+  longitude: number | null;
+  photoUrls: string[];
+  parkingSpaces: number | null;
+  parkingFee: string | null;
+  parkingNote: string | null;
+  amenities: string[];
+  usageRules: string[];
+  infoCheckedOn: string | null;
+  courts: RentalPublicCourt[];
+}
+
+export interface RentalUserBooking {
+  id: string;
+  bookingNo: string;
+  status: RentalBookingStatus;
+  venue: { id: string; name: string; address: string; phone: string | null; latitude: number | null; longitude: number | null; photoUrl: string | null };
+  court: { id: string; name: string; bookingMode: RentalBookingMode };
+  team: { id: string; name: string } | null;
+  startsAt: string;
+  endsAt: string;
+  baseAmountWon: number;
+  discountPercent: number;
+  amountWon: number;
+  respondByAt: string | null;
+  payByAt: string | null;
+  overlapNotifiedAt: string | null;
+  /** 기다리는 예약 앞에 있는 신청 수. 상세에서만 온다. */
+  waitingAhead: number | null;
+}
+
+export interface RentalPriceRule {
+  id: string;
+  weekday: number;
+  startMinute: number;
+  endMinute: number;
+  priceWon: number;
+}
+
+export interface RentalOwnerCourt {
+  id: string;
+  name: string;
+  slotMinutes: number;
+  priceWon: number;
+  bookingMode: RentalBookingMode;
+  discountEnabled: boolean;
+  priceRules: RentalPriceRule[];
+}
+
+export interface RentalOwnerVenue {
+  id: string;
+  name: string;
+  address: string;
+  status: RentalVenueStatus;
+  discount24hPercent: number;
+  discount6hPercent: number;
+  minPriceWon: number | null;
+  discountExcludedHours: number[];
+  courts: RentalOwnerCourt[];
+}
+
+export interface RentalOwnerBooking {
+  id: string;
+  bookingNo: string;
+  status: RentalBookingStatus;
+  source: 'app' | 'phone';
+  court: { id: string; name: string };
+  bookerName: string | null;
+  teamName: string | null;
+  guest: { name: string | null; phone: string | null; memo: string | null } | null;
+  seriesId: string | null;
+  startsAt: string;
+  endsAt: string;
+  amountWon: number;
+  respondByAt: string | null;
+  payByAt: string | null;
+  overlapNotifiedAt: string | null;
+  waitingCount: number;
+}
+
+export interface RentalWeekCell {
+  startMinute: number;
+  state: 'open' | 'closed' | 'booked' | 'phone';
+  priceWon: number | null;
+  fromDate: boolean;
+  bookingId: string | null;
+  guestName: string | null;
+}
+
+export interface RentalWeek {
+  courtId: string;
+  slotMinutes: number;
+  rows: number[];
+  days: { date: string; weekday: number; cells: RentalWeekCell[] }[];
+}

@@ -1,6 +1,10 @@
 // 카카오맵 JS SDK 최소 타입 shim(실제로 쓰는 부분만)과 앱당 한 번 로더.
 interface KakaoLatLng {}
+interface KakaoBounds {
+  extend: (latlng: KakaoLatLng) => void;
+}
 interface KakaoMapInstance {
+  setBounds: (bounds: KakaoBounds) => void;
   relayout: () => void;
   setCenter: (latlng: KakaoLatLng) => void;
 }
@@ -23,6 +27,8 @@ interface KakaoMapsNamespace {
     LatLng: new (lat: number, lng: number) => KakaoLatLng;
     Map: new (container: HTMLElement, options: KakaoMapOptions) => KakaoMapInstance;
     Marker: new (options: { position: KakaoLatLng }) => KakaoMarkerInstance;
+    LatLngBounds: new () => KakaoBounds;
+    CustomOverlay: new (options: { position: KakaoLatLng; content: HTMLElement; yAnchor?: number; clickable?: boolean }) => KakaoMarkerInstance;
   };
 }
 

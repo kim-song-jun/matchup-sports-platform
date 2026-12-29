@@ -1,6 +1,14 @@
 import type { GameEventRecord } from '@/types/game-operations';
 
 /**
+ * `period` 의 팀 파울에 함께 넣는 첫 피리어드. 풋살 연장은 후반(단판이면 그 경기 시간) 누적 파울을 이어 센다
+ * (FIFA 풋살 경기규칙 Law 13). 그 밖에는 자기 자신이다. 서버 `public-team-fouls.ts` 와 같은 규칙이다.
+ */
+export function teamFoulFromPeriod(period: number, regularPeriodCount: number | null, isFutsal: boolean): number {
+  return isFutsal && regularPeriodCount !== null && period > regularPeriodCount ? regularPeriodCount : period;
+}
+
+/**
  * D-5 — 팀 누적 파울은 별도 카운터 컬럼 없이 (gameId, sideId, period) 활성
  * 이벤트 개수에서 파생한다. void/reverse된 이벤트는 제외한다 — reverseEvent가
  * 만드는 CORRECTION 행의 reversesEventId가 원본 이벤트의 id를 가리키므로, 그
@@ -17,7 +25,7 @@ import type { GameEventRecord } from '@/types/game-operations';
  * 경고 누적 여부는 경기 전체의 카드를 순서(sequence)대로 보고 판정한다. 그래서 옐로가 전반, 레드가
  * 후반이어도 후반 숫자에서 그 레드가 빠진다. 장수를 세는 일은 피리어드 필터보다 먼저 한다.
  */
-export function deriveFoulCounts(events: readonly GameEventRecord[], period: number): Record<string, number> {
+export function deriveFoulCounts(events: readonly GameEventRecord[], period: number, fromPeriod: number = period): Record<string, number> {
   const reversedIds = new Set(
     events.filter((event) => event.reversesEventId !== null).map((event) => event.reversesEventId as string),
   );
@@ -39,7 +47,7 @@ export function deriveFoulCounts(events: readonly GameEventRecord[], period: num
     } else if (event.type !== 'FOUL') {
       continue;
     }
-    if (event.period !== period || event.sideId === null) continue;
+    if (event.period < fromPeriod || event.period > period || event.sideId === null) continue;
     counts[event.sideId] = (counts[event.sideId] ?? 0) + 1;
   }
   return counts;

@@ -4,6 +4,7 @@ import {
   deriveFoulCounts,
   parseTeamFoulThresholdInput,
   resolveTeamFoulThreshold,
+  teamFoulFromPeriod,
 } from './team-foul-counter';
 import type { GameEventRecord } from '@/types/game-operations';
 
@@ -191,5 +192,16 @@ describe('parseTeamFoulThresholdInput', () => {
     for (const raw of ['0', '21', '3.5', '-1', 'abc', '5개', '1e1']) {
       expect(parseTeamFoulThresholdInput(raw)).toBe('invalid');
     }
+  });
+});
+
+describe('풋살 연장의 팀 파울 누적(FIFA Law 13)', () => {
+  it('연장은 후반부터 이어 세고, 정규 피리어드와 축구는 구간마다 센다', () => {
+    expect([1, 2, 3, 4].map((period) => teamFoulFromPeriod(period, 2, true))).toEqual([1, 2, 2, 2]);
+    expect(teamFoulFromPeriod(3, 2, false)).toBe(3);
+    expect(teamFoulFromPeriod(2, 1, true)).toBe(1);
+
+    const events = [1, 2, 3, 4].map((period) => foul(`e${period}`, 's-home', period));
+    expect(deriveFoulCounts(events, 4, teamFoulFromPeriod(4, 2, true))).toEqual({ 's-home': 3 });
   });
 });

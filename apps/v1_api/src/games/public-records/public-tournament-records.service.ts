@@ -42,7 +42,7 @@ import {
   type PublicPeriodBreak,
 } from './public-clock';
 import { tallyLiveScore } from './public-live-score';
-import { resolveTeamFoulPeriod, tallyTeamFouls, type PublicTeamFouls } from './public-team-fouls';
+import { resolveTeamFoulPeriod, tallyTeamFouls, teamFoulFromPeriod, type PublicTeamFouls } from './public-team-fouls';
 import { resolveTeamFoulThreshold } from '../../tournaments/team-foul-threshold';
 import { selectLineupParticipantsWithDraftFallback } from '../core/latest-lineup-participants';
 import {
@@ -187,7 +187,8 @@ const GAME_MATCH_SELECT = {
   // 정규 피리어드 수(`periodCount`) 산출용 — 연장은 `V1GamePeriod` 행이라 행 수로는 셀 수 없다.
   // `lineup`은 교체 방식(`substitutionMode`) 산출용이다.
   // `result` 는 승부를 가리는 경기의 연장·승부차기 안내(`decider`) 산출용이다.
-  competitionConfig: { select: { periods: true, lineup: true, result: true } },
+  // `sportCode` 는 풋살 연장의 팀 파울 누적 판정용이다.
+  competitionConfig: { select: { sportCode: true, periods: true, lineup: true, result: true } },
 } satisfies Prisma.V1GameSelect;
 
 type GameMatchRow = Prisma.V1GameGetPayload<{ select: typeof GAME_MATCH_SELECT }>;
@@ -1383,7 +1384,7 @@ export class PublicTournamentRecordsService {
     // 대회가 관전 화면 표시를 껐으면(`showTeamFouls`) 라이브 중에도 싣지 않는다.
     const teamFoulsPromise =
       tournament.showTeamFouls && mode === 'live' && !showOfficialResult && status === 'live' && fixture.game !== null
-        ? this.computeLiveTeamFouls(fixture.game.id, fixture.game.sides, fixture.game.periods, tournament.teamFoulThreshold)
+        ? this.computeLiveTeamFouls(fixture.game.id, fixture.game.sides, fixture.game.periods, fixture.game.competitionConfig, tournament.teamFoulThreshold)
         : Promise.resolve(null);
 
     const participantIds = (fixture.game?.participants ?? []).map((participant) => participant.id);
@@ -1655,12 +1656,12 @@ export class PublicTournamentRecordsService {
     fixtures: readonly FixtureScheduleRow[],
     storedThreshold: number | null,
   ): Promise<ReadonlyMap<string, PublicTeamFouls>> {
-    const targets: { gameId: string; sides: readonly { id: string; sideKey: 'HOME' | 'AWAY' }[]; periodNumber: number }[] = [];
+    const targets: { gameId: string; sides: readonly { id: string; sideKey: 'HOME' | 'AWAY' }[]; periodNumber: number; fromPeriod: number }[] = [];
     for (const fixture of fixtures) {
       if (fixture.game === null || (fixture.game.state !== 'LIVE' && fixture.game.state !== 'PAUSED')) continue;
       const periodNumber = resolveTeamFoulPeriod(fixture.game.periods);
       if (periodNumber === null) continue;
-      targets.push({ gameId: fixture.game.id, sides: fixture.game.sides, periodNumber });
+      targets.push({ gameId: fixture.game.id, sides: fixture.game.sides, periodNumber, fromPeriod: teamFoulFromPeriod(periodNumber, fixture.game.competitionConfig) });
     }
     if (targets.length === 0) return new Map();
 
@@ -1679,7 +1680,7 @@ export class PublicTournamentRecordsService {
     const foulsByGame = new Map<string, PublicTeamFouls>();
     for (const target of targets) {
       const sideKeyById = new Map(target.sides.map((side) => [side.id, side.sideKey] as const));
-      const { home, away } = tallyTeamFouls(eventsByGame.get(target.gameId) ?? [], sideKeyById, target.periodNumber);
+      const { home, away } = tallyTeamFouls(eventsByGame.get(target.gameId) ?? [], sideKeyById, target.periodNumber, target.fromPeriod);
       foulsByGame.set(target.gameId, { periodNumber: target.periodNumber, threshold, home, away });
     }
     return foulsByGame;
@@ -1710,6 +1711,7 @@ export class PublicTournamentRecordsService {
     gameId: string,
     sides: readonly { id: string; sideKey: 'HOME' | 'AWAY' }[],
     periods: Parameters<typeof resolveTeamFoulPeriod>[0],
+    config: Parameters<typeof teamFoulFromPeriod>[1],
     storedThreshold: number | null,
   ): Promise<PublicTeamFouls | null> {
     const periodNumber = resolveTeamFoulPeriod(periods);
@@ -1719,7 +1721,7 @@ export class PublicTournamentRecordsService {
       select: { id: true, type: true, sideId: true, participantId: true, period: true, sequence: true, reversesEventId: true, payload: true },
     });
     const sideKeyById = new Map(sides.map((side) => [side.id, side.sideKey] as const));
-    const { home, away } = tallyTeamFouls(events, sideKeyById, periodNumber);
+    const { home, away } = tallyTeamFouls(events, sideKeyById, periodNumber, teamFoulFromPeriod(periodNumber, config));
     return { periodNumber, threshold: resolveTeamFoulThreshold(storedThreshold), home, away };
   }
 
@@ -2188,7 +2190,7 @@ export class PublicTournamentRecordsService {
     // getMatch 의 같은 이름 주석 참고 — 라이브 전용이고 리그가 표시를 껐으면 싣지 않는다.
     const teamFouls =
       league.showTeamFouls && mode === 'live' && !showOfficialResult && status === 'live' && teamMatch.game !== null
-        ? await this.computeLiveTeamFouls(teamMatch.game.id, teamMatch.game.sides, teamMatch.game.periods, league.teamFoulThreshold)
+        ? await this.computeLiveTeamFouls(teamMatch.game.id, teamMatch.game.sides, teamMatch.game.periods, teamMatch.game.competitionConfig, league.teamFoulThreshold)
         : null;
 
     const participantIds = (teamMatch.game?.participants ?? []).map((participant) => participant.id);

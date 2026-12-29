@@ -1,4 +1,6 @@
 import type { Prisma, V1GameEventType } from '@prisma/client';
+import { regularPeriodCount } from '../../tournaments/competition-config/competition-config.parse';
+import { tryNormalizeCompetitionSportCode } from '../../tournaments/competition-config/competition-config.validator';
 import type { GamePeriodClockRow } from './public-clock';
 
 /**
@@ -9,7 +11,7 @@ import type { GamePeriodClockRow } from './public-clock';
  * (`mode === 'live' && !showOfficialResult && status === 'live'`)로만 만든다.
  */
 export interface PublicTeamFouls {
-  /** 이 개수가 어느 피리어드의 것인지(팀 파울은 피리어드마다 0부터 다시 센다). 화면이 "전반 팀 파울"로 부른다. */
+  /** 이 개수가 어느 피리어드의 것인지(팀 파울은 피리어드마다 0부터 다시 세고, 풋살 연장만 이어 센다). 화면이 "전반 팀 파울"로 부른다. */
   readonly periodNumber: number;
   /** 이 개수에 이르면 "세컨 페널티킥" — 대회·리그별 기준(`teamFoulThreshold`)이고 비워 둔 곳은 기본값. 읽는 시점의 지금 값이다. */
   readonly threshold: number;
@@ -56,7 +58,20 @@ export function resolveTeamFoulPeriod(periods: readonly GamePeriodClockRow[]): n
 }
 
 /**
- * 한 피리어드의 팀별 파울 개수. 운영 콘솔의 `deriveFoulCounts`(`apps/v1_web/src/lib/team-foul-counter.ts`)와 같은 규칙이다 —
+ * `periodNumber` 의 팀 파울에 함께 넣는 첫 피리어드. 풋살 연장은 후반(단판이면 그 경기 시간) 누적 파울을 이어 센다
+ * (FIFA 풋살 경기규칙 Law 13). 그 밖에는 자기 자신이다. 콘솔의 `teamFoulFromPeriod` 와 같은 규칙이다.
+ */
+export function teamFoulFromPeriod(
+  periodNumber: number,
+  config: { sportCode: string; periods: Prisma.JsonValue } | null | undefined,
+): number {
+  if (!config || tryNormalizeCompetitionSportCode(config.sportCode) !== 'futsal') return periodNumber;
+  const regular = regularPeriodCount(config.periods);
+  return regular !== null && periodNumber > regular ? regular : periodNumber;
+}
+
+/**
+ * 한 피리어드의 팀별 파울 개수(풋살 연장은 `fromPeriod` 부터 누적). 운영 콘솔의 `deriveFoulCounts`(`apps/v1_web/src/lib/team-foul-counter.ts`)와 같은 규칙이다 —
  * 두 화면이 다른 숫자를 말하면 안 되는데 두 앱이 코드를 공유하지 못해(`pnpm-workspace.yaml` 이 `apps/*` 만 묶는다) 규칙을
  * 그대로 옮겼다.
  *
@@ -68,6 +83,7 @@ export function tallyTeamFouls(
   events: readonly TeamFoulEventRow[],
   sideKeyById: ReadonlyMap<string, 'HOME' | 'AWAY'>,
   periodNumber: number,
+  fromPeriod: number = periodNumber,
 ): { home: number; away: number } {
   const reversedIds = new Set(
     events.map((event) => event.reversesEventId).filter((id): id is string => id !== null),
@@ -91,7 +107,7 @@ export function tallyTeamFouls(
     } else if (event.type !== 'FOUL') {
       continue;
     }
-    if (event.period !== periodNumber || event.sideId === null) continue;
+    if (event.period < fromPeriod || event.period > periodNumber || event.sideId === null) continue;
     // 아는 두 값만 센다 — 모르는 sideId 를 원정으로 몰지 않는다(`tallyLiveScore` 와 같은 이유).
     const sideKey = sideKeyById.get(event.sideId);
     if (sideKey === 'HOME') home += 1;

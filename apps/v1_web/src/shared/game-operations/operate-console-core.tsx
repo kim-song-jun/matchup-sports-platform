@@ -61,7 +61,7 @@ import {
 } from './rest-timer';
 import { RedCardPenaltyBanner, type PenaltyNowAnchor } from './red-card-penalty-banner';
 import { useEventToast, EventToasts, type EventToastItem } from './event-toast';
-import { deriveFoulCounts, resolveTeamFoulThreshold } from '@/lib/team-foul-counter';
+import { deriveFoulCounts, resolveTeamFoulThreshold, teamFoulFromPeriod } from '@/lib/team-foul-counter';
 import {
   countActiveSubstitutions,
   deriveOnPitchParticipantIds,
@@ -1040,9 +1040,13 @@ export function OperateConsoleCore({
 
   /** 풋살 — 카드를 기록할 때 팀 파울에 넣을지 묻고, "고치기"에서 바꿀 수 있다. */
   const cardTeamFoulChoice = gameDetail.data?.cardTeamFoulChoice === true;
+  // 풋살 연장은 후반 팀 파울을 이어 센다 — 화면·카드 질문·고치기가 같은 첫 피리어드를 쓴다.
+  const foulFromPeriod = (period: number) => teamFoulFromPeriod(period, periodCount, cardTeamFoulChoice);
+  const foulPeriod = periodForDisplay?.number ?? 1;
+  const foulFrom = foulFromPeriod(foulPeriod);
   const foulCounts = useMemo(
-    () => deriveFoulCounts(ops.liveEvents, periodForDisplay?.number ?? 1),
-    [ops.liveEvents, periodForDisplay?.number],
+    () => deriveFoulCounts(ops.liveEvents, foulPeriod, foulFrom),
+    [ops.liveEvents, foulPeriod, foulFrom],
   );
 
   // 선수 교체: "지금 피치 위" 는 저장된 컬럼이 아니라 started + 확정 SUBSTITUTION
@@ -2425,7 +2429,9 @@ export function OperateConsoleCore({
         <span className="block sm:inline">
           빠진 기록은 지금 남겨도 {periodLabel(halftimePeriod.number - 1, periodCount, singleExtra)} 끝 시각이에요.
         </span>{' '}
-        <span className="block sm:inline">{periodLabel(halftimePeriod.number, periodCount, singleExtra)} 팀 파울은 0부터 세요.</span>
+        <span className="block sm:inline">
+          {periodLabel(halftimePeriod.number, periodCount, singleExtra)} 팀 파울은 {foulFromPeriod(halftimePeriod.number) < halftimePeriod.number ? '이어서' : '0부터'} 세요.
+        </span>
       </p>
     );
   } else if (regulationEnded) {
@@ -2877,7 +2883,7 @@ export function OperateConsoleCore({
           teamFoulChoice={
             cardTeamFoulChoice
               ? {
-                  foulsOf: (sideId) => deriveFoulCounts(ops.liveEvents, pendingAction.frozen.period)[sideId] ?? 0,
+                  foulsOf: (sideId) => deriveFoulCounts(ops.liveEvents, pendingAction.frozen.period, foulFromPeriod(pendingAction.frozen.period))[sideId] ?? 0,
                   skipFor: (participantId) =>
                     pendingAction.cardColor === 'RED' && hasTwoYellows(ops.liveEvents, ops.queue.items, participantId),
                 }
@@ -2912,7 +2918,7 @@ export function OperateConsoleCore({
             canOperate && matchInPlay && teamFoulCard !== null
               ? {
                   otherFouls:
-                    (deriveFoulCounts(ops.liveEvents, teamFoulCard.period)[teamFoulCard.sideId ?? ''] ?? 0) -
+                    (deriveFoulCounts(ops.liveEvents, teamFoulCard.period, foulFromPeriod(teamFoulCard.period))[teamFoulCard.sideId ?? ''] ?? 0) -
                     (teamFoulCard.payload.teamFoul === false ? 0 : 1),
                   selected: teamFoulCard.payload.teamFoul !== false,
                   secondYellow: editLinked.length > 0,

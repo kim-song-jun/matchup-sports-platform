@@ -336,7 +336,8 @@ projection, computed only when there is no official revision yet:
   `getMatch` and `getLeagueFixtureRecord` only.
 - `teamFouls` -- `{ periodNumber, threshold, home, away } | null`, the live team-foul tally the
   spectator page draws as filling bars under the team names. `home`/`away` count the fouls of
-  `periodNumber` only (team fouls restart every period): the `LIVE` period, or during halftime /
+  `periodNumber` only (team fouls restart every period, except that in futsal the extra-time periods keep adding to the
+  last regulation period's count, FIFA Futsal Law 13): the `LIVE` period, or during halftime /
   after regulation the most recent period that has started. The counting rule is the operations
   console's `deriveFoulCounts` (`apps/v1_web/src/lib/team-foul-counter.ts`) copied verbatim in
   `public-team-fouls.ts` (the two apps cannot share code): one `FOUL` event = one foul, a card =

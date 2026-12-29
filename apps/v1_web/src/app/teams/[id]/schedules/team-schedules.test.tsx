@@ -267,6 +267,21 @@ describe('TeamSchedulesPage — 목록 라우트 권한 게이팅', () => {
     expect(badge).toHaveTextContent('취소됨');
   });
 
+  it('숨긴 취소 일정은 목록에서 빼 두고 「숨긴 취소 일정 N개 보기」를 눌러야 보인다', async () => {
+    scheduleApiMocks.useV1TeamScheduleList.mockReturnValue({
+      data: { pages: [{ items: [scheduleSummary({ state: 'CANCELLED', hidden: true, title: '숨긴 훈련' })], nextCursor: null }] },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+
+    render(await TeamSchedulesPage({ params: Promise.resolve({ id: 'team-1' }) }));
+
+    expect(screen.queryByText('숨긴 훈련')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '숨긴 취소 일정 1개 보기' }));
+    expect(screen.getByText('숨긴 훈련')).toBeInTheDocument();
+  });
+
   it('목록 조회 실패 시 재시도 가능한 에러 상태를 보여준다', async () => {
     const refetch = vi.fn();
     scheduleApiMocks.useV1TeamScheduleList.mockReturnValue({
@@ -302,6 +317,21 @@ describe('TeamScheduleDetailPage — 상세 라우트 권한 게이팅', () => {
     expect(screen.getByText('운영 관리')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '일정 수정' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '일정 취소' })).toBeInTheDocument();
+  });
+
+  it('취소하면서 「일정 목록에서도 숨기기」를 켜면 요청에 hide 가 실린다', async () => {
+    const mutate = vi.fn();
+    scheduleApiMocks.useV1CancelTeamSchedule.mockReturnValue({ mutate, isPending: false });
+    scheduleApiMocks.useV1TeamSchedule.mockReturnValue({ data: scheduleDetail(), isLoading: false, isError: false, refetch: vi.fn() });
+    render(await TeamScheduleDetailPage({ params: Promise.resolve({ id: 'team-1', scheduleId: 'sched-1' }) }));
+
+    fireEvent.click(screen.getByRole('button', { name: '일정 취소' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '취소 사유' }), { target: { value: '우천' } });
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '일정 목록에서도 숨기기' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '일정 취소' }));
+
+    expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ cancelReason: '우천', hide: true }), expect.anything());
   });
 
   it('운영 관리 카드는 수동 알림 버튼 대신 자동 알림이 언제 나가는지 안내한다', async () => {

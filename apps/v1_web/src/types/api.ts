@@ -1484,6 +1484,8 @@ export type V1TeamScheduleSummary = {
   rsvpDeadlineAt: string | null;
   visibility: V1ScheduleVisibility;
   state: V1ScheduleState;
+  /** 목록에서 숨긴 취소 일정. 옛 서버(배포 중간)는 안 보낸다. */
+  hidden?: boolean;
   version: number;
   teamMatchId: string | null;
   /** 팀 내 경기(자체전)가 만든 일정이면 그 경기 id. */
@@ -1610,6 +1612,8 @@ export type V1UpdateScheduleDto = V1SchedulePlacePayload & {
 export type V1CancelScheduleDto = {
   expectedVersion: number;
   cancelReason: string;
+  /** 취소하면서 팀 일정 목록에서도 숨긴다. */
+  hide?: boolean;
 };
 
 export type V1CancelScheduleResult = {

@@ -41,8 +41,9 @@ function detailModel(): ScheduleDetailViewModel {
       cancelPending: false, completePending: false,
       autoReminderNotice: ['응답하지 않은 팀원에게는 투표 마감 3시간 전쯤 자동으로 알림이 가요.'],
     },
+    hidden: { value: false, canChange: false, pending: false, error: null, onToggle: () => undefined },
     cancelModal: {
-      open: false, noticeLine: '팀원에게 알림이 가요.', reason: '', onReasonChange: () => undefined,
+      open: false, noticeLine: '팀원에게 알림이 가요.', reason: '', onReasonChange: () => undefined, hide: false, onHideChange: () => undefined,
       onConfirm: () => undefined, onDismiss: () => undefined, pending: false, error: null,
     },
     loading: false, error: false, inaccessible: false, onRetry: () => undefined,

@@ -111,27 +111,13 @@ export function ScheduleListPageView({ model }: { model: ScheduleListViewModel }
             <section key={section.key} aria-label={section.title ?? '일정'}>
               {section.title ? <h2 className="tm-text-label" style={{ margin: '4px 0 8px' }}>{section.title}</h2> : null}
               <div className="tm-team-open-match-list">
-                {section.items.map((item) => (
-                  <ListItem
-                    key={item.id}
-                    href={item.href}
-                    title={item.title}
-                    muted={item.state === 'CANCELLED'}
-                    sub={[item.typeLabel, item.dateTimeLabel, item.attendanceSummary].filter((part) => part !== null).join(' · ')}
-                    // 컬러만으로 상태를 구분하지 않도록 텍스트(stateLabel)를 유지한 채 배지로 감싼다 —
-                    // 상세 페이지와 동일하게 stateTone(색 계산은 이미 view-model에 있었음)을 소비.
-                    trailing={
-                      <span className={`tm-badge ${item.stateTone === 'default' ? 'tm-badge-blue' : 'tm-badge-grey'}`}>
-                        {item.stateLabel}
-                      </span>
-                    }
-                    chev
-                  />
-                ))}
+                {section.items.map(renderListItem)}
               </div>
             </section>
           ))
         )}
+
+        {!model.error && !model.loading && model.hiddenItems.length > 0 ? <HiddenScheduleList items={model.hiddenItems} /> : null}
 
         {!model.error && !model.loading && model.hasNextPage ? (
           <div>
@@ -152,6 +138,50 @@ export function ScheduleListPageView({ model }: { model: ScheduleListViewModel }
         ) : null}
       </div>
     </>
+  );
+}
+
+function renderListItem(item: ScheduleListViewModel['hiddenItems'][number]) {
+  return (
+    <ListItem
+      key={item.id}
+      href={item.href}
+      title={item.title}
+      muted={item.state === 'CANCELLED'}
+      sub={[item.typeLabel, item.dateTimeLabel, item.attendanceSummary].filter((part) => part !== null).join(' · ')}
+      // 컬러만으로 상태를 구분하지 않도록 텍스트(stateLabel)를 유지한 채 배지로 감싼다 —
+      // 상세 페이지와 동일하게 stateTone(색 계산은 이미 view-model에 있었음)을 소비.
+      trailing={
+        <span className={`tm-badge ${item.stateTone === 'default' ? 'tm-badge-blue' : 'tm-badge-grey'}`}>
+          {item.stateLabel}
+        </span>
+      }
+      chev
+    />
+  );
+}
+
+/** 목록에서 숨긴 취소 일정 — 버튼 하나로 접어 두고, 팀원 누구나 펴 볼 수 있다. */
+function HiddenScheduleList({ items }: { items: ScheduleListViewModel['hiddenItems'] }) {
+  const listId = useId();
+  const [open, setOpen] = useState(false);
+  return (
+    <section aria-label="숨긴 취소 일정">
+      <button
+        type="button"
+        className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        onClick={() => setOpen((value) => !value)}
+      >
+        {open ? '숨긴 취소 일정 접기' : `숨긴 취소 일정 ${items.length}개 보기`}
+      </button>
+      {open ? (
+        <div id={listId} className="tm-team-open-match-list" style={{ marginTop: 8 }}>
+          {items.map(renderListItem)}
+        </div>
+      ) : null}
+    </section>
   );
 }
 
@@ -327,9 +357,9 @@ export function ScheduleDetailPageView({ model }: { model: ScheduleDetailViewMod
     return <PageSkeleton variant="detail" />;
   }
 
-  const { attendance, manage } = model;
+  const { attendance, manage, hidden } = model;
   const hasAttendanceDetails = Boolean(model.roster) || model.attendees.visible || model.history.length > 0;
-  const hasManagementDetails = manage.visible;
+  const hasManagementDetails = manage.visible || hidden.canChange;
 
   return (
     <>
@@ -355,6 +385,12 @@ export function ScheduleDetailPageView({ model }: { model: ScheduleDetailViewMod
               닫기
             </button>
           </div>
+        ) : null}
+
+        {hidden.value ? (
+          <p className="tm-card tm-text-caption" style={{ margin: 0, padding: 'var(--spacing-4)' }}>
+            목록에서 숨긴 일정이에요. 링크로는 계속 볼 수 있어요.
+          </p>
         ) : null}
 
         <Card pad={16}>
@@ -541,6 +577,19 @@ export function ScheduleDetailPageView({ model }: { model: ScheduleDetailViewMod
                     </Card>
                   </section>
                 ) : null}
+                {hidden.canChange ? (
+                  <section aria-labelledby={`${detailId}-manage`}>
+                    <Card style={{ padding: 'var(--spacing-4)' }}>
+                      <div className={detailStyles.sectionHeading}><SectionTitle id={`${detailId}-manage`} title="운영 관리" compact /></div>
+                      <div className={detailStyles.managementActions}>
+                        <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" disabled={hidden.pending} onClick={hidden.onToggle}>
+                          {hidden.value ? '목록에 다시 표시' : '목록에서 숨기기'}
+                        </button>
+                      </div>
+                      {hidden.error ? <div style={{ marginTop: 'var(--spacing-2)' }}><AlertBanner tone="error" message={hidden.error} /></div> : null}
+                    </Card>
+                  </section>
+                ) : null}
               </aside>
             ) : null}
           </div>
@@ -618,6 +667,12 @@ function ScheduleCancelConfirm({ model }: { model: ScheduleDetailViewModel['canc
         required: true,
         maxLength: CANCEL_REASON_MAX_LENGTH,
         hint: '변경 이력에 남아 이 일정을 보는 모두에게 보여요.',
+      }}
+      option={{
+        label: '일정 목록에서도 숨기기',
+        hint: '숨겨도 언제든 목록에 다시 표시할 수 있어요.',
+        checked: model.hide,
+        onChange: model.onHideChange,
       }}
       busy={model.pending}
       error={model.error}

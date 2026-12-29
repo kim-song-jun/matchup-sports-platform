@@ -145,6 +145,8 @@ interface ConfirmModalProps {
   confirmationText?: string;
   /** 확인 창 안에서 사유를 받는다 — 값은 호출자가 들고(제출 실패 뒤에도 남게) 창은 보여 주기만 한다. */
   reasonField?: ConfirmReasonField;
+  /** 확인과 함께 고르는 선택 사항 — 끈 채로도 확인할 수 있다. 값은 호출자가 든다. */
+  option?: { label: string; hint?: string; checked: boolean; onChange: (checked: boolean) => void };
   /** 호출자가 요청을 보내는 동안 true — 버튼·입력과 ESC·바깥 클릭 닫기를 잠근다. */
   busy?: boolean;
   /** 창을 연 채로 보여 줄 실패 사유(role=alert). */
@@ -183,6 +185,7 @@ export function ConfirmModal({
   acknowledgement,
   confirmationText,
   reasonField,
+  option,
   busy = false,
   error = null,
   topmost = false,
@@ -319,6 +322,27 @@ export function ConfirmModal({
               />
               {acknowledgement}
             </label>
+          ) : null}
+          {option ? (
+            <div style={{ marginTop: 'var(--spacing-3)' }}>
+              <label
+                className="tm-text-label"
+                style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, color: 'var(--text-strong)', fontWeight: 600, cursor: 'pointer' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={option.checked}
+                  onChange={(event) => option.onChange(event.target.checked)}
+                  disabled={busy}
+                  aria-describedby={option.hint ? `${idPrefix}-option-hint` : undefined}
+                  style={{ width: 20, height: 20, flexShrink: 0, accentColor: 'var(--blue500)' }}
+                />
+                {option.label}
+              </label>
+              {option.hint ? (
+                <p id={`${idPrefix}-option-hint`} className="tm-text-caption" style={{ color: 'var(--text-muted)', margin: 0 }}>{option.hint}</p>
+              ) : null}
+            </div>
           ) : null}
           {error ? (
             <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)', margin: '12px 0 0' }}>

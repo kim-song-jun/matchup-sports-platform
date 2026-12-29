@@ -14,6 +14,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { placeColumnsFromFields, toPlaceView } from '../places/place-snapshot';
 import { MyScheduleQueryDto } from './dto/my-schedule-query.dto';
 import { CancelScheduleDto } from './dto/cancel-schedule.dto';
+import { SetScheduleHiddenDto } from './dto/set-schedule-hidden.dto';
 import { CompleteScheduleDto } from './dto/complete-schedule.dto';
 import { CreateScheduleDto, ScheduleListQueryDto, UpdateScheduleDto } from './dto/team-schedule.dto';
 import { enqueueAutoRsvpReminder } from './schedule-auto-reminders';
@@ -656,6 +657,8 @@ export class TeamSchedulesService {
         await privateScheduleHiddenWhere(this.prisma, user.id, [...infoByTeam.keys()]),
       ],
       teamId: { in: [...infoByTeam.keys()] },
+      // 내 일정에는 다시 펼쳐 보는 자리가 없어 숨긴 일정을 아예 읽지 않는다.
+      hiddenAt: null,
       ...(query.from || query.to
         ? {
             startAt: {
@@ -1018,6 +1021,7 @@ export class TeamSchedulesService {
         UPDATE v1_team_schedules
         SET state = 'CANCELLED'::"V1ScheduleState",
             cancel_reason = ${dto.cancelReason},
+            hidden_at = CASE WHEN ${dto.hide === true} THEN CURRENT_TIMESTAMP END,
             version = version + 1,
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ${scheduleId} AND version = ${dto.expectedVersion}
@@ -1046,6 +1050,27 @@ export class TeamSchedulesService {
       };
       await this.storeIdempotency(tx, user.id, 'SCHEDULE_CANCEL', scheduleId, idempotencyKey, payloadHash, 200, response);
       return response;
+    });
+  }
+
+  /**
+   * 취소된 일정을 팀 목록에서 숨기거나 다시 표시한다. 값을 그 상태로 맞추는 요청이라 다시 보내도 결과가 같아
+   * 버전·멱등 키를 두지 않는다. `cancelledAt` 이 `updated_at` 에서 나오므로 그 값은 건드리지 않는다.
+   */
+  async setHidden(user: V1AuthUser, teamId: string, scheduleId: string, dto: SetScheduleHiddenDto) {
+    this.assertActiveAccount(user);
+    return this.prisma.$transaction(async (tx) => {
+      await this.assertManageableTeam(tx, user, teamId);
+      const schedule = await this.lockSchedule(tx, teamId, scheduleId);
+      if (schedule.state !== V1ScheduleState.CANCELLED) {
+        throw new ConflictException({ code: 'SCHEDULE_NOT_CANCELLED', message: '취소된 일정만 숨길 수 있어요.' });
+      }
+      await tx.$executeRaw`
+        UPDATE v1_team_schedules
+        SET hidden_at = CASE WHEN ${dto.hidden} THEN COALESCE(hidden_at, CURRENT_TIMESTAMP) END
+        WHERE id = ${scheduleId}
+      `;
+      return { hidden: dto.hidden };
     });
   }
 
@@ -1164,6 +1189,7 @@ export class TeamSchedulesService {
       placeProviderId: string | null;
       attendance?: Array<{ status: string; userId: string }>;
       cancelReason?: string | null;
+      hiddenAt?: Date | null;
       internalMatch?: { id: string } | null;
     },
     matchProjectionByTeamMatchId: Map<string, MatchProjection> = new Map(),
@@ -1188,6 +1214,8 @@ export class TeamSchedulesService {
       rsvpDeadlineAt: row.rsvpDeadlineAt,
       visibility: row.visibility,
       state: row.state,
+      // 목록에서 빼는 일은 화면이 한다 — 「숨긴 취소 일정 보기」가 같은 응답을 쓴다.
+      hidden: row.hiddenAt != null,
       version: row.version,
       teamMatchId: row.teamMatchId,
       internalMatchId: row.internalMatch?.id ?? null,

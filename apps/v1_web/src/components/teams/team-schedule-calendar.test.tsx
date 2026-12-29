@@ -477,6 +477,26 @@ describe('팀 일정 달력 — 줄 상태와 응답', () => {
   });
 });
 
+describe('팀 일정 달력 — 숨긴 취소 일정', () => {
+  it('목록에서 빼 두고, 「숨긴 취소 일정 N개 보기」를 눌러야 보인다', async () => {
+    data({
+      schedules: [
+        schedule({ id: 'kept', title: '남은 훈련', state: 'CANCELLED', startAt: '2026-12-03T11:00:00.000Z', endAt: '2026-12-03T13:00:00.000Z' }),
+        schedule({ id: 'hidden', title: '숨긴 훈련', state: 'CANCELLED', hidden: true, startAt: '2026-12-03T11:00:00.000Z', endAt: '2026-12-03T13:00:00.000Z' }),
+      ],
+    });
+    renderCalendar();
+    const user = userEvent.setup();
+
+    expect(screen.getByText('남은 훈련')).toBeInTheDocument();
+    expect(screen.queryByText('숨긴 훈련')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '숨긴 취소 일정 1개 보기' }));
+    expect(rowOf('숨긴 훈련')).toHaveClass('is-muted');
+    await user.click(screen.getByRole('button', { name: '숨긴 취소 일정 접기' }));
+    expect(screen.queryByText('숨긴 훈련')).not.toBeInTheDocument();
+  });
+});
+
 describe('팀 일정 달력 — 운영진', () => {
   it('운영진은 [일정 만들기]로 종류를 고르고, 빈 날에는 [이 날 일정 만들기]가 있다', async () => {
     data();

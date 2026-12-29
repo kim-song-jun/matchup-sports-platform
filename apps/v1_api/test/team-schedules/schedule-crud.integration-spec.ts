@@ -343,6 +343,28 @@ describe('Task 12 schedule CRUD/cancel lane — TeamSchedulesService', () => {
     expectHttpCode(error, 409, 'SCHEDULE_TERMINAL');
   });
 
+  it('a cancelled schedule can be hidden at cancel time, shown again, and keeps its cancelledAt', async () => {
+    const created = await service.create(authUser(ids.ownerA), ids.teamA, baseDto(), 'hide-create-key');
+    const scheduleId = (created as { id: string }).id;
+    const hiddenInList = async () =>
+      (await service.list(authUser(ids.ownerA), ids.teamA, {})).items.find((item) => item.id === scheduleId)?.hidden;
+
+    const notCancelled = await captureFailure(() =>
+      service.setHidden(authUser(ids.ownerA), ids.teamA, scheduleId, { hidden: true }),
+    );
+    expectHttpCode(notCancelled, 409, 'SCHEDULE_NOT_CANCELLED');
+
+    await service.cancel(authUser(ids.ownerA), ids.teamA, scheduleId, { expectedVersion: 0, cancelReason: 'Rained out', hide: true }, 'hide-cancel-key');
+    expect(await hiddenInList()).toBe(true);
+    const mine = await service.mySchedule(authUser(ids.ownerA), {});
+    expect(mine.items.some((item) => item.id === scheduleId)).toBe(false);
+
+    const { cancelledAt } = await service.detail(authUser(ids.ownerA), ids.teamA, scheduleId);
+    await service.setHidden(authUser(ids.ownerA), ids.teamA, scheduleId, { hidden: false });
+    expect(await hiddenInList()).toBe(false);
+    expect((await service.detail(authUser(ids.ownerA), ids.teamA, scheduleId)).cancelledAt).toEqual(cancelledAt);
+  });
+
   // P1-3 regression: cancel() (tested above) already closed an attached OPEN guest recruitment in
   // the same transaction as the cancellation — complete() never had the equivalent statement. A
   // schedule could reach COMPLETED while its recruitment stayed OPEN forever (new applications

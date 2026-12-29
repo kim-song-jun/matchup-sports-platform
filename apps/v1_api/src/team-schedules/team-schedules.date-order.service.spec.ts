@@ -4,6 +4,7 @@ import type { V1TeamSchedule } from '@prisma/client';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { canonicalGameCommandPayloadHash } from '../games/games.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { upsertSchedule } from '../tournaments/tournament-match-update';
 import type { CreateScheduleDto, UpdateScheduleDto } from './dto/team-schedule.dto';
 import { TeamSchedulesService } from './team-schedules.service';
 
@@ -22,7 +23,7 @@ async function setup(overrides: Partial<V1TeamSchedule> = {}) {
     type: V1ScheduleType.TRAINING, startAt: new Date(createDto.startAt), endAt: new Date(createDto.endAt),
     timezone: createDto.timezone, capacity: null, rsvpDeadlineAt: null,
     visibility: V1ScheduleVisibility.TEAM, state: V1ScheduleState.SCHEDULED, version: 0,
-    cancelReason: null, createdAt: new Date('2026-10-01T00:00:00Z'), updatedAt: new Date('2026-10-01T00:00:00Z'),
+    cancelReason: null, hiddenAt: null, createdAt: new Date('2026-10-01T00:00:00Z'), updatedAt: new Date('2026-10-01T00:00:00Z'),
     placeName: null, placeAddress: null, placeLatitude: null, placeLongitude: null, placeProvider: null, placeProviderId: null,
     ...overrides,
   };
@@ -360,5 +361,49 @@ describe('TeamSchedulesService time-change notice', () => {
     const { tx } = await update({ startAt: '2026-09-20T10:00:00+09:00', endAt: '2026-09-20T11:00:00+09:00' });
 
     expect(changedRows(tx)).toHaveLength(0);
+  });
+});
+
+describe('TeamSchedulesService hide cancelled schedule', () => {
+  const updates = (tx: Awaited<ReturnType<typeof setup>>['tx']) =>
+    tx.$executeRaw.mock.calls.filter(([sql]) => sql.join('').includes('UPDATE v1_team_schedules'));
+
+  it.each([[true, true], [undefined, false]])('cancel 에 hide=%s 를 주면 숨김 시각을 %s 로 남긴다', async (hide, hidden) => {
+    const { service, tx } = await setup();
+    await service.cancel(manager, 'team-1', 'schedule-1', { expectedVersion: 0, cancelReason: '비', hide }, 'cancel-key');
+    const [[sql, ...values]] = updates(tx);
+    expect(sql.join('?')).toContain('hidden_at = CASE WHEN ? THEN CURRENT_TIMESTAMP END');
+    expect(values).toContain(hidden);
+  });
+
+  it('취소된 일정은 숨기고 다시 표시할 수 있고, 취소 시각의 근거인 updated_at 은 건드리지 않는다', async () => {
+    const { service, tx } = await setup({ state: V1ScheduleState.CANCELLED });
+    await expect(service.setHidden(manager, 'team-1', 'schedule-1', { hidden: true })).resolves.toEqual({ hidden: true });
+    await expect(service.setHidden(manager, 'team-1', 'schedule-1', { hidden: false })).resolves.toEqual({ hidden: false });
+    expect(updates(tx)).toHaveLength(2);
+    expect(updates(tx).every(([sql]) => !sql.join('').includes('updated_at'))).toBe(true);
+  });
+
+  it('대진이 다시 정해져 되살아나는 경기 일정은 숨김도 함께 푼다', async () => {
+    const update = jest.fn();
+    const tx = { v1TeamSchedule: { findUnique: jest.fn().mockResolvedValue({ id: 'schedule-1' }), update } };
+    await upsertSchedule(tx as never, 'team-1', 'team-match-1', '8강', new Date('2026-10-08T01:00:00Z'), null);
+    expect(update.mock.calls[0][0].data).toMatchObject({ state: 'SCHEDULED', hiddenAt: null });
+  });
+
+  it('취소하지 않은 일정은 숨길 수 없다', async () => {
+    const { service, tx } = await setup();
+    await expect(service.setHidden(manager, 'team-1', 'schedule-1', { hidden: true }))
+      .rejects.toMatchObject({ status: 409, response: { code: 'SCHEDULE_NOT_CANCELLED' } });
+    expect(updates(tx)).toHaveLength(0);
+  });
+
+  it('팀장·매니저가 아니면 숨길 수 없다', async () => {
+    const { service, tx } = await setup({ state: V1ScheduleState.CANCELLED });
+    tx.$queryRaw.mockImplementation(async (sql: TemplateStringsArray) =>
+      (sql.join('').includes('v1_team_memberships') ? [] : [{ id: 'locked-row' }]));
+    await expect(service.setHidden(manager, 'team-1', 'schedule-1', { hidden: true }))
+      .rejects.toMatchObject({ status: 403, response: { code: 'PERMISSION_DENIED' } });
+    expect(updates(tx)).toHaveLength(0);
   });
 });

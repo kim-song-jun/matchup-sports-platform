@@ -101,6 +101,7 @@ function buildScheduleListModel(overrides: Partial<ScheduleListViewModel>): Sche
     onPrevMonth: () => undefined,
     onNextMonth: () => undefined,
     sections: [],
+    hiddenItems: [],
     hasNextPage: false,
     loadMorePending: false,
     loadMoreError: false,

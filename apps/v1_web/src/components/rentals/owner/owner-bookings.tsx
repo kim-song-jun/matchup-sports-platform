@@ -13,8 +13,17 @@ import styles from '../rentals.module.css';
 import { PhoneBookingDetail } from './phone-booking';
 
 const bookerName = (b: RentalOwnerBooking) => (b.source === 'phone' ? (b.guest?.name ?? '전화 예약') : (b.teamName ?? b.bookerName ?? '이용자'));
-// 동의받고 넘어온 연락처. 팀 대관이면 신청한 사람 이름도 함께 보여 준다.
-const contact = (b: RentalOwnerBooking) => [b.teamName ? b.bookerName : null, b.bookerPhone ? formatPhone(b.bookerPhone) : null].filter(Boolean).join(' · ');
+// 동의받고 넘어온 연락처. 팀 대관이면 신청한 사람 이름도 함께 보여 준다. 번호는 가운데서 꺾이지 않게 묶는다.
+const contact = (b: RentalOwnerBooking) => {
+  const name = b.teamName ? b.bookerName : null;
+  if (!name && !b.bookerPhone) return null;
+  return (
+    <small>
+      {name}{name && b.bookerPhone ? ' · ' : null}
+      {b.bookerPhone ? <span className={styles.nowrap}>{formatPhone(b.bookerPhone)}</span> : null}
+    </small>
+  );
+};
 const kindLabel = (b: RentalOwnerBooking) => (b.source === 'phone' ? '전화' : b.teamName ? '팀' : '개인');
 
 function Deadline({ until }: { until: string | null }) {
@@ -74,7 +83,7 @@ export function OwnerBookings({ venue }: { venue: RentalOwnerVenue }) {
                   <td className={styles.wide}>{b.court.name}</td>
                   <td>
                     {bookerName(b)}
-                    {contact(b) ? <small>{contact(b)}</small> : null}
+                    {contact(b)}
                     <span className={styles.compactOnly}><small>{b.court.name} · {kindLabel(b)}</small>{badge(b)}</span>
                   </td>
                   <td className={styles.wide}>{kindLabel(b)}</td>
@@ -118,7 +127,7 @@ export function OwnerBookings({ venue }: { venue: RentalOwnerVenue }) {
                   <tr key={b.id}>
                     <td>
                       <b>{bookerName(b)}</b>
-                      {contact(b) ? <small>{contact(b)}</small> : null}
+                      {contact(b)}
                       <span className={styles.compactOnly}>
                         <small>{dayLabel(b.startsAt)} {clock(b.startsAt)} · {b.court.name}</small>
                         {b.waitingCount ? <small>대기 {b.waitingCount}팀</small> : null}

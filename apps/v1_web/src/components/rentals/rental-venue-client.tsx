@@ -36,6 +36,7 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
   });
   const [picked, setPicked] = useState(() => ({ courtId: params.get('court') ?? '', startsAt: params.get('start') ?? '' }));
   const [who, setWho] = useState<'team' | 'me'>('team');
+  const [section, setSection] = useState<(typeof SECTIONS)[number][0]>('book');
   const [teamId, setTeamId] = useState('');
   // 구장에 실명·전화번호가 넘어가므로 동의해야 신청할 수 있다(서버도 같은 값을 요구한다).
   const [agreed, setAgreed] = useState(false);
@@ -128,16 +129,18 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
       <div className={styles.split}>
         <div className={styles.section} style={{ gap: 24 }}>
           <div className={styles.section}>
-            <h1 className="tm-text-heading">{v.name}</h1>
-            <p className={styles.note}>{v.address}</p>
-            <div className={styles.actions}>
-              <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" onClick={() => { void navigator.clipboard?.writeText(v.address).then(() => showToast('주소를 복사했어요'), () => showToast('주소를 복사하지 못했어요', 'info')); }}>주소 복사</button>
-              {v.phone ? <a className="tm-btn tm-btn-sm tm-btn-neutral" href={`tel:${v.phone}`} aria-label={`전화하기 ${v.phone}`}>{v.phone}</a> : null}
+            <div className={styles.venueHead}>
+              <h1 className={styles.title}>{v.name}</h1>
+              <p className={styles.note}>{v.address}</p>
+              <div className={styles.inlineLinks}>
+                <button type="button" className={styles.textLink} onClick={() => { void navigator.clipboard?.writeText(v.address).then(() => showToast('주소를 복사했어요'), () => showToast('주소를 복사하지 못했어요', 'info')); }}>주소 복사</button>
+                {v.phone ? <a className={styles.textLink} href={`tel:${v.phone}`} aria-label={`전화하기 ${v.phone}`}>{v.phone}</a> : null}
+              </div>
             </div>
             <dl className={styles.facts}>{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
           </div>
-          <nav className={styles.tabs} aria-label="구장 정보">
-            {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
+          <nav className={styles.anchors} aria-label="구장 정보">
+            {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={section === id ? 'true' : undefined} onClick={() => setSection(id)}>{label}</a>)}
           </nav>
 
           <section id="book" className={styles.section}>
@@ -148,9 +151,9 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
               <div className="tm-skeleton" style={{ height: 120 }} aria-hidden="true" />
             ) : (
               courtSlots.map(({ court, slots: list }) => (
-                <div key={court.id} className={styles.section}>
-                  <h2 className="tm-text-body-lg">
-                    {court.name} <span className="tm-text-caption">{[court.sizeLabel, court.bookingMode === 'instant' ? '바로 예약' : '구장 확인 후 결제'].filter(Boolean).join(' · ')}</span>
+                <div key={court.id} className={`${styles.section} ${styles.courtBlock}`}>
+                  <h2 className={styles.court}>
+                    {court.name} <small>{[court.sizeLabel, court.bookingMode === 'instant' ? '바로 예약' : '구장 확인 후 결제'].filter(Boolean).join(' · ')}</small>
                   </h2>
                   {list.length === 0 ? (
                     <p className={styles.note}>이 날은 열린 시간이 없어요.</p>
@@ -165,7 +168,8 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
                           aria-pressed={selected?.court.id === court.id && selected.slot.startsAt === slot.startsAt}
                           onClick={() => setPicked({ courtId: court.id, startsAt: slot.startsAt })}
                         >
-                          <span>{clock(slot.startsAt)}</span>
+                          {/* 자정에 끝나는 시간은 00:00 이 아니라 24:00 으로 적는다. */}
+                          <span>{clock(slot.startsAt)} ~ {clock(slot.endsAt) === '00:00' ? '24:00' : clock(slot.endsAt)}</span>
                           <small>
                             {slot.state !== 'free' ? '예약됨' : (
                               <>
@@ -182,11 +186,11 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
               ))
             )}
             {selected && signedIn ? (
-              <fieldset className={styles.section} style={{ border: 0, padding: 0, margin: 0 }}>
-                <legend className="tm-text-body-lg" style={{ marginBottom: 8 }}>누가 대관하나요?</legend>
+              <fieldset className={`${styles.section} ${styles.who}`}>
+                <legend className={styles.heading} style={{ marginBottom: 8 }}>누가 대관하나요?</legend>
                 <div className={styles.two}>
-                  <button type="button" className={styles.slot} aria-pressed={asTeam} disabled={!team} onClick={() => setWho('team')}>우리 팀</button>
-                  <button type="button" className={styles.slot} aria-pressed={!asTeam} onClick={() => setWho('me')}>개인</button>
+                  <button type="button" className={styles.choice} aria-pressed={asTeam} disabled={!team} onClick={() => setWho('team')}>우리 팀</button>
+                  <button type="button" className={styles.choice} aria-pressed={!asTeam} onClick={() => setWho('me')}>개인</button>
                 </div>
                 {asTeam && teams.length > 1 ? (
                   <select className="tm-input tm-input-select" aria-label="빌리는 팀" value={team.teamId} onChange={(event) => setTeamId(event.target.value)}>
@@ -198,8 +202,8 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
             ) : null}
           </section>
 
-          <section id="facility" className={styles.section}>
-            <h2 className="tm-text-body-lg">시설</h2>
+          <section id="facility" className={`${styles.section} ${styles.band}`}>
+            <h2 className={styles.heading}>시설</h2>
             <ul className={styles.amenities}>
               {AMENITY_OPTIONS.map((name) => {
                 const has = v.amenities.includes(name);
@@ -214,19 +218,19 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
             </ul>
           </section>
 
-          <section id="parking" className={styles.section}>
-            <h2 className="tm-text-body-lg">주차</h2>
+          <section id="parking" className={`${styles.section} ${styles.band}`}>
+            <h2 className={styles.heading}>주차</h2>
             <div>
               <div className={styles.kv}><span>댈 수 있는 차</span><span>{parking}</span></div>
               {v.parkingFee ? <div className={styles.kv}><span>요금</span><span>{v.parkingFee}</span></div> : null}
               {v.parkingNote ? <p className={styles.note}>{v.parkingNote}</p> : null}
             </div>
-            <h2 className="tm-text-body-lg">위치</h2>
+            <h2 className={styles.heading}>위치</h2>
             <PlaceCard place={{ name: v.name, address: v.address, latitude: v.latitude, longitude: v.longitude, provider: null, providerPlaceId: null }} />
           </section>
 
-          <section id="rules" className={styles.section}>
-            <h2 className="tm-text-body-lg">이용 안내</h2>
+          <section id="rules" className={`${styles.section} ${styles.band}`}>
+            <h2 className={styles.heading}>이용 안내</h2>
             {v.usageRules.length ? <ul className={styles.rules}>{v.usageRules.map((rule) => <li key={rule}>{rule}</li>)}</ul> : <p className={styles.note}>아직 안내가 없어요.</p>}
             <p className={styles.note}>
               {v.infoCheckedOn ? `${dayLabel(v.infoCheckedOn)}에 구장이 확인한 정보예요. ` : ''}
@@ -238,7 +242,7 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
         <aside className={styles.aside} aria-label="예약 요약">
           {selected ? (
             <>
-              <h2 className="tm-text-body-lg">{selected.court.name}</h2>
+              <h2 className={styles.heading}>{selected.court.name}</h2>
               <p className={styles.note}>{dayLabel(date)} {clock(selected.slot.startsAt)}</p>
               {summary}
               {consent}

@@ -51,7 +51,7 @@ export function RentalListClient() {
   );
 
   return (
-    <>
+    <div className={styles.find}>
       <h1 className="sr-only">대관</h1>
       <MatchTypeSegment active="rental" />
       <div className={styles.search}>
@@ -132,6 +132,6 @@ export function RentalListClient() {
           )}
         </div>
       </div>
-    </>
+    </div>
   );
 }

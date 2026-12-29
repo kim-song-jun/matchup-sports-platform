@@ -66,7 +66,7 @@ export class RentalBookingService {
         slotViews(court, venue, date, busy.filter((b) => b.courtId === court.id), now)
           .filter((slot) => slot.state === 'free')
           .map((slot) => ({
-            venue: { id: venue.id, name: venue.name, address: venue.address, photoUrl: venue.photoUrls[0] ?? null },
+            venue: { id: venue.id, name: venue.name, address: venue.address, latitude: venue.latitude, longitude: venue.longitude, photoUrl: venue.photoUrls[0] ?? null, amenities: venue.amenities },
             court: { id: court.id, name: court.name, format: court.format, slotMinutes: court.slotMinutes, indoor: court.indoor },
             ...slot,
           })),
@@ -282,13 +282,13 @@ export class RentalBookingService {
 }
 
 export function userBookingView(row: BookingRow, waitingAhead: number | null = null) {
-  const { ownerUserId: _ownerUserId, ...venue } = row.court.venue;
+  const { ownerUserId: _ownerUserId, photoUrls, ...venue } = row.court.venue;
   return {
     id: row.id,
     bookingNo: bookingNo(row.seq),
     status: row.status,
-    venue,
-    court: { id: row.court.id, name: row.court.name },
+    venue: { ...venue, photoUrl: photoUrls[0] ?? null },
+    court: { id: row.court.id, name: row.court.name, bookingMode: row.court.bookingMode },
     team: row.team,
     startsAt: row.startsAt.toISOString(),
     endsAt: row.endsAt.toISOString(),

@@ -94,6 +94,29 @@ describe('rental booking flows against PostgreSQL', () => {
     await booking.cancel(kim, mine.id);
   });
 
+  it('남의 구장은 시간표·가격·할인·전화 예약 어느 것도 바꿀 수 없고, 공개 전 구장은 이용자에게 없다', async () => {
+    const rule = await prisma.v1VenueOpenTime.findFirstOrThrow({ where: { courtId: instantCourt, deletedAt: null } });
+    const courtAttempts = [
+      () => owner.updateCourt(lee, instantCourt, { priceWon: 1 }),
+      () => owner.toggleSlot(lee, instantCourt, { date: dateText(5), startMinute: 1080, repeat: 'weekly' }),
+      () => owner.openRange(lee, instantCourt, { weekdays: [1], startMinute: 600, endMinute: 720, priceWon: 1, allCourts: true }),
+      () => owner.copyPrices(lee, instantCourt),
+      () => owner.createPhoneBooking(lee, { courtId: instantCourt, startsAt: at(5, 18), guestName: '남' }),
+    ];
+    for (const attempt of courtAttempts) await expect(attempt()).rejects.toMatchObject({ response: { code: 'COURT_NOT_FOUND' } });
+    await expect(owner.updateRulePrice(lee, { openTimeIds: [rule.id], priceWon: 1 })).rejects.toMatchObject({ response: { code: 'OPEN_TIME_NOT_FOUND' } });
+    await expect(owner.updateDiscount(lee, venueId, { discount24hPercent: 90 })).rejects.toMatchObject({ response: { code: 'VENUE_NOT_FOUND' } });
+    expect((await prisma.v1VenueOpenTime.findUniqueOrThrow({ where: { id: rule.id } })).priceWon).toBeNull();
+
+    const draft = await prisma.v1Venue.create({
+      data: { name: '준비 중', address: '경기', status: 'draft', ownerUserId: boss.id, courts: { create: [{ name: 'C', sizeLabel: '40×20m', format: '5vs5', indoor: false, floor: 'artificial_turf', slotMinutes: 120, priceWon: 1, openTimes: { create: [{ kind: 'weekly', weekday: day(5).getUTCDay(), startMinute: 1080, endMinute: 1200 }] } }] } },
+      include: { courts: true },
+    });
+    await expect(booking.venue(draft.id)).rejects.toMatchObject({ response: { code: 'VENUE_NOT_FOUND' } });
+    await expect(booking.create(kim, { courtId: draft.courts[0].id, startsAt: at(5, 18) })).rejects.toMatchObject({ response: { code: 'COURT_NOT_FOUND' } });
+    expect((await booking.freeSlots(dateText(5))).items.some((item) => item.venue.id === draft.id)).toBe(false);
+  });
+
   it('확인 코트: 구장주가 승인해야 결제할 수 있고, 거절하면 기다리던 신청이 올라온다', async () => {
     const first = (await booking.create(kim, { courtId: approvalCourt, startsAt: at(3, 18) })).booking;
     expect(first.status).toBe('requested');

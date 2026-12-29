@@ -171,6 +171,8 @@ export class RentalOwnerService {
           startMinute,
           state: taken ? (taken.source === 'phone' ? 'phone' : 'booked') : open ? 'open' : 'closed',
           priceWon: open ? (open.priceWon ?? court.priceWon) : null,
+          // 이 날짜에만 더 연 칸인지 — 화면이 「매주」와 「이 날만」을 구분해 닫는다.
+          fromDate: court.openTimes.some((t) => t.kind === 'date' && dateOnly(t.date) === dateOnly(date) && t.startMinute <= startMinute && t.endMinute >= startMinute + length),
           bookingId: taken?.id ?? null,
           guestName: taken?.source === 'phone' ? taken.guestName : null,
         };

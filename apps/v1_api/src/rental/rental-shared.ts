@@ -27,7 +27,7 @@ export const BOOKING_INCLUDE = {
       name: true,
       slotMinutes: true,
       bookingMode: true,
-      venue: { select: { id: true, name: true, address: true, phone: true, latitude: true, longitude: true, ownerUserId: true } },
+      venue: { select: { id: true, name: true, address: true, phone: true, latitude: true, longitude: true, photoUrls: true, ownerUserId: true } },
     },
   },
   booker: { select: { id: true, profile: { select: { nickname: true, displayName: true } } } },

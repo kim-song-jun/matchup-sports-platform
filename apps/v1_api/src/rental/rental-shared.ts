@@ -30,7 +30,7 @@ export const BOOKING_INCLUDE = {
       venue: { select: { id: true, name: true, address: true, phone: true, latitude: true, longitude: true, photoUrls: true, ownerUserId: true } },
     },
   },
-  booker: { select: { id: true, profile: { select: { nickname: true, displayName: true } } } },
+  booker: { select: { id: true, profile: { select: { nickname: true, displayName: true, deletedAt: true } } } },
   team: { select: { id: true, name: true } },
 } satisfies Prisma.V1VenueBookingInclude;
 

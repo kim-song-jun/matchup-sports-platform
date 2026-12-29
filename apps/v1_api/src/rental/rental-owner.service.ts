@@ -13,7 +13,6 @@ import {
   dateOnly,
   insertPhoneBookings,
   lockCourt, lockCourts,
-  nameOf,
   notFound,
   promoteWaiting,
   toDate,
@@ -329,15 +328,17 @@ function ownerVenueView(row: OwnedVenue) {
   };
 }
 
-/** 구장주에게 보이는 예약. 앱 이용자의 연락처는 넘기지 않는다. */
+/** 구장주에게 보이는 예약. 앱 이용자의 연락처와 가입 때 넣은 이름(displayName)은 넘기지 않는다. */
 export function ownerBookingView(row: BookingRow) {
+  const profile = row.booker?.profile;
   return {
     id: row.id,
     bookingNo: bookingNo(row.seq),
     status: row.status,
     source: row.source,
     court: { id: row.court.id, name: row.court.name },
-    bookerName: row.booker ? nameOf(row.booker) : null,
+    // 탈퇴 회원만 displayName('탈퇴 회원')을 쓴다. 탈퇴 처리가 nickname 을 내부 식별자로 덮는다.
+    bookerName: (profile?.deletedAt ? profile.displayName : profile?.nickname) ?? null,
     teamName: row.team?.name ?? null,
     guest: row.source === 'phone' ? { name: row.guestName, phone: row.guestPhone, memo: row.memo } : null,
     seriesId: row.seriesId,

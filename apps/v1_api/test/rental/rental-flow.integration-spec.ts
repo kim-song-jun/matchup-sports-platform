@@ -83,6 +83,15 @@ describe('rental booking flows against PostgreSQL', () => {
     expect(slots.map((s) => s.state)).toEqual(['booked', 'free', 'free']);
   });
 
+  it('구장주에게는 예약자의 닉네임만 보이고 가입 때 넣은 이름은 넘어가지 않는다', async () => {
+    const { nickname } = await prisma.v1UserProfile.update({ where: { userId: kim.id }, data: { displayName: '김실명' } });
+    const mine = (await booking.create(kim, { courtId: instantCourt, startsAt: at(5, 20) })).booking;
+    const seen = JSON.stringify(await owner.bookings(boss, venueId));
+    expect(seen).toContain(`"bookerName":"${nickname}"`);
+    expect(seen).not.toContain('김실명');
+    await booking.cancel(kim, mine.id);
+  });
+
   it('남의 예약과 남의 구장은 없는 것처럼 막는다', async () => {
     const mine = (await booking.create(kim, { courtId: instantCourt, startsAt: at(3, 20) })).booking;
     for (const attempt of [booking.get(lee, mine.id), booking.pay(lee, mine.id), booking.cancel(lee, mine.id)]) {

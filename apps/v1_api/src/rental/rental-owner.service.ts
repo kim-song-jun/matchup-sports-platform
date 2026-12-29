@@ -328,7 +328,7 @@ function ownerVenueView(row: OwnedVenue) {
   };
 }
 
-/** 구장주에게 보이는 예약. 앱 이용자의 연락처와 가입 때 넣은 이름(displayName)은 넘기지 않는다. */
+/** 구장주에게 보이는 예약. 앱 이용자는 신청할 때 동의한 실명·휴대전화 번호가 함께 간다. */
 export function ownerBookingView(row: BookingRow) {
   const profile = row.booker?.profile;
   return {
@@ -337,8 +337,9 @@ export function ownerBookingView(row: BookingRow) {
     status: row.status,
     source: row.source,
     court: { id: row.court.id, name: row.court.name },
-    // 탈퇴 회원만 displayName('탈퇴 회원')을 쓴다. 탈퇴 처리가 nickname 을 내부 식별자로 덮는다.
-    bookerName: (profile?.deletedAt ? profile.displayName : profile?.nickname) ?? null,
+    // 탈퇴 회원은 displayName('탈퇴 회원')만 남긴다. 탈퇴 처리가 nickname 을 내부 식별자로 덮는다.
+    bookerName: (profile?.deletedAt ? profile.displayName : (profile?.realName ?? profile?.displayName ?? profile?.nickname)) ?? null,
+    bookerPhone: profile?.deletedAt ? null : (row.booker?.phone ?? null),
     teamName: row.team?.name ?? null,
     guest: row.source === 'phone' ? { name: row.guestName, phone: row.guestPhone, memo: row.memo } : null,
     seriesId: row.seriesId,

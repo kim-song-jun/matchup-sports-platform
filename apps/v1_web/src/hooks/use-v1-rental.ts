@@ -126,7 +126,7 @@ function useRentalWrite<V, R>(run: (api: ReturnType<typeof useV1DataSource>, var
   });
 }
 
-export const useRequestRental = () => useRentalWrite((s, body: { courtId: string; startsAt: string; teamId?: string }) => s.v1Post<{ booking: RentalUserBooking }>(`${PUBLIC}/bookings`, body));
+export const useRequestRental = () => useRentalWrite((s, body: { courtId: string; startsAt: string; teamId?: string; shareContactConsent: true }) => s.v1Post<{ booking: RentalUserBooking }>(`${PUBLIC}/bookings`, body));
 export const usePayRental = () => useRentalWrite((s, id: string) => s.v1Post<{ booking: RentalUserBooking }>(`${PUBLIC}/bookings/${id}/pay`, {}));
 export const useCancelRental = () => useRentalWrite((s, id: string) => s.v1Post<{ booking: RentalUserBooking }>(`${PUBLIC}/bookings/${id}/cancel`, {}));
 

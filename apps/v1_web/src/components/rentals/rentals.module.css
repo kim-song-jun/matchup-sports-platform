@@ -122,6 +122,11 @@
 .rules { margin: 0; padding-left: 20px; display: grid; gap: 8px; color: var(--text); }
 .textLink { display: inline-flex; min-height: 44px; align-items: center; color: var(--blue700); font-weight: 700; }
 .ctaLine { display: flex; justify-content: space-between; margin: 0 0 12px; color: var(--text-strong); }
+.consent { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-bottom: 8px; cursor: pointer; }
+.consent b { display: block; color: var(--text-strong); font-size: var(--font-size-label); line-height: 1.4; }
+.consent small { display: block; color: var(--text-muted); font-size: var(--font-size-caption); }
+/* 동의 줄만큼 아래 고정 버튼이 커진다. */
+@media (max-width: 1023px) { .page:has(.mobileCta) { padding-bottom: 200px; } }
 .page section { scroll-margin-top: 80px; }
 .page h1, .page h2 { margin: 0; }
 

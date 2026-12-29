@@ -4,6 +4,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  Equals,
   IsBoolean,
   IsIn,
   IsInt,
@@ -279,7 +280,11 @@ export class BookingListQueryDto {
 // ── 이용자·구장주 ─────────────────────────────────────────────────────────
 
 /** 대관한 사람은 로그인한 본인이다 — 본문으로 받지 않는다. */
-export class UserCreateBookingDto extends PickType(CreateBookingDto, ['courtId', 'teamId', 'startsAt']) {}
+export class UserCreateBookingDto extends PickType(CreateBookingDto, ['courtId', 'teamId', 'startsAt']) {
+  /** 구장 운영자에게 실명·휴대전화 번호를 전달하는 데 동의해야 신청할 수 있다. */
+  @Equals(true, { message: '구장에 이름과 휴대전화 번호를 전달하는 데 동의해 주세요.' })
+  shareContactConsent!: boolean;
+}
 
 export class DateQueryDto {
   @Matches(DATE_ONLY, { message: DATE_MESSAGE })

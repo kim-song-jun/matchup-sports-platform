@@ -223,6 +223,8 @@ export interface RentalOwnerBooking {
   source: 'app' | 'phone';
   court: { id: string; name: string };
   bookerName: string | null;
+  /** 앱 이용자가 신청할 때 동의하고 넘긴 번호. 전화 예약은 guest.phone 을 쓴다. */
+  bookerPhone: string | null;
   teamName: string | null;
   guest: { name: string | null; phone: string | null; memo: string | null } | null;
   seriesId: string | null;

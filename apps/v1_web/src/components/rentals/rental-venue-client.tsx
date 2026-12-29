@@ -37,6 +37,8 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
   const [picked, setPicked] = useState(() => ({ courtId: params.get('court') ?? '', startsAt: params.get('start') ?? '' }));
   const [who, setWho] = useState<'team' | 'me'>('team');
   const [teamId, setTeamId] = useState('');
+  // 구장에 실명·전화번호가 넘어가므로 동의해야 신청할 수 있다(서버도 같은 값을 요구한다).
+  const [agreed, setAgreed] = useState(false);
 
   const venue = useRentalPublicVenue(venueId);
   const slots = useRentalVenueSlots(venueId, date);
@@ -71,7 +73,7 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
       return;
     }
     request.mutate(
-      { courtId: selected.court.id, startsAt: selected.slot.startsAt, ...(asTeam ? { teamId: team.teamId } : {}) },
+      { courtId: selected.court.id, startsAt: selected.slot.startsAt, shareContactConsent: true, ...(asTeam ? { teamId: team.teamId } : {}) },
       {
         onSuccess: ({ booking }) => router.push(`/rentals/bookings/${booking.id}`),
         onError: (error) => showToast(extractErrorMessage(error, '예약을 신청하지 못했어요.'), 'info'),
@@ -88,8 +90,18 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
       <div className={`${styles.kv} ${styles.total}`}><span>결제 금액</span><span>{won(selected.slot.amountWon)}</span></div>
     </>
   ) : null;
+  const consent = signedIn ? (
+    <label className={`tm-auth-check-row ${styles.consent}`}>
+      <input type="checkbox" className="sr-only" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
+      <span aria-hidden="true" className={`tm-auth-check${agreed ? ' tm-auth-check-on' : ''}`}>✓</span>
+      <span>
+        <b>[필수] {v.name}에 내 실명·휴대전화 번호를 전달하는 데 동의해요</b>
+        <small>예약 확인과 연락에 써요. 동의해야 신청할 수 있어요.</small>
+      </span>
+    </label>
+  ) : null;
   const submitButton = (
-    <button type="button" className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block" disabled={!selected || request.isPending} onClick={submit}>
+    <button type="button" className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block" disabled={!selected || request.isPending || (signedIn && !agreed)} onClick={submit}>
       예약 신청
     </button>
   );
@@ -229,6 +241,7 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
               <h2 className="tm-text-body-lg">{selected.court.name}</h2>
               <p className={styles.note}>{dayLabel(date)} {clock(selected.slot.startsAt)}</p>
               {summary}
+              {consent}
               {submitButton}
             </>
           ) : (
@@ -241,6 +254,7 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
         {selected ? (
           <p className={styles.ctaLine}><span>{selected.court.name} · {clock(selected.slot.startsAt)}</span><b>{won(selected.slot.amountWon)}</b></p>
         ) : null}
+        {selected ? consent : null}
         {submitButton}
       </div>
       {toast}

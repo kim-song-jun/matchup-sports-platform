@@ -14,7 +14,7 @@
 |---|---|---|
 | GET | `status`, `slots?date=`, `venues/:id`, `venues/:id/slots?date=` | public |
 | GET | `bookings`, `bookings/:id` | 로그인(본인 예약만) |
-| POST | `bookings` (`courtId`, `startsAt`, `teamId?`) | 로그인. 팀 대관은 팀장·매니저만 |
+| POST | `bookings` (`courtId`, `startsAt`, `teamId?`, `shareContactConsent: true`) | 로그인. 팀 대관은 팀장·매니저만 |
 | POST | `bookings/:id/pay`, `bookings/:id/cancel` | 로그인(본인 예약만) |
 
 ## 구장주 (`/api/v1/rental/owner`)
@@ -29,7 +29,9 @@
 | POST | `phone-bookings`, `bookings/:id/cancel`, `cancel-series` | 전화 예약 |
 | POST | `bookings/:id/approve`, `reject`, `overlap` | 신청 처리 |
 
-구장주에게는 앱 이용자의 닉네임만 간다(가입 때 넣은 이름·연락처는 넘기지 않는다).
+구장주에게는 앱 이용자의 실명(`bookerName`)과 휴대전화 번호(`bookerPhone`)가 간다. 그래서 신청할 때
+`shareContactConsent: true` 가 없으면 400 이다. 탈퇴한 회원은 번호를 넘기지 않고 이름은 「탈퇴 회원」이다.
+관리자 API 로 대신 만든 예약은 이 동의를 거치지 않는다.
 
 ## 관리자 (`/api/v1/admin/rental`)
 

@@ -129,7 +129,7 @@ export class RentalBookingService {
    * 예약 신청. 바로 예약 코트는 결제 대기, 확인 코트는 구장 확인 중, 다른 신청이 시간을 잡고 있으면 순서 대기가 된다.
    * 같은 사람이 같은 칸을 다시 신청하면 이미 있는 신청을 돌려준다(두 번 눌러도 한 건).
    */
-  async create(user: V1AuthUser, dto: UserCreateBookingDto) {
+  async create(user: V1AuthUser, dto: Omit<UserCreateBookingDto, 'shareContactConsent'>) {
     const startsAt = new Date(dto.startsAt);
     const now = new Date();
     const { row, created } = await this.prisma.$transaction(async (tx) => {

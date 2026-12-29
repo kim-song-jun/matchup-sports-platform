@@ -6,12 +6,15 @@ import { useToast } from '@/components/v1-ui/toast';
 import { useOwnerAction, useOwnerBookings } from '@/hooks/use-v1-rental';
 import { extractErrorMessage } from '@/lib/error-message';
 import { toKstDateString } from '@/lib/kst-calendar';
+import { formatPhone } from '@/shared/lib/format-phone';
 import type { RentalOwnerBooking, RentalOwnerVenue } from '@/types/rental';
 import { clock, dayLabel, useCountdown, WEEKDAYS, won } from '../rental-format';
 import styles from '../rentals.module.css';
 import { PhoneBookingDetail } from './phone-booking';
 
 const bookerName = (b: RentalOwnerBooking) => (b.source === 'phone' ? (b.guest?.name ?? '전화 예약') : (b.teamName ?? b.bookerName ?? '이용자'));
+// 동의받고 넘어온 연락처. 팀 대관이면 신청한 사람 이름도 함께 보여 준다.
+const contact = (b: RentalOwnerBooking) => [b.teamName ? b.bookerName : null, b.bookerPhone ? formatPhone(b.bookerPhone) : null].filter(Boolean).join(' · ');
 const kindLabel = (b: RentalOwnerBooking) => (b.source === 'phone' ? '전화' : b.teamName ? '팀' : '개인');
 
 function Deadline({ until }: { until: string | null }) {
@@ -71,6 +74,7 @@ export function OwnerBookings({ venue }: { venue: RentalOwnerVenue }) {
                   <td className={styles.wide}>{b.court.name}</td>
                   <td>
                     {bookerName(b)}
+                    {contact(b) ? <small>{contact(b)}</small> : null}
                     <span className={styles.compactOnly}><small>{b.court.name} · {kindLabel(b)}</small>{badge(b)}</span>
                   </td>
                   <td className={styles.wide}>{kindLabel(b)}</td>
@@ -79,7 +83,10 @@ export function OwnerBookings({ venue }: { venue: RentalOwnerVenue }) {
                     {b.source === 'phone' ? (
                       <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" aria-expanded={openId === b.id} onClick={() => setOpenId(openId === b.id ? null : b.id)}>자세히</button>
                     ) : (
-                      <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" disabled={Boolean(b.overlapNotifiedAt) || Date.parse(b.startsAt) <= Date.now() || action.isPending} onClick={() => void overlap(b)}>{b.overlapNotifiedAt ? '알림 보냈어요' : '겹쳤다고 알리기'}</button>
+                      <div className={styles.actions}>
+                        {b.bookerPhone ? <a className="tm-btn tm-btn-sm tm-btn-neutral" href={`tel:${b.bookerPhone}`} aria-label={`${bookerName(b)}에게 전화하기`}>전화하기</a> : null}
+                        <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" disabled={Boolean(b.overlapNotifiedAt) || Date.parse(b.startsAt) <= Date.now() || action.isPending} onClick={() => void overlap(b)}>{b.overlapNotifiedAt ? '알림 보냈어요' : '겹쳤다고 알리기'}</button>
+                      </div>
                     )}
                   </td>
                 </tr>
@@ -111,6 +118,7 @@ export function OwnerBookings({ venue }: { venue: RentalOwnerVenue }) {
                   <tr key={b.id}>
                     <td>
                       <b>{bookerName(b)}</b>
+                      {contact(b) ? <small>{contact(b)}</small> : null}
                       <span className={styles.compactOnly}>
                         <small>{dayLabel(b.startsAt)} {clock(b.startsAt)} · {b.court.name}</small>
                         {b.waitingCount ? <small>대기 {b.waitingCount}팀</small> : null}

@@ -643,6 +643,8 @@ export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: str
       // 미로딩 상태에서 값이 있었는데 사용자가 손대지 않은 경우도 위 draft 값 그대로 보낸다.
       rsvpDeadlineAt: draft.rsvpDeadlineAt.trim() ? rsvpDeadlineIso : null,
       visibility: draft.visibility,
+      // 바꾼 경우에만 보낸다. MATCH 는 고를 수 없어 늘 빠진다.
+      ...(draft.type !== 'MATCH' && draft.type !== baseline?.type ? { type: draft.type } : {}),
       // 손대지 않은 장소는 보내지 않는다.
       ...(draft.place !== baseline?.place ? toSchedulePlacePayload(draft.place) : {}),
     };
@@ -663,7 +665,8 @@ export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: str
     onFieldChange,
     onPlacePendingText: setPlacePendingText,
     typeOptions: scheduleCreatableTypeOptions(),
-    typeEditable: mode === 'create',
+    typeEditable: mode === 'create' || (detail.data !== undefined && detail.data.type !== 'MATCH'),
+    typeChanged: mode === 'edit' && baseline !== null && draft.type !== baseline.type,
     visibilityOptions: scheduleVisibilityOptions(),
     onSubmit,
     submitting: create.isPending || update.isPending || rechecking,

@@ -101,6 +101,11 @@ export class UpdateScheduleDto extends PlaceFieldsDto {
   @MaxLength(120)
   title?: string;
 
+  /** 훈련↔이벤트만 바꿔요. MATCH 는 팀매치가 만드는 종류라 받지 않아요. */
+  @IsOptional()
+  @IsIn([V1ScheduleType.TRAINING, V1ScheduleType.EVENT])
+  type?: 'TRAINING' | 'EVENT';
+
   @IsOptional()
   @IsDateString()
   startAt?: string;

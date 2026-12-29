@@ -1601,6 +1601,8 @@ export type V1CreateScheduleDto = V1SchedulePlacePayload & {
 export type V1UpdateScheduleDto = V1SchedulePlacePayload & {
   expectedVersion: number;
   title?: string;
+  /** 훈련↔이벤트만. 바뀐 경우에만 보낸다 — 이전 서버는 모르는 칸이라 400 이다. */
+  type?: 'TRAINING' | 'EVENT';
   startAt?: string;
   endAt?: string;
   capacity?: number | null;

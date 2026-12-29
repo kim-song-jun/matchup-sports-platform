@@ -1,10 +1,12 @@
 import { Test } from '@nestjs/testing';
 import { V1ScheduleState, V1ScheduleType, V1ScheduleVisibility } from '@prisma/client';
 import type { V1TeamSchedule } from '@prisma/client';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { canonicalGameCommandPayloadHash } from '../games/games.service';
 import { PrismaService } from '../prisma/prisma.service';
-import type { CreateScheduleDto, UpdateScheduleDto } from './dto/team-schedule.dto';
+import { type CreateScheduleDto, UpdateScheduleDto } from './dto/team-schedule.dto';
 import { TeamSchedulesService } from './team-schedules.service';
 
 const manager: V1AuthUser = {
@@ -127,7 +129,7 @@ describe('TeamSchedulesService date order', () => {
     // Then SQL binds the effective dates and the caller sees the updated entity.
     expect(response).toMatchObject({ startAt: new Date(startAt), endAt: new Date(endAt), version: 1, replayed: false });
     expect(tx.$executeRaw).toHaveBeenNthCalledWith(2, expect.anything(),
-      patch.title ?? schedule.title, new Date(startAt), new Date(endAt), null, null, 'TEAM', 'schedule-1', 0);
+      patch.title ?? schedule.title, new Date(startAt), new Date(endAt), null, null, 'TEAM', 'TRAINING', 'schedule-1', 0);
     expect(tx.v1IdempotencyRecord.create).toHaveBeenCalledTimes(1);
   });
 
@@ -360,5 +362,30 @@ describe('TeamSchedulesService time-change notice', () => {
     const { tx } = await update({ startAt: '2026-09-20T10:00:00+09:00', endAt: '2026-09-20T11:00:00+09:00' });
 
     expect(changedRows(tx)).toHaveLength(0);
+  });
+});
+
+describe('TeamSchedulesService type change', () => {
+  const updateCall = (tx: Awaited<ReturnType<typeof setup>>['tx']) =>
+    tx.$executeRaw.mock.calls.find(([sql]) => sql.join('').includes('UPDATE v1_team_schedules'));
+
+  it('훈련을 이벤트로 바꿔 저장하고, 종류만 바꾼 수정은 알리지 않는다', async () => {
+    const { service, tx } = await setup();
+    await service.update(manager, 'team-1', 'schedule-1', { expectedVersion: 0, type: 'EVENT' }, 'type-key');
+
+    expect(updateCall(tx)).toContain('EVENT');
+    expect(tx.v1OutboxEvent.createMany).not.toHaveBeenCalled();
+  });
+
+  it('팀매치가 만든 일정의 종류는 422 로 거절하고 아무것도 쓰지 않는다', async () => {
+    const { service, tx } = await setup({ type: V1ScheduleType.MATCH, teamMatchId: 'team-match-1' });
+    const operation = service.update(manager, 'team-1', 'schedule-1', { expectedVersion: 0, type: 'TRAINING' }, 'type-key');
+
+    await expect(operation).rejects.toMatchObject({ status: 422, response: { code: 'SCHEDULE_MATCH_TYPE_SYSTEM_ONLY' } });
+    expectNoDataWrites(tx);
+  });
+
+  it.each([['TRAINING', 0], ['EVENT', 0], ['MATCH', 1]])('수정 요청의 종류 %s 검증 오류는 %i건이다', async (type, errors) => {
+    expect(await validate(plainToInstance(UpdateScheduleDto, { expectedVersion: 0, type }))).toHaveLength(errors);
   });
 });

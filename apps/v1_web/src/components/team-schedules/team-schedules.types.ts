@@ -238,8 +238,10 @@ export type ScheduleFormViewModel = {
   onPlacePendingText: (text: string) => void;
   onFieldChange: <K extends keyof ScheduleFormDraft>(field: K, value: ScheduleFormDraft[K]) => void;
   typeOptions: Array<{ value: V1ScheduleType; label: string }>;
-  /** edit 모드에서는 false — 서버 `UpdateScheduleDto`가 type 변경을 지원하지 않는다 */
+  /** 팀매치가 만든 일정(MATCH)을 고칠 때만 false — 서버가 그 종류는 바꾸지 않는다 */
   typeEditable: boolean;
+  /** 수정 화면에서 불러온 종류와 다른 값을 골랐다 — 안내 한 줄을 보인다. */
+  typeChanged: boolean;
   visibilityOptions: Array<{ value: V1ScheduleVisibility; label: string; description: string; example: string }>;
   onSubmit: () => void;
   submitting: boolean;

@@ -153,6 +153,18 @@ describe('Task 12 schedule CRUD/cancel lane — TeamSchedulesService', () => {
     expect(row.version).toBe(1);
   });
 
+  it('훈련을 이벤트로 바꾸면 DB에 저장되고 참석 응답은 그대로 남는다', async () => {
+    const created = await service.create(authUser(ids.ownerA), ids.teamA, baseDto(), 'type-change-create-key');
+    const scheduleId = (created as { id: string }).id;
+    await prisma.v1ScheduleAttendance.create({ data: { scheduleId, userId: ids.memberA, status: 'GOING', version: 0 } });
+
+    await service.update(authUser(ids.ownerA), ids.teamA, scheduleId, { expectedVersion: 0, type: 'EVENT' }, 'type-change-key');
+
+    const row = await prisma.v1TeamSchedule.findUniqueOrThrow({ where: { id: scheduleId } });
+    expect(row.type).toBe('EVENT');
+    expect(await prisma.v1ScheduleAttendance.count({ where: { scheduleId, status: 'GOING' } })).toBe(1);
+  });
+
   // CP1 regression: `UpdateScheduleDto.rsvpDeadlineAt` previously let `null` bypass validation and
   // fall straight into `new Date(null)`, which silently persists 1970-01-01T00:00:00.000Z instead
   // of clearing the column. The fix distinguishes three states: omitted (preserve), `null`

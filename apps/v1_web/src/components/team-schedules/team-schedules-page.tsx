@@ -753,19 +753,25 @@ export function ScheduleFormPageView({ model }: { model: ScheduleFormViewModel }
             <div>
               <div className="tm-text-label" style={{ marginBottom: 8 }}>종류</div>
               {model.typeEditable ? (
-                <div style={{ display: 'flex', gap: 8 }}>
-                  {model.typeOptions.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      aria-pressed={draft.type === option.value}
-                      className={`tm-chip ${draft.type === option.value ? 'tm-chip-active' : ''}`}
-                      onClick={() => model.onFieldChange('type', option.value)}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
+                <>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    {model.typeOptions.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={draft.type === option.value}
+                        className={`tm-chip ${draft.type === option.value ? 'tm-chip-active' : ''}`}
+                        onClick={() => model.onFieldChange('type', option.value)}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                  {/* 읽어 주려면 글이 들어오기 전부터 자리가 있어야 해서 늘 그린다. */}
+                  <div role="status" className="tm-text-caption" style={model.typeChanged ? { marginTop: 8 } : undefined}>
+                    {model.typeChanged ? '참석 응답은 그대로 남고, 종류만 바꾸면 알림은 가지 않아요.' : null}
+                  </div>
+                </>
               ) : (
                 <div className="tm-text-body">
                   {scheduleTypeLabel(draft.type)}

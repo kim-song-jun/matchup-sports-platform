@@ -1693,6 +1693,7 @@ export const v1MswHandlers = [
       );
     }
     if (body.title !== undefined) v1ScheduleFixture.title = body.title;
+    if (body.type !== undefined) v1ScheduleFixture.type = body.type;
     if (startAt != null) v1ScheduleFixture.startAt = startDate.toISOString();
     if (endAt != null) v1ScheduleFixture.endAt = endDate.toISOString();
     if (body.capacity !== undefined) v1ScheduleFixture.capacity = body.capacity;

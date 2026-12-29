@@ -79,7 +79,7 @@ export function OwnerBookings({ venue }: { venue: RentalOwnerVenue }) {
             <tbody>
               {rows.map((b) => (
                 <tr key={b.id}>
-                  <td>{withDate ? <small>{dayLabel(b.startsAt)}</small> : null}<b>{clock(b.startsAt)}</b></td>
+                  <td>{withDate ? <small className={styles.nowrap}>{dayLabel(b.startsAt)}</small> : null}<b>{clock(b.startsAt)}</b></td>
                   <td className={styles.wide}>{b.court.name}</td>
                   <td>
                     {bookerName(b)}

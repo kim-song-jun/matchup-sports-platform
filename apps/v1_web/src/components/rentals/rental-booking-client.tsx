@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { PlaceCard } from '@/components/v1-ui/place-card';
 import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
+import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { SportIllustration } from '@/components/v1-ui/sport-illustration';
 import { useToast } from '@/components/v1-ui/toast';
 import { teamMatchFromBookingHref } from '@/components/team-matches/requested-booking';
@@ -13,6 +14,13 @@ import { extractErrorMessage } from '@/lib/error-message';
 import type { RentalUserBooking } from '@/types/rental';
 import { clock, dayLabel, useCountdown, won } from './rental-format';
 import styles from './rentals.module.css';
+
+/** 머리줄 제목은 시안처럼 예약 상태를 따라간다. 끝난 예약은 「예약」. */
+const HEADER_TITLE: Partial<Record<RentalUserBooking['status'], string>> = {
+  requested: '구장 확인 중',
+  awaiting_payment: '대관 결제',
+  confirmed: '예약 확정',
+};
 
 const QUEUE_NOTE = '먼저 신청한 팀이 있으면 여기에 대기 순번이 보여요. 앞 팀이 제때 결제하지 않으면 차례가 넘어와요.';
 
@@ -37,6 +45,7 @@ export function BookingView({ booking }: { booking: RentalUserBooking }) {
   const venueHref = `/rentals/${booking.venue.id}`;
   const started = Date.parse(booking.startsAt) <= Date.now();
   const venueName = `${booking.venue.name} ${booking.court.name}`;
+  useShellOverride({ title: HEADER_TITLE[status] ?? '예약' });
 
   const askCancel = async (title: string) => {
     if (!(await confirm({ title, message: `${venueName} · ${dayLabel(booking.startsAt)} ${clock(booking.startsAt)} 예약을 취소해요. 되돌릴 수 없어요.`, confirmLabel: '예약 취소', cancelLabel: '닫기', tone: 'danger' }))) return;
@@ -50,8 +59,8 @@ export function BookingView({ booking }: { booking: RentalUserBooking }) {
       </span>
       <span>
         <b>{venueName}</b>
-        <span className="tm-text-caption">{dayLabel(booking.startsAt)}</span>
-        <span className="tm-text-caption">{clock(booking.startsAt)}~{clock(booking.endsAt)}{booking.team ? ` · ${booking.team.name}` : ''}</span>
+        <small>{dayLabel(booking.startsAt)}</small>
+        <small>{clock(booking.startsAt)}~{clock(booking.endsAt)}{booking.team ? ` · ${booking.team.name}` : ''}</small>
       </span>
     </div>
   );
@@ -78,9 +87,11 @@ export function BookingView({ booking }: { booking: RentalUserBooking }) {
         <>
           {highlight('앞 팀 차례를 기다리고 있어요', booking.waitingAhead ? `앞에 ${booking.waitingAhead}팀이 있어요. 아직 결제 전이에요.` : '차례가 오면 알려 드려요. 아직 결제 전이에요.')}
           {place}
-          {summary}
-          <p className={styles.note}>{QUEUE_NOTE}</p>
-          {cancelButton('신청 취소')}
+          <div className={styles.bookingSide}>
+            {summary}
+            <p className={styles.note}>{QUEUE_NOTE}</p>
+            {cancelButton('신청 취소')}
+          </div>
         </>
       );
     }
@@ -89,9 +100,11 @@ export function BookingView({ booking }: { booking: RentalUserBooking }) {
         <>
           {highlight('구장이 확인하고 있어요', '15분 안에 알려 드려요. 아직 결제 전이에요.')}
           {place}
-          {summary}
-          <p className={styles.note}>{QUEUE_NOTE}</p>
-          {cancelButton('신청 취소')}
+          <div className={styles.bookingSide}>
+            {summary}
+            <p className={styles.note}>{QUEUE_NOTE}</p>
+            {cancelButton('신청 취소')}
+          </div>
         </>
       );
     }
@@ -100,17 +113,19 @@ export function BookingView({ booking }: { booking: RentalUserBooking }) {
         <>
           {highlight(booking.court.bookingMode === 'instant' ? '지금 결제하면 바로 확정돼요' : '구장이 확인했어요', '10분 안에 결제해 주세요.')}
           {place}
-          {summary}
-          <p className={styles.note}>시간이 지나면 신청이 끝나고 다음 팀에 차례가 넘어가요.</p>
-          <button
-            type="button"
-            className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block"
-            disabled={pay.isPending}
-            onClick={() => pay.mutate(booking.id, { onError: (error) => showToast(extractErrorMessage(error, '결제하지 못했어요.'), 'info') })}
-          >
-            {won(booking.amountWon)} 결제하기
-          </button>
-          {cancelButton('신청 취소')}
+          <div className={styles.bookingSide}>
+            {summary}
+            <p className={styles.note}>시간이 지나면 신청이 끝나고 다음 팀에 차례가 넘어가요.</p>
+            <button
+              type="button"
+              className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block"
+              disabled={pay.isPending}
+              onClick={() => pay.mutate(booking.id, { onError: (error) => showToast(extractErrorMessage(error, '결제하지 못했어요.'), 'info') })}
+            >
+              {won(booking.amountWon)} 결제하기
+            </button>
+            {cancelButton('신청 취소')}
+          </div>
         </>
       );
     }
@@ -165,7 +180,7 @@ export function BookingView({ booking }: { booking: RentalUserBooking }) {
   };
 
   return (
-    <div className={`${styles.page} ${styles.narrow}`}>
+    <div className={`${styles.page} ${styles.narrow}${status === 'waiting' || status === 'requested' || status === 'awaiting_payment' ? ` ${styles.booking}` : ''}`}>
       {body()}
       {ConfirmModal}
       {toast}

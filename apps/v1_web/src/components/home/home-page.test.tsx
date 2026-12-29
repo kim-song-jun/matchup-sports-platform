@@ -203,14 +203,16 @@ describe('HomePageView 상세 링크는 돌아올 곳 꼬리 없이 주소 하�
   });
 
   it.each([
-    ['아직 받지 못했으면', { isPending: true, isError: false }],
-    ['받지 못하고 실패했으면', { isPending: false, isError: true }],
-    ['받았는데 0건이면', { isPending: false, isError: false }],
-  ])('진행 중인 대회·리그를 %s 칸째 그리지 않는다(「없어요」라고 말하지 않는다)', (_when, state) => {
+    ['아직 받지 못했으면', { isPending: true, isError: false }, false],
+    ['받지 못하고 실패했으면', { isPending: false, isError: true }, false],
+    ['받았는데 0건이면', { isPending: false, isError: false }, true],
+  ])('진행 중인 대회·리그를 %s 「없어요」는 확인된 때만 말하고 대회로 가는 길은 남긴다', (_when, state, saysNone) => {
     leaguesMock.mockReturnValueOnce({ data: { items: [] }, isLoading: false, refetch: vi.fn(), ...state });
     render(<HomePageView model={buildModel()} />);
 
-    expect(screen.queryByRole('region', { name: '진행 중인 대회' })).not.toBeInTheDocument();
+    const card = screen.getByRole('region', { name: '진행 중인 대회' });
+    expect(within(card).getByRole('link', { name: '대회 둘러보기' })).toHaveAttribute('href', '/tournaments');
+    expect(Boolean(within(card).queryByText('지금 진행 중인 대회가 없어요'))).toBe(saysNone);
   });
 
   it('공지는 첫 건 한 줄을 상세로 잇고, 홈 응답이 실패해 받은 공지가 없으면 줄째 없다', () => {

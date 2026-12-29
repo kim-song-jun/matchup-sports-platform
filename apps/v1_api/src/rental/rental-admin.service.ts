@@ -1,9 +1,8 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import { AdminContextService, type V1ActiveAdmin } from '../common/admin-context.service';
-import { kstCalendarDate, kstDayStart } from '../common/kst-datetime';
+import { kstDayStart } from '../common/kst-datetime';
 import { PrismaService } from '../prisma/prisma.service';
 import { resolvePlaceSnapshot } from '../places/place-snapshot';
 import {
@@ -21,22 +20,26 @@ import {
   type VenueFieldsDto,
   type VenueListQueryDto,
 } from './dto/rental.dto';
+import { RentalBookingService } from './rental-booking.service';
+import { ALIVE_STATUSES, OPEN_STATUSES, bookingNo, canTransition, deadlinesFor, findOpenSlot, isAlive, quotePrice, type BookingStatus } from './rental-rules';
 import {
-  ALIVE_STATUSES,
-  OPEN_STATUSES,
-  PAY_WITHIN_MS,
-  RESPOND_WITHIN_MS,
-  bookingNo,
-  canTransition,
-  findOpenSlot,
-  quotePrice,
-  slotsOn,
-  weeklyStarts,
-  type BookingStatus,
-  type DiscountRule,
-} from './rental-rules';
-
-type Tx = Prisma.TransactionClient;
+  BOOKING_INCLUDE,
+  bad,
+  blank,
+  conflict,
+  dateOnly,
+  discountRuleOf,
+  findClash,
+  insertPhoneBookings,
+  lockCourt,
+  nameOf,
+  notFound,
+  promoteWaiting,
+  slotViews,
+  toDate,
+  type BookingRow,
+  type Tx,
+} from './rental-shared';
 
 /** 목록·상세가 같이 쓰는 포함 관계. 지운 코트와 여는 시간은 빼고 가져온다. */
 const COURTS_INCLUDE = {
@@ -50,25 +53,14 @@ const VENUE_INCLUDE = {
   owner: { select: { id: true, email: true, profile: { select: { nickname: true, displayName: true } } } },
 } satisfies Prisma.V1VenueInclude;
 
-const BOOKING_INCLUDE = {
-  court: { select: { id: true, name: true, slotMinutes: true, venue: { select: { id: true, name: true } } } },
-  booker: { select: { id: true, profile: { select: { nickname: true, displayName: true } } } },
-  team: { select: { id: true, name: true } },
-} satisfies Prisma.V1VenueBookingInclude;
-
 type VenueRow = Prisma.V1VenueGetPayload<{ include: typeof VENUE_INCLUDE }>;
-type BookingRow = Prisma.V1VenueBookingGetPayload<{ include: typeof BOOKING_INCLUDE }>;
-
-const toDate = (value: string) => new Date(`${value}T00:00:00.000Z`);
-const dateOnly = (value: Date | null) => value?.toISOString().slice(0, 10) ?? null;
-const blank = (value: string | null | undefined) => (value?.trim() ? value.trim() : null);
-const nameOf = (u: { profile: { nickname: string | null; displayName: string | null } | null }) => u.profile?.displayName ?? u.profile?.nickname ?? null;
 
 @Injectable()
 export class RentalAdminService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly adminContext: AdminContextService,
+    private readonly bookings: RentalBookingService,
   ) {}
 
   // ── 구장 ───────────────────────────────────────────────────────────────
@@ -134,7 +126,7 @@ export class RentalAdminService {
     await this.prisma.$transaction(async (tx) => {
       // 예약 생성과 겹치지 않게 코트마다 잠근 뒤 센다. 잠금 순서를 id 로 고정해 서로 기다리는 일이 없게 한다.
       const courts = await tx.v1VenueCourt.findMany({ where: { venueId: id, deletedAt: null }, select: { id: true }, orderBy: { id: 'asc' } });
-      for (const court of courts) await this.lockCourt(tx, court.id);
+      for (const court of courts) await lockCourt(tx, court.id);
       const venue = await this.loadVenue(tx, id);
       const open = await tx.v1VenueBooking.count({ where: { deletedAt: null, status: { in: [...OPEN_STATUSES] }, court: { venueId: id } } });
       if (open > 0) throw conflict('VENUE_HAS_OPEN_BOOKINGS', `진행 중인 예약이 ${open}건 있어서 지울 수 없어요. 예약을 먼저 끝내 주세요.`);
@@ -164,7 +156,7 @@ export class RentalAdminService {
   async updateCourt(user: V1AuthUser, id: string, dto: UpdateCourtDto) {
     const admin = await this.adminContext.getMutationAdmin(user.id);
     const court = await this.prisma.$transaction(async (tx) => {
-      await this.lockCourt(tx, id);
+      await lockCourt(tx, id);
       const before = await this.loadCourt(tx, id);
       // 이용 시간을 바꾸면 이미 잡힌 예약의 칸과 어긋난다.
       if (dto.slotMinutes !== undefined && dto.slotMinutes !== before.slotMinutes) {
@@ -181,7 +173,7 @@ export class RentalAdminService {
   async deleteCourt(user: V1AuthUser, id: string) {
     const admin = await this.adminContext.getMutationAdmin(user.id);
     await this.prisma.$transaction(async (tx) => {
-      await this.lockCourt(tx, id);
+      await lockCourt(tx, id);
       const court = await this.loadCourt(tx, id);
       const open = await tx.v1VenueBooking.count({ where: { courtId: id, deletedAt: null, status: { in: [...OPEN_STATUSES] } } });
       if (open > 0) throw conflict('COURT_HAS_OPEN_BOOKINGS', `진행 중인 예약이 ${open}건 있어서 지울 수 없어요. 예약을 먼저 끝내 주세요.`);
@@ -242,16 +234,7 @@ export class RentalAdminService {
       where: { courtId: court.id, deletedAt: null, status: { in: [...ALIVE_STATUSES] }, startsAt: { lt: new Date(dayEnd) }, endsAt: { gt: new Date(dayStart) } },
       select: { startsAt: true, endsAt: true },
     });
-    const now = new Date();
-    const rule = discountRuleOf(court.venue, court);
-    const slots = slotsOn(court.openTimes, court.slotMinutes, date).map((slot) => {
-      const startsAt = new Date(dayStart + slot.startMinute * 60_000);
-      const endsAt = new Date(dayStart + slot.endMinute * 60_000);
-      const taken = alive.some((b) => b.startsAt < endsAt && b.endsAt > startsAt);
-      const past = startsAt <= now;
-      return { startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), state: taken ? 'booked' : past ? 'past' : 'free', ...quotePrice(slot.priceWon ?? court.priceWon, startsAt, now, rule) };
-    });
-    return { courtId: court.id, date: query.date, slotMinutes: court.slotMinutes, slots };
+    return { courtId: court.id, date: query.date, slotMinutes: court.slotMinutes, slots: slotViews(court, court.venue, date, alive, new Date()) };
   }
 
   // ── 예약 ───────────────────────────────────────────────────────────────
@@ -287,7 +270,7 @@ export class RentalAdminService {
     const now = new Date();
     const row = await this.prisma.$transaction(async (tx) => {
       // 잠금을 먼저 잡고 코트를 읽는다 — 그 사이 지워진 코트에 예약이 붙지 않는다.
-      await this.lockCourt(tx, dto.courtId);
+      await lockCourt(tx, dto.courtId);
       const court = await this.loadCourt(tx, dto.courtId, true);
       await this.assertUser(tx, dto.bookerUserId, true);
       if (dto.teamId) await this.assertTeam(tx, dto.teamId);
@@ -298,7 +281,7 @@ export class RentalAdminService {
       if (!slot) {
         throw bad('SLOT_NOT_OPEN', '열려 있지 않은 시간이에요. 여는 시간에 맞는 시작 시각으로 신청해 주세요.');
       }
-      const clash = await this.findClash(tx, court.id, startsAt, endsAt);
+      const clash = await findClash(tx, court.id, startsAt, endsAt);
       const status: BookingStatus = clash ? 'waiting' : court.bookingMode === 'instant' ? 'awaiting_payment' : 'requested';
       const quote = quotePrice(slot.priceWon ?? court.priceWon, startsAt, now, discountRuleOf(court.venue, court));
       const created = await tx.v1VenueBooking.create({
@@ -311,7 +294,7 @@ export class RentalAdminService {
           status,
           ...quote,
           paymentMethod: dto.paymentMethod ?? null,
-          ...deadlinesFor(status, now),
+          ...deadlinesFor(status, now, startsAt),
         },
         include: BOOKING_INCLUDE,
       });
@@ -327,32 +310,11 @@ export class RentalAdminService {
    */
   async createPhoneBooking(user: V1AuthUser, dto: CreatePhoneBookingDto) {
     const admin = await this.adminContext.getMutationAdmin(user.id);
-    const now = new Date();
-    const weeks = dto.repeatWeeks ?? 1;
-    const starts = weeklyStarts(new Date(dto.startsAt), weeks);
-    if (starts[0] <= now) throw bad('BOOKING_IN_THE_PAST', '이미 지난 시간은 예약할 수 없어요.');
     const rows = await this.prisma.$transaction(async (tx) => {
-      await this.lockCourt(tx, dto.courtId);
+      await lockCourt(tx, dto.courtId);
       const court = await this.loadCourt(tx, dto.courtId);
-      const length = court.slotMinutes * 60_000;
-      const lastMoment = new Date(starts[0].getTime() + length - 1);
-      if (kstCalendarDate(starts[0]).getTime() !== kstCalendarDate(lastMoment).getTime()) throw bad('BOOKING_CROSSES_MIDNIGHT', '자정을 넘기는 예약은 넣을 수 없어요.');
-      const clash = await tx.v1VenueBooking.findFirst({
-        where: { courtId: court.id, deletedAt: null, status: { in: [...OPEN_STATUSES] }, OR: starts.map((s) => ({ startsAt: { lt: new Date(s.getTime() + length) }, endsAt: { gt: s } })) },
-        orderBy: { startsAt: 'asc' },
-        select: { startsAt: true },
-      });
-      if (clash) throw conflict('BOOKING_TIME_TAKEN', `${dateOnly(kstCalendarDate(clash.startsAt))}에 이미 예약이나 신청이 있어요. 먼저 확인해 주세요.`);
-      const seriesId = weeks > 1 ? randomUUID() : null;
-      const created: BookingRow[] = [];
-      for (const startsAt of starts) {
-        const row = await tx.v1VenueBooking.create({
-          data: { courtId: court.id, source: 'phone', guestName: dto.guestName, guestPhone: blank(dto.guestPhone), memo: blank(dto.memo), seriesId, startsAt, endsAt: new Date(startsAt.getTime() + length), status: 'confirmed', baseAmountWon: 0, amountWon: 0 },
-          include: BOOKING_INCLUDE,
-        });
-        await this.log(admin, 'booking.create_phone', 'booking', row.id, tx, undefined, bookingLog(row), { to: 'confirmed' });
-        created.push(row);
-      }
+      const created = await insertPhoneBookings(tx, dto, court, new Date());
+      for (const row of created) await this.log(admin, 'booking.create_phone', 'booking', row.id, tx, undefined, bookingLog(row), { to: 'confirmed' });
       return created;
     });
     return { bookings: rows.map(bookingView) };
@@ -361,17 +323,20 @@ export class RentalAdminService {
   /** 매주 반복으로 넣은 전화 예약에서 이 날짜와 그 뒤를 한 번에 취소한다. 지난 이용 기록은 그대로 둔다. */
   async cancelSeries(user: V1AuthUser, id: string) {
     const admin = await this.adminContext.getMutationAdmin(user.id);
-    const cancelled = await this.prisma.$transaction(async (tx) => {
+    const { cancelled, promoted } = await this.prisma.$transaction(async (tx) => {
       const found = await this.loadBooking(tx, id);
       if (!found.seriesId) throw bad('BOOKING_NOT_SERIES', '매주 반복으로 넣은 예약이 아니에요.');
-      await this.lockCourt(tx, found.courtId);
+      await lockCourt(tx, found.courtId);
       const rows = await tx.v1VenueBooking.findMany({ where: { seriesId: found.seriesId, deletedAt: null, status: 'confirmed', startsAt: { gte: found.startsAt } }, include: BOOKING_INCLUDE });
+      const promoted: BookingRow[] = [];
       for (const before of rows) {
         const saved = await tx.v1VenueBooking.update({ where: { id: before.id }, data: { status: 'cancelled' }, include: BOOKING_INCLUDE });
         await this.log(admin, 'booking.update', 'booking', before.id, tx, bookingLog(before), bookingLog(saved), { from: 'confirmed', to: 'cancelled' });
+        promoted.push(...(await promoteWaiting(tx, saved, new Date())));
       }
-      return rows.length;
+      return { cancelled: rows.length, promoted };
     });
+    await this.bookings.notifyPromoted(promoted);
     return { cancelled };
   }
 
@@ -382,9 +347,9 @@ export class RentalAdminService {
   async updateBooking(user: V1AuthUser, id: string, dto: UpdateBookingDto) {
     const admin = await this.adminContext.getMutationAdmin(user.id);
     const now = new Date();
-    const row = await this.prisma.$transaction(async (tx) => {
+    const { row, from, promoted } = await this.prisma.$transaction(async (tx) => {
       const found = await this.loadBooking(tx, id);
-      await this.lockCourt(tx, found.courtId);
+      await lockCourt(tx, found.courtId);
       const before = await this.loadBooking(tx, id);
       const from = before.status as BookingStatus;
       if (before.source === 'phone' && (dto.teamId !== undefined || dto.paymentMethod !== undefined || dto.overlapNotified !== undefined)) {
@@ -405,16 +370,24 @@ export class RentalAdminService {
         if (!canTransition(from, to)) throw conflict('BOOKING_INVALID_TRANSITION', `'${STATUS_LABEL[from]}' 예약은 '${STATUS_LABEL[to]}'(으)로 바꿀 수 없어요.`);
         if (ALIVE_STATUSES.includes(to) && !ALIVE_STATUSES.includes(from)) {
           // 기다리던 예약이 시간을 차지하려면 그 사이 시간이 비었어야 한다.
-          const clash = await this.findClash(tx, before.courtId, before.startsAt, before.endsAt, id);
+          const clash = await findClash(tx, before.courtId, before.startsAt, before.endsAt, id);
           if (clash) throw conflict('BOOKING_TIME_TAKEN', '같은 시간에 다른 예약이 있어요. 그 예약이 끝난 뒤에 바꿀 수 있어요.');
         }
-        Object.assign(data, { status: to, ...deadlinesFor(to, now, before) });
+        Object.assign(data, { status: to, ...deadlinesFor(to, now, before.startsAt, before) });
         if (to !== 'confirmed') data.overlapNotifiedAt = null;
       }
       const saved = await tx.v1VenueBooking.update({ where: { id }, data, include: BOOKING_INCLUDE });
       await this.log(admin, 'booking.update', 'booking', id, tx, bookingLog(before), bookingLog(saved), dto.status && dto.status !== from ? { from, to: dto.status } : undefined);
-      return saved;
+      const freed = isAlive(from) && !isAlive(saved.status as BookingStatus);
+      return { row: saved, from, promoted: freed ? await promoteWaiting(tx, saved, now) : [] };
     });
+    // 관리자가 대신 처리해도 대관한 사람은 알아야 한다.
+    if (row.source === 'app' && row.status !== from) {
+      if (row.status === 'awaiting_payment' && from === 'requested') await this.bookings.notify(row.bookerUserId, 'rental_approved', row);
+      if (row.status === 'rejected') await this.bookings.notify(row.bookerUserId, 'rental_rejected', row);
+      if (row.status === 'cancelled') await this.bookings.notify(row.bookerUserId, 'rental_cancelled', row);
+    }
+    await this.bookings.notifyPromoted(promoted);
     return { booking: bookingView(row) };
   }
 
@@ -431,17 +404,6 @@ export class RentalAdminService {
   }
 
   // ── 안쪽 도우미 ────────────────────────────────────────────────────────
-
-  private async lockCourt(tx: Tx, courtId: string) {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`venue-court:${courtId}`}, 0))`;
-  }
-
-  private findClash(tx: Tx, courtId: string, startsAt: Date, endsAt: Date, exceptId?: string) {
-    return tx.v1VenueBooking.findFirst({
-      where: { courtId, deletedAt: null, status: { in: [...ALIVE_STATUSES] }, startsAt: { lt: endsAt }, endsAt: { gt: startsAt }, ...(exceptId ? { id: { not: exceptId } } : {}) },
-      select: { id: true },
-    });
-  }
 
   private placeColumns(input: Pick<VenueFieldsDto, 'name' | 'address' | 'latitude' | 'longitude' | 'placeProvider' | 'placeProviderId'>) {
     const place = resolvePlaceSnapshot({ name: input.name, address: input.address, latitude: input.latitude, longitude: input.longitude, provider: input.placeProvider, providerPlaceId: input.placeProviderId });
@@ -528,17 +490,6 @@ const STATUS_LABEL: Record<BookingStatus, string> = {
   expired: '기한 지남',
   cancelled: '취소',
 };
-
-function deadlinesFor(status: BookingStatus, now: Date, before?: { respondByAt: Date | null }) {
-  return {
-    respondByAt: status === 'requested' ? new Date(now.getTime() + RESPOND_WITHIN_MS) : (before?.respondByAt ?? null),
-    payByAt: status === 'awaiting_payment' ? new Date(now.getTime() + PAY_WITHIN_MS) : null,
-  };
-}
-
-function discountRuleOf(venue: { discount24hPercent: number; discount6hPercent: number; minPriceWon: number | null; discountExcludedHours: number[] }, court: { discountEnabled: boolean }): DiscountRule {
-  return { enabled: court.discountEnabled, discount24hPercent: venue.discount24hPercent, discount6hPercent: venue.discount6hPercent, minPriceWon: venue.minPriceWon, excludedHours: venue.discountExcludedHours };
-}
 
 function stripUndefined<T extends object>(value: T): Partial<T> {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as Partial<T>;
@@ -673,7 +624,7 @@ function bookingView(row: BookingRow) {
     bookingNo: bookingNo(row.seq),
     status: row.status,
     court: { id: row.court.id, name: row.court.name },
-    venue: row.court.venue,
+    venue: { id: row.court.venue.id, name: row.court.venue.name },
     source: row.source,
     booker: row.booker ? { id: row.booker.id, name: nameOf(row.booker) } : null,
     guest: row.source === 'phone' ? { name: row.guestName, phone: row.guestPhone, memo: row.memo } : null,
@@ -691,7 +642,3 @@ function bookingView(row: BookingRow) {
     createdAt: row.createdAt.toISOString(),
   };
 }
-
-const bad = (code: string, message: string) => new BadRequestException({ code, message });
-const conflict = (code: string, message: string) => new ConflictException({ code, message });
-const notFound = (code: string, message: string) => new NotFoundException({ code, message });

@@ -17,8 +17,8 @@ export const RESPOND_WITHIN_MS = 15 * 60_000;
 export const PAY_WITHIN_MS = 10 * 60_000;
 
 const TRANSITIONS: Record<BookingStatus, readonly BookingStatus[]> = {
-  waiting: ['requested', 'awaiting_payment', 'cancelled'],
-  requested: ['awaiting_payment', 'rejected', 'cancelled'],
+  waiting: ['requested', 'awaiting_payment', 'expired', 'cancelled'],
+  requested: ['awaiting_payment', 'rejected', 'expired', 'cancelled'],
   awaiting_payment: ['confirmed', 'expired', 'cancelled'],
   confirmed: ['cancelled'],
   rejected: [],
@@ -32,6 +32,15 @@ export function canTransition(from: BookingStatus, to: BookingStatus): boolean {
 
 export function isAlive(status: BookingStatus): boolean {
   return ALIVE_STATUSES.includes(status);
+}
+
+/** 상태가 바뀔 때의 기한. 시작 시각보다 늦을 수는 없다. */
+export function deadlinesFor(status: BookingStatus, now: Date, startsAt: Date, before?: { respondByAt: Date | null }) {
+  const within = (ms: number) => new Date(Math.min(now.getTime() + ms, startsAt.getTime()));
+  return {
+    respondByAt: status === 'requested' ? within(RESPOND_WITHIN_MS) : (before?.respondByAt ?? null),
+    payByAt: status === 'awaiting_payment' ? within(PAY_WITHIN_MS) : null,
+  };
 }
 
 // ── 가격 ────────────────────────────────────────────────────────────────────
@@ -85,7 +94,7 @@ export type OpenTimeRule = {
 export type Slot = { startMinute: number; endMinute: number; priceWon: number | null };
 
 /** `date`(KST 달력 날짜를 UTC 자정으로 만든 값)에 적용되는 여는 시간 규칙. */
-function rulesOn(rules: readonly OpenTimeRule[], date: Date): OpenTimeRule[] {
+export function rulesOn<T extends OpenTimeRule>(rules: readonly T[], date: Date): T[] {
   const weekday = date.getUTCDay();
   const day = date.getTime();
   return rules.filter((rule) =>
@@ -111,6 +120,20 @@ export function slotsOn(rules: readonly OpenTimeRule[], slotMinutes: number, dat
     }
   }
   return [...found.values()].sort((a, b) => a.startMinute - b.startMinute);
+}
+
+/**
+ * 여는 시간 [startMinute, endMinute) 에서 [from, to) 에 걸리는 칸을 덜어낸 나머지. 안 걸리면 null.
+ * 칸은 시작부터 `slotMinutes` 간격이라 이렇게 잘라도 남은 칸의 시각은 그대로다.
+ */
+export function carve(rule: { startMinute: number; endMinute: number }, from: number, to: number, slotMinutes: number) {
+  if (from >= rule.endMinute || to <= rule.startMinute) return null;
+  const leftEnd = rule.startMinute + Math.max(0, Math.floor((from - rule.startMinute) / slotMinutes)) * slotMinutes;
+  const rightStart = rule.startMinute + Math.ceil((to - rule.startMinute) / slotMinutes) * slotMinutes;
+  return [
+    { startMinute: rule.startMinute, endMinute: leftEnd },
+    { startMinute: rightStart, endMinute: rule.endMinute },
+  ].filter((piece) => piece.endMinute - piece.startMinute >= slotMinutes);
 }
 
 /** 한 예약과 정확히 맞는 열린 칸. 날짜를 넘기는 예약과 칸 사이에 걸친 예약은 맞는 칸이 없다. */

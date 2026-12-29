@@ -131,6 +131,8 @@ export const v1Keys = {
   adminTeam: (id: string) => [...v1Keys.all, 'admin', 'teams', id] as const,
   /** 광고 캠페인 목록·상세 공통 접두사 — 쓰기 뒤 통째 무효화용. */
   adminRentalAll: () => [...v1Keys.all, 'admin', 'rental'] as const,
+  /** 이용자·구장주 대관 화면 공통 접두사 — 예약이 바뀌면 통째로 다시 읽는다. */
+  rentalAll: () => [...v1Keys.all, 'rental'] as const,
   adminAdCampaignsAll: () => [...v1Keys.all, 'admin', 'ad-campaigns'] as const,
   adminAdCampaigns: (filters?: Record<string, unknown>) => [...v1Keys.adminAdCampaignsAll(), filters ?? {}] as const,
   adminAdCampaign: (campaignId: string) => [...v1Keys.adminAdCampaignsAll(), campaignId] as const,

@@ -46,8 +46,9 @@ export function HomeBanner({ starterSlide = false }: { starterSlide?: boolean })
   return (
     <div className="tm-home-hero-banner">
       <HomeAdBanner
+        loading={tournaments.isPending}
         leading={starterSlide && !tournaments.isPending ? [...slides, starter] : slides}
-        fallback={tournaments.isPending ? <div className="tm-home-promo tm-skeleton" aria-hidden="true" /> : starter}
+        fallback={starter}
       />
     </div>
   );

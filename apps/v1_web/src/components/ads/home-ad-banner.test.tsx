@@ -238,9 +238,23 @@ describe('HomeAdBanner', () => {
     fireEvent.click(screen.getByRole('button', { name: '다음 광고' }));
     expect(carousel).toHaveTextContent('1 / 2');
 
-    // 한 장만 남으면 넘김 컨트롤도 없다.
+    // 한 장만 남아도 조절은 그대로 있고 1 / 1 이 된다.
     fireEvent.error(screen.getByRole('img', { name: 'second 광고' }));
-    expect(screen.queryByRole('region', { name: '광고' })).not.toBeInTheDocument();
+    expect(carousel).toHaveTextContent('1 / 1');
     expect(screen.getByRole('img', { name: ad.altText })).toBeInTheDocument();
+  });
+
+  it('shows the controls around the fallback when it is the only slide', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <HomeAdBanner fallback={<p>안내 배너</p>} />
+      </QueryClientProvider>,
+    );
+    await settledActiveAds(queryClient);
+
+    const carousel = screen.getByRole('region', { name: '광고' });
+    expect(carousel).toHaveTextContent('안내 배너');
+    expect(carousel).toHaveTextContent('1 / 1');
   });
 });

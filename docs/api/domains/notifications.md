@@ -283,6 +283,12 @@ fan-out되며, 한 채널의 개별 발송 실패는 알림 row 자체나 다른
   를 한 번 보낸다(밤이면 알림함만). 같은 스캔이 어느 경기·팀에 킥오프 2시간 전 안내(앞당긴 것 포함, 이미 보냈으면 키 중복으로
   건너뛰는 것 포함)를 내면 그 경기는 그날의 일일 안내(`팀 매치 참석명단을 확인해 주세요`)에서 빠진다 — 한 사건에 카드 한 장.
 
+## 대관 알림 (`rental_*`)
+
+`rental_request_received`·`rental_booking_confirmed`·`rental_booking_withdrawn` 은 구장주에게 가고 `/rentals/owner` 로 연다.
+`rental_approved`·`rental_rejected`·`rental_cancelled`·`rental_expired`·`rental_turn`·`rental_overlap` 은 예약자에게 가고
+`/rentals/bookings/:id` 로 연다. 모두 `importantEnabled` 설정을 따른다. 계약: [rental](./rental.md)
+
 ## Delivery Architecture
 
 ```text

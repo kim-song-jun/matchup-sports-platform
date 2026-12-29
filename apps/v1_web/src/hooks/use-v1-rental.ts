@@ -1,7 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 import { v1Keys } from '@/lib/query-keys';
-import type { RentalBooking, RentalBookingStatus, RentalCourtInput, RentalOpenTime, RentalSlot, RentalVenue, RentalVenueInput } from '@/types/rental';
+import type {
+  RentalBooking,
+  RentalBookingMode,
+  RentalBookingStatus,
+  RentalCourtInput,
+  RentalOpenTime,
+  RentalOwnerBooking,
+  RentalOwnerVenue,
+  RentalPublicVenue,
+  RentalSlot,
+  RentalSlotItem,
+  RentalUserBooking,
+  RentalVenue,
+  RentalVenueInput,
+  RentalWeek,
+} from '@/types/rental';
 
 const BASE = '/admin/rental';
 
@@ -50,8 +65,99 @@ export const useUpdateCourt = () => useWrite((s, v: { id: string; body: Partial<
 export const useDeleteCourt = () => useWrite((s, id: string) => s.v1Delete(`${BASE}/courts/${id}`));
 export const useCreateOpenTime = () => useWrite((s, v: { courtId: string; body: Partial<RentalOpenTime> }) => s.v1Post(`${BASE}/courts/${v.courtId}/open-times`, v.body));
 export const useDeleteOpenTime = () => useWrite((s, id: string) => s.v1Delete(`${BASE}/open-times/${id}`));
-export const useCreateBooking = () => useWrite((s, body: { courtId: string; bookerUserId: string; startsAt: string; teamId?: string; paymentMethod?: string }) => s.v1Post<{ booking: RentalBooking }>(`${BASE}/bookings`, body));
 export const useUpdateBooking = () => useWrite((s, v: { id: string; body: { status?: RentalBookingStatus; paymentMethod?: string; overlapNotified?: boolean } }) => s.v1Patch<{ booking: RentalBooking }>(`${BASE}/bookings/${v.id}`, v.body));
 export const useDeleteBooking = () => useWrite((s, id: string) => s.v1Delete(`${BASE}/bookings/${id}`));
 export const useCreatePhoneBooking = () => useWrite((s, body: { courtId: string; startsAt: string; guestName: string; guestPhone?: string; memo?: string; repeatWeeks?: number }) => s.v1Post<{ bookings: RentalBooking[] }>(`${BASE}/phone-bookings`, body));
 export const useCancelSeries = () => useWrite((s, id: string) => s.v1Post<{ cancelled: number }>(`${BASE}/bookings/${id}/cancel-series`, {}));
+
+// ── 이용자 ─────────────────────────────────────────────────────────────────
+
+const PUBLIC = '/rental';
+const OWNER = '/rental/owner';
+/** 구장 확인·결제 기한이 걸린 화면은 이 간격으로 다시 읽는다. */
+const LIVE_REFETCH_MS = 10_000;
+
+/** 대관을 연 환경인지. 열지 않은 환경(운영)이나 옛 서버는 false 다. */
+export function useRentalStatus() {
+  const { v1Get } = useV1DataSource();
+  return useQuery({ queryKey: [...v1Keys.rentalAll(), 'status'], queryFn: () => v1Get<{ enabled: boolean }>(`${PUBLIC}/status`), retry: false, staleTime: 5 * 60_000 });
+}
+
+export function useRentalFreeSlots(date: string, enabled = true) {
+  const { v1Get } = useV1DataSource();
+  return useQuery({ queryKey: [...v1Keys.rentalAll(), 'free', date], queryFn: () => v1Get<{ items: RentalSlotItem[] }>(`${PUBLIC}/slots`, { date }), enabled });
+}
+
+export function useRentalPublicVenue(id: string) {
+  const { v1Get } = useV1DataSource();
+  return useQuery({ queryKey: [...v1Keys.rentalAll(), 'venue', id], queryFn: () => v1Get<{ venue: RentalPublicVenue }>(`${PUBLIC}/venues/${id}`) });
+}
+
+export function useRentalVenueSlots(id: string, date: string) {
+  const { v1Get } = useV1DataSource();
+  return useQuery({
+    queryKey: [...v1Keys.rentalAll(), 'venue-slots', id, date],
+    queryFn: () => v1Get<{ courts: { courtId: string; slots: RentalSlot[] }[] }>(`${PUBLIC}/venues/${id}/slots`, { date }),
+  });
+}
+
+export function useMyRentalBookings(enabled = true) {
+  const { v1Get } = useV1DataSource();
+  return useQuery({ queryKey: [...v1Keys.rentalAll(), 'mine'], queryFn: () => v1Get<{ items: RentalUserBooking[] }>(`${PUBLIC}/bookings`), enabled });
+}
+
+export function useMyRentalBooking(id: string) {
+  const { v1Get } = useV1DataSource();
+  return useQuery({
+    queryKey: [...v1Keys.rentalAll(), 'mine', id],
+    queryFn: () => v1Get<{ booking: RentalUserBooking }>(`${PUBLIC}/bookings/${id}`),
+    refetchInterval: (query) => (['waiting', 'requested', 'awaiting_payment'].includes(query.state.data?.booking.status ?? '') ? LIVE_REFETCH_MS : false),
+  });
+}
+
+/** 쓰기는 성공하든 실패하든 대관 화면을 다시 읽는다 — 실패는 화면이 서버보다 낡았다는 뜻이다. */
+function useRentalWrite<V, R>(run: (api: ReturnType<typeof useV1DataSource>, vars: V) => Promise<R>) {
+  const source = useV1DataSource();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: V) => run(source, vars),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: v1Keys.rentalAll() }),
+  });
+}
+
+export const useRequestRental = () => useRentalWrite((s, body: { courtId: string; startsAt: string; teamId?: string; shareContactConsent: true }) => s.v1Post<{ booking: RentalUserBooking }>(`${PUBLIC}/bookings`, body));
+export const usePayRental = () => useRentalWrite((s, id: string) => s.v1Post<{ booking: RentalUserBooking }>(`${PUBLIC}/bookings/${id}/pay`, {}));
+export const useCancelRental = () => useRentalWrite((s, id: string) => s.v1Post<{ booking: RentalUserBooking }>(`${PUBLIC}/bookings/${id}/cancel`, {}));
+
+// ── 구장주 ─────────────────────────────────────────────────────────────────
+
+export function useOwnerVenues(enabled = true) {
+  const { v1Get } = useV1DataSource();
+  return useQuery({ queryKey: [...v1Keys.rentalAll(), 'owner', 'venues'], queryFn: () => v1Get<{ items: RentalOwnerVenue[] }>(`${OWNER}/venues`), enabled });
+}
+
+export function useOwnerBookings(venueId: string) {
+  const { v1Get } = useV1DataSource();
+  return useQuery({
+    queryKey: [...v1Keys.rentalAll(), 'owner', 'bookings', venueId],
+    queryFn: () => v1Get<{ items: RentalOwnerBooking[]; weekdayRates: { date: string; weekday: number; percent: number }[] }>(`${OWNER}/venues/${venueId}/bookings`),
+    refetchInterval: LIVE_REFETCH_MS * 3,
+  });
+}
+
+export function useOwnerWeek(courtId: string, from: string) {
+  const { v1Get } = useV1DataSource();
+  return useQuery({ queryKey: [...v1Keys.rentalAll(), 'owner', 'week', courtId, from], queryFn: () => v1Get<RentalWeek>(`${OWNER}/courts/${courtId}/week`, { from }) });
+}
+
+export const useOwnerAction = () => useRentalWrite((s, v: { id: string; action: 'approve' | 'reject' | 'overlap' | 'cancel' | 'cancel-series' }) => s.v1Post(`${OWNER}/bookings/${v.id}/${v.action}`, {}));
+export const useOwnerPhoneBooking = () => useRentalWrite((s, body: { courtId: string; startsAt: string; guestName: string; guestPhone?: string; memo?: string; repeatWeeks?: number }) => s.v1Post(`${OWNER}/phone-bookings`, body));
+export const useOwnerCourt = () => useRentalWrite((s, v: { id: string; body: { bookingMode?: RentalBookingMode; priceWon?: number; discountEnabled?: boolean } }) => s.v1Patch(`${OWNER}/courts/${v.id}`, v.body));
+export const useOwnerDiscount = () => useRentalWrite((s, v: { venueId: string; body: { discount24hPercent: number; discount6hPercent: number; minPriceWon: number | null; discountExcludedHours: number[] } }) => s.v1Patch(`${OWNER}/venues/${v.venueId}/discount`, v.body));
+export const useToggleSlot = () => useRentalWrite((s, v: { courtId: string; date: string; startMinute: number; repeat: 'weekly' | 'date' }) => s.v1Post(`${OWNER}/courts/${v.courtId}/toggle-slot`, { date: v.date, startMinute: v.startMinute, repeat: v.repeat }));
+export const useOpenRange = () => useRentalWrite((s, v: { courtId: string; weekdays: number[]; startMinute: number; endMinute: number; priceWon: number; allCourts: boolean }) => {
+  const { courtId, ...body } = v;
+  return s.v1Post(`${OWNER}/courts/${courtId}/open-range`, body);
+});
+export const useRulePrice = () => useRentalWrite((s, body: { openTimeIds: string[]; priceWon: number | null }) => s.v1Patch(`${OWNER}/price-rules`, body));
+export const useCopyPrices = () => useRentalWrite((s, courtId: string) => s.v1Post<{ copied: number }>(`${OWNER}/courts/${courtId}/copy-prices`, {}));

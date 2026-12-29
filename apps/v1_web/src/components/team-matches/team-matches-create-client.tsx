@@ -39,6 +39,7 @@ import type { V1MyTeam, V1TeamMatchEdit } from '@/types/api';
 import { TEAM_MATCH_CANCEL_CONFIRM, teamMatchCancelReasonField } from './team-match-cancel-confirm';
 import { TeamMatchCreatePageView } from './team-matches-page';
 import type { TeamMatchCreateStep, TeamMatchCreateViewModel } from './team-matches.types';
+import { takeRequestedBooking } from './requested-booking';
 import { teamMatchStepHref } from './team-matches.routes';
 import {
   buildTeamMatchPayloadResult,
@@ -787,8 +788,11 @@ function usePersistedDraft() {
     // 하루가 지난 드래프트는 readExpiringDraft가 알아서 버린다 — 예전에는 만료가 없어
     // 며칠 전 작성하다 만 내용이 새 팀매치 작성 화면에 그대로 되살아났다.
     migrateZeroCostDraft();
-    const stored = readExpiringDraft<StoredTeamMatchDraft>(storageKey);
-    if (stored === null) return;
+    // 대관 확정 화면에서 왔으면 그 구장·시간이 저장해 둔 초안보다 앞선다.
+    const requested = takeRequestedBooking();
+    const saved = readExpiringDraft<StoredTeamMatchDraft>(storageKey);
+    if (saved === null && !requested) return;
+    const stored: StoredTeamMatchDraft = saved ?? {};
     // 저장소의 JSON은 타입 선언과 무관하다. 누락된 예전 필드는 기본값으로 두되,
     // 잘못된 등급은 확인 화면에서도 안전하게 표시하고 재선택 전 저장을 막는다.
     const defaults = buildDefaultDraft();
@@ -798,7 +802,8 @@ function usePersistedDraft() {
     const { venue: legacyVenue, address: legacyAddress, ...current } = stored;
     const legacyName = legacyVenue?.trim();
     const place = current.place ?? (legacyName ? { kind: 'manual' as const, name: legacyName, address: legacyAddress?.trim() || null } : null);
-    const hydrated = normalizeDraftDate({ ...defaults, ...current, place, grade, rules: readTeamMatchRuleDraft(current.rules) });
+    const hydrated = normalizeDraftDate({ ...defaults, ...current, place, grade, rules: readTeamMatchRuleDraft(current.rules), ...requested });
+    if (requested) writeExpiringDraft(storageKey, hydrated);
     draftRef.current = hydrated;
     setDraft(hydrated);
   }, []);

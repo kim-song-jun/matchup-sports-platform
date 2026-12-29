@@ -212,7 +212,8 @@ async function countSeated(tx: Tx, teamId: string, scheduleId: string, excludeUs
 
 /**
  * 팀을 떠난 사람의 앞으로의 참석·대기를 지운다 — 비운 자리는 대기 1번이 이어받는다. 행을 남기면 다시
- * 가입할 때 되살아나 정원을 넘긴다. 정원이 있는, 아직 시작하지 않은 일정만 본다(지난 응답은 기록).
+ * 가입할 때 되살아나 정원을 넘긴다. 아직 시작하지 않은 일정만 본다(지난 응답은 기록). 정원이 없는 일정도
+ * 지운다 — 나중에 정원을 정할 수 있다.
  * 멤버십을 끈 **뒤에** 같은 트랜잭션에서 부른다 — 승격 대상을 active 멤버로 고르기 때문이다.
  */
 export async function releaseDepartedAttendance(
@@ -225,7 +226,7 @@ export async function releaseDepartedAttendance(
     where: {
       userId,
       status: { in: ['GOING', 'WAITLISTED'] },
-      schedule: { teamId: { in: [...teamIds] }, state: 'SCHEDULED', startAt: { gt: at }, capacity: { not: null } },
+      schedule: { teamId: { in: [...teamIds] }, state: 'SCHEDULED', startAt: { gt: at } },
     },
     select: { scheduleId: true },
     orderBy: { scheduleId: 'asc' }, // 일정 행은 늘 id 순으로 잠근다(absence-attendance 와 같은 순서).

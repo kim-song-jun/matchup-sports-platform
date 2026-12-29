@@ -712,6 +712,10 @@ describe('Task 12 attendance lane — ScheduleAttendanceService', () => {
     for (const userId of [ids.userA, ids.userB, ids.userC]) {
       await service.setMyAttendance(authUser(userId), ids.team, schedule.id, { status: 'GOING', expectedVersion: 0 }, randomUUID());
     }
+    // 정원 없는 일정의 응답도 지운다 — 나중에 정원을 정하면 되살아나기 때문이다.
+    const uncapped = await createSchedule();
+    await service.setMyAttendance(authUser(ids.userB), ids.team, uncapped.id, { status: 'GOING', expectedVersion: 0 }, randomUUID());
+    const uncappedCount = () => prisma.v1ScheduleAttendance.count({ where: { scheduleId: uncapped.id } });
     const rows = () =>
       prisma.v1ScheduleAttendance.findMany({
         where: { scheduleId: schedule.id },
@@ -730,12 +734,14 @@ describe('Task 12 attendance lane — ScheduleAttendanceService', () => {
       // 일정(2026-09-10)이 이미 지난 시점이면 기록이라 건드리지 않는다.
       await release('2026-09-11T00:00:00.000Z');
       expect(await rows()).toHaveLength(3);
+      expect(await uncappedCount()).toBe(1);
 
       await release('2026-09-01T00:00:00.000Z');
       expect(await rows()).toEqual([
         { userId: ids.userA, status: 'GOING', waitlistPosition: null },
         { userId: ids.userC, status: 'GOING', waitlistPosition: null },
       ]);
+      expect(await uncappedCount()).toBe(0);
     } finally {
       await prisma.v1TeamMembership.updateMany({
         where: { teamId: ids.team, userId: ids.userB },

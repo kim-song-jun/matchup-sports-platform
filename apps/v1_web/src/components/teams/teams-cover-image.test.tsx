@@ -100,9 +100,8 @@ describe('팀 상단 이미지', () => {
 
   it('수정 폼의 미리보기도 같은 폭으로 받는다', () => {
     const base = getTeamFormViewModel('edit');
-    const style = renderedStyle(<TeamFormPageView model={{ ...base, team: { ...base.team, coverImageUrl: COVER } }} />, '.tm-on-tint[aria-hidden="true"]');
+    const style = renderedStyle(<TeamFormPageView model={{ ...base, team: { ...base.team, coverImageUrl: COVER } }} />, '.tm-team-edit-hero-photo');
 
-    expect(style).toContain('center/cover');
     expect(firstImageRequest(style!)).toEqual({ pathname: '/_next/image', url: COVER, w: '1200' });
   });
 });

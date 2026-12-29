@@ -56,9 +56,12 @@ describe('팀 회비 편집', () => {
   });
   afterEach(() => { cleanup(); __resetNavigationHistoryForTests(); });
 
-  it('정하지 않은 팀은 건드리지 않고 저장해도 null을 보낸다', async () => {
+  it('바꾼 것이 없으면 저장이 잠기고, 정하지 않은 회비는 다른 칸만 고쳐 저장해도 null이다', async () => {
     team(null);
     await edit();
+    for (const button of screen.getAllByRole('button', { name: '저장' })) expect(button).toBeDisabled();
+    fireEvent.change(screen.getByRole('textbox', { name: '팀 소개' }), { target: { value: '소개만 고쳤어요' } });
+    for (const button of screen.getAllByRole('button', { name: '저장' })) expect(button).toBeEnabled();
     save();
     await waitFor(() => expect(api.update).toHaveBeenCalledWith(expect.objectContaining({ membershipFee: null })));
   });

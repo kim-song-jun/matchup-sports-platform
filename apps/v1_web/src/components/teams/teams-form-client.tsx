@@ -280,6 +280,7 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
     recordsVisibilityEnabled,
     minCapacity: query.data.memberCount,
     nameError,
+    dirty: touched,
     // query.data는 위 skeleton gate를 통과했으므로 여기서는 항상 정의돼 있다.
     sports: sports.data?.map((sport) => ({ id: sport.id, name: sport.name })) ?? [{ id: query.data.sport.sportId, name: query.data.sport.name }],
     regions: regionOptions.length
@@ -401,6 +402,7 @@ function buildModel({
   minCapacity,
   regionPrefilled,
   nameError,
+  dirty,
   sports,
   regions,
   error,
@@ -424,6 +426,7 @@ function buildModel({
   minCapacity?: number;
   regionPrefilled?: boolean;
   nameError?: string;
+  dirty?: boolean;
   sports: Array<{ id: string; name: string }>;
   regions: Array<{ id: string; name: string; shortName?: string; parentName?: string }>;
   error: string | null;
@@ -454,6 +457,7 @@ function buildModel({
       minCapacity,
       regionPrefilled,
       nameError,
+      dirty,
       onFieldChange: (field, value) => setDraft((current) => ({ ...current, [field]: value })),
       onSportChange: setSportId,
       onRegionChange: (nextRegionId) => {

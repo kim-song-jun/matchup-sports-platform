@@ -68,6 +68,8 @@ const SURFACES: Surface[] = [
     open: async () => {
       const introduction = await screen.findByRole('textbox', { name: '팀 소개' });
       await waitFor(() => expect(introduction).toHaveValue('원래 소개'));
+      // 바꾼 것이 있어야 저장이 눌린다.
+      fireEvent.change(introduction, { target: { value: '고친 소개' } });
     },
   },
 ];

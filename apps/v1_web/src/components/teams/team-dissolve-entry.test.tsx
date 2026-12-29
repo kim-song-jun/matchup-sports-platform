@@ -1,6 +1,6 @@
 /**
  * 팀 해체 입구(Task 180 H3 A-1) — 누가 어디서 해체 화면으로 갈 수 있는가.
- * 팀장 혼자면 멤버 관리에 이유+다음 행동 카드가, 멤버가 있으면 팀 수정 맨 아래 "팀 관리"가 입구다.
+ * 팀장 혼자면 멤버 관리에 이유+다음 행동 카드가, 멤버가 있으면 팀 수정 맨 아래 "팀 해체"가 입구다.
  * 매니저·멤버에게는 어느 쪽 입구도 없다.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -158,15 +158,14 @@ function editDetail(role: 'owner' | 'manager') {
   };
 }
 
-describe('팀 수정 — 멤버가 있는 팀의 해체 입구("팀 관리")', () => {
+describe('팀 수정 — 멤버가 있는 팀의 해체 입구("팀 해체")', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('팀장에게는 팀 수정 맨 아래에 해체 화면으로 가는 입구가 있다', () => {
     hooks.useV1TeamDetail.mockReturnValue({ data: editDetail('owner'), isError: false, isLoading: false });
     render(<TeamEditPageClient teamId="team-1" />);
 
-    expect(screen.getByRole('heading', { name: '팀 관리' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '팀 해체하기' })).toHaveAttribute('href', '/teams/team-1/dissolve');
+    expect(screen.getByRole('link', { name: '팀 해체' })).toHaveAttribute('href', '/teams/team-1/dissolve');
   });
 
   it('매니저는 팀 정보를 고칠 수 있어도 해체 입구는 없다', () => {
@@ -174,7 +173,6 @@ describe('팀 수정 — 멤버가 있는 팀의 해체 입구("팀 관리")', (
     render(<TeamEditPageClient teamId="team-1" />);
 
     expect(screen.getByRole('textbox', { name: '팀 이름' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: '팀 관리' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '팀 해체하기' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '팀 해체' })).not.toBeInTheDocument();
   });
 });

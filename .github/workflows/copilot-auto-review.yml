@@ -21,7 +21,7 @@ jobs:
     if: >-
       ${{ !github.event.pull_request.draft
           && github.event.pull_request.head.repo.full_name == github.repository
-          && github.actor != github.repository_owner }}
+          && github.event.pull_request.user.login != github.repository_owner }}
     steps:
       - name: Request Copilot code review
         shell: bash
@@ -45,5 +45,7 @@ jobs:
           if [ "${HTTP_CODE}" = "200" ] || [ "${HTTP_CODE}" = "201" ]; then
             echo "Requested Copilot code review for ${REPO}#${PR_NUMBER} (HTTP ${HTTP_CODE})."
           else
-            echo "::warning::Copilot review request for ${REPO}#${PR_NUMBER} returned HTTP ${HTTP_CODE}."
+            ERR_MSG="$(python3 -c 'import json; d=json.load(open("/tmp/copilot-review-resp.json")); print(d.get("message",""))' 2>/dev/null || true)"
+            echo "::error::Copilot review request for ${REPO}#${PR_NUMBER} failed (HTTP ${HTTP_CODE}${ERR_MSG:+: ${ERR_MSG}})."
+            exit 1
           fi

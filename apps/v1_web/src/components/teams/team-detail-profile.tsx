@@ -50,7 +50,7 @@ const TEAM_LOGO_SIZE_PX = 72;
 const TEAM_COVER_BANNER_WIDTH = 600;
 
 // 사진이 없을 때 헤더 띠에 번지게 까는 팀 로고 요청 폭. 4px 만 흐리고 띠(최대 약 760px)로 늘려 쓰므로 작은 원본이면 충분하다.
-const TEAM_LOGO_BACKDROP_WIDTH = 256;
+export const TEAM_LOGO_BACKDROP_WIDTH = 256;
 
 /** 조건 칩 글자를 해시태그로 — 공백은 붙인다(`성별 무관` → `성별무관`). # 는 TeamHashtag 가 따로 그린다. */
 export function teamHashtagLabel(text: string): string {

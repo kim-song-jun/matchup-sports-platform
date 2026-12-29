@@ -60,6 +60,18 @@ function save() {
   fireEvent.click(screen.getAllByRole('button', { name: '저장' })[0]);
 }
 
+function levelChips() {
+  return within(screen.getByRole('group', { name: '팀 레벨 선택' }));
+}
+
+function press(...labels: string[]) {
+  for (const label of labels) fireEvent.click(levelChips().getByRole('button', { name: label }));
+}
+
+function pressed() {
+  return levelChips().queryAllByRole('button', { pressed: true }).map((button) => button.textContent);
+}
+
 describe('팀 레벨 편집 — 실제 client와 공용 폼 렌더', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -90,42 +102,46 @@ describe('팀 레벨 편집 — 실제 client와 공용 폼 렌더', () => {
     expect(api.update).toHaveBeenCalledTimes(1);
   });
 
-  it('미설정 레벨은 select와 미리보기에서 미설정으로 표시한다', async () => {
+  it('미설정 레벨은 칩과 미리보기에서 미설정으로 표시한다', async () => {
     await editIntroduction();
-    const select = screen.getByRole('combobox', { name: '레벨' });
-    expect(select).toHaveValue('');
-    expect(within(select).getByRole('option', { name: '레벨 미설정' })).toHaveProperty('selected', true);
+    expect(pressed()).toEqual([]);
+    expect(screen.getByText('고르지 않으면 미설정이에요.')).toBeInTheDocument();
     expect(within(screen.getByRole('complementary', { name: '팀 미리보기' })).getByText('레벨 미설정')).toBeInTheDocument();
   });
 
-  it.each([
-    ['전체 레벨', 'beginner', 'advanced'],
-    ['중수', 'intermediate', 'intermediate'],
-    ['초보-중수', 'novice', 'intermediate'],
-  ])('미설정에서 %s를 직접 선택하면 해당 코드 범위를 저장한다', async (value, minLevelCode, maxLevelCode) => {
+  it('칩으로 못 나타내는 저장 문구는 글자로 보여 준다', async () => {
+    teamWithLevel({ levelLabel: '즐겁게 함께 운동', skillLevelText: '즐겁게 함께 운동', minLevel: null, maxLevel: null });
     await editIntroduction();
-    const select = screen.getByRole('combobox', { name: '레벨' });
-    expect(select).toHaveValue('');
-    fireEvent.change(select, { target: { value } });
-    expect(select).toHaveValue(value);
-    save();
-    await waitFor(() => expect(api.update).toHaveBeenCalledWith(expect.objectContaining({ skillLevelText: value, minLevelCode, maxLevelCode })));
+    expect(pressed()).toEqual([]);
+    expect(screen.getByText('지금 저장된 레벨: 즐겁게 함께 운동 · 칩을 고르면 바뀌어요.')).toBeInTheDocument();
   });
 
-  it('기존 범위가 기본 선택지에 없어도 그 값을 보여 주고 명시적으로 미설정으로 바꿀 수 있다', async () => {
+  it.each([
+    { picks: ['입문', '고수'], text: '전체 레벨', minLevelCode: 'beginner', maxLevelCode: 'advanced' },
+    { picks: ['중수'], text: '중수', minLevelCode: 'intermediate', maxLevelCode: 'intermediate' },
+    { picks: ['초보', '중수'], text: '초보-중수', minLevelCode: 'novice', maxLevelCode: 'intermediate' },
+  ])('미설정에서 $text 를 직접 선택하면 해당 코드 범위를 저장한다', async ({ picks, text, minLevelCode, maxLevelCode }) => {
+    await editIntroduction();
+    press(...picks);
+    save();
+    await waitFor(() => expect(api.update).toHaveBeenCalledWith(expect.objectContaining({ skillLevelText: text, minLevelCode, maxLevelCode })));
+  });
+
+  it('저장된 범위는 칩으로 보이고, 끝 칩부터 눌러 명시적으로 미설정으로 바꿀 수 있다', async () => {
     teamWithLevel({ levelLabel: '입문-중수', skillLevelText: null, minLevel: { code: 'beginner', name: '입문' }, maxLevel: { code: 'intermediate', name: '중수' } });
     await editIntroduction();
-    const select = screen.getByRole('combobox', { name: '레벨' });
-    expect(select).toHaveValue('입문-중수');
-    fireEvent.change(select, { target: { value: '' } });
+    expect(pressed()).toEqual(['입문', '초보', '중수']);
+    press('중수', '초보', '입문');
+    expect(pressed()).toEqual([]);
     save();
     await waitFor(() => expect(api.update).toHaveBeenCalledWith(expect.objectContaining({ skillLevelText: null, minLevelCode: null, maxLevelCode: null })));
   });
 
   it('전체→단일→전체 연속 선택 뒤 최종 선택만 저장한다', async () => {
     await editIntroduction();
-    const select = screen.getByRole('combobox', { name: '레벨' });
-    for (const value of ['전체 레벨', '중수', '전체 레벨']) fireEvent.change(select, { target: { value } });
+    press('입문', '고수', '중수');
+    expect(pressed()).toEqual(['중수']);
+    press('입문', '고수');
     save();
     await waitFor(() => expect(api.update).toHaveBeenCalledWith(expect.objectContaining({ skillLevelText: '전체 레벨', minLevelCode: 'beginner', maxLevelCode: 'advanced' })));
     expect(api.update).toHaveBeenCalledTimes(1);
@@ -145,11 +161,11 @@ describe('팀 레벨 편집 — 실제 client와 공용 폼 렌더', () => {
 
   it('소개와 레벨을 고친 뒤 취소 확인에서 머물면 저장 요청 없이 초안을 유지한다', async () => {
     await editIntroduction();
-    fireEvent.change(screen.getByRole('combobox', { name: '레벨' }), { target: { value: '전체 레벨' } });
+    press('입문', '고수');
     fireEvent.click(screen.getAllByRole('link', { name: '취소' })[0]);
     await waitFor(() => expect(api.confirm).toHaveBeenCalled());
     expect(api.update).not.toHaveBeenCalled();
-    expect(screen.getByRole('combobox', { name: '레벨' })).toHaveValue('전체 레벨');
+    expect(pressed()).toEqual(['입문', '초보', '중수', '고수']);
     expect(screen.getByRole('textbox', { name: '팀 소개' })).toHaveValue('소개만 고쳤어요');
   });
 

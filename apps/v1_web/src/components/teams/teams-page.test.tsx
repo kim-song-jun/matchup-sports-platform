@@ -711,7 +711,7 @@ describe('TeamFormPageView', () => {
     };
 
     const { container } = rtlRender(<TeamFormPageView model={model} teamId="stable-team-for-preview" />);
-    const pickerImage = container.querySelector('.tm-team-logo-current img');
+    const pickerImage = container.querySelector('.tm-team-edit-logo img');
     const previewImage = container.querySelector('.tm-team-card img');
 
     expect(TEAM_LOGO_PRESETS).toContain(resolveNextImageSrc(pickerImage));
@@ -767,6 +767,7 @@ describe('TeamFormPageView', () => {
     fireEvent.click(screen.getByRole('button', { name: '모집 마감' }));
 
     expect(onJoinPolicyChange).toHaveBeenCalledWith('closed');
+    fireEvent.click(screen.getByRole('button', { name: '팀 로고 바꾸기' }));
     expect(screen.getAllByRole('button', { name: /기본 팀 로고 \d+/ })).toHaveLength(10);
 
     fireEvent.click(screen.getByRole('button', { name: '기본 팀 로고 4' }));
@@ -898,7 +899,7 @@ describe('TeamFormPageView — 수정 화면', () => {
     const model = editModel();
     model.team = { ...model.team, name: '성수 크루😀', description: '주말 모임😀😀', activityMemo: '우천 시 실내' };
     render(<TeamFormPageView model={model} />);
-    fireEvent.click(screen.getByRole('button', { name: /활동 일정/ }));
+    fireEvent.click(screen.getByRole('button', { name: /활동 횟수·유형·메모/ }));
 
     expect(screen.getByText('6/50')).toBeInTheDocument();
     expect(screen.getByText('7/2000')).toBeInTheDocument();
@@ -909,7 +910,7 @@ describe('TeamFormPageView — 수정 화면', () => {
     const model = editModel();
     model.team = { ...model.team, name: '가'.repeat(51), description: '주말 모임', activityMemo: '나'.repeat(501) };
     render(<TeamFormPageView model={model} />);
-    fireEvent.click(screen.getByRole('button', { name: /활동 일정/ }));
+    fireEvent.click(screen.getByRole('button', { name: /활동 횟수·유형·메모/ }));
 
     const name = screen.getByRole('textbox', { name: '팀 이름' });
     expect(name).toHaveValue('가'.repeat(51));
@@ -943,7 +944,7 @@ describe('TeamFormPageView — 수정 화면', () => {
       ? screen.getByRole('textbox', { name: '팀 이름' })
       : expected === 'sport'
         ? within(screen.getByRole('group', { name: '종목 선택' })).getByRole('button', { name: '풋살' })
-        : screen.getByRole('combobox', { name: '시군구' });
+        : screen.getByRole('button', { name: /활동 지역/ });
     expect(target).toHaveFocus();
     const descriptionTarget = expected === 'sport' ? screen.getByRole('group', { name: '종목 선택' }) : target;
     const descriptionId = descriptionTarget.getAttribute('aria-describedby');
@@ -1004,10 +1005,9 @@ describe('TeamFormPageView — 수정 화면', () => {
       });
     }
     function setupFocus({ position = 'fixed', footerTop = 416, footerHeight = 89, bottom = 435.3333333333333 } = {}) {
-      const base = editModel();
-      const model = { ...base, team: { ...base.team, level: '초보' } } as TeamFormViewModel;
+      const model = editModel();
       const view = render(<div className="tm-scroll-area"><TeamFormPageView model={model} /></div>);
-      const level = screen.getByRole('combobox', { name: '레벨' });
+      const field = screen.getByRole('combobox', { name: '정원' });
       const footer = view.container.querySelector<HTMLElement>('.tm-team-form-cta')!;
       const scroller = view.container.querySelector<HTMLElement>('.tm-scroll-area')!;
       // Browser boundary only: jsdom does not calculate CSS layout. These are the original
@@ -1015,28 +1015,26 @@ describe('TeamFormPageView — 수정 화면', () => {
       footer.style.position = position;
       vi.spyOn(footer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, footerTop, 787, footerHeight));
       vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 56, 787, 788));
-      vi.spyOn(level, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, bottom - 48, 300, 48));
+      vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, bottom - 48, 300, 48));
       const scrollBy = vi.fn();
       Object.defineProperty(scroller, 'scrollBy', { value: scrollBy, configurable: true });
-      return { view, model, level, footer, scrollBy };
+      return { view, model, field, footer, scrollBy };
     }
 
-    it('실제 폼의 팀 소개→Tab 레벨에서 가린 거리+링만 회복한다', async () => {
-      const { level, footer, model, scrollBy } = setupFocus();
+    it('실제 폼에서 Tab 으로 정원 칸에 가면 가린 거리+링만 회복한다', async () => {
+      const { field, footer, model, scrollBy } = setupFocus();
       const user = userEvent.setup();
-      screen.getByRole('textbox', { name: '팀 소개' }).focus();
+      screen.getByRole('button', { name: '정원 한 명 줄이기' }).focus();
       await user.tab();
-      // 수정 폼은 기존 가입 정책 두 버튼이 소개와 레벨 사이에 있다.
-      await user.tab();
-      await user.tab();
-      expect(level).toHaveFocus();
+      expect(field).toHaveFocus();
       flushFocusFrames();
       expect(scrollBy).toHaveBeenCalledTimes(1);
       expect(scrollBy.mock.calls[0][0].top).toBeCloseTo(23.3333333333333);
       expect(scrollBy.mock.calls[0][0].behavior).toBe('instant');
-      expect(level).toHaveValue('초보');
+      expect(field).toHaveValue('24');
       expect(model.form?.onFieldChange).not.toHaveBeenCalled();
-      expect(within(footer).getByRole('link', { name: '취소' })).toHaveAttribute('href', '/teams');
+      // 모바일 고정 줄에는 저장만 있다(나가기는 상단 뒤로가기).
+      expect(within(footer).queryByRole('link', { name: '취소' })).not.toBeInTheDocument();
     });
 
     it.each([
@@ -1044,19 +1042,19 @@ describe('TeamFormPageView — 수정 화면', () => {
       { footerTop: 0, footerHeight: 0 },
       { position: 'absolute' },
     ])('이미 보이는 필드/desktop 숨김/IME absolute CTA는 스크롤하지 않는다 (%j)', (options) => {
-      const { level, scrollBy } = setupFocus(options);
-      level.focus();
+      const { field, scrollBy } = setupFocus(options);
+      field.focus();
       flushFocusFrames();
-      expect(level).toHaveFocus();
+      expect(field).toHaveFocus();
       expect(scrollBy).not.toHaveBeenCalled();
     });
 
     it('inline CTA 상태에서는 scroll-area 가시 경계 밖의 포커스 필드를 올린다', () => {
-      const { level, scrollBy } = setupFocus({ position: 'static' });
-      const scroller = level.closest<HTMLElement>('.tm-scroll-area')!;
+      const { field, scrollBy } = setupFocus({ position: 'static' });
+      const scroller = field.closest<HTMLElement>('.tm-scroll-area')!;
       vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 56, 787, 344));
 
-      level.focus();
+      field.focus();
       flushFocusFrames();
 
       expect(scrollBy).toHaveBeenCalledTimes(1);
@@ -1211,33 +1209,33 @@ describe('TeamFormPageView — 수정 화면', () => {
     });
 
     it('Shift+Tab→Tab 반복에서도 포커스와 선택을 유지한다', async () => {
-      const { level, scrollBy } = setupFocus();
+      const { field, scrollBy } = setupFocus();
       const user = userEvent.setup();
-      level.focus();
+      field.focus();
       flushFocusFrames();
       await user.tab({ shift: true });
       await user.tab();
       flushFocusFrames();
-      expect(level).toHaveFocus();
-      expect(level).toHaveValue('초보');
+      expect(field).toHaveFocus();
+      expect(field).toHaveValue('24');
       expect(scrollBy).toHaveBeenCalledTimes(2);
     });
 
     it('빠른 다음 포커스나 폼 unmount 후 이전 예약이 스크롤하지 않는다', () => {
-      const { view, level, scrollBy } = setupFocus();
-      const capacity = screen.getByRole('combobox', { name: '정원' });
-      vi.spyOn(capacity, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 200, 240, 40));
-      level.focus();
-      capacity.focus();
+      const { view, field, scrollBy } = setupFocus();
+      const intro = screen.getByRole('textbox', { name: '팀 소개' });
+      vi.spyOn(intro, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 200, 240, 40));
+      field.focus();
+      intro.focus();
       flushFocusFrames();
       expect(scrollBy).not.toHaveBeenCalled();
-      level.focus();
+      field.focus();
       view.unmount();
       expect(frames.size).toBe(0);
       flushFocusFrames();
       expect(scrollBy).not.toHaveBeenCalled();
       const returned = setupFocus();
-      returned.level.focus();
+      returned.field.focus();
       flushFocusFrames();
       expect(returned.scrollBy).toHaveBeenCalledTimes(1);
     });

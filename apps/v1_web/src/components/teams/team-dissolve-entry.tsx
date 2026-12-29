@@ -1,8 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useId } from 'react';
-import { Users } from 'lucide-react';
+import { ChevronRight, Users } from 'lucide-react';
 import { Card } from '@/components/v1-ui/primitives';
 
 /**
@@ -46,21 +45,15 @@ export function SoloOwnerCard({ inviteHref, dissolveHref }: { inviteHref: string
   );
 }
 
-/** 팀 수정 맨 아래 "팀 관리"(팀장만) — 멤버가 있는 팀도 여기서 해체 화면으로 간다. */
+/** 팀 수정 맨 아래 팀 해체(팀장만) — 멤버가 있는 팀도 여기서 해체 화면으로 간다. */
 export function TeamManageDissolveEntry({ dissolveHref }: { dissolveHref: string }) {
-  const headingId = useId();
   return (
-    <section className="tm-create-field" aria-labelledby={headingId}>
-      <h2 id={headingId} className="tm-text-label" style={{ margin: 0 }}>팀 관리</h2>
-      <Card pad={16} style={{ marginTop: 10 }}>
-        <div className="tm-text-body" style={{ color: 'var(--text-strong)' }}>팀 해체</div>
-        <p className="tm-text-caption" style={{ margin: '4px 0 0', lineHeight: 1.55 }}>
-          팀을 목록에서 내리고 새 활동을 멈춰요. 지난 경기 기록은 남고, 30일 안에는 복구할 수 있어요.
-        </p>
-        <Link className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" href={dissolveHref} style={{ marginTop: 12, color: 'var(--red700)' }}>
-          팀 해체하기
-        </Link>
-      </Card>
+    <section className="tm-team-edit-section tm-team-edit-danger">
+      <Link className="tm-team-edit-dissolve tm-text-body" href={dissolveHref}>
+        팀 해체
+        <ChevronRight size={16} aria-hidden="true" />
+      </Link>
+      <p className="tm-text-caption">팀을 목록에서 내리고 새 활동을 멈춰요. 지난 경기 기록은 남고, 30일 안에는 복구할 수 있어요.</p>
     </section>
   );
 }

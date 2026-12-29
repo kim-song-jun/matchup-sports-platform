@@ -40,7 +40,7 @@ export function TeamCoverNudge({ onOpen, onDismiss }: { onOpen: () => void; onDi
  * 상단 이미지 시트 — 올리기·바꾸기·기본(로고 배경)으로 되돌리기. 저장은 올리는 즉시 한다.
  * 헤더 안이 아니라 화면 맨 바깥에 그린다(헤더 안에 두면 쌓임 맥락에 갇힌다 — .tm-team-profile-corner 주석).
  */
-export function TeamCoverSheet({ open, editor, onClose }: { open: boolean; editor: TeamCoverEditorModel; onClose: () => void }) {
+export function TeamCoverSheet({ open, editor, onClose, pendingLabel = '저장하는 중…' }: { open: boolean; editor: TeamCoverEditorModel; onClose: () => void; /** 수정 화면은 올리기만 하고 저장은 따로 한다. */ pendingLabel?: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const errorId = useId();
   const { coverImageUrl, pending, error } = editor;
@@ -79,7 +79,7 @@ export function TeamCoverSheet({ open, editor, onClose }: { open: boolean; edito
         disabled={pending}
         onClick={() => inputRef.current?.click()}
       >
-        {pending ? '저장하는 중…' : coverImageUrl ? '다른 사진 고르기' : '사진 올리기'}
+        {pending ? pendingLabel : coverImageUrl ? '다른 사진 고르기' : '사진 올리기'}
       </button>
       {coverImageUrl ? (
         <button type="button" className="tm-btn tm-btn-lg tm-btn-ghost tm-btn-block" disabled={pending} onClick={() => void remove()}>

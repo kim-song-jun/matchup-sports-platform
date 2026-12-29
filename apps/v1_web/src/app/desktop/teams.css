@@ -428,6 +428,19 @@
     gap: 16px;
   }
 
+  /* 화면 끝까지 넓히던 부분은 왼쪽 칸 안으로 넣는다. */
+  .tm-team-form-main .tm-team-edit-hero {
+    margin: 0;
+    border-radius: var(--radius-field);
+  }
+  .tm-team-form-main .tm-team-edit-logo {
+    margin-left: 20px;
+  }
+  .tm-team-form-main .tm-team-edit-section + .tm-team-edit-section {
+    margin: 24px 0 0;
+    padding: 28px 0 4px;
+  }
+
   /* Right rail: sticky live team-card preview + CTA. */
   .tm-team-form-grid .tm-team-form-rail {
     display: flex;

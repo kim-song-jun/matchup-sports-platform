@@ -25,7 +25,7 @@ export const TEAMS_ROUTES: RouteChromeEntry[] = [
     // TeamEditPageClient의 cancelHref는 항상 '/teams'다(teams-form-client.tsx). 콘텐츠
     // 영역의 데스크톱 뒤로가기 링크(teams-page.tsx의 tm-desktop-back)는 이 값을 그대로 쓴다.
     pattern: '/teams/:id/edit',
-    chrome: { title: '팀 수정', activeTab: 'teams', bottomNav: false, backHref: '/teams' },
+    chrome: { title: '팀 정보 수정', activeTab: 'teams', bottomNav: false, backHref: '/teams' },
   },
   {
     // TeamMembersPageClient가 항상 backHref={`/teams/${teamId}`}로 호출한다(teams-client.tsx:538).

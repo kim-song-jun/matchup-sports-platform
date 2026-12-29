@@ -111,8 +111,9 @@ describe('팀 정원 편집 — 실제 client/공용 폼/미저장 확인', () =
 
   it.each([[1, 1, 2], [5, 12, 12]])('기존 잘못된 숫자%i와 현재%i명은 숫자 하한%i로 교정한다', async (source, memberCount, floor) => {
     team(source, memberCount);
-    const { capacity } = await edit();
+    const { introduction, capacity } = await edit();
     expect(capacity).toHaveValue(String(floor));
+    fireEvent.change(introduction, { target: { value: '소개를 고쳐 저장해요' } });
     save();
     await waitFor(() => expect(api.update).toHaveBeenCalledWith(expect.objectContaining({ memberGoalCount: floor })));
   });

@@ -8021,6 +8021,170 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
   padding: 0 12px;
 }
 
+/* 팀 정보 수정(teams-page.tsx TeamFormPageView) */
+.tm-team-edit-hero {
+  position: relative;
+  height: 152px;
+  margin: 0 -20px;
+  overflow: hidden;
+  background: var(--grey100);
+}
+
+.tm-team-edit-hero:first-child {
+  margin-top: -12px;
+}
+
+.tm-team-edit-hero-photo {
+  position: absolute;
+  inset: 0;
+  background: center / cover no-repeat;
+}
+
+.tm-team-edit-hero .tm-team-cover-pill {
+  position: absolute;
+  right: var(--spacing-3);
+  bottom: var(--spacing-3);
+  gap: var(--spacing-1);
+}
+
+.tm-team-edit-logo {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: fit-content;
+  margin-top: -40px;
+  padding: 0;
+  border: 4px solid var(--bg);
+  border-radius: var(--radius-circle);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.tm-team-edit-logo > span {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 2px solid var(--bg);
+  border-radius: var(--radius-circle);
+  background: var(--grey800);
+  color: var(--bg);
+}
+
+.tm-team-edit-logo:focus-visible,
+.tm-team-edit-fold > button:focus-visible,
+.tm-team-edit-dissolve:focus-visible,
+.tm-team-edit-select:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+.tm-team-edit-section {
+  padding: 20px 0 4px;
+}
+
+.tm-team-edit-section + .tm-team-edit-section {
+  margin: 24px -20px 0;
+  padding: 28px 20px 4px;
+  border-top: 8px solid var(--grey50);
+}
+
+.tm-team-edit-section > h2 {
+  margin: 0;
+  font-size: var(--font-size-body-lg);
+  font-weight: 800;
+  color: var(--text-strong);
+}
+
+.tm-team-edit-select {
+  text-align: left;
+}
+
+.tm-team-edit-fold {
+  margin-top: 24px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-field);
+}
+
+.tm-team-edit-fold > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 72px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: var(--radius-field);
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tm-team-edit-fold > button > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+}
+
+.tm-team-edit-fold b {
+  color: var(--text-strong);
+}
+
+.tm-team-edit-fold em {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--font-size-label);
+  font-style: normal;
+  font-weight: 700;
+  color: var(--blue500);
+}
+
+.tm-team-edit-fold-body {
+  padding: 0 16px 16px;
+  border-top: 1px solid var(--grey100);
+}
+
+.tm-team-edit-fold-body .tm-create-field {
+  margin-top: 16px;
+}
+
+/* 줄 전체가 스위치다. */
+.tm-team-edit-switch {
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tm-team-edit-switch > span:first-child {
+  display: grid;
+  gap: 4px;
+}
+
+.tm-team-edit-dissolve {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  font-weight: 700;
+  color: var(--red700);
+}
+
+.tm-team-edit-danger > p {
+  margin: 0;
+}
+
 /* 팀 만들기 4단계(teams-create-wizard.tsx) */
 .tm-team-wizard-section {
   margin-top: 28px;

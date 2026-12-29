@@ -1501,6 +1501,8 @@ export type V1TeamScheduleSummary = {
   waitlistedCount: number;
   /** 훈련·이벤트의 장소. 없으면 장소 미정. */
   place?: V1PlaceView | null;
+  /** 취소 사유 — 사람이 쓴 문장이거나 서버 내부 코드(`teamScheduleCancelReasonLabel`로 푼다). 옛 서버(배포 중간)는 안 보낸다. */
+  cancelReason?: string | null;
 };
 
 /**

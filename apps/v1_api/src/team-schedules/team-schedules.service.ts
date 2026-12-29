@@ -605,7 +605,6 @@ export class TeamSchedulesService {
 
     return {
       ...this.toSummary(schedule, matchProjectionByTeamMatchId, activeMemberUserIds),
-      cancelReason: schedule.cancelReason,
       cancelledAt: schedule.state === V1ScheduleState.CANCELLED ? schedule.updatedAt : null,
       guestRecruitment:
         recruitment && canSeeRecruitment
@@ -1207,6 +1206,8 @@ export class TeamSchedulesService {
           : null,
       goingCount: attendance.filter((a) => a.status === 'GOING').length,
       waitlistedCount: attendance.filter((a) => a.status === 'WAITLISTED').length,
+      // 목록 줄도 취소 사유를 보인다. 상세를 볼 수 있는 사람과 목록에 이 행이 보이는 사람은 같다.
+      cancelReason: row.cancelReason ?? null,
     };
   }
 

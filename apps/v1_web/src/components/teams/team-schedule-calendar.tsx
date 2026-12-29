@@ -13,6 +13,7 @@ import { rosterPermissionHint } from '@/lib/competition-status';
 import { formatKstTime } from '@/lib/date-utils';
 import { krHolidayName } from '@/lib/kr-holidays';
 import { UPCOMING_GAME_TIME_TBD } from '@/lib/upcoming-game-time';
+import { teamScheduleCancelReasonLabel } from '@/lib/v1-status-labels';
 import type { V1AttendanceStatus } from '@/types/api';
 import {
   attendanceStatusLabel,
@@ -58,7 +59,7 @@ import {
  * 팀 상세 [일정] 탭 — E안(2026-12-03 사용자 확정): 기본은 한 주 날짜 줄, [달력 펼치기]로 한 달 달력.
  * 아래에는 고른 날의 일정(접힌 상태에선 이번 주 남은 일정까지)을 경기·훈련·이벤트·팀 내 경기 구분 없이 시각순으로 보인다.
  * 응답하지 않은 일정은 줄에서 바로 참석·불참을 고른다(서버가 목록에 내 응답을 싣는다 — PR #2665).
- * 결정: 취소된 일정은 흐린 줄 + "취소됨"(달력 점 없음) · 지난 날도 고를 수 있고 지난 일정은 응답 버튼 없이 ·
+ * 결정: 취소된 일정은 흐린 줄 + "취소됨" + 사유 한 줄, 취소선 없음(달력 점 없음) · 지난 날도 고를 수 있고 지난 일정은 응답 버튼 없이 ·
  * 운영진 [만들기]는 종류 고르는 시트(훈련·이벤트/자체전/팀매치) · 펼침 상태는 이 기기에 기억 · 친선 매치 칩은 "친선".
  */
 
@@ -635,10 +636,10 @@ function AnswerBadge({ answer }: { answer: V1AttendanceStatus }) {
   );
 }
 
-function RowHead({ title, struck, trailing }: { title: string; struck?: boolean; trailing?: ReactNode }) {
+function RowHead({ title, trailing }: { title: string; trailing?: ReactNode }) {
   return (
     <div className="tm-team-cal-row-head">
-      <span className={`tm-team-cal-row-title${struck ? ' tm-team-cal-strike' : ''}`}>{title}</span>
+      <span className="tm-team-cal-row-title">{title}</span>
       {trailing ?? null}
     </div>
   );
@@ -738,31 +739,36 @@ function EntryRow({ entry, teamId, teamName, canManageRosters, now, readOnly }: 
   const summary = attendanceSummaryText(schedule.goingCount, schedule.waitlistedCount, schedule.capacity);
   const cancelled = entry.state === 'CANCELLED';
   const done = entry.state === 'COMPLETED' || (entry.state === 'SCHEDULED' && entry.ended);
+  // 자체전의 취소 사유는 서버 고정 문장이라 「취소됨」과 같은 말이 된다 — 빼고, 나머지는 상세와 같은 말로 푼다.
+  const cancelReason = cancelled && !schedule.isInternalMatch ? teamScheduleCancelReasonLabel(schedule.cancelReason) : null;
   return (
     <>
       <Link className="tm-team-cal-row-link tm-pressable" href={`/teams/${teamId}/schedules/${schedule.id}`}>
         <RowHead
           title={entry.title}
-          struck={cancelled}
           trailing={answer && !cancelled ? <AnswerBadge answer={answer} /> : null}
         />
         <MetaLine
           parts={[
             timeText(entry),
             teamName,
-            kindLabel,
-            cancelled ? <span className="tm-team-cal-row-cancelled">취소됨</span> : null,
+            cancelled ? <span className="tm-team-cal-row-cancelled">취소됨</span> : kindLabel,
             done ? '완료' : null,
           ]}
         />
-        <MetaLine
-          parts={[
-            schedule.type === 'MATCH' || cancelled ? null : placeText(schedule.place),
-            // 공개 일정은 표시 없이 두고, "팀 내 공개"·"비공개"만 작게 알린다(2026-12-18). 경기·팀 내 경기는 공개 범위 개념이 없다.
-            schedule.visibility === 'PUBLIC' ? null : <span className="tm-team-cal-row-visibility">{schedule.visibility === 'PRIVATE' ? <Lock size={12} strokeWidth={2.4} aria-hidden="true" /> : null}{scheduleVisibilityLabel(schedule.visibility)}</span>,
-            summary,
-          ]}
-        />
+        {/* 취소된 줄은 종류·장소·공개 범위·인원 대신 취소 사유만 보인다(2026-12-29 사용자 확정). */}
+        {cancelled ? (
+          cancelReason ? <div className="tm-team-cal-row-meta tm-team-cal-row-reason">사유 · {cancelReason}</div> : null
+        ) : (
+          <MetaLine
+            parts={[
+              schedule.type === 'MATCH' ? null : placeText(schedule.place),
+              // 공개 일정은 표시 없이 두고, "팀 내 공개"·"비공개"만 작게 알린다(2026-12-18). 경기·팀 내 경기는 공개 범위 개념이 없다.
+              schedule.visibility === 'PUBLIC' ? null : <span className="tm-team-cal-row-visibility">{schedule.visibility === 'PRIVATE' ? <Lock size={12} strokeWidth={2.4} aria-hidden="true" /> : null}{scheduleVisibilityLabel(schedule.visibility)}</span>,
+              summary,
+            ]}
+          />
+        )}
       </Link>
       {answerable ? <AnswerButtons teamId={teamId} schedule={answerable} title={entry.title} /> : null}
       {closed ? <RsvpClosedNote /> : null}

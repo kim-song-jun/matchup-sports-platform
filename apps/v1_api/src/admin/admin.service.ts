@@ -1575,12 +1575,12 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
   async globalSearch(user: V1AuthUser, query: AdminGlobalSearchQueryDto) {
     await this.getActiveAdmin(user.id);
     const q = query.q.trim();
-    if (!q) return { users: [], teams: [], tournaments: [], matches: [] };
+    if (!q) return { users: [], teams: [], tournaments: [], leagues: [], matches: [] };
 
     const contains = { contains: q, mode: 'insensitive' as const };
     const TAKE = 5;
 
-    const [users, teams, tournaments, matches] = await Promise.all([
+    const [users, teams, tournaments, leagues, matches] = await Promise.all([
       this.prisma.v1User.findMany({
         where: {
           OR: [
@@ -1612,6 +1612,21 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
         take: TAKE,
         select: { id: true, title: true, venue: true, status: true },
       }),
+      // 리그 관리 목록과 같은 범위·검색 조건(리그 이름 또는 체계 이름). 일정·지역이 빈 거울 행은
+      // 그 목록처럼 뺀다 — 눌러도 상세가 LEAGUE_MIRROR_MISSING 으로 끊긴다.
+      this.prisma.v1Tournament.findMany({
+        where: {
+          kind: 'regular_league',
+          deletedAt: null,
+          scheduledAt: { not: null },
+          scheduledEndAt: { not: null },
+          regionId: { not: null },
+          OR: [{ title: contains }, { series: { title: contains } }],
+        },
+        orderBy: { createdAt: 'desc' },
+        take: TAKE,
+        select: { id: true, title: true, status: true, series: { select: { title: true } } },
+      }),
       this.prisma.v1Match.findMany({
         where: { OR: [{ title: contains }, { placeName: contains }] },
         orderBy: { createdAt: 'desc' },
@@ -1632,6 +1647,12 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
         tournamentId: row.id,
         label: row.title,
         sublabel: row.venue,
+        status: row.status,
+      })),
+      leagues: leagues.map((row) => ({
+        leagueId: row.id,
+        label: row.title,
+        sublabel: row.series?.title ?? null,
         status: row.status,
       })),
       matches: matches.map((row) => ({

@@ -462,6 +462,7 @@ describe('ProfileService phone change proof gate', () => {
       },
       v1StatusChangeLog: { create: jest.fn().mockResolvedValue({}) },
       v1TournamentPlayer: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      v1ScheduleAttendance: { findMany: jest.fn().mockResolvedValue([]) },
       $executeRaw: jest.fn().mockResolvedValue(1),
       $transaction: jest.fn(),
     };
@@ -591,6 +592,7 @@ describe('ProfileService birth date age gate', () => {
       },
       v1StatusChangeLog: { create: jest.fn().mockResolvedValue({}) },
       v1TournamentPlayer: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      v1ScheduleAttendance: { findMany: jest.fn().mockResolvedValue([]) },
       $executeRaw: jest.fn().mockResolvedValue(1),
       $transaction: jest.fn(),
     };
@@ -1681,6 +1683,7 @@ describe('ProfileService withdrawal admin lockout', () => {
       v1PushDevice: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       $queryRaw: jest.fn().mockResolvedValue([]),
       v1TournamentPlayer: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      v1ScheduleAttendance: { findMany: jest.fn().mockResolvedValue([]) },
       $executeRaw: jest.fn().mockResolvedValue(1),
       $transaction: jest.fn(),
     };

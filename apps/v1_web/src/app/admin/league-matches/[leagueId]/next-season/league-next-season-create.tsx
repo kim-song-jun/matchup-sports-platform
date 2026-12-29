@@ -17,6 +17,7 @@ export function nextSeasonPrefill(
   league: V1AdminLeagueDetail,
   settings: LeagueSettings,
   periods: ReadonlyArray<{ durationMinutes: number }> | null | undefined,
+  decider?: LeagueCreatePrefill['decider'],
 ): LeagueCreatePrefill {
   return {
     previousLeagueId: league.leagueId,
@@ -40,6 +41,7 @@ export function nextSeasonPrefill(
     periodMinutes: periods != null && COPYABLE_PERIOD_COUNTS.has(periods.length)
       ? periods.map((period) => String(period.durationMinutes))
       : null,
+    decider: decider ?? null,
   };
 }
 
@@ -63,5 +65,5 @@ export function LeagueNextSeasonCreate({ league }: { league: V1AdminLeagueDetail
       />
     );
   }
-  return <LeagueCreateWizard key={league.leagueId} prefill={nextSeasonPrefill(league, settings.data, periods.data.periods)} embedded />;
+  return <LeagueCreateWizard key={league.leagueId} prefill={nextSeasonPrefill(league, settings.data, periods.data.periods, periods.data.decider)} embedded />;
 }

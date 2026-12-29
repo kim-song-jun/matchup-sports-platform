@@ -26,6 +26,7 @@ export interface AssistPickerSheetProps {
   readonly sentOffRedCards?: ReadonlyMap<string, SentOffRedCard>;
   /** 정규 피리어드 수 — 확인 문구의 퇴장 시각 말머리("후반")에 쓴다. */
   readonly periodCount?: number | null;
+  readonly singleExtra?: boolean;
   readonly onAttach: (assistParticipantId: string) => Promise<void>;
   /** `onAttach` 실패를 시트 안 문구로 바꾼다. null 이면 안내 창이 따로 뜨는 오류라 시트에 그리지 않는다. */
   readonly failureMessage: (err: unknown, fallback: string) => string | null;
@@ -46,6 +47,7 @@ export function AssistPickerSheet({
   teammates,
   sentOffRedCards,
   periodCount,
+  singleExtra,
   onAttach,
   failureMessage,
   onClose,
@@ -201,7 +203,7 @@ export function AssistPickerSheet({
           <SentOffConfirmPanel
             playerName={participantIdentityName(sentOffPending)}
             sentOffWhen={
-              sentOffRed === undefined ? null : `${periodPrefix(sentOffRed.period, periodCount)}${formatMatchClock(sentOffRed.clockMs)}`
+              sentOffRed === undefined ? null : `${periodPrefix(sentOffRed.period, periodCount, singleExtra)}${formatMatchClock(sentOffRed.clockMs)}`
             }
             noun="어시스트"
             verb="추가"

@@ -51,6 +51,7 @@ export interface ActionTargetPickerProps {
   readonly frozen: FrozenEventCapture;
   /** 정규 피리어드 수. 1이면 시각 앞에 "전반"을 붙이지 않는다. */
   readonly periodCount?: number | null;
+  readonly singleExtra?: boolean;
   readonly sides: readonly GameSide[];
   readonly lineups: readonly GameLineup[];
   /** 팀 칸 끝의 「선수 모름」 경로. GOAL/OWN_GOAL은 `payload.anonymous=true`를 함께
@@ -128,6 +129,7 @@ export function ActionTargetPicker({
   cardColor,
   frozen,
   periodCount,
+  singleExtra,
   sides,
   lineups,
   allowTeamOnly,
@@ -302,7 +304,7 @@ export function ActionTargetPicker({
 
   const sentOffRed = sentOffPending === null ? undefined : sentOffRedCards?.get(sentOffPending.participant.id);
   const sentOffWhen =
-    sentOffRed === undefined ? null : `${periodPrefix(sentOffRed.period, periodCount)}${formatMatchClock(sentOffRed.clockMs)}`;
+    sentOffRed === undefined ? null : `${periodPrefix(sentOffRed.period, periodCount, singleExtra)}${formatMatchClock(sentOffRed.clockMs)}`;
 
   let titleText = `${actionLabel} · ${TARGET_QUESTION[actionType] ?? '누구인가요?'}`;
   if (isSubstitution) {
@@ -386,7 +388,7 @@ export function ActionTargetPicker({
             ) : null}
             {/* 액션 탭 시점을 얼린 값 — 선수를 고르는 동안 흘러가지 않는다. */}
             <p className="mt-0.5 text-[length:var(--font-size-caption)] font-medium tabular-nums text-[var(--blue700)]" aria-live="polite">
-              {periodPrefix(frozen.period, periodCount)}{formatMatchClock(frozen.clockMs)}로 기록돼요{tapSaves ? ' · 누르면 바로 저장돼요' : ''}
+              {periodPrefix(frozen.period, periodCount, singleExtra)}{formatMatchClock(frozen.clockMs)}로 기록돼요{tapSaves ? ' · 누르면 바로 저장돼요' : ''}
             </p>
           </div>
           <button

@@ -10,6 +10,7 @@ import { createLeagueMirrorWithRosterSchedule } from '../jobs/league-roster/leag
 import { createLeagueRosterRegistration } from './league-team-admission';
 import { copyPreviousSeasonRoster } from './league-roster-autofill';
 import { calculateLeagueStandingsWithTieBreakInfo } from './league-standings';
+import { parseDrawDecider } from '../tournaments/competition-config/competition-config.parse';
 import { LEAGUE_TIE_BREAK_ORDER } from './league-tie-break';
 import { bucketLeagueFixtures } from './league-standings-source';
 import { DEFAULT_PROMOTION_RULE } from './league-promotion';
@@ -49,7 +50,7 @@ export class LeagueSeriesConversionService {
     await tx.$queryRaw`SELECT id FROM "v1_tournaments" WHERE id = ${leagueId} AND kind = 'regular_league' FOR UPDATE`;
     const source = await findTournamentOnSurface(tx, ['regular_league'], {
       where: { id: leagueId, deletedAt: null },
-      include: { sport: true, registrations: { where: { status: 'confirmed' }, include: { team: true } } },
+      include: { sport: true, competitionConfig: { select: { result: true } }, registrations: { where: { status: 'confirmed' }, include: { team: true } } },
     });
     if (!source) throw new NotFoundException({ code: 'LEAGUE_NOT_FOUND', message: '리그를 찾을 수 없어요.' });
     if (!source.regionId)
@@ -95,7 +96,7 @@ export class LeagueSeriesConversionService {
     );
     const facts = await tx.v1GameOfficialFact.findMany({
       where: { revisionId: { in: ids } },
-      select: { gameId: true, homeScore: true, awayScore: true },
+      select: { gameId: true, homeScore: true, awayScore: true, score: true },
     });
     if (matches.some((m) => m.status !== 'cancelled' && !m.hostTeamId))
       throw new ConflictException({
@@ -117,6 +118,7 @@ export class LeagueSeriesConversionService {
       teamIds: teams.map((t) => t.id),
       fixtures: buckets.confirmed,
       tieBreakOrder: LEAGUE_TIE_BREAK_ORDER,
+      shootoutWinPoints: parseDrawDecider(source.competitionConfig?.result ?? null).shootoutWinPoints,
     });
     const plan = planLeagueConversion(
       ranked.standings.map((row) => ({ ...row, teamName: teams.find((t) => t.id === row.teamId)!.name })),

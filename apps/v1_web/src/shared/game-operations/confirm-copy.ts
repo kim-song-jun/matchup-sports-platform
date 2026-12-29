@@ -108,10 +108,11 @@ export function clockCheckConfirmCopy(
   lineups: readonly GameLineup[],
   clockWarningPeriodMinutes: number,
   periodCount?: number | null,
+  singleExtra?: boolean,
 ): ConfirmCopy {
   const noun = eventActionNoun(input);
   const target = eventTargetDescription(input, sides, lineups);
-  const when = `${periodPrefix(input.period, periodCount)}${formatMatchClock(input.clockMs)}`;
+  const when = `${periodPrefix(input.period, periodCount, singleExtra)}${formatMatchClock(input.clockMs)}`;
   return {
     title: '기록 시각을 확인해 주세요',
     message: `${target} · ${when}에 ${josa(noun, ['을', '를'])} 기록해요. 이 경기 시간은 보통 ${clockWarningPeriodMinutes}분이에요 — 경기 종료를 누르지 않은 채 시간이 흘렀을 수 있어요. 그대로 기록할까요?`,
@@ -206,6 +207,12 @@ export function commandConfirmCopy(
     /** 정규 시간이 끝나도 지금 스코어로 승부차기가 열리는가(토너먼트 knockout 동점).
      * 리그·조별 경기는 동점이어도 승부차기가 없으니 문구에서 승부차기를 빼야 한다. */
     readonly penaltyShootoutPossible: boolean;
+    /** `end-period` 뒤가 연장이고 지금 동점이라, 다음 단계가 승부차기가 아니라 연장이다. */
+    readonly extraTimeFollows?: boolean;
+    /** `start-period` 가 쉬는 시간을 마치는 것인지, 동점인 정규 시간 뒤에 연장을 여는 것인지. */
+    readonly opensExtraTime?: boolean;
+    /** 지금 마치거나 들어가는 쉬는 단계 이름(「하프타임」·「휴식」). */
+    readonly breakLabel?: string;
     /** 이 경기가 교체를 기록하는가. 롤링 교체 종목은 기록하지 않아 "교체 확인"이 헛말이다. */
     readonly substitutionTracked: boolean;
   },
@@ -231,20 +238,20 @@ export function commandConfirmCopy(
       return ctx.isFinalPeriod === true
         ? {
             title: `${label}할까요?`,
-            message: `${josa(scoreText ?? '현재 스코어', ['으로', '로'])} 정규 시간을 마쳐요. 이 단계는 되돌릴 수 없어요 — 다만 경기 결과는 아직 확정되지 않아요(다음 단계에서 ${ctx.penaltyShootoutPossible ? '승부차기 입력 또는 ' : ''}경기 종료).`,
+            message: `${josa(scoreText ?? '현재 스코어', ['으로', '로'])} 정규 시간을 마쳐요. 이 단계는 되돌릴 수 없어요 — 다만 경기 결과는 아직 확정되지 않아요(다음 단계에서 ${ctx.extraTimeFollows === true ? '연장전 또는 ' : ctx.penaltyShootoutPossible ? '승부차기 입력 또는 ' : ''}경기 종료).`,
             confirmLabel: label,
             tone: 'danger',
           }
         : {
             title: `${label}할까요?`,
-            message: `${josa(scoreText ?? '현재 스코어', ['으로', '로'])} 종료하고 하프타임으로 넘어가요. 다음 경기 시간에 기록이 생기기 전까지는 되돌릴 수 있어요.`,
+            message: `${josa(scoreText ?? '현재 스코어', ['으로', '로'])} 종료하고 ${ctx.breakLabel ?? '하프타임'}으로 넘어가요. 다음 경기 시간에 기록이 생기기 전까지는 되돌릴 수 있어요.`,
             confirmLabel: label,
             tone: 'default',
           };
     case 'start-period':
       return {
         title: `${label}할까요?`,
-        message: '하프타임을 마치고 다음 경기 시간을 시작해요.',
+        message: ctx.opensExtraTime === true ? '동점이라 연장전을 시작해요.' : `${ctx.breakLabel ?? '하프타임'}을 마치고 다음 경기 시간을 시작해요.`,
         confirmLabel: label,
         tone: 'default',
       };

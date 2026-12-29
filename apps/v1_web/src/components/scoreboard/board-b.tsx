@@ -159,7 +159,7 @@ function Cell({
       </div>
       <p className={styles.bState} data-sb-clock={anchor === null ? undefined : true}>
         {anchor !== null
-          ? formatBoardClock(anchor, nowMs, frozenAtMs, entry.periodCount)
+          ? formatBoardClock(anchor, nowMs, frozenAtMs, entry.periodCount, entry.decider?.extraMinutes.length === 1)
           : mode === 'next'
             ? `곧 시작 ${scheduledTimeLabel(entry)}`
             : null}

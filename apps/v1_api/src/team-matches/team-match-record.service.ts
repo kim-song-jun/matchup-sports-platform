@@ -20,7 +20,7 @@ import {
   loadParticipantConsentEligibility,
   type ParticipantConsentEligibility,
 } from '../games/public-records/public-consent';
-import { regularPeriodCount } from '../tournaments/competition-config/competition-config.parse';
+import { extraPeriodMinutes, regularPeriodCount } from '../tournaments/competition-config/competition-config.parse';
 import { resolvePublicLineupAt } from './public-lineup-visibility';
 import { MutateTeamMatchRecordDto } from './dto/team-match-record.dto';
 import { friendlyResultCorrector, platformMatchOperator } from './platform-match-operator';
@@ -360,6 +360,7 @@ export class TeamMatchRecordService {
       goals: privateView && phase !== 'legacy' ? goals : [],
       goalEvents,
       periodCount: regularPeriodCount(game.competitionConfig?.periods),
+      singleExtraPeriod: extraPeriodMinutes(game.competitionConfig?.periods).length === 1,
       confirmations: privateView ? ((record?.confirmations ?? []) as Confirmation[]).map((c) => ({ sideId: c.sideId, name: c.name, at: c.at })) : [],
       history: changes.map((c) => ({ id: c.id, version: c.version, action: c.action, actorName: c.actorName, goalId: c.goalId, subMatchId: c.subMatchId, before: c.before, after: c.after, at: c.createdAt })),
       officialAt: record?.officialAt ?? null,

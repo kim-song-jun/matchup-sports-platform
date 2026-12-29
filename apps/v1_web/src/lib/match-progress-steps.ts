@@ -36,7 +36,8 @@ export function breakLabelBefore(periodNumber: number, regularPeriodCount: numbe
  * 동점이 아니면(`penaltyShootoutEligible` 이 거짓) 일어나지 않은 단계라 목록에서 뺀다.
  */
 export function matchProgressSteps(input: {
-  readonly periods: ReadonlyArray<{ number: number; label: string }>;
+  /** `conditional` 은 아직 열릴지 모르는 연장 구간이다. */
+  readonly periods: ReadonlyArray<{ number: number; label: string; conditional?: boolean }>;
   readonly regularPeriodCount: number | null;
   readonly livePeriodNumber: number | null;
   readonly breakBeforePeriodNumber: number | null;
@@ -51,11 +52,16 @@ export function matchProgressSteps(input: {
   const withPenalty = input.allowPenaltyShootout && (!input.regulationEnded || input.penaltyShootoutEligible);
 
   const raw: Array<{ key: string; label: string }> = [];
+  const conditionalKeys = new Set(['penalty']);
   periods.forEach((period, index) => {
     if (index > 0) {
       raw.push({ key: `break-before-${period.number}`, label: breakLabelBefore(period.number, input.regularPeriodCount) });
     }
     raw.push({ key: `period-${period.number}`, label: period.label });
+    if (period.conditional === true) {
+      conditionalKeys.add(`period-${period.number}`);
+      conditionalKeys.add(`break-before-${period.number}`);
+    }
   });
   if (withPenalty) raw.push({ key: 'penalty', label: '승부차기' });
   raw.push({ key: 'end', label: '종료' });
@@ -74,7 +80,7 @@ export function matchProgressSteps(input: {
   const currentIndex = found === -1 ? null : found;
 
   return withStates(raw, currentIndex).map((step) =>
-    step.key === 'penalty' && step.state !== 'current' ? { ...step, state: 'conditional' } : step,
+    conditionalKeys.has(step.key) && step.state !== 'current' ? { ...step, state: 'conditional' } : step,
   );
 }
 

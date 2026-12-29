@@ -70,7 +70,7 @@ export function scorerLines(entry: PublicScheduleEntry, side: 'home' | 'away'): 
       return {
         key: `${index}-${scorer.period}-${scorer.clockMs}`,
         who: who === '' ? null : who,
-        minute: named && scorer.period !== null ? `${periodPrefix(scorer.period, entry.periodCount)}${minute}` : minute,
+        minute: named && scorer.period !== null ? `${periodPrefix(scorer.period, entry.periodCount, entry.decider?.extraMinutes.length === 1)}${minute}` : minute,
         ownGoal: scorer.ownGoal === true,
       };
     });

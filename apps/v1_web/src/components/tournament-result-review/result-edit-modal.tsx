@@ -68,6 +68,7 @@ export type ResultEditModalProps = {
   periods: readonly { number: number }[];
   /** 정규 경기 시간 구간 수(전·후반이면 2). 1이면 단판이고, 연장 구간 행도 없으면 골의 구간 칸을 숨긴다(새 골은 첫 구간으로 들어간다). */
   periodCount?: number | null;
+  singleExtra?: boolean;
   /** `GET /games/:gameId/lineups`(`GamesService.listLineups()`)의 라인업 스냅샷 --
    * 실명 표시에 쓴다. 아직 로딩 중이거나 없으면 빈 배열을 넘기면 된다(폴백은
    * `participantLabel`이 알아서 처리한다). */
@@ -337,6 +338,7 @@ export function ResultEditModal({
   sides,
   periods,
   periodCount,
+  singleExtra,
   lineups,
   events = [],
   isKnockoutFixture = false,
@@ -1097,7 +1099,7 @@ export function ResultEditModal({
                           <option value="">선택 안 함</option>
                           {periods.map((period) => (
                             <option key={period.number} value={period.number}>
-                              {periodLabel(period.number, periodCount)}
+                              {periodLabel(period.number, periodCount, singleExtra)}
                             </option>
                           ))}
                         </select>
@@ -1125,6 +1127,7 @@ export function ResultEditModal({
             }))}
             periods={periods}
             periodCount={periodCount}
+            singleExtra={singleExtra}
             problems={cardProblems}
             onChange={replaceCardEvents}
           />

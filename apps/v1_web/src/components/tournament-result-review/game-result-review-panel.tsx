@@ -31,7 +31,7 @@ import {
   officializeAlwaysAllowed,
 } from './result-review-copy';
 import { AdminListSkeleton } from '@/components/admin/admin-skeleton';
-import { regularPeriodCountOf } from '@/shared/game-operations';
+import { isSingleExtraPeriod, regularPeriodCountOf } from '@/shared/game-operations';
 
 
 type DirectorGateStatus = 'unknown' | 'enabled' | 'disabled';
@@ -201,6 +201,7 @@ export function GameResultReviewPanel({
   const outcomeNotice =
     outcomeReason !== null ? { reason: outcomeReason, note: outcomeSource?.outcomeNote?.trim() ?? '' } : null;
   const periodCount = regularPeriodCountOf(game.periods.length, game.periodDurations);
+  const singleExtra = isSingleExtraPeriod(game.periodDurations);
   const officializeErrorMessage =
     officialize.isError && !isDirectorOfficializeDisabledError(officialize.error) ? describeResultReviewErrorUnlessGated(officialize.error) : null;
   const resubmitModal = resubmitTarget && !eventsQuery.isPending && !eventsQuery.isError ? (
@@ -224,6 +225,7 @@ export function GameResultReviewPanel({
       events={eventsQuery.data?.events ?? []}
       periods={game.periods}
       periodCount={periodCount}
+      singleExtra={singleExtra}
       // 재제출도 정정과 **같은** 서버 승부차기 가드(`applyPenalties`)를 통과한다 --
       // 그래서 같은 값을 내려준다: 폼이 기존 승부차기 점수를 이어서 보낼지 판정하고,
       // 못 보내는 상태를 저장 전에 알린다(`game-result-correction-panel.tsx` 주석 참고).
@@ -334,6 +336,7 @@ export function GameResultReviewPanel({
             sides={game.sides}
             lineups={lineupsQuery.data ?? []}
             periodCount={periodCount}
+            singleExtra={singleExtra}
             cancelledRecords="toggle"
           />
         )}

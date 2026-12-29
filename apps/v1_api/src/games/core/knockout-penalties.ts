@@ -35,6 +35,8 @@ import type { GameScore } from '../games.types';
 export type KnockoutFixtureFacts = {
   readonly isKnockoutFixture: boolean;
   readonly hasAdvancementEdges: boolean;
+  /** 「승부 가리기」 리그 경기 — 거절 문구에서 '결선'이라고 말하지 않는다. */
+  readonly isLeagueDecider?: boolean;
 };
 
 /**
@@ -206,7 +208,9 @@ export function assertBracketResolvable(score: GameScore, facts: KnockoutFixture
   if (facts.isKnockoutFixture) {
     throw new ConflictException({
       code: 'TOURNAMENT_PENALTY_REQUIRED',
-      message: '결선 경기는 무승부로 끝낼 수 없어요. 승부차기 결과를 입력해주세요.',
+      message: facts.isLeagueDecider
+        ? '승부를 가리는 리그라 무승부로 끝낼 수 없어요. 승부차기 결과를 입력해주세요.'
+        : '결선 경기는 무승부로 끝낼 수 없어요. 승부차기 결과를 입력해주세요.',
     });
   }
   if (facts.hasAdvancementEdges) {

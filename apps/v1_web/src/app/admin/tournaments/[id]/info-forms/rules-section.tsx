@@ -8,6 +8,7 @@ import {
   periodSummaryText,
   usePeriodSettingsDraft,
 } from '@/components/admin/tournament-period-settings-editor';
+import { deciderSummaryText } from '@/lib/match-decider';
 import { SixTeamOrderEditor } from '@/components/admin/tournaments/six-team-order-editor';
 import { StageTieBreakSettings } from '@/components/admin/tournaments/stage-tie-break-settings';
 import { TieBreakPresetPicker } from '@/components/admin/tournaments/tie-break-preset-picker';
@@ -358,6 +359,9 @@ export const rulesSection: InfoSectionDefinition = {
         ...(samePeriodMinutes(periods.periods, lineupOptions?.defaultPeriods) ? { badge: SPORT_DEFAULT_BADGE } : {}),
         note: differing.length > 0 ? `${differing.join('·')}만 다른 시간이에요.` : '모든 단계가 같은 시간이에요.',
       });
+      if (periods.decider) {
+        rows.push({ key: 'decider', label: '동점일 때', value: deciderSummaryText(periods.decider, false) });
+      }
     } else {
       rows.push({ key: 'periods', label: '경기 시간', value: '불러오는 중이에요' });
     }

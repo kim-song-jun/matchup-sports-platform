@@ -6,7 +6,8 @@
  * 아래 종류의 사건에 한해 방금 끝난 기간에 붙여 받는다.
  *
  * - **하프타임**: 다음 기간이 `HALFTIME` 이고 그 앞 기간이 모두 `ENDED` 일 때, 방금 끝난 기간(전반)에 붙인다.
- * - **정규 시간 종료**: 모든 기간이 `ENDED` 일 때 마지막 기간에 붙인다.
+ * - **정규 시간 종료**: 모든 기간이 `ENDED` 일 때 마지막 기간에 붙인다. 뒤에 아직 시작하지 않은(`SCHEDULED`)
+ *   연장 기간만 남은 경우도 같다 — 그때는 방금 끝난 정규 기간에 붙인다.
  *
  * 받지 않는 것: 교체(`SUBSTITUTION`)와 그 밖의 사건 종류, 다음 기간이 이미 시작된 뒤의 앞 기간,
  * 경기가 `LIVE` 가 아닐 때(종료 뒤에는 결과 정정으로 고친다), 기간 설정 길이를 넘는 시각.
@@ -46,7 +47,8 @@ export function isRecordableDuringBreak(input: BreakRecordingInput): boolean {
   if (upToTarget.length === 0 || upToTarget.some((period) => period.state !== V1GamePeriodState.ENDED)) return false;
 
   const later = periods.filter((period) => period.number > periodNumber);
-  const regulationEnded = later.length === 0;
+  // 진행 중인 경기에서 끝난 기간 뒤가 `SCHEDULED` 인 것은 아직 열지 않은 연장뿐이다(그 밖의 다음 기간은 `HALFTIME`).
+  const regulationEnded = later.every((period) => period.state === V1GamePeriodState.SCHEDULED);
   const halftimeAfterTarget = later.some(
     (period) => period.number === periodNumber + 1 && period.state === V1GamePeriodState.HALFTIME,
   );

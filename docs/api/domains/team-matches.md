@@ -60,6 +60,7 @@ Public team-match list/detail include the assigned field's name. For league/tour
   `true` 다(관전자 응답 포함). 화면은 이 값으로 점수판 머리말을 "운영팀이 정정한 최종 결과"로 바꾼다.
   `periodCount: number | null` 은 경기 설정 스냅샷의 정규 피리어드 수(연장 제외)다. `1`(단판)이면 화면이 득점 시각 앞에 "전반"을 붙이지 않는다.
   자세한 산출 규칙은 `docs/api/domains/public-records.md` 의 `periodCount`.
+  `singleExtraPeriod: boolean` 은 연장이 한 구간뿐인 설정인지다. `true` 면 화면이 그 구간을 「연장 전반」이 아니라 「연장」으로 부른다.
 - 공동 기록이 생성된 경기에서 이전 host-only 결과/event/진행 command를 호출하면 `SHARED_RECORD_REQUIRED`.
 - 주요 오류: 403 RECORD_PARTICIPANT_REQUIRED; 404 TEAM_MATCH_NOT_FOUND;
   409 RECORD_NOT_EDITABLE/VERSION_CONFLICT/COMMAND_REUSED/ALREADY_CONFIRMED/GOAL_NOT_FOUND;

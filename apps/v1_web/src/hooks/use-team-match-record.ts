@@ -32,6 +32,8 @@ export type SharedRecord = {
   goals: SharedGoal[]; goalEvents?: SharedPublicGoalEvent[];
   /** 정규 피리어드 수(연장 제외). 1이면 단판이라 득점 시각 앞에 "전반"을 붙이지 않는다. */
   periodCount?: number | null;
+  /** 연장이 한 구간뿐인 경기 — 구간 이름이 "연장"이다. */
+  singleExtraPeriod?: boolean;
   history: RecordChange[]; confirmations: { sideId: string; name: string | null; at: string }[]; officialAt: string | null;
   /** 지금 공식 결과가 운영자 정정 리비전이다(phase=official 일 때만 참). */
   officialCorrected: boolean;

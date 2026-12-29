@@ -38,6 +38,34 @@ describe('TournamentPeriodSettingsService stage overrides', () => {
     await fixture.module.close();
   });
 
+  it('applies extra time and shoot-out kicks to stage overrides too, keeping their own minutes', async () => {
+    const fixture = await teamMatchPeriodsFixture();
+    const staged = await fixture.tournamentService.update(periodsActor, fixture.tournament.id, {
+      expectedVersion: fixture.tournament.updatedAt.toISOString(),
+      phase: 'final',
+      periods: [{ durationMinutes: 10 }, { durationMinutes: 10 }],
+    });
+
+    const saved = await fixture.tournamentService.update(periodsActor, fixture.tournament.id, {
+      expectedVersion: staged.expectedVersion,
+      periods: [{ durationMinutes: 20 }, { durationMinutes: 20 }],
+      decider: { extraTimeMinutes: [5, 5], shootoutKicks: 5 },
+    });
+
+    // 화면의 경기 시간은 정규 피리어드만, 연장·승부차기는 decider 로 내려간다.
+    expect(saved).toMatchObject({ decider: { extraTimeMinutes: [5, 5], shootoutKicks: 5 } });
+    expect(saved.periods).toHaveLength(2);
+    const stageWrite = fixture.prisma.v1TournamentStagePeriodSetting.update.mock.calls.at(-1)![0];
+    expect(stageWrite.data.periods).toEqual([
+      expect.objectContaining({ durationMinutes: 10, extraTime: false }),
+      expect.objectContaining({ durationMinutes: 10, extraTime: false }),
+      expect.objectContaining({ label: '연장 전반', extraTime: true }),
+      expect.objectContaining({ label: '연장 후반', extraTime: true }),
+    ]);
+    expect(fixture.configs.get(stageWrite.data.competitionConfigVersionId)!.result).toMatchObject({ penaltyShootout: { initialKicks: 5 } });
+    await fixture.module.close();
+  });
+
   it('rejects stage overrides for a regular league', async () => {
     const fixture = await teamMatchPeriodsFixture();
     fixture.tournament.kind = V1CompetitionKind.regular_league;

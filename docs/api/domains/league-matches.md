@@ -771,3 +771,11 @@ now includes nullable `rulesText`, rendered as operating guidance only when popu
 - 두 경기가 모두 해당 리그의 삭제되지 않은 matched 경기이며 게임이 SCHEDULED이고 결과 이력이 없어야 한다. 같은 경기면 400 SAME_FIXTURE, 타 리그·삭제·시작·결과·기록 존재 시 409 FIXTURE_NOT_SWAPPABLE이다. 「경기 시작 취소」로 되돌린 기록만 남은 경기도 팀이 경기를 옮기면 이력이 다른 팀의 것이 되므로 여기서는 막고, 같은 경기의 홈·원정 교환(`swap-sides`)만 기록을 팀과 함께 옮겨 허용한다. 종료 리그는 거부한다. 두 경기의 팀과 연결 자리를 한 트랜잭션으로 맞바꾼다. 제목·시간·장소·경기 ID를 유지하고 교체 팀의 명단·일정·신청을 기존 팀 변경 규칙에 따라 갱신한다. 교환을 반복하면 다시 바뀌므로 실패 응답을 받지 못한 경우 재조회한다.
 - `POST /api/v1/admin/league-matches/:leagueId/fixtures/reset`은 필터와 무관하게 전체 일정과 자리를 지운다. 웹은 관리자 상세의 fixtures와 slots 건수로 영향을 안내한다. 실행 시 서버가 잠금 안에서 다시 검증한다.
 - `POST /api/v1/games/:gameId/result-revisions/:revisionId/void`에서 resetToScheduled=true이면 현재 OFFICIAL 또는 기존 VOID에 대해 원본을 이력으로 보존하고 새 경기와 게임을 만든다. 기존 결과 확정 권한, 버전, 명령 키, 무효 사유와 확인 문구 검증을 적용한다. 응답의 replacement.fixtureId와 replacement.gameId를 사용해 새 경기를 조회한다. 미지정 시 기존 무효 처리 계약을 유지한다. 종료 리그는 먼저 완료를 해제한다.
+
+## Draw decider and shootout points (2026-12-29)
+
+A regular league may enable "승부 가리기" through `PATCH /admin/tournaments/:leagueId/periods` (`decider.decideDraws`,
+see `tournaments.md`). A level match then goes to extra time (if configured) and a penalty shootout; a drawn result
+without a shootout is rejected with `409 TOURNAMENT_PENALTY_REQUIRED`. In standings a shootout winner gets
+`decider.shootoutWinPoints` (2 by default) and the loser `3 - shootoutWinPoints`; the match counts as a win and a loss.
+Matches decided in regulation or extra time score 3 / 0.

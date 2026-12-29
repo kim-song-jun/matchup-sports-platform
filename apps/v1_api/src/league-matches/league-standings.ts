@@ -3,6 +3,9 @@ export interface LeagueStandingFixture {
   awayTeamId: string;
   homeScore: number;
   awayScore: number;
+  /** 「승부 가리기」 리그의 승부차기. 정규·연장이 동점일 때만 승패를 가른다. */
+  homePenaltyScore?: number;
+  awayPenaltyScore?: number;
 }
 
 export interface LeagueStandingTotals {
@@ -33,7 +36,11 @@ function emptyTotals(teamId: string): LeagueStandingTotals {
   return { teamId, played: 0, wins: 0, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0, points: 0 };
 }
 
-function applyFixture(totals: Map<string, LeagueStandingTotals>, fixture: LeagueStandingFixture): void {
+function applyFixture(
+  totals: Map<string, LeagueStandingTotals>,
+  fixture: LeagueStandingFixture,
+  shootoutWinPoints: 2 | 3,
+): void {
   const home = totals.get(fixture.homeTeamId);
   const away = totals.get(fixture.awayTeamId);
   if (!home || !away) return;
@@ -43,14 +50,22 @@ function applyFixture(totals: Map<string, LeagueStandingTotals>, fixture: League
   home.goalsAgainst += fixture.awayScore;
   away.goalsFor += fixture.awayScore;
   away.goalsAgainst += fixture.homeScore;
-  if (fixture.homeScore > fixture.awayScore) {
+  const goalMargin = fixture.homeScore - fixture.awayScore;
+  const margin = goalMargin || (fixture.homePenaltyScore ?? 0) - (fixture.awayPenaltyScore ?? 0);
+  // 승부차기로 갈린 경기는 승 2·패 1(또는 3·0), 90분·연장에서 갈린 경기는 3·0.
+  const byShootout = goalMargin === 0;
+  const winPoints = byShootout ? shootoutWinPoints : POINTS.win;
+  const lossPoints = byShootout ? POINTS.win - shootoutWinPoints : POINTS.loss;
+  if (margin > 0) {
     home.wins += 1;
-    home.points += POINTS.win;
+    home.points += winPoints;
     away.losses += 1;
-  } else if (fixture.homeScore < fixture.awayScore) {
+    away.points += lossPoints;
+  } else if (margin < 0) {
     away.wins += 1;
-    away.points += POINTS.win;
+    away.points += winPoints;
     home.losses += 1;
+    home.points += lossPoints;
   } else {
     home.draws += 1;
     home.points += POINTS.draw;
@@ -62,11 +77,12 @@ function applyFixture(totals: Map<string, LeagueStandingTotals>, fixture: League
 function totalsFor(
   teamIds: readonly string[],
   fixtures: readonly LeagueStandingFixture[],
+  shootoutWinPoints: 2 | 3,
 ): Map<string, LeagueStandingTotals> {
   const totals = new Map(teamIds.map((teamId) => [teamId, emptyTotals(teamId)]));
   for (const fixture of fixtures) {
     if (!totals.has(fixture.homeTeamId) || !totals.has(fixture.awayTeamId)) continue;
-    applyFixture(totals, fixture);
+    applyFixture(totals, fixture, shootoutWinPoints);
   }
   return totals;
 }
@@ -98,6 +114,7 @@ function orderGroup(
   overallFixtures: readonly LeagueStandingFixture[],
   overallTotals: Map<string, LeagueStandingTotals>,
   criteria: readonly LeagueTieBreakCriterion[],
+  shootoutWinPoints: 2 | 3,
   onTieBreakExhausted?: (group: readonly string[]) => void,
 ): string[] {
   if (group.length <= 1) return [...group].sort();
@@ -112,7 +129,7 @@ function orderGroup(
           const h2hFixtures = overallFixtures.filter(
             (f) => group.includes(f.homeTeamId) && group.includes(f.awayTeamId),
           );
-          const h2hTotals = totalsFor(group, h2hFixtures);
+          const h2hTotals = totalsFor(group, h2hFixtures, shootoutWinPoints);
           return (teamId: string) => h2hTotals.get(teamId)?.points ?? 0;
         })()
       : (teamId: string) => criterionValue(overallTotals.get(teamId)!, criterion);
@@ -127,7 +144,7 @@ function orderGroup(
   const orderedValues = [...buckets.keys()].sort((a, b) => b - a);
   const result: string[] = [];
   for (const value of orderedValues) {
-    result.push(...orderGroup(buckets.get(value)!, overallFixtures, overallTotals, rest, onTieBreakExhausted));
+    result.push(...orderGroup(buckets.get(value)!, overallFixtures, overallTotals, rest, shootoutWinPoints, onTieBreakExhausted));
   }
   return result;
 }
@@ -136,6 +153,7 @@ export function calculateLeagueStandings(input: {
   teamIds: readonly string[];
   fixtures: readonly LeagueStandingFixture[];
   tieBreakOrder: readonly LeagueTieBreakCriterion[];
+  shootoutWinPoints?: 2 | 3;
 }): LeagueStanding[] {
   return calculateLeagueStandingsWithTieBreakInfo(input).standings;
 }
@@ -161,10 +179,12 @@ export function calculateLeagueStandingsWithTieBreakInfo(input: {
   teamIds: readonly string[];
   fixtures: readonly LeagueStandingFixture[];
   tieBreakOrder: readonly LeagueTieBreakCriterion[];
+  shootoutWinPoints?: 2 | 3;
 }): { standings: LeagueStanding[]; tieGroups: StandingsTieGroup[] } {
-  const totals = totalsFor(input.teamIds, input.fixtures);
+  const shootoutWinPoints = input.shootoutWinPoints ?? 2;
+  const totals = totalsFor(input.teamIds, input.fixtures, shootoutWinPoints);
   const tieGroups: StandingsTieGroup[] = [];
-  const order = orderGroup([...input.teamIds].sort(), input.fixtures, totals, input.tieBreakOrder, (group) => {
+  const order = orderGroup([...input.teamIds].sort(), input.fixtures, totals, input.tieBreakOrder, shootoutWinPoints, (group) => {
     tieGroups.push({ teamIds: [...group].sort() });
   });
   const standings = order.map((teamId, index) => ({ ...totals.get(teamId)!, position: index + 1 }));

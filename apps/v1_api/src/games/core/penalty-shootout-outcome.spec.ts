@@ -271,3 +271,17 @@ describe('저장 게이트 거절 응답 — 코드와 한국어 안내', () => 
     });
   });
 });
+
+describe('승부차기 인원 설정(initialKicks)', () => {
+  it('5명이면 각 3킥 3:0 은 조기 종료(남은 2킥으로 못 따라잡음), 각 3킥 2:0 은 미결이다', () => {
+    const five = { earlyStop: true, initialKicks: 5 } as const;
+    const base = { takenHome: 3, takenAway: 3, firstKickSideKey: 'HOME' } as const;
+    expect(penaltyShootoutDecided({ ...base, home: 3, away: 0 }, five)).toBe(true);
+    expect(penaltyShootoutDecided({ ...base, home: 2, away: 0 }, five)).toBe(false);
+  });
+
+  it('1명이면 각 1킥 1:0 에서 끝난다', () => {
+    const counts = { home: 1, away: 0, takenHome: 1, takenAway: 1, firstKickSideKey: 'HOME' } as const;
+    expect(penaltyShootoutDecided(counts, { earlyStop: true, initialKicks: 1 })).toBe(true);
+  });
+});

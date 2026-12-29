@@ -56,6 +56,6 @@ export function anchorClock(
 }
 
 /** 「후반 12:34」, 단판(`periodCount` 1)의 정규 구간은 「12:34」. */
-export function formatBoardClock(anchor: ClockAnchor, nowMs: number, frozenAtMs: number | null, periodCount?: number | null): string {
-  return `${periodPrefix(anchor.periodNumber, periodCount)}${formatElapsedClock(shownElapsedMs(anchor, nowMs, frozenAtMs))}`;
+export function formatBoardClock(anchor: ClockAnchor, nowMs: number, frozenAtMs: number | null, periodCount?: number | null, singleExtra?: boolean): string {
+  return `${periodPrefix(anchor.periodNumber, periodCount, singleExtra)}${formatElapsedClock(shownElapsedMs(anchor, nowMs, frozenAtMs))}`;
 }

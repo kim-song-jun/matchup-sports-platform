@@ -26,9 +26,9 @@ export type PenaltyShootoutKickCounts = {
   readonly firstKickSideKey?: 'HOME' | 'AWAY';
 };
 
-export type PenaltyShootoutPolicy = { readonly earlyStop: boolean };
+export type PenaltyShootoutPolicy = { readonly earlyStop: boolean; readonly initialKicks?: number };
 
-/** Teameet tournament shootouts use a three-kick opening series. */
+/** 설정에 인원이 없을 때의 기본 킥 수. */
 export const PENALTY_SHOOTOUT_INITIAL_KICKS = 3;
 
 /**
@@ -44,7 +44,7 @@ export function penaltyShootoutDecided(
   policy: PenaltyShootoutPolicy,
 ): boolean {
   const { home, away, takenHome, takenAway, firstKickSideKey } = counts;
-  const initialKicks = PENALTY_SHOOTOUT_INITIAL_KICKS;
+  const initialKicks = policy.initialKicks ?? PENALTY_SHOOTOUT_INITIAL_KICKS;
   // 한 팀이 한 번도 안 찼으면 어떤 정책에서도 확정하지 않는다. 아래 기본 킥 산술이
   // 이미 막는 것 아닌가? — 아니다. 킥 수가 크게 어긋난 국면(선축 6킥 6점 /
   // 후축 0킥)에서는 잔여 5로 `6 > 0 + 5`가 성립해 DECIDED가 나온다.

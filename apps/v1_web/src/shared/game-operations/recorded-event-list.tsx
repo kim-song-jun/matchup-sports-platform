@@ -43,9 +43,9 @@ const PLAIN_ROW_BUTTON_CLASS =
  * 이미 이 값들을 `null` 로 내려 억제하는데, 운영 콘솔만 원시 행을 받아 거짓 주장을
  * 되살리고 있었다. 결과 정정(correction)을 판단하는 화면이라 오히려 더 정확해야 한다.
  */
-function eventTimeLabel(event: GameEventRecord, periodCount?: number | null): string {
+function eventTimeLabel(event: GameEventRecord, periodCount?: number | null, singleExtra?: boolean): string {
   if (!isBackfilledEvent(event.payload)) {
-    return `${periodPrefix(event.period, periodCount)}${formatMatchClock(event.clockMs)}`;
+    return `${periodPrefix(event.period, periodCount, singleExtra)}${formatMatchClock(event.clockMs)}`;
   }
   // 전/후반은 어느 경우든 모른다. 분은 남아 있으면 그대로 쓴다.
   return isBackfilledMinuteUnknown(event.payload) ? '시각 미상' : formatMatchClock(event.clockMs);
@@ -139,6 +139,7 @@ export function RecordedEventList({
   disabled = false,
   order = 'chronological',
   periodCount,
+  singleExtra,
   maxRows,
   compact = false,
   appearance = 'boxed',
@@ -153,6 +154,7 @@ export function RecordedEventList({
   readonly lineups: readonly GameLineup[];
   /** 정규 피리어드 수. 1이면 기록 시각 앞에 "전반"을 붙이지 않는다. */
   readonly periodCount?: number | null;
+  readonly singleExtra?: boolean;
   readonly onAttachAssist?: (event: GameEventRecord) => void;
   /**
    * MD-QA #187: "수정" — 시각 정정(과 기록 취소)을 한 시트에서 고르는 진입점. 시각을 고칠 수 있는 기록에만
@@ -433,7 +435,7 @@ export function RecordedEventList({
                 : renderActions(listedEvent, '레드', true);
           return (
             <li key={event.id} className={`flex min-h-[48px] items-center gap-2 ${plain ? '' : 'px-3'}`}>
-              <span className={`${TIME_LABEL_CLASS} min-w-16`}>{eventTimeLabel(event, periodCount)}</span>
+              <span className={`${TIME_LABEL_CLASS} min-w-16`}>{eventTimeLabel(event, periodCount, singleExtra)}</span>
               {eventDot(event, mergedYellow !== null)}
               {/* 줄이 길면 팀 이름부터 잘린다 — 누가 했는지가 먼저 남아야 한다. */}
               <p className={`min-w-0 flex-1 truncate text-[var(--text-strong)] ${EVENT_TEXT_CLASS[appearance]}`}>
@@ -487,14 +489,14 @@ export function RecordedEventList({
               <EventTimeCorrectionDisclosure
                 plain={plain}
                 correction={yellowCurrent.correction}
-                originalLabel={`${periodPrefix(yellowCurrent.event.period, periodCount)}${formatMatchClock(yellowCurrent.correction.originalClockMs)}`}
+                originalLabel={`${periodPrefix(yellowCurrent.event.period, periodCount, singleExtra)}${formatMatchClock(yellowCurrent.correction.originalClockMs)}`}
               />
             ) : null}
             {correction !== null ? (
               <EventTimeCorrectionDisclosure
                 plain={plain}
                 correction={correction}
-                originalLabel={`${periodPrefix(event.period, periodCount)}${formatMatchClock(correction.originalClockMs)}`}
+                originalLabel={`${periodPrefix(event.period, periodCount, singleExtra)}${formatMatchClock(correction.originalClockMs)}`}
               />
             ) : null}
           </>
@@ -504,7 +506,7 @@ export function RecordedEventList({
           return (
             <li key={event.id} className="flex flex-col gap-1 py-2">
               <div className="flex min-h-11 items-center gap-2">
-                <span className={`${TIME_LABEL_CLASS} min-w-16`}>{eventTimeLabel(event, periodCount)}</span>
+                <span className={`${TIME_LABEL_CLASS} min-w-16`}>{eventTimeLabel(event, periodCount, singleExtra)}</span>
                 <p
                   className={`min-w-0 flex-1 break-keep ${isCancelledRow(event) ? 'text-[var(--text-muted)]' : 'text-[var(--text-strong)]'} ${EVENT_TEXT_CLASS.plain}`}
                   style={{ overflowWrap: 'anywhere' }}
@@ -547,7 +549,7 @@ export function RecordedEventList({
                     645886/649891/652602/655603ms 가 전부 "10'"로 보였다). 초까지 보여
                     구분 가능하게 한다 — ms 는 여기서는 산만하기만 하다(초 단위로 이미
                     충분히 구분되고, 커맨드 왕복 지연처럼 액션 가능한 값이 아니다). */}
-                <span className={TIME_LABEL_CLASS}>{eventTimeLabel(event, periodCount)}</span>
+                <span className={TIME_LABEL_CLASS}>{eventTimeLabel(event, periodCount, singleExtra)}</span>
                 {eventDot(event, mergedYellow !== null)}
                 {/* 좁은 컨테이너에서는 **자르지 말고 줄을 늘린다.** 이 목록에서 가장 중요한 정보가
                     "무엇을·누가"인데, 문단 가용폭이 390:205 · 1024:114 · 1280:213 px 라(2026-08-20 alpha 실측)

@@ -60,7 +60,9 @@ import { resolveTeamFoulThreshold } from '../tournaments/team-foul-threshold';
 import { assertPenaltyShootoutPersistable } from './core/penalty-shootout-outcome';
 import { isTeamMatchRosterDependentEventType } from './core/team-match-lineup-window';
 import { commandConcurrencyConflict, isCommandConcurrencyConflict } from './command-concurrency-error';
-import { endLiveGamePeriod } from './period-transition';
+import { requiresDecisiveResult } from './core/knockout-penalties';
+import { readTeamMatchKnockoutFacts } from './knockout-facts';
+import { endLiveGamePeriod, entersExtraTime } from './period-transition';
 import { gameOperationAuditScope } from './game-operation-audit-scope';
 import {
   assertBracketResolvable,
@@ -1303,7 +1305,7 @@ export class GamesService {
         // 않는다). 콘솔은 이 값으로 "승부차기 시작" 버튼을 조별리그 무승부
         // 에서는 아예 보여주지 않는다 — 보여줬다가 `end` 제출 시점에야
         // `TOURNAMENT_PENALTY_NOT_ALLOWED`로 실패하는 깨진 UX를 막는다.
-        isKnockoutFixture: (await this.readTeamMatchKnockoutFacts(tx, teamMatchId)).isKnockoutFixture,
+        isKnockoutFixture: (await readTeamMatchKnockoutFacts(tx, teamMatchId)).isKnockoutFixture,
         lineupConfig: parseLineupConfigForResponse(config?.lineup ?? null),
         // Live-substitution addition: the console needs this to decide
         // whether to surface the rolling quick-substitution mode (config-
@@ -1819,6 +1821,7 @@ export class GamesService {
         message: '마지막 피리어드예요',
       });
     }
+    if (await entersExtraTime(tx, game.id, current.number)) await this.assertExtraTimeOpen(tx, game);
     const now = new Date();
     await tx.v1GamePeriod.update({
       where: { id: current.id },
@@ -1899,9 +1902,13 @@ export class GamesService {
         message: '경기가 진행 중이어야 다음 피리어드를 시작할 수 있어요',
       });
     }
-    const halftime = await tx.v1GamePeriod.findFirst({
+    let halftime = await tx.v1GamePeriod.findFirst({
       where: { gameId: game.id, state: V1GamePeriodState.HALFTIME },
     });
+    if (halftime === null) {
+      halftime = await this.findPendingExtraPeriod(tx, game);
+      if (halftime !== null) await this.assertExtraTimeOpen(tx, game);
+    }
     if (halftime === null) {
       throw new ConflictException({
         code: 'HALFTIME_NOT_ACTIVE',
@@ -1924,6 +1931,32 @@ export class GamesService {
       durableCommandId: context.durableCommandId,
       replayed: false,
     };
+  }
+
+  /** 정규 시간이 끝나 있고 아직 안 연 첫 연장 피리어드. */
+  private async findPendingExtraPeriod(tx: Transaction, game: LockedGame) {
+    const config = await tx.v1CompetitionConfigVersion.findUnique({
+      where: { id: game.competitionConfigVersionId },
+      select: { periods: true },
+    });
+    const first = parsePeriodDurations(config?.periods)?.findIndex((period) => period?.extraTime === true) ?? -1;
+    if (first < 1) return null;
+    const previous = await tx.v1GamePeriod.findFirst({ where: { gameId: game.id, number: first } });
+    const extra = await tx.v1GamePeriod.findFirst({ where: { gameId: game.id, number: first + 1 } });
+    return previous?.state === V1GamePeriodState.ENDED && extra?.state === V1GamePeriodState.SCHEDULED ? extra : null;
+  }
+
+  /** 연장은 승자를 내야 하는 경기가 동점일 때만 연다. */
+  private async assertExtraTimeOpen(tx: Transaction, game: LockedGame) {
+    if (!requiresDecisiveResult(await readTeamMatchKnockoutFacts(tx, game.teamMatchId))) {
+      throw new ConflictException({ code: 'EXTRA_TIME_NOT_ALLOWED', message: '이 경기는 연장전 없이 끝나요.' });
+    }
+    const sides = await tx.v1GameSide.findMany({ where: { gameId: game.id } });
+    const events = await tx.v1GameEvent.findMany({ where: { gameId: game.id }, orderBy: { sequence: 'asc' } });
+    const score = this.scoreFromEvents(events, sides);
+    if (score.home !== score.away) {
+      throw new ConflictException({ code: 'EXTRA_TIME_NOT_TIED', message: '동점일 때만 연장전을 시작할 수 있어요.' });
+    }
   }
 
   /**
@@ -7458,7 +7491,7 @@ export class GamesService {
    * `games/core/knockout-penalties.ts`의 순수 함수
    * (`assertPenaltiesNotAllowed` / `assertBracketResolvable`)에, 그 규칙이
    * 필요로 하는 DB 사실 읽기는 이 서비스의 canonical
-   * `readTeamMatchKnockoutFacts`에 있다. 이유·근거·POISONED 사고 기록은 전부
+   * `knockout-facts.ts`에 있다. 이유·근거·POISONED 사고 기록은 전부
    * 이 canonical reader와 순수 규칙 함수의 docblock으로 **옮겼다**(복제하지 않았다) — 원래 이 가드가
    * `end` 레인의 private 메서드 안에만 있었기 때문에 정정(correction) 레인이
    * 같은 가드를 하나도 갖지 못했고, 그 결함을 고치려면 판정이 두 레인에서
@@ -7481,7 +7514,7 @@ export class GamesService {
     if (!needsKnockoutFixtureFacts(score, penalties)) {
       return score;
     }
-    const facts = await this.readTeamMatchKnockoutFacts(tx, game.teamMatchId);
+    const facts = await readTeamMatchKnockoutFacts(tx, game.teamMatchId);
     if (penalties === undefined) {
       assertBracketResolvable(score, facts);
       return score;
@@ -7497,25 +7530,6 @@ export class GamesService {
     // 화면의 가드가 API 직접 호출로 그대로 우회됐다.
     await this.assertPenaltyShootoutConcludedForGame(tx, game, penalties, penaltyOrigin);
     return applied;
-  }
-
-  /** Reads the same knockout facts from canonical TeamMatch bracket details. */
-  private async readTeamMatchKnockoutFacts(
-    tx: Transaction,
-    teamMatchId: string | null,
-  ): Promise<KnockoutFixtureFacts> {
-    if (teamMatchId === null) return { isKnockoutFixture: false, hasAdvancementEdges: false };
-    const details = await tx.v1TournamentMatchDetails.findUnique({
-      where: { teamMatchId },
-      select: {
-        group: { select: { phase: true } },
-        _count: { select: { advancementSources: true } },
-      },
-    });
-    return {
-      isKnockoutFixture: details?.group !== null && details?.group !== undefined && details.group.phase !== 'group',
-      hasAdvancementEdges: (details?._count.advancementSources ?? 0) > 0,
-    };
   }
 
   /**

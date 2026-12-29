@@ -250,6 +250,7 @@ export interface GameDetail {
  * server-side (`parseResultPolicy`). See `GameDetail.penaltyShootoutPolicy`. */
 export interface GamePenaltyShootoutPolicy {
   earlyStop: boolean;
+  initialKicks?: number;
 }
 
 export interface GameEventRecord {

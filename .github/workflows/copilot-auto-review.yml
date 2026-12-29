@@ -1,7 +1,7 @@
 name: Copilot Auto Review (Collaborators)
 
 on:
-  pull_request:
+  pull_request_target:
     branches: [dev, main]
     types: [opened, ready_for_review, synchronize]
 
@@ -13,8 +13,9 @@ concurrency:
 
 jobs:
   # Personal-repository `copilot_code_review` rulesets only auto-trigger when the
-  # PR actor holds an active Copilot license. This workflow bridges collaborator
-  # PRs by requesting Copilot via an owner-scoped fine-grained PAT when present.
+  # PR actor holds an active Copilot license. Use `pull_request_target` without
+  # checking out PR code so the workflow always runs from the trusted base branch
+  # and a PR editing this file cannot exfiltrate `COPILOT_REVIEW_TOKEN`.
   request-copilot-review:
     runs-on: ubuntu-latest
     if: >-

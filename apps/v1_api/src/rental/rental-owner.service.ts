@@ -12,7 +12,7 @@ import {
   conflict,
   dateOnly,
   insertPhoneBookings,
-  lockCourt,
+  lockCourt, lockCourts,
   nameOf,
   notFound,
   promoteWaiting,
@@ -206,10 +206,11 @@ export class RentalOwnerService {
     if (dto.endMinute <= dto.startMinute) throw bad('OPEN_TIME_RANGE', '끝나는 시각은 시작 시각보다 늦어야 해요.');
     await this.prisma.$transaction(async (tx) => {
       const court = await this.ownedCourt(tx, user, courtId);
-      const targets = dto.allCourts ? (await this.ownedVenue(tx, user, court.venueId)).courts : [court];
-      // 잠금 순서를 id 로 고정해 서로 기다리는 일이 없게 한다.
-      for (const target of [...targets].sort((a, b) => a.id.localeCompare(b.id))) {
-        await lockCourt(tx, target.id);
+      const ids = dto.allCourts ? (await this.ownedVenue(tx, user, court.venueId)).courts.map((c) => c.id) : [courtId];
+      await lockCourts(tx, ids);
+      for (const id of ids) {
+        // 잠근 뒤에 읽는다 — 먼저 읽어 두면 함께 눌린 요청이 같은 규칙을 두 번 만든다.
+        const target = await this.ownedCourt(tx, user, id);
         if (dto.endMinute - dto.startMinute < target.slotMinutes) throw bad('OPEN_TIME_RANGE', `${target.name}은(는) 한 번에 ${target.slotMinutes}분이라 그보다 길게 골라 주세요.`);
         for (const weekday of new Set(dto.weekdays)) {
           for (const rule of target.openTimes.filter((t) => t.kind === 'weekly' && t.weekday === weekday)) await this.carveRule(tx, rule, dto.startMinute, dto.endMinute, target.slotMinutes);
@@ -233,11 +234,13 @@ export class RentalOwnerService {
   /** 이 코트의 매주 여는 시간과 가격을 같은 구장의 다른 코트에 그대로 옮긴다. */
   async copyPrices(user: V1AuthUser, courtId: string) {
     const copied = await this.prisma.$transaction(async (tx) => {
+      const { venueId } = await this.ownedCourt(tx, user, courtId);
+      const courts = (await this.ownedVenue(tx, user, venueId)).courts;
+      await lockCourts(tx, courts.map((c) => c.id));
       const source = await this.ownedCourt(tx, user, courtId);
-      const others = (await this.ownedVenue(tx, user, source.venueId)).courts.filter((c) => c.id !== courtId).sort((a, b) => a.id.localeCompare(b.id));
+      const others = courts.filter((c) => c.id !== courtId);
       const weekly = source.openTimes.filter((t) => t.kind === 'weekly');
       for (const court of others) {
-        await lockCourt(tx, court.id);
         await tx.v1VenueOpenTime.updateMany({ where: { courtId: court.id, kind: 'weekly', deletedAt: null }, data: { deletedAt: new Date() } });
         await tx.v1VenueOpenTime.createMany({
           data: weekly.map((t) => ({ courtId: court.id, kind: t.kind, weekday: t.weekday, startMinute: t.startMinute, endMinute: t.endMinute, validFrom: t.validFrom, validUntil: t.validUntil, priceWon: t.priceWon })),

@@ -41,6 +41,11 @@ export async function lockCourt(tx: Tx, courtId: string) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`venue-court:${courtId}`}, 0))`;
 }
 
+/** 여러 코트를 함께 잠글 때는 id 순서를 고정해 서로 기다리는 일이 없게 한다. */
+export async function lockCourts(tx: Tx, courtIds: string[]) {
+  for (const id of [...courtIds].sort((a, b) => a.localeCompare(b))) await lockCourt(tx, id);
+}
+
 export function findClash(tx: Tx, courtId: string, startsAt: Date, endsAt: Date, exceptId?: string) {
   return tx.v1VenueBooking.findFirst({
     where: { courtId, deletedAt: null, status: { in: [...ALIVE_STATUSES] }, startsAt: { lt: endsAt }, endsAt: { gt: startsAt }, ...(exceptId ? { id: { not: exceptId } } : {}) },

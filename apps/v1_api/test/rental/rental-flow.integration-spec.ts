@@ -5,6 +5,7 @@ import { NotificationsService } from '../../src/notifications/notifications.serv
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { MAX_PENDING_BOOKINGS, RentalBookingService } from '../../src/rental/rental-booking.service';
 import { RentalOwnerService } from '../../src/rental/rental-owner.service';
+import { lockCourt } from '../../src/rental/rental-shared';
 
 // The integration runner clones the approved disposable database for this file.
 describe('rental booking flows against PostgreSQL', () => {
@@ -185,5 +186,21 @@ describe('rental booking flows against PostgreSQL', () => {
     expect((await owner.venues(boss)).items[0]).toMatchObject({ discount24hPercent: 10, discount6hPercent: 30 });
     expect((await owner.copyPrices(boss, instantCourt)).copied).toBe(1);
     expect((await owner.bookings(boss, venueId)).weekdayRates).toHaveLength(7);
+  });
+
+  it('구장주: 시간 열기를 동시에 두 번 눌러도 같은 규칙이 겹쳐 생기지 않는다', async () => {
+    const dto = { weekdays: [2], startMinute: 600, endMinute: 720, priceWon: 1000, allCourts: true };
+    // 잠금을 잠깐 쥐어, 두 요청이 모두 기다리는 상태를 만든 뒤 한꺼번에 놓는다.
+    let calls!: Promise<unknown>;
+    await prisma.$transaction(async (tx) => {
+      await lockCourt(tx, instantCourt);
+      await lockCourt(tx, approvalCourt);
+      calls = Promise.all([owner.openRange(boss, instantCourt, dto), owner.openRange(boss, instantCourt, dto)]);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+    await calls;
+    for (const courtId of [instantCourt, approvalCourt]) {
+      expect(await prisma.v1VenueOpenTime.count({ where: { courtId, kind: 'weekly', weekday: 2, startMinute: 600, deletedAt: null } })).toBe(1);
+    }
   });
 });

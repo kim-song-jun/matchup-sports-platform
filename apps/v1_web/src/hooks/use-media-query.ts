@@ -34,8 +34,8 @@ export function useMediaQuery(query: string, serverFallback = false): boolean {
 }
 
 /**
- * 목록형 화면이 데스크톱 배치로 넘어가는 지점. `app/desktop/tournaments.css` 의
- * `.tm-tournament-list-grid` 가 여러 열로 펴지는 폭과 **같은 값**이어야 한다 —
+ * 목록형 화면이 데스크톱 배치로 넘어가는 지점. `app/tournaments/tournament-list.module.css` 의
+ * `.rows` 가 여러 열로 펴지는 폭과 **같은 값**이어야 한다 —
  * 어긋나면 "카드는 이미 2열인데 하단은 아직 모바일용 무한 스크롤"처럼 화면이 갈린다.
  */
 export const DESKTOP_LIST_MEDIA_QUERY = '(min-width: 1024px)';

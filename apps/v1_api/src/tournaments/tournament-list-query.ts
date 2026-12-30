@@ -1,6 +1,8 @@
 import { Prisma } from '@prisma/client';
+import { excludeUnfilledSlotFixturesSql } from '../common/competition/unfilled-slot-gate';
 import { competitionTextSearchSql } from '../common/competition/competition-text-search';
 import { PARTICIPANT_HIDDEN_LEAGUE_STATUSES } from '../common/competition/competition-visibility';
+import { provinceNameForms } from '../places/region-names';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { TournamentListQueryDto } from './dto/tournament-read.dto';
 import { COMPETITION_LIST_SURFACE } from './tournament-surface';
@@ -9,13 +11,14 @@ import { CAPACITY_HOLD_STATUSES } from './registration-capacity';
 
 /**
  * The only public list order, evaluated by the database. A row's group is the state its card shows:
- * in progress -> recruiting -> preparing (regular-league draft) -> recruitment closed -> finished.
+ * recruiting -> in progress -> recruitment closed -> preparing (regular-league draft) -> finished.
  * "Recruitment closed" is a stored `closed`, or an `open` row whose deadline has passed or whose capacity
  * is full (the web's `resolveTournamentRegistrationBlock`; leagues use optional maxTeams independently of
- * roster size). Inside a group the most recently registered row comes first; the finished group is most
- * recently ended first (falling back to the start date). Rows without a date sort last in their group, and
- * `id` (byte order) breaks ties. This file is the single source of that order, and `stage` filters on the
- * same group so the badge, the filter and the order never disagree.
+ * roster size). Inside a group the row a visitor has to act on soonest comes first (2026-12-29): the nearest
+ * deadline, the match being played now and then the nearest next match, the nearest start, the most recent end.
+ * Rows without that date sort last in their group, then the most recently registered row, then `id` (byte order).
+ * This file is the single source of that order, and `stage` filters on the same group so the badge, the filter
+ * and the order never disagree.
  */
 /**
  * An `open` row the card renders as "접수 마감". `registration_deadline_at` is UTC, so compare in UTC.
@@ -28,27 +31,61 @@ const RECRUITMENT_BLOCKED_SQL = Prisma.sql`(
       >= CASE WHEN t.kind::text = 'regular_league' THEN t.max_teams ELSE t.team_count END
 )`;
 
-// Group rank: 0 in progress, 1 recruiting, 2 preparing (draft), 3 recruitment closed, 4 finished, 5 anything else.
+// Group rank: 0 recruiting, 1 in progress, 2 recruitment closed, 3 preparing (draft), 4 finished, 5 anything else.
 const GROUP_RANK_SQL = Prisma.sql`CASE t.status::text
-  WHEN 'in_progress' THEN 0
-  WHEN 'open' THEN (CASE WHEN ${RECRUITMENT_BLOCKED_SQL} THEN 3 ELSE 1 END)
-  WHEN 'draft' THEN 2
-  WHEN 'closed' THEN 3
+  WHEN 'in_progress' THEN 1
+  WHEN 'open' THEN (CASE WHEN ${RECRUITMENT_BLOCKED_SQL} THEN 2 ELSE 0 END)
+  WHEN 'draft' THEN 3
+  WHEN 'closed' THEN 2
   WHEN 'completed' THEN 4
   ELSE 5 END`;
 
-const STAGE_RANK: Record<NonNullable<TournamentListQueryDto['stage']>, number> = {
-  ongoing: 0,
-  recruiting: 1,
-  preparing: 2,
-  recruit_closed: 3,
-  completed: 4,
-};
+export type CompetitionListStage = NonNullable<TournamentListQueryDto['stage']>;
+/** Index = group rank. */
+const STAGES: readonly CompetitionListStage[] = ['recruiting', 'ongoing', 'recruit_closed', 'preparing', 'completed'];
+const COMPLETED_RANK = STAGES.indexOf('completed');
+/** Finished rows a `completedPreview` list keeps. */
+const COMPLETED_PREVIEW_SIZE = 2;
+
+/**
+ * Matches the list may talk about: a real kickoff time, not cancelled, not hidden, and — for a tournament — a
+ * published bracket. `m` is `v1_team_matches`, `t` its competition. `competition-list-matches.ts` holds the Prisma
+ * twin that loads what the card shows; change both together.
+ */
+const IS_LIVE_SQL = Prisma.sql`g.state::text IN ('LIVE', 'PAUSED')`;
+const NEXT_MATCH_KEY_SQL = Prisma.sql`(
+  SELECT MIN(CASE WHEN ${IS_LIVE_SQL} THEN 0 ELSE (EXTRACT(EPOCH FROM m.start_at) * 1000000)::bigint END)
+  FROM v1_team_matches m
+  JOIN v1_games g ON g.team_match_id = m.id
+  JOIN v1_game_visibility_policies vp ON vp.game_id = g.id AND vp.mode::text <> 'HIDDEN'
+  WHERE (m.tournament_id = t.id OR m.league_id = t.id)
+    AND m.deleted_at IS NULL AND m.status::text NOT IN ('cancelled', 'archived')
+    AND (${IS_LIVE_SQL} OR (g.state::text = 'SCHEDULED' AND m.start_at >= (now() AT TIME ZONE 'UTC')))
+    AND (CASE WHEN t.kind::text = 'regular_league' THEN ${excludeUnfilledSlotFixturesSql('m')}
+      ELSE t.bracket_published_at IS NOT NULL OR t.bracket_publish_scheduled_at <= (now() AT TIME ZONE 'UTC') END)
+)`;
+
+const epochKeySql = (column: Prisma.Sql) => Prisma.sql`(EXTRACT(EPOCH FROM ${column}) * 1000000)::bigint`;
+/** A row without the date its group sorts by goes last in the group. Largest `bigint`. */
+const NO_DATE_KEY = '9223372036854775807';
+/** Ascending microseconds; the finished group is negated so its most recent end comes first. */
+const SORT_KEY_SQL = Prisma.sql`COALESCE(CASE t.status::text
+  WHEN 'in_progress' THEN ${NEXT_MATCH_KEY_SQL}
+  WHEN 'open' THEN (CASE WHEN ${RECRUITMENT_BLOCKED_SQL} THEN ${epochKeySql(Prisma.sql`t.scheduled_at`)} ELSE ${epochKeySql(Prisma.sql`t.registration_deadline_at`)} END)
+  WHEN 'completed' THEN -${epochKeySql(Prisma.sql`COALESCE(t.scheduled_end_at, t.scheduled_at)`)}
+  ELSE ${epochKeySql(Prisma.sql`t.scheduled_at`)} END, ${NO_DATE_KEY}::bigint)`;
 
 const PROMO_ENABLED_SQL: Record<NonNullable<TournamentListQueryDto['promo']>, Prisma.Sql> = {
   home: Prisma.sql`t.promo_home_enabled = true`,
   list: Prisma.sql`t.promo_list_enabled = true`,
 };
+
+/** The row's own region, or — the same fallback the card's `region` uses — the first word of its address. */
+function sidoSql(sido: string): Prisma.Sql {
+  return Prisma.sql`(EXISTS (SELECT 1 FROM v1_regions r LEFT JOIN v1_regions rp ON rp.id = r.parent_id
+      WHERE r.id = t.region_id AND ((r.level = 1 AND r.name = ${sido}) OR rp.name = ${sido}))
+    OR (t.region_id IS NULL AND split_part(btrim(t.venue_address), ' ', 1) IN (${Prisma.join(provinceNameForms(sido))})))`;
+}
 
 /**
  * Must stay equivalent to the Prisma `where` the public surface constants express
@@ -87,7 +124,8 @@ function buildFilterSql(query: TournamentListQueryDto): Prisma.Sql {
     );
   }
   // The card's single state badge is the list's group, so the filter selects exactly the rows showing that badge.
-  if (query.stage) conditions.push(Prisma.sql`(${GROUP_RANK_SQL}) = ${STAGE_RANK[query.stage]}`);
+  if (query.stage) conditions.push(Prisma.sql`(${GROUP_RANK_SQL}) = ${STAGES.indexOf(query.stage)}`);
+  if (query.sido) conditions.push(sidoSql(query.sido));
   if (query.genderCategory) conditions.push(Prisma.sql`t.gender_category::text = ${query.genderCategory}`);
   if (query.format) conditions.push(Prisma.sql`t.format::text = ${query.format}`);
   if (query.feeMin !== undefined) conditions.push(Prisma.sql`t.entry_fee >= ${query.feeMin}`);
@@ -106,53 +144,33 @@ function buildFilterSql(query: TournamentListQueryDto): Prisma.Sql {
 /**
  * Activity-region preference ("내 지역 먼저"): 0 for a row in the preferred region, 1 for everything else (including rows
  * with no region). A province id also covers its districts, the same rule as the other lists' `regionId` filter. It
- * orders rows **inside** a group, right after the group rank, so the group order is untouched. Without a preference the
- * column does not exist and the order, the cursor and the SQL are exactly what they were.
+ * orders rows **inside** a group, right after the group rank, so the group order is untouched. Without a preference
+ * every row carries 0.
  */
-function preferenceSelectSql(query: TournamentListQueryDto): Prisma.Sql {
-  if (!query.preferRegionId) return Prisma.empty;
+function preferenceSql(query: TournamentListQueryDto): Prisma.Sql {
+  if (!query.preferRegionId) return Prisma.sql`0`;
   const id = query.preferRegionId;
-  return Prisma.sql`CASE WHEN t.region_id IS NOT NULL AND (t.region_id = ${id} OR t.region_id IN (SELECT r.id FROM v1_regions r WHERE r.parent_id = ${id})) THEN 0 ELSE 1 END AS pref,
-    `;
+  return Prisma.sql`CASE WHEN t.region_id IS NOT NULL AND (t.region_id = ${id} OR t.region_id IN (SELECT r.id FROM v1_regions r WHERE r.parent_id = ${id})) THEN 0 ELSE 1 END`;
 }
 
-// sort_at: registration time (newest first), except a finished row, which sorts by when it ended.
-const FILTERED_SQL = (query: TournamentListQueryDto) => Prisma.sql`filtered AS (
+const ORDER_SQL = Prisma.sql`f.grp ASC, f.pref ASC, f.sort_key ASC, f.tie_key ASC, f.id COLLATE "C" ASC`;
+
+const RANKED_SQL = (query: TournamentListQueryDto) => Prisma.sql`ranked AS (
   SELECT t.id,
     ${GROUP_RANK_SQL} AS grp,
-    ${preferenceSelectSql(query)}CASE WHEN t.status::text = 'completed' THEN COALESCE(t.scheduled_end_at, t.scheduled_at) ELSE t.created_at END AS sort_at
+    ${preferenceSql(query)} AS pref,
+    ${SORT_KEY_SQL} AS sort_key,
+    -${epochKeySql(Prisma.sql`t.created_at`)} AS tie_key
   FROM v1_tournaments t
   WHERE ${buildFilterSql(query)}
 )`;
 
-const ORDER_SQL = Prisma.sql`f.grp ASC, (f.sort_at IS NULL) ASC, f.sort_at DESC, f.id COLLATE "C" ASC`;
-const ORDER_SQL_PREFERRED = Prisma.sql`f.grp ASC, f.pref ASC, (f.sort_at IS NULL) ASC, f.sort_at DESC, f.id COLLATE "C" ASC`;
-
-/** Rows strictly after the cursor row `c` in `ORDER_SQL` order (keyset comparison). */
-const AFTER_CURSOR_SQL = Prisma.sql`(
-  f.grp > c.grp OR (f.grp = c.grp AND (
-    (c.sort_at IS NULL AND f.sort_at IS NULL AND f.id COLLATE "C" > c.id COLLATE "C")
-    OR (c.sort_at IS NOT NULL AND (
-      f.sort_at IS NULL
-      OR (f.sort_at = c.sort_at AND f.id COLLATE "C" > c.id COLLATE "C")
-      OR f.sort_at < c.sort_at
-    ))
-  ))
-)`;
-
-/** `AFTER_CURSOR_SQL` with the preference column in the key: group, then preference, then the usual sort key. */
-const AFTER_CURSOR_SQL_PREFERRED = Prisma.sql`(
-  f.grp > c.grp OR (f.grp = c.grp AND (
-    f.pref > c.pref OR (f.pref = c.pref AND (
-      (c.sort_at IS NULL AND f.sort_at IS NULL AND f.id COLLATE "C" > c.id COLLATE "C")
-      OR (c.sort_at IS NOT NULL AND (
-        f.sort_at IS NULL
-        OR (f.sort_at = c.sort_at AND f.id COLLATE "C" > c.id COLLATE "C")
-        OR f.sort_at < c.sort_at
-      ))
-    ))
-  ))
-)`;
+/** `completedPreview` keeps only the first finished rows, so the list ends right after them. */
+const FILTERED_SQL = (query: TournamentListQueryDto) => query.completedPreview
+  ? Prisma.sql`${RANKED_SQL(query)}, numbered AS (
+  SELECT f.*, ROW_NUMBER() OVER (PARTITION BY f.grp ORDER BY ${ORDER_SQL}) AS place FROM ranked f
+), filtered AS (SELECT * FROM numbered WHERE grp <> ${COMPLETED_RANK} OR place <= ${COMPLETED_PREVIEW_SIZE})`
+  : Prisma.sql`${RANKED_SQL(query)}, filtered AS (SELECT * FROM ranked)`;
 
 export interface TournamentListWindow {
   limit: number;
@@ -166,59 +184,40 @@ export interface TournamentListRow {
   id: string;
   /** Resumes the list right after this row. */
   cursor: string;
+  /** The state group the row was served in; null for a status outside the five states. */
+  stage: CompetitionListStage | null;
 }
 
 interface CursorKey {
   grp: number;
-  /** 0 = preferred region, 1 = everything else. Present only on a list read with `preferRegionId`. */
-  pref?: number;
-  /** `timestamp` rendered as text, so microseconds survive the round trip. */
-  sortAt: string | null;
+  /** 0 = preferred region (or no preference), 1 = everything else. */
+  pref: number;
+  /** `bigint` microseconds as text: JSON numbers would lose the last digits. */
+  sortKey: string;
+  tieKey: string;
   id: string;
 }
 
-const SORT_AT_TEXT = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})(\.\d{1,6})?$/;
-
-/** The shape alone admits `9999-99-99 99:99:99`, which Postgres rejects with a 500 at the `::timestamp` cast. */
-function isRealTimestampText(text: string): boolean {
-  const match = SORT_AT_TEXT.exec(text);
-  if (!match) return false;
-  const [year, month, day, hour, minute, second] = match.slice(1, 7).map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
-  return (
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day &&
-    date.getUTCHours() === hour &&
-    date.getUTCMinutes() === minute &&
-    date.getUTCSeconds() === second
-  );
-}
+const BIGINT_TEXT = /^-?\d{1,19}$/;
+const isBigintText = (value: unknown): value is string =>
+  typeof value === 'string' && BIGINT_TEXT.test(value) && BigInt.asIntN(64, BigInt(value)) === BigInt(value);
 
 /**
  * The cursor carries the sort key the row had when its page was served. Recomputing it from the row
  * would move a cursor row between groups when its deadline passes or its capacity fills mid-scroll,
  * and the next page would skip or repeat rows.
  *
- * The first element is a version tag. The group numbers and the sort key changed meaning on 2026-11-03
- * (old 2 = closed, 3 = finished; new 2 = preparing, 3 = closed, 4 = finished; start ascending -> registration
- * descending), and a cursor from before that has the same three-part shape. A page that is still open across
- * the deploy would skip or repeat rows, so the old shapes are refused instead of reinterpreted. Bump the tag
- * whenever the meaning of `grp` or `sortAt` changes again.
+ * The first element is a version tag. The group numbers and the sort key change meaning between releases, and a page
+ * still open across a deploy would skip or repeat rows, so older shapes (v1–v3) are refused instead of reinterpreted.
+ * Bump the tags whenever the meaning of `grp` or `sortKey` changes again. A list read with `preferRegionId` has its
+ * own tag: the two orders differ, so a cursor read the other way (only a stale tab sends one) yields an empty window.
  */
-const CURSOR_VERSION = 'v2';
-/**
- * A list read with `preferRegionId` orders by one more key, so its cursor is a different shape with its own tag:
- * `[v3, group, preference, sortAt, id]`. The two shapes never decode as each other — a cursor from a list read the
- * other way (the client sends the same preference on every page, so this is only a stale tab) yields an empty window.
- */
-const PREFERRED_CURSOR_VERSION = 'v3';
+const CURSOR_VERSION = 'v4';
+const PREFERRED_CURSOR_VERSION = 'v5';
+const cursorVersion = (preferred: boolean) => (preferred ? PREFERRED_CURSOR_VERSION : CURSOR_VERSION);
 
-function encodeCursor(key: CursorKey): string {
-  const parts = key.pref === undefined
-    ? [CURSOR_VERSION, key.grp, key.sortAt, key.id]
-    : [PREFERRED_CURSOR_VERSION, key.grp, key.pref, key.sortAt, key.id];
-  return Buffer.from(JSON.stringify(parts)).toString('base64url');
+function encodeCursor(key: CursorKey, preferred: boolean): string {
+  return Buffer.from(JSON.stringify([cursorVersion(preferred), key.grp, key.pref, key.sortKey, key.tieKey, key.id])).toString('base64url');
 }
 
 function decodeCursor(token: string, preferred: boolean): CursorKey | null {
@@ -228,18 +227,13 @@ function decodeCursor(token: string, preferred: boolean): CursorKey | null {
   } catch {
     return null;
   }
-  if (!Array.isArray(parsed)) return null;
-  if (preferred) {
-    if (parsed.length !== 5 || parsed[0] !== PREFERRED_CURSOR_VERSION) return null;
-  } else if (parsed.length !== 4 || parsed[0] !== CURSOR_VERSION) {
-    return null;
-  }
-  const [grp, pref, sortAt, id] = preferred ? parsed.slice(1) : [parsed[1], undefined, parsed[2], parsed[3]];
+  if (!Array.isArray(parsed) || parsed.length !== 6 || parsed[0] !== cursorVersion(preferred)) return null;
+  const [, grp, pref, sortKey, tieKey, id] = parsed;
   if (!Number.isInteger(grp) || grp < 0 || grp > 5) return null;
-  if (preferred && pref !== 0 && pref !== 1) return null;
-  if (sortAt !== null && !(typeof sortAt === 'string' && isRealTimestampText(sortAt))) return null;
+  if (pref !== 0 && pref !== 1) return null;
+  if (!isBigintText(sortKey) || !isBigintText(tieKey)) return null;
   if (typeof id !== 'string' || id.length === 0 || id.length > 64) return null;
-  return preferred ? { grp, pref, sortAt, id } : { grp, sortAt, id };
+  return { grp, pref, sortKey, tieKey, id };
 }
 
 /** One page window plus one lookahead row, in default list order. */
@@ -249,46 +243,48 @@ export async function listTournamentIds(
   window: TournamentListWindow,
 ): Promise<TournamentListRow[]> {
   const take = window.limit + 1;
-  type Row = { id: string; grp: number; pref?: number; sort_at: string | null };
+  type Row = { id: string; grp: number; pref: number; sort_key: string; tie_key: string };
   const preferred = Boolean(query.preferRegionId);
   let rows: Row[];
   if (window.cursor !== undefined && window.cursor !== '') {
     const key = decodeCursor(window.cursor, preferred);
     if (!key) return [];
-    // The default-order statements are written out unchanged (not built from fragments) so their call shape stays what it was.
-    rows = preferred
-      ? await prisma.$queryRaw<Row[]>`
-        WITH ${FILTERED_SQL(query)},
-          c AS (SELECT ${key.grp}::int AS grp, ${key.pref}::int AS pref, ${key.sortAt}::timestamp AS sort_at, ${key.id}::text AS id)
-        SELECT f.id, f.grp, f.pref, f.sort_at::text AS sort_at FROM filtered f, c WHERE ${AFTER_CURSOR_SQL_PREFERRED}
-        ORDER BY ${ORDER_SQL_PREFERRED} LIMIT ${take}`
-      : await prisma.$queryRaw<Row[]>`
-        WITH ${FILTERED_SQL(query)},
-          c AS (SELECT ${key.grp}::int AS grp, ${key.sortAt}::timestamp AS sort_at, ${key.id}::text AS id)
-        SELECT f.id, f.grp, f.sort_at::text AS sort_at FROM filtered f, c WHERE ${AFTER_CURSOR_SQL}
-        ORDER BY ${ORDER_SQL} LIMIT ${take}`;
+    rows = await prisma.$queryRaw<Row[]>`
+      WITH ${FILTERED_SQL(query)}
+      SELECT f.id, f.grp, f.pref, f.sort_key::text AS sort_key, f.tie_key::text AS tie_key FROM filtered f
+      WHERE (f.grp, f.pref, f.sort_key, f.tie_key, f.id COLLATE "C")
+        > (${key.grp}::int, ${key.pref}::int, ${key.sortKey}::bigint, ${key.tieKey}::bigint, ${key.id}::text COLLATE "C")
+      ORDER BY ${ORDER_SQL} LIMIT ${take}`;
   } else {
-    rows = preferred
-      ? await prisma.$queryRaw<Row[]>`
-        WITH ${FILTERED_SQL(query)}
-        SELECT f.id, f.grp, f.pref, f.sort_at::text AS sort_at FROM filtered f
-        ORDER BY ${ORDER_SQL_PREFERRED} LIMIT ${take} OFFSET ${window.offset ?? 0}`
-      : await prisma.$queryRaw<Row[]>`
-        WITH ${FILTERED_SQL(query)}
-        SELECT f.id, f.grp, f.sort_at::text AS sort_at FROM filtered f
-        ORDER BY ${ORDER_SQL} LIMIT ${take} OFFSET ${window.offset ?? 0}`;
+    rows = await prisma.$queryRaw<Row[]>`
+      WITH ${FILTERED_SQL(query)}
+      SELECT f.id, f.grp, f.pref, f.sort_key::text AS sort_key, f.tie_key::text AS tie_key FROM filtered f
+      ORDER BY ${ORDER_SQL} LIMIT ${take} OFFSET ${window.offset ?? 0}`;
   }
   return rows.map((row) => ({
     id: row.id,
-    cursor: encodeCursor({ grp: row.grp, ...(preferred ? { pref: row.pref } : {}), sortAt: row.sort_at, id: row.id }),
+    stage: STAGES[row.grp] ?? null,
+    cursor: encodeCursor({ grp: row.grp, pref: row.pref, sortKey: row.sort_key, tieKey: row.tie_key, id: row.id }, preferred),
   }));
+}
+
+export interface TournamentListCounts {
+  /** Rows the list serves over all its pages — with `completedPreview`, finished rows beyond the preview are not served. */
+  total: number;
+  /** Every matching row per state, whatever `completedPreview` hides. */
+  stageCounts: Record<CompetitionListStage, number>;
 }
 
 export async function countTournamentList(
   prisma: Pick<PrismaService, '$queryRaw'>,
   query: TournamentListQueryDto,
-): Promise<number> {
-  const rows = await prisma.$queryRaw<Array<{ total: bigint }>>`
-    WITH ${FILTERED_SQL(query)} SELECT COUNT(*) AS total FROM filtered`;
-  return Number(rows[0]?.total ?? 0);
+): Promise<TournamentListCounts> {
+  const rows = await prisma.$queryRaw<Array<{ grp: number; total: bigint }>>`
+    SELECT s.grp, COUNT(*) AS total FROM (
+      SELECT ${GROUP_RANK_SQL} AS grp FROM v1_tournaments t WHERE ${buildFilterSql(query)}
+    ) s GROUP BY s.grp`;
+  const byRank = new Map(rows.map((row) => [row.grp, Number(row.total)]));
+  const stageCounts = Object.fromEntries(STAGES.map((stage, rank) => [stage, byRank.get(rank) ?? 0])) as TournamentListCounts['stageCounts'];
+  const hidden = query.completedPreview ? Math.max(0, stageCounts.completed - COMPLETED_PREVIEW_SIZE) : 0;
+  return { total: [...byRank.values()].reduce((sum, count) => sum + count, 0) - hidden, stageCounts };
 }

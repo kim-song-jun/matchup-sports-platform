@@ -42,6 +42,12 @@ export function resolveTournamentImage(
   return list ?? listImage ?? cover ?? home;
 }
 
+/** 목록 배너의 제목 아래 한 줄. 날짜·강조·장소·상금 문구가 모두 비어 있을 때만 소개 문구가 나온다. */
+export function promoListLine(text: Record<'dateText' | 'teamsText' | 'locationText' | 'prizeText' | 'subtitle', string | null>): string | null {
+  const facts = [text.dateText, text.teamsText, text.locationText, text.prizeText].map(trimmedOrNull).filter(Boolean).join(' · ');
+  return facts || trimmedOrNull(text.subtitle);
+}
+
 export function getSortedTournamentPromos(
   items: V1TournamentListItem[],
   surface: TournamentPromoSurface,

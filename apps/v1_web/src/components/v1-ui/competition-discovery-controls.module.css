@@ -1,16 +1,9 @@
-/* DOM order keeps filter -> reset -> count inside the filter group; search & underline sport tabs sit cleanly above. */
 .wrapper {
   display: grid;
   gap: var(--spacing-2);
   margin-top: var(--spacing-2);
 }
-.searchRow {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-2);
-}
 .searchForm {
-  flex: 1;
   min-width: 0;
   position: relative;
   display: flex;
@@ -96,24 +89,13 @@
   height: 2px;
   background: var(--text-strong);
 }
-.resultbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--spacing-2);
-  min-height: 36px;
-}
-.count { min-width: 0; }
-.summary {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--spacing-3);
-  font-size: var(--font-size-caption);
-  color: var(--blue500);
-}
+.resultbar { display: flex; align-items: center; gap: var(--spacing-3); min-height: 44px; }
+.count { flex-shrink: 0; font-size: var(--font-size-label); }
+.summary { display: flex; align-items: center; gap: var(--spacing-2); min-width: 0; font-size: var(--font-size-label); font-weight: 700; color: var(--blue700); }
 .summary span { min-width: 0; overflow-wrap: anywhere; }
-.summary a { flex-shrink: 0; min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: flex-end; }
+.summary a { flex-shrink: 0; min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; font-weight: 600; color: var(--text-muted); text-decoration: underline; text-underline-offset: 3px; }
+.filter { flex-shrink: 0; min-height: 44px; margin-left: auto; font-size: var(--font-size-body-sm); }
+.filterCount { color: var(--blue700); }
 .group { margin: 0; padding: 0; border: 0; min-width: 0; }
 .group legend { margin-bottom: 12px; }
 .sections { display: grid; gap: 24px; padding-block: var(--spacing-4); }
@@ -127,30 +109,8 @@
 .range input:focus-visible { outline: 2px solid var(--blue500); outline-offset: 2px; }
 .actions { grid-template-columns: 1fr 1fr; }
 
+/* 앱은 고른 조건을 필터 버튼의 숫자로만 보인다. */
 @media (max-width: 1023.98px) {
-  .count { grid-column: 1; grid-row: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .summary { display: none; }
-  .resultbar .filter {
-    grid-column: 2;
-    grid-row: 1;
-    min-height: 44px;
-    padding-inline: var(--spacing-2);
-    gap: var(--spacing-1);
-    white-space: nowrap;
-    background: transparent;
-  }
-  .filter .filterCount { color: var(--blue500); font-weight: 600; }
-  .filter svg { flex-shrink: 0; }
-}
-
-@media (min-width: 1024px) {
-  .resultbar {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--spacing-3);
-    min-height: 0;
-    margin-top: var(--spacing-2);
-  }
-  .filter { align-self: flex-start; }
+  .resultbar .filter { padding-inline: var(--spacing-1); background: transparent; }
 }

@@ -1,0 +1,19 @@
+.calendar { margin-top: var(--spacing-3); }
+.head { display: flex; align-items: center; margin-left: calc(-1 * var(--spacing-3)); }
+.head strong { min-width: 104px; text-align: center; font-size: var(--font-size-body); color: var(--text-strong); }
+.grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: var(--spacing-1); text-align: center; }
+.weekday { font-size: var(--font-size-caption); line-height: 28px; color: var(--text-muted); }
+.day { height: 44px; padding: 0; border: 0; background: none; color: var(--text-strong); font: inherit; font-size: var(--font-size-body-sm); font-weight: 700; cursor: pointer; }
+.day span { position: relative; display: grid; place-items: center; width: min(42px, 100%); height: 42px; margin: auto; border-radius: var(--radius-control); }
+.day:hover:not(:disabled) span { background: var(--grey100); }
+.day:focus-visible { outline: 2px solid var(--blue500); outline-offset: -2px; border-radius: var(--radius-control); }
+.day:disabled { color: var(--grey400); font-weight: 500; cursor: default; }
+.day.today span { background: var(--blue50); color: var(--blue700); }
+.day.between { background: var(--blue50); }
+.day.start { background: linear-gradient(90deg, transparent 50%, var(--blue50) 50%); }
+.day.end { background: linear-gradient(90deg, var(--blue50) 50%, transparent 50%); }
+.day.picked span, .day.picked:hover:not(:disabled) span { background: var(--static-blue); color: var(--static-white); }
+/* 경기가 있는 날의 점. */
+.day.marked span::after { content: ''; position: absolute; bottom: 5px; left: calc(50% - 2px); width: 4px; height: 4px; border-radius: var(--radius-circle); background: var(--orange500); }
+.day.picked.marked span::after { background: var(--static-white); }
+.status { margin: var(--spacing-2) 0 0; padding: var(--spacing-3); border-radius: var(--radius-control); background: var(--surface-soft); font-size: var(--font-size-label); color: var(--text); }

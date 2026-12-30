@@ -14,11 +14,6 @@
 
 /* ─── TASK A: Desktop layout classes ─────────────────────────────────────────
  *
- * .tm-tournament-list-grid
- *   List page card grid. Mobile: single column (untouched).
- *   Desktop ≥1024: auto-fill columns min 300px, gap 16px.
- *   Usage: replace / augment .tm-tournament-card-stack on the list page.
- *
  * .tm-tournament-detail-grid
  *   Detail page 2-column grid (content + sticky rail). Mobile: single column.
  *   Desktop ≥1024: minmax(0,1fr) 340px, gap 32px, align-items start.
@@ -45,58 +40,6 @@
  *   The fixed bottom CTA (.tm-fixed-cta) is hidden on desktop via .tm-hide-desktop
  *   because the right rail hosts the CTA instead (see component contract below).
  */
-
-/* .tm-tournament-list-grid */
-.tm-tournament-list-grid {
-  /* Mobile: single column, matches existing list behaviour */
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  transition: opacity var(--duration-fast);
-}
-
-/* 페이지 번호를 누르면 새 페이지가 올 때까지 직전 카드를 그대로 두고(placeholderData) 흐리게 한다 —
- * 진행바가 없는 이동이라 이 표시가 유일한 신호다. 30초마다 도는 배경 재요청에는 켜지지 않는다. */
-.tm-tournament-list-grid[aria-busy='true'] {
-  opacity: 0.6;
-}
-
-/* 768 에서 그리드로 전환한다. 그 전에는 카드가 560px 폭을 혼자 쓰는데 내용은
- * 390px 기준이라 가로로 텅 빈다(실측: 768 에서 1열·카드 560px).
- * auto-fit minmax(300px) 라 768(프레임 600px)에서는 2열, 1024+ 에서는 3열이
- * 자연히 나온다 — 분기를 하나 더 만들지 않고 시작점만 내린다.
- * 매치 목록(desktop/matches.css:159)이 이미 같은 폭에서 2열로 가고 있어
- * 목록끼리의 동작도 맞는다. */
-@media (min-width: 768px) {
-  .tm-tournament-list-grid {
-    display: grid;
-    flex-direction: unset;
-    /* auto-fit: 아이템이 적을 때 빈 열이 생기지 않고 자연스럽게 collapse됨.
-     *
-     * 최소 폭이 264px 인 이유: 768 에서 이 그리드의 실제 폭은 **560px** 다
-     * (앱 프레임 600px − 좌우 패딩). 300px 이면 2열에 300+16+300 = 616px 이
-     * 필요해 56px 이 모자라고, auto-fit 이 조용히 1열로 떨어진다 — 실제로
-     * 그렇게 배포됐다가 실측에서 잡혔다(display:grid 인데 1열).
-     *
-     * 264px 은 2열에 544px 이라 16px 여유가 있다. 272px 이면 정확히 560px 로
-     * 딱 맞는데, 패딩이 1px만 늘어도 다시 1열이 되므로 쓰지 않는다.
-     * 1024(976px)·1440(1040px)에서는 264px 로도 3열이 유지된다. */
-    grid-template-columns: repeat(auto-fit, minmax(264px, 1fr));
-    gap: 16px;
-    /* 카드 하단 라인을 맞추기 위해 stretch 적용 */
-    align-items: stretch;
-  }
-
-  .tm-tournament-list-grid .tm-card {
-    transition: background 0.15s;
-    /* 카드가 그리드 셀 전체 높이를 채우도록 */
-    height: 100%;
-  }
-
-  .tm-tournament-list-grid .tm-card:hover {
-    background: var(--grey50);
-  }
-}
 
 /* .tm-tournament-detail-grid */
 .tm-tournament-detail-grid {
@@ -299,17 +242,6 @@
  * .tm-tournament-form-grid which provides the correct 2-column layout.
  */
 
-/* ─── prefers-reduced-motion: bracket transitions ─────────────────────────── */
-@media (prefers-reduced-motion: reduce) {
-  .tm-tournament-list-grid .tm-card {
-    transition: none;
-  }
-
-  .tm-tournament-list-grid .tm-card:hover {
-    transform: none;
-  }
-}
-
 /*
  * 대회 캠페인 미디어 폴백 — 실제 사진이 없거나(신청 전) 깨졌을 때 목업 사진 대신
  * 종목 액센트 틴트 패널 + 종목 그래픽을 보여준다(tournament-campaign-media.tsx).
@@ -332,232 +264,8 @@
   max-height: 160px;
 }
 
-/* ═══════════════════════════════════════════════════════════════════════════
- * PROMO SECTIONS — .tm-tournament-promo-*
- * Prize-led marketing landing added above the existing tournament list.
- * Namespace: tm-tournament-promo-* only. Existing classes untouched.
- * ═══════════════════════════════════════════════════════════════════════════ */
-
-/* ── 2. Shared section wrapper ── */
-.tm-tournament-promo-section {
-  padding: 0 20px;
-}
-
 .tm-tournament-list {
   padding-bottom: 48px;
-}
-
-.tm-tournament-event-hub-entry {
-  padding: 12px 20px 0;
-}
-
-/* 대회 목록 섹션(필터 칩 + 카드 그리드) — promo-section과 동일한 반응형 padding으로
-   맞춰 데스크탑에서 두 섹션의 좌우 여백이 어긋나지 않도록 함. */
-.tm-tournament-list-section {
-  margin-top: 24px;
-  padding: 0 20px;
-}
-
-.tm-tournament-list-section > .tm-section-title {
-  margin: 0;
-  padding: 0 0 8px;
-}
-
-.tm-tournament-list-section > .tm-sport-chip-row {
-  flex-wrap: nowrap;
-  margin: 0 0 16px;
-  padding: 2px 0;
-}
-
-.tm-tournament-list-section > .tm-tournament-list-grid,
-.tm-tournament-list-section > .tm-list-hold {
-  margin-top: 4px;
-}
-
-/* 추천 대회 배너 — 위 두 섹션과 동일한 반응형 좌우 여백(모바일 20px / 데스크탑 0) */
-.tm-tournament-featured-banner {
-  margin-left: 20px;
-  margin-right: 20px;
-}
-
-.tm-tournament-promo-section-title {
-  /* 페이지 내 형제 섹션("대회 목록" = tm-text-body-lg 17px)과 동일 스케일로 통일 */
-  font-size: var(--font-size-body-lg);
-  /* 크기·굵기만 맞추고 line-height 를 빼 두면 'normal'(≈26px)이 상속돼 형제와 2px
-     어긋난다 — 주석은 "동일 스케일로 통일"이라 말하는데 실제 출력이 달랐다
-     (alpha 실측 2026-09-08: lh=26 vs tm-text-body-lg 의 28). 같은 값을 명시한다. */
-  line-height: 28px;
-  font-weight: 700;
-  color: var(--text-strong);
-  /* 제목 아래 여백: 이전엔 0이라 h2 line-box의 half-leading(약 4px)만 남아
-     바로 아래 스텝 그리드와 붙어 보였다. 모바일 스텝퍼는 행 간격(12px)과 같은
-     값으로 맞춰 세로 리듬을 통일한다(데스크탑 카드 그리드는 아래 ≥1024 override). */
-  margin: 0 0 12px;
-}
-
-/* ── 3. Process steps ── */
-/* Mobile: 3-col × 2-row grid so all 6 steps sit evenly without orphaning */
-.tm-tournament-promo-steps {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px 8px;
-  align-items: start;
-  margin-bottom: 24px;
-  padding-bottom: 4px;
-}
-
-.tm-tournament-promo-step {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  position: relative;
-}
-
-/* label+sub+desc를 묶는 텍스트 블록 — 모바일은 아이콘 아래 중앙 정렬 스택 */
-.tm-tournament-promo-step-text {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-
-.tm-tournament-promo-step-icon {
-  width: 48px;
-  height: 48px;
-  display: grid;
-  place-items: center;
-  /* 2026-08-11: 6단계 전부 순수 안내(경고 아님)인데 파란 틴트라 "왜 파란색인지" 의미
-     없이 튀어 보인다는 지적 — 무채색으로 통일(≥1024px 오버라이드는 이미 --bg라 무채색). */
-  background: var(--grey100);
-  border-radius: var(--radius-field);
-  position: relative;
-  box-shadow: 0 0 0 1px var(--border), 0 1px 3px rgba(0, 0, 0, 0.06);
-}
-
-.tm-tournament-promo-step-label {
-  font-size: var(--font-size-micro);
-  color: var(--text-body);
-  font-weight: 600;
-  text-align: center;
-  white-space: nowrap;
-}
-
-/* 단계 한 줄 설명 — label 아래 muted 보조 텍스트 (모바일 전용, 데스크탑은 -desc로 대체) */
-.tm-tournament-promo-step-sub {
-  font-size: var(--font-size-micro);
-  color: var(--text-caption);
-  font-weight: 400;
-  text-align: center;
-  white-space: nowrap;
-  line-height: 1.3;
-}
-
-/* 단계 상세 설명 — 데스크탑 카드형에서만 노출되는 한 문장 설명 */
-.tm-tournament-promo-step-desc {
-  display: none;
-  font-size: var(--font-size-label);
-  color: var(--text-muted);
-  line-height: 1.5;
-}
-
-/* ─── Desktop overrides for promo sections (≥1024px) ─────────────────────── */
-@media (min-width: 1024px) {
-  .tm-tournament-promo-section {
-    padding: 0;
-  }
-
-  .tm-tournament-event-hub-entry {
-    padding-right: 0;
-    padding-left: 0;
-  }
-
-  .tm-tournament-list-section {
-    padding: 0;
-  }
-
-  .tm-tournament-list-section > .tm-sport-chip-row {
-    flex-wrap: wrap;
-  }
-
-  .tm-tournament-featured-banner {
-    margin-left: 0;
-    margin-right: 0;
-    /* 사진 crop이 오버레이 텍스트 길이에 좌우되지 않도록 데스크톱에서만 고정 비율 적용.
-       min-content가 이 높이를 넘는 예외적으로 긴 텍스트는 aspect-ratio를 깨지 않고
-       박스가 자동으로 늘어나 텍스트가 잘리지 않는다(globals.css 토큰 주석 참고). */
-    aspect-ratio: var(--tm-tournament-banner-ratio);
-  }
-
-  /* 데스크탑에선 아래가 배경이 있는 카드 그리드라 제목이 카드 상단 모서리에
-     바로 붙으면 눌려 보인다. 그리드 gap(16px)과 같은 값으로 띄워 카드 사이
-     간격과 제목-카드 간격을 한 리듬으로 맞춘다. */
-  .tm-tournament-promo-section-title {
-    margin-bottom: 16px;
-  }
-
-  /* 데스크탑: 좁은 아이콘 스텝퍼 대신 설명이 포함된 3열 카드 그리드로 전환.
-     보더 대신 grey50 배경 하나로 구분(solid-first) — 흰 원형 아이콘 칩이
-     카드 위에 살짝 뜨는 hairline shadow만 사용, 장식 최소화. */
-  .tm-tournament-promo-steps {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 16px;
-    padding-bottom: 0;
-    margin-bottom: 20px;
-    max-width: unset;
-    margin-inline: 0;
-  }
-
-  .tm-tournament-promo-step {
-    min-width: unset;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 16px;
-    background: var(--grey50);
-    border-radius: var(--radius-hero);
-    padding: 24px;
-    /* 지면을 --grey50 으로 깔았으니 그 위 보조 텍스트도 함께 올린다 —
-       grey600 은 여기서 4.42:1 로 AA 미달이다(alpha 1440 실측, promo-step-sub).
-       배경을 주는 이 규칙 안에 두어야 조건이 어긋나지 않는다: 이 배경은 이
-       미디어 쿼리 안에서만 깔리고, 밖에서는 지면이 흰색이라 올릴 필요가 없다. */
-    --text-caption: var(--grey700);
-    --text-muted: var(--grey700);
-  }
-
-  .tm-tournament-promo-step-icon {
-    flex-shrink: 0;
-    width: 52px;
-    height: 52px;
-    border-radius: var(--radius-circle);
-    background: var(--bg);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-  }
-
-  .tm-tournament-promo-step-text {
-    align-items: flex-start;
-    gap: 8px;
-    min-width: 0;
-  }
-
-  .tm-tournament-promo-step-label {
-    text-align: left;
-    font-size: var(--font-size-body-lg);
-    font-weight: 700;
-    color: var(--text-strong);
-    white-space: normal;
-  }
-
-  .tm-tournament-promo-step-desc {
-    display: block;
-    text-align: left;
-    white-space: normal;
-  }
-
-  /* 카드형에서는 짧은 caption 대신 한 문장 설명으로 대체 */
-  .tm-tournament-promo-step-sub {
-    display: none;
-  }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -622,42 +330,22 @@
   min-width: 0;
 }
 
-/* Public tournament promo card-news carousel.
-   top margin 20px(기존 12px) — E5에서 목록 상단의 CompetitionTypeSegment를 제거하면서
-   이 캐러셀이 topbar 바로 아래 첫 콘텐츠가 됐다. 세그먼트가 차지하던 시각적 여백을
-   완전히 복원하진 않되(세그먼트 높이+마진 ≈ 56~60px), topbar에 바로 붙어 답답해
-   보이지 않을 만큼만 보정한다. */
-.tm-tournament-promo-carousel {
-  margin: 20px 20px 0;
-}
-
+/* /tournaments 배너 — 모양은 홈 배너(.tm-home-promo, .tm-home-ad-controls)를 쓰고 여기서는 넘기는 줄과 높이만 정한다. */
 .tm-tournament-promo-carousel-body {
   position: relative;
 }
 
 .tm-tournament-promo-carousel-rail {
   display: flex;
-  gap: 12px;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
-  scroll-behavior: smooth;
   scrollbar-width: none;
   border-radius: var(--radius-container);
 }
 
-/* [a11y] 레일 자체가 tabIndex=0(좌우 화살표로 슬라이드 이동)인데 포커스 표시가
- * 없어, 탭으로 들어와도 화살표가 먹는 상태인지 알 수 없었다. */
 .tm-tournament-promo-carousel-rail:focus-visible {
   outline: 2px solid var(--blue500);
   outline-offset: 2px;
-}
-
-/* [a11y] 카드는 .tm-pressable 로 링을 받지만 offset 이 +2px(바깥)이라 레일의
- * overflow-x 에 좌우가 잘린다 — 슬라이드가 flex:0 0 100% 로 레일 폭을 꽉 채우기
- * 때문이다. 레일에 padding 을 주면 scroll-snap 정렬이 흔들리므로, 링을 안쪽으로
- * 뒤집어 레이아웃을 건드리지 않고 해결한다. */
-.tm-tournament-promo-card:focus-visible {
-  outline-offset: -3px;
 }
 
 .tm-tournament-promo-carousel-rail::-webkit-scrollbar {
@@ -671,137 +359,14 @@
   scroll-snap-stop: always;
 }
 
-.tm-tournament-promo-card {
-  min-height: 196px;
-  display: block;
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--radius-container);
-  color: var(--static-white);
-  text-decoration: none;
-}
-
-.tm-tournament-promo-card-scrim {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, var(--scrim-dark-32), var(--scrim-dark-72));
-}
-
-.tm-tournament-promo-card-watermark {
-  position: absolute;
-  right: -20px;
-  top: 50%;
-  transform: translateY(-50%);
-  opacity: 0.16;
-}
-
-.tm-tournament-promo-card-content {
-  min-height: 196px;
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  padding: 16px 20px 40px;
-}
-
-.tm-tournament-promo-card-badge {
-  width: fit-content;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--overlay-white-18);
-  font-size: var(--font-size-caption);
-  font-weight: 700;
-}
-
-.tm-tournament-promo-card-title {
-  color: var(--static-white);
-  margin-top: 12px;
-}
-
-.tm-tournament-promo-card-meta,
-.tm-tournament-promo-card-footer .tm-text-caption {
-  color: var(--overlay-white-85);
-}
-
-.tm-tournament-promo-card-meta {
-  margin-top: 4px;
-}
-
-.tm-tournament-promo-card-footer {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: auto;
-  padding-top: 16px;
-}
-
-.tm-tournament-promo-dots {
-  position: absolute;
-  left: 50%;
-  bottom: 8px;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  /* gap 0 — 버튼 자체가 24px 라 중심 간격이 24px 로 확보된다. gap 을 주면 보이는 점
-     사이가 벌어져 캐러셀 인디케이터로 안 읽힌다. */
-  gap: 0;
-  transform: translateX(-50%);
-  padding: 1px 4px;
-  border-radius: var(--radius-pill);
-  background: var(--scrim-dark-32);
-}
-
-.tm-tournament-promo-dot-button {
-  /* WCAG 2.5.8(Target Size Minimum, AA)의 24x24 를 채운다. 실측(alpha 2026-09-08)에서
-     세 폭 모두 20x20 이었다.
-     44px(.tm-tap-44)를 쓰지 않는 이유: 점이 여러 개 나란히 놓이는 자리라 44px 히트박스는
-     **서로 겹친다** — 옆 점이 눌리는 게 작은 것보다 나쁘다. 24px 는 버튼 폭 자체로
-     중심 간격 24px 를 만들어 2.5.8 의 간격 예외까지 동시에 만족한다.
-     보이는 점(.tm-tournament-promo-dot 5px)은 그대로다 — 히트박스만 넓힌다. */
-  width: 24px;
-  height: 24px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-.tm-tournament-promo-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: var(--radius-pill);
-  background: var(--overlay-white-55);
-  transition: width 160ms ease, background 160ms ease;
-}
-
-.tm-tournament-promo-dot-button[aria-current='true'] .tm-tournament-promo-dot {
-  width: 13px;
-  background: var(--static-white);
-}
-
-.tm-tournament-promo-card-cta {
-  flex-shrink: 0;
-  padding: 8px 12px;
-  border-radius: var(--radius-pill);
-  background: var(--static-white);
-  /* [a11y] 배경이 --static-white 로 테마에 고정돼 있는데 글자만 --blue700 을 써서,
-   * 다크에서 파랑이 밝게 반전(#6ba8ff)하며 흰 배경 위 2.42:1 로 무너졌다.
-   * 배경이 고정이면 글자도 고정이어야 한다 — 5.41:1. */
-  color: var(--static-blue);
-  font-size: var(--font-size-label);
-  font-weight: 700;
-  line-height: 1;
+/* 슬라이드가 줄 폭을 꽉 채워 바깥 포커스 선은 잘린다. */
+.tm-tournament-promo-carousel .tm-home-promo:focus-visible {
+  outline-offset: -3px;
 }
 
 .tm-tournament-promo-carousel-skeleton,
 .tm-tournament-promo-carousel-error {
-  min-height: 180px;
+  height: 136px;
   border-radius: var(--radius-container);
 }
 
@@ -812,6 +377,8 @@
 }
 
 .tm-tournament-promo-carousel-error {
+  height: auto;
+  min-height: 136px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -827,14 +394,23 @@
   margin: 16px auto 0;
 }
 
-@media (min-width: 1024px) {
-  .tm-tournament-promo-carousel {
-    margin-inline: 0;
+/* 앱은 밀어서 넘긴다. 자동 넘김이 꺼지는 「동작 줄이기」에서는 화살표를 남긴다. */
+@media (max-width: 1023.98px) and (prefers-reduced-motion: no-preference) {
+  .tm-tournament-promo-carousel .tm-home-ad-controls button:not([aria-pressed]) {
+    display: none;
   }
 
-  .tm-tournament-promo-card,
-  .tm-tournament-promo-card-content {
-    min-height: 210px;
+  .tm-tournament-promo-carousel .tm-home-ad-controls .tm-text-caption {
+    padding-left: 12px;
+  }
+}
+
+/* 웹은 옆의 「오늘 경기」 칸과 높이를 맞춘다. */
+@media (min-width: 1024px) {
+  .tm-tournament-promo-carousel .tm-home-promo,
+  .tm-tournament-promo-carousel-skeleton,
+  .tm-tournament-promo-carousel-error {
+    height: 246px;
   }
 }
 

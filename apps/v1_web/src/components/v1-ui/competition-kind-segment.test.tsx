@@ -16,7 +16,7 @@ describe('CompetitionKindSegment', () => {
   it('대회를 보다가 리그로 건너갈 수 있다 (리그의 주된 진입 경로)', () => {
     render(<CompetitionKindSegment active="tournament" />);
     const nav = screen.getByRole('navigation', { name: '대회 유형' });
-    expect(within(nav).getByRole('link', { name: '정규 리그' })).toHaveAttribute(
+    expect(within(nav).getByRole('link', { name: '리그' })).toHaveAttribute(
       'href',
       '/tournaments?kind=league',
     );
@@ -25,7 +25,7 @@ describe('CompetitionKindSegment', () => {
   it('리그를 보다가 대회로 돌아갈 수 있다', () => {
     render(<CompetitionKindSegment active="league" />);
     const nav = screen.getByRole('navigation', { name: '대회 유형' });
-    expect(within(nav).getByRole('link', { name: '정규 대회' })).toHaveAttribute(
+    expect(within(nav).getByRole('link', { name: '대회' })).toHaveAttribute(
       'href',
       '/tournaments?kind=tournament',
     );
@@ -41,8 +41,8 @@ describe('CompetitionKindSegment', () => {
   it('현재 위치를 색이 아니라 aria-current 로도 알린다', () => {
     render(<CompetitionKindSegment active="league" />);
     const nav = screen.getByRole('navigation', { name: '대회 유형' });
-    expect(within(nav).getByRole('link', { name: '정규 리그' })).toHaveAttribute('aria-current', 'page');
-    expect(within(nav).getByRole('link', { name: '정규 대회' })).not.toHaveAttribute('aria-current');
+    expect(within(nav).getByRole('link', { name: '리그' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: '대회' })).not.toHaveAttribute('aria-current');
     expect(within(nav).getByRole('link', { name: '전체' })).not.toHaveAttribute('aria-current');
   });
 
@@ -54,14 +54,14 @@ describe('CompetitionKindSegment', () => {
     render(<CompetitionKindSegment active="tournament" filters={{ kind: 'tournament', ...filters }} />);
     const notice = (name: string) => new URL(screen.getByRole('link', { name }).getAttribute('href') ?? '', 'https://example.test').searchParams.get('notice');
 
-    expect(notice('정규 리그')).toBe(cleared ? 'type-filters-cleared' : null);
+    expect(notice('리그')).toBe(cleared ? 'type-filters-cleared' : null);
     expect(notice('전체')).toBe(cleared ? 'type-filters-cleared' : null);
-    expect(notice('정규 대회')).toBeNull();
+    expect(notice('대회')).toBeNull();
   });
 
   it('리그의 준비 중 상태가 대회로 가며 빠지는 것은 대회 전용 필터 해제가 아니다', () => {
     render(<CompetitionKindSegment active="league" filters={{ kind: 'league', stage: 'preparing' }} />);
-    expect(screen.getByRole('link', { name: '정규 대회' }).getAttribute('href')).toBe('/tournaments?kind=tournament');
+    expect(screen.getByRole('link', { name: '대회' }).getAttribute('href')).toBe('/tournaments?kind=tournament');
   });
 });
 

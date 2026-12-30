@@ -334,21 +334,6 @@
   --teameet-visual-viewport-height: 100dvh;
   --teameet-keyboard-inset: 0px;
 
-  /* 공유 추천 미디어(.tm-featured-media)는 모든 소비자와 뷰포트에서 2:1 crop을 유지한다. */
-  --tm-featured-media-ratio: 2 / 1;
-
-  /* /tournaments 목록 상단 추천 배너(.tm-tournament-featured-banner) 데스크톱 사진 crop
-     비율 — 이전엔 height가 없어 오버레이 텍스트 길이(부제/일정/장소 텍스트 유무)에 따라
-     배너 세로 크기·사진 크롭 영역이 대회마다 들쭉날쭉했다. 데스크톱(≥1024px)에서만
-     aspect-ratio로 고정해 항상 같은 crop으로 보이게 한다(모바일은 기존 컨텐츠 기반
-     높이 유지). 텍스트가 이보다 길어지는 예외 케이스는 aspect-ratio가 min-content를
-     넘지 못하는 대신 박스가 자동으로 늘어나 잘림 없이 안전하게 처리된다(브라우저 확인 완료).
-     이전 6/1은 지나치게 납작해 사진 하단부(약 55~65% 지점)가 크게 잘려나가 — 예:
-     실제 배너 사진 속 펜스 광고판에 박혀 있는 teameet 워터마크가 crop 경계에 걸려
-     거의 안 보였다. 4/1로 완화해 세로 가시 영역을 넓혀 사진 하단부가 안정적으로
-     드러나도록 함(1440px 데스크톱 실측: 라이브 스크린샷으로 확인 완료). */
-  --tm-tournament-banner-ratio: 4 / 1;
-
   /* 전광판 전용 — DESIGN.md §11 예외. 다른 화면에서 쓰지 않는다.
    * 1u = 1920×1080 에서 16px. 칸 높이·글자 크기는 모두 u 의 배수라 화면 크기에 비례해 커지고 줄어든다. */
   --sb-u: min(0.8333vw, 1.4815vh);
@@ -3179,52 +3164,6 @@ label.tm-btn:focus-within {
   line-height: 1;
 }
 
-.tm-featured-media {
-  /* 고정 height 대신 비율 고정 — 카드 폭이 breakpoint별로 달라져도 동일한 crop 유지 */
-  aspect-ratio: var(--tm-featured-media-ratio);
-  position: relative;
-}
-
-.tm-featured-overlay {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(25, 31, 40, 0.08), rgba(25, 31, 40, 0.58));
-}
-
-.tm-featured-text {
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 14px;
-  color: var(--static-white);
-}
-
-.tm-featured-card {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  /* hairline shadow — media+content 를 한 덩어리로 묶어 '붕 떠' 보이지 않게 한다.
-     2026-09-07 정정: 주석은 계속 "hairline" 이라고 적혀 있었지만 실제로 걸려 있던 값은
-     --shadow-dropdown(0 8px 24px) 이었다. 그건 tokens.css 가 "dropdown / overlay —
-     검색 드롭다운, 툴팁, 하단 스크림" 용으로 정의한 elevation-2 이고, hairline 토큰
-     (--shadow-card, 0 1px 2px)보다 blur 가 12배다. alpha 390 실측에서 홈만 그림자 6개,
-     다른 5개 화면은 0개였다 — 홈이 유일한 이탈자였다. DESIGN.md §4.1 "기본 카드에는
-     none 또는 hairline-level shadow만 허용 / 큰 blur radius 금지" 에 맞춘다. */
-  box-shadow: var(--shadow-card);
-}
-
-.tm-featured-content {
-  padding: 16px;
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-}
-
-.tm-featured-cta {
-  margin-top: 12px;
-  width: 100%;
-}
-
 /*
  * 홈 상단 배너(알림 · 휴대폰 인증 · 남은 후기) 슬롯.
  * 홈 본문 컨테이너(.tm-scroll-area)는 좌우 패딩이 0 이고 섹션마다 각자 20px 을 준다.
@@ -5914,99 +5853,6 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
 /* 서버 HTML 의 「더 보기」는 실제 링크라 React 전에도 눌린다 — 가린 동안에는 자리만 남긴다. */
 html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none"]):not([data-list-hold-released]) .tm-list-hold[data-list-hold="auto"] ~ .tm-load-more {
   visibility: hidden;
-}
-
-.tm-competition-card-header {
-  container: competition-card-header / inline-size;
-}
-
-.tm-competition-card-title-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--spacing-3);
-}
-
-.tm-competition-card-title {
-  flex: 1;
-  min-width: 0;
-  font-size: 15px;
-  line-height: 22px;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-}
-
-/* 2열 태블릿·320 폰: 배지가 옆에 서면 제목 폭이 85px 까지 줄어든다. DOM 순서는 제목이 먼저다. */
-@container competition-card-header (max-width: 263px) {
-  .tm-competition-card-title-row {
-    flex-direction: column-reverse;
-    gap: var(--spacing-1);
-  }
-
-  .tm-competition-card-title {
-    flex: none;
-    width: 100%;
-  }
-}
-
-/* 카드 안 스켈레톤 — 다크에서 --grey100 은 카드 면과 같은 색이라 한 단계 진한 값을 쓴다. */
-.tm-skeleton.tm-list-skeleton-bar {
-  background: var(--grey200);
-  border-radius: var(--radius-tight);
-}
-
-.tm-list-skeleton-card {
-  padding: 16px;
-}
-
-.tm-list-skeleton-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.tm-skeleton.tm-list-skeleton-thumb {
-  width: 56px;
-  height: 56px;
-  flex: none;
-  border-radius: var(--radius-control);
-}
-
-.tm-list-skeleton-lines {
-  flex: 1;
-  display: grid;
-  gap: 8px;
-}
-
-.tm-list-skeleton-title {
-  height: 20px;
-}
-
-.tm-list-skeleton-title.is-short {
-  width: 56%;
-}
-
-.tm-list-skeleton-badges {
-  height: 24px;
-  width: 72%;
-}
-
-.tm-list-skeleton-meta {
-  height: 16px;
-  width: 44%;
-}
-
-.tm-list-skeleton-foot {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-
-.tm-list-skeleton-price {
-  height: 20px;
-  width: 30%;
 }
 
 .tm-match-row-skeleton {
@@ -11089,24 +10935,6 @@ textarea.tm-chat-input-placeholder::placeholder {
    pill이 원래도 잘 보였다(패치를 덧대는 대신 원인이 된 오버라이드 자체를 제거). */
 .tm-match-type-segment {
   margin: 12px var(--v1-shell-page-x) 12px;
-}
-
-/* 통합 대회 목록의 유형 세그먼트 — 칸이 셋이라 기본 2칸 grid 를 덮는다. */
-.tm-segment-row-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-/* 좌우 여백을 **주지 않는다.** 이 세그먼트는 `.tm-tournament-list-section` **안**에 있고,
-   그 섹션이 여백을 책임진다(`desktop/tournaments.css`: 모바일 `padding: 0 20px` →
-   ≥1024px `padding: 0`). 형제인 `.tm-section-title`·`.tm-sport-chip-row` 도 같은 이유로
-   자기 좌우 여백을 `0` 으로 리셋한다.
-
-   ⚠️ `.tm-match-type-segment` 처럼 `margin: 0 20px` 를 주고 데스크탑에서 `margin-inline: 0`
-   으로 덮는 방식을 **따라 하면 안 된다** — 그쪽은 셸 바로 아래(섹션 **밖**)라 자기 여백이
-   필요하다. 여기서 같은 값을 주면 모바일 40px(섹션 20 + 자기 20) · 데스크탑 20px 로
-   **양쪽 다** 제목·칩과 어긋난다. 같은 모양이라고 같은 답이 아니다. */
-.tm-competition-kind-segment {
-  margin: 0 0 12px;
 }
 
 @media (min-width: 1024px) {

@@ -142,7 +142,7 @@ test.describe('Teameet shared visual contracts', () => {
       await page.goto('/tournaments');
       const routeFrame = page.locator('.tm-tournament-list');
       const promo = page.locator('.tm-tournament-promo-carousel');
-      const listGrid = page.locator('.tm-tournament-list-grid');
+      const listGrid = page.locator('#tournament-list');
       await expect(promo).toBeVisible();
       await expect(listGrid).toBeVisible();
 
@@ -153,43 +153,15 @@ test.describe('Teameet shared visual contracts', () => {
         measure(listGrid),
       ]);
 
-      // Then: mobile/tablet retain 20px insets; desktop promo aligns to the list grid.
+      // Then: mobile/tablet retain 20px insets; on desktop the promo starts at the list edge and today's matches may take the rest of the row.
       if (viewport.width < 1024) {
         expect(promoRect.left - routeFrameRect.left).toBeCloseTo(20, 0);
         expect(routeFrameRect.right - promoRect.right).toBeCloseTo(20, 0);
-        expect(listGridRect.left - routeFrameRect.left).toBeCloseTo(20, 0);
-        expect(routeFrameRect.right - listGridRect.right).toBeCloseTo(20, 0);
+        expect(listGridRect.left).toBeCloseTo(routeFrameRect.left, 0);
+        expect(listGridRect.right).toBeCloseTo(routeFrameRect.right, 0);
       } else {
         expect(promoRect.left).toBeCloseTo(listGridRect.left, 0);
-        expect(promoRect.right).toBeCloseTo(listGridRect.right, 0);
-      }
-      expect(browserProblems).toEqual({ badResponses: [], failedRequests: [], consoleProblems: [] });
-    });
-
-    test(`/home shared featured media uses 2:1 at ${viewport.width}x${viewport.height}`, async ({ page }) => {
-      // Given: every loaded shared featured-media consumer rendered on the live home route.
-      const browserProblems = watchBrowserProblems(page);
-      await page.setViewportSize(viewport);
-      await page.goto('/home');
-      const featuredMedia = page.locator('.tm-featured-card:not([aria-busy="true"]) .tm-featured-media');
-      await expect(featuredMedia.first()).toBeVisible({ timeout: 20_000 });
-      expect(await featuredMedia.count()).toBeGreaterThan(0);
-
-      // When: each consumer's computed aspect ratio and border-box are measured.
-      const measurements = await featuredMedia.evaluateAll((elements) =>
-        elements.map((element) => {
-          const rect = element.getBoundingClientRect();
-          return {
-            computedRatio: getComputedStyle(element).aspectRatio,
-            renderedRatio: rect.width / rect.height,
-          };
-        }),
-      );
-
-      // Then: every shared consumer has the same 2:1 crop contract.
-      for (const measurement of measurements) {
-        expect(measurement.computedRatio).toBe('2 / 1');
-        expect(measurement.renderedRatio).toBeCloseTo(2, 2);
+        expect(promoRect.right).toBeLessThanOrEqual(listGridRect.right + 1);
       }
       expect(browserProblems).toEqual({ badResponses: [], failedRequests: [], consoleProblems: [] });
     });

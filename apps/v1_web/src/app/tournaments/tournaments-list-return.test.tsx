@@ -125,6 +125,9 @@ const items: V1TournamentDetail[] = [
   { ...tournament, id: 'open', title: '모집 대회', status: 'open' },
   { ...tournament, id: 'league', title: '정규 리그', kind: 'regular_league' },
 ];
+const NO_MATCHES = { date: null, isToday: false, matches: [] };
+/** 상태 묶음이 몇 개든 목록 전체. */
+const list = () => within(screen.getByRole('region', { name: '대회 목록' }));
 const ok = (data: unknown) => HttpResponse.json({ status: 'success', data, timestamp: tournament.createdAt });
 const server = setupServer(
   http.get('*/api/v1/master/sports', () => ok([{ id: tournament.sportId, ...tournament.sport }])),
@@ -138,6 +141,7 @@ const server = setupServer(
     ));
     return ok({ items: filtered, pageInfo: { hasNext: false, nextCursor: null, total: filtered.length, page: 1, totalPages: 1 } });
   }),
+  http.get('*/api/v1/tournaments/match-day', () => ok(NO_MATCHES)),
   http.get('*/api/v1/tournaments/:id', () => ok(tournament)),
   http.get('*/api/v1/auth/me', () => HttpResponse.json({ status: 'error', statusCode: 401, code: 'UNAUTHENTICATED', message: '로그인이 필요해요.' }, { status: 401 })),
   http.post('*/api/v1/logs/client-error', () => new HttpResponse(null, { status: 204 })),
@@ -200,11 +204,11 @@ function renderRoute(origin?: string) {
   return render(<QueryClientProvider client={queryClient}><PublicRoute /></QueryClientProvider>);
 }
 async function expectFilteredList() {
-  await waitFor(() => expect(within(screen.getByRole('list', { name: '대회 목록' })).getAllByRole('listitem')).toHaveLength(6));
-  expect(within(screen.getByRole('navigation', { name: '대회 유형' })).getByRole('link', { name: '정규 대회' })).toHaveAttribute('aria-current', 'page');
+  await waitFor(() => expect(list().getAllByRole('listitem')).toHaveLength(6));
+  expect(within(screen.getByRole('navigation', { name: '대회 유형' })).getByRole('link', { name: '대회' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByRole('link', { name: '필터 열기 — 현재 진행 중' })).toBeInTheDocument();
   expect(screen.queryByText('모집 대회')).not.toBeInTheDocument();
-  expect(within(screen.getByRole('list', { name: '대회 목록' })).queryByRole('link', { name: /정규 리그/ })).not.toBeInTheDocument();
+  expect(list().queryByRole('link', { name: /정규 리그/ })).not.toBeInTheDocument();
 }
 
 describe('MD-QA #22 — 공개 대회 상세 복귀', () => {
@@ -240,7 +244,7 @@ describe('MD-QA #22 — 공개 대회 상세 복귀', () => {
 
     // Then: 기본 전체 목록의 결과를 보여준다.
     expect(navigation.path).toBe('/tournaments');
-    await waitFor(() => expect(within(screen.getByRole('list', { name: '대회 목록' })).getAllByRole('listitem')).toHaveLength(8));
+    await waitFor(() => expect(list().getAllByRole('listitem')).toHaveLength(8));
   });
 });
 
@@ -261,6 +265,7 @@ describe('MD-QA #42 — 대회 목록 페이지 복귀', () => {
       addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
     });
     server.use(
+      http.get('*/api/v1/tournaments/match-day', () => ok(NO_MATCHES)),
       http.get('*/api/v1/tournaments', ({ request }) => {
         const params = new URL(request.url).searchParams;
         const page = Number(params.get('page') ?? 1);
@@ -282,10 +287,9 @@ describe('MD-QA #42 — 대회 목록 페이지 복귀', () => {
 
   async function expectSecondPage() {
     await screen.findByText(/전체 26건 중 25–26/);
-    const list = within(screen.getByRole('list', { name: '대회 목록' }));
-    expect(list.getAllByRole('listitem')).toHaveLength(2);
-    expect(list.getByRole('link', { name: /정규 리그 25/ })).toBeInTheDocument();
-    expect(list.queryByText('정규 리그 1', { exact: true })).not.toBeInTheDocument();
+    expect(list().getAllByRole('listitem')).toHaveLength(2);
+    expect(list().getByRole('link', { name: /정규 리그 25/ })).toBeInTheDocument();
+    expect(list().queryByText('정규 리그 1', { exact: true })).not.toBeInTheDocument();
   }
 
   it.each(['상단 뒤로가기', '브라우저 Back'])('2페이지에서 상세를 보고 %s 하면 URL과 25–26/26 결과를 복원한다', async (backAction) => {
@@ -343,10 +347,10 @@ describe('MD-QA #42 — 대회 목록 페이지 복귀', () => {
     // Then: 유효한 주소를 다시 조회하며, 결과가 있는데 빈 목록으로 남지 않는다.
     await waitFor(() => expect(navigation.path).toBe(lastPage === 1 ? leagueList : `${leagueList}&page=${lastPage}`));
     if (count > 0) {
-      await waitFor(() => expect(within(screen.getByRole('list', { name: '대회 목록' })).getAllByRole('listitem')).toHaveLength(count === 26 ? 2 : 1));
-      expect(screen.queryByText('선택한 조건에 맞는 리그가 없어요')).not.toBeInTheDocument();
+      await waitFor(() => expect(list().getAllByRole('listitem')).toHaveLength(count === 26 ? 2 : 1));
+      expect(screen.queryByText('조건에 맞는 리그가 없어요')).not.toBeInTheDocument();
     } else {
-      await screen.findByText('선택한 조건에 맞는 리그가 없어요');
+      await screen.findByText('조건에 맞는 리그가 없어요');
     }
     expect(requestedPages).toEqual([9, lastPage]);
   });
@@ -419,7 +423,7 @@ describe('MD-QA #42 — 대회 목록 페이지 복귀', () => {
 
       // Then: 실제 조회 완료 전에는 빈 결과 대신 기존 로딩 표면을 유지한다.
       expect(navigation.path).toBe(leagueList);
-      expect(screen.queryByText('선택한 조건에 맞는 리그가 없어요')).not.toBeInTheDocument();
+      expect(screen.queryByText('조건에 맞는 리그가 없어요')).not.toBeInTheDocument();
       expect(screen.getByLabelText('대회 목록 불러오는 중')).toBeInTheDocument();
       release();
       await screen.findByRole('link', { name: /정규 리그 1/ });
@@ -503,6 +507,7 @@ describe('MD-QA #55 — 모바일 대회 목록 더 보기 복귀', () => {
     });
     navigation.path = '/tournaments?kind=tournament';
     server.use(
+      http.get('*/api/v1/tournaments/match-day', () => ok(NO_MATCHES)),
       http.get('*/api/v1/tournaments', ({ request }) => {
         const params = new URL(request.url).searchParams;
         const cursor = params.get('cursor');
@@ -523,7 +528,7 @@ describe('MD-QA #55 — 모바일 대회 목록 더 보기 복귀', () => {
 
   async function expectMobileCards(count: number) {
     await waitFor(() => {
-      expect(within(screen.getByRole('list', { name: '대회 목록' })).getAllByRole('listitem')).toHaveLength(count);
+      expect(list().getAllByRole('listitem')).toHaveLength(count);
     });
   }
 
@@ -534,7 +539,7 @@ describe('MD-QA #55 — 모바일 대회 목록 더 보기 복귀', () => {
     await expectMobileCards(24);
     await user.click(screen.getByRole('button', { name: '더 보기' }));
     await expectMobileCards(48);
-    await user.click(screen.getByRole('link', { name: '모바일 대회 1 — 풋살 — 대회 진행 중' }));
+    await user.click(screen.getByRole('link', { name: /^모바일 대회 1(?!\d)/ }));
     await screen.findByRole('heading', { level: 1, name: '모바일 대회 1' });
 
     // When: 상세 상단 액션 또는 브라우저 history로 목록에 돌아간다.
@@ -547,5 +552,34 @@ describe('MD-QA #55 — 모바일 대회 목록 더 보기 복귀', () => {
     await user.click(await screen.findByRole('button', { name: '더 보기' }));
     await expectMobileCards(53);
     expect(screen.queryByRole('button', { name: '더 보기' })).not.toBeInTheDocument();
+  });
+});
+
+describe('종료 모두 보기 — 펼쳤다 돌아오기', () => {
+  it('「종료 모두 보기」는 종료만 펼치고 「전체 목록 보기」는 고른 조건을 지킨 채 돌아온다', async () => {
+    window.matchMedia = originalMatchMedia;
+    navigation.path = '/tournaments?kind=tournament&genderCategory=male';
+    const finished = Array.from({ length: 5 }, (_, index) => ({ ...tournament, id: `done-${index}`, title: `끝난 대회 ${index + 1}`, status: 'completed' as const }));
+    server.use(http.get('*/api/v1/tournaments', ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      const shown = params.get('stage') === 'completed' ? finished : [tournament, ...finished.slice(0, 2)];
+      return ok({
+        items: shown, pageInfo: { hasNext: false, nextCursor: null, total: shown.length, page: 1, totalPages: 1 },
+        stageCounts: { recruiting: 0, ongoing: 1, recruit_closed: 0, preparing: 0, completed: 5 },
+      });
+    }));
+    const user = userEvent.setup();
+    renderRoute();
+    await waitFor(() => expect(list().getAllByRole('listitem')).toHaveLength(3));
+    expect(screen.getByRole('heading', { level: 2, name: '종료 5' })).toBeInTheDocument();
+    expect(screen.getByText('총 6개')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: '종료 모두 보기' }));
+    await waitFor(() => expect(list().getAllByRole('listitem')).toHaveLength(5));
+    expect(screen.queryByRole('heading', { level: 2, name: /^진행 중/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: '전체 목록 보기' }));
+    await waitFor(() => expect(list().getAllByRole('listitem')).toHaveLength(3));
+    expect(navigation.path).toBe('/tournaments?kind=tournament&genderCategory=male');
   });
 });

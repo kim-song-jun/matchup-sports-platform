@@ -1,0 +1,58 @@
+.box { min-width: 0; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-3); }
+.head h2 { margin: 0; font-size: var(--font-size-body); font-weight: 800; color: var(--text-strong); }
+.head h2 span, .head h3 span { color: var(--blue700); }
+.head h3 { min-width: 0; margin: 0; font-size: var(--font-size-body-sm); font-weight: 700; color: var(--text-strong); word-break: keep-all; overflow-wrap: anywhere; }
+.more { flex-shrink: 0; display: inline-flex; align-items: center; min-height: 44px; font-size: var(--font-size-label); font-weight: 700; color: var(--text-muted); }
+
+/* 웹: 배너와 같은 높이의 칸. 넘치는 경기는 안에서 세로로 민다. */
+.list { display: none; }
+.only, .groupName { margin: 0; overflow: hidden; font-size: var(--font-size-label); line-height: 24px; font-weight: 700; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
+.groupName { position: sticky; top: 0; z-index: 1; background: var(--bg); }
+
+.match { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--spacing-2); min-height: 48px; padding-block: var(--spacing-2); color: var(--text-strong); font-size: var(--font-size-label); text-decoration: none; }
+.match time { font-weight: 800; color: var(--blue700); white-space: nowrap; }
+.team { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; }
+.team > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.teamEnd { flex-direction: row-reverse; text-align: right; }
+.crest { flex: none; }
+.versus { font-size: var(--font-size-caption); color: var(--text-muted); }
+.score { font-size: var(--font-size-body); font-weight: 800; white-space: nowrap; }
+.match > small { grid-column: 2 / -1; margin-top: calc(-1 * var(--spacing-2)); text-align: center; }
+.state, .live { font-size: var(--font-size-caption); font-weight: 700; color: var(--text-muted); }
+.live { color: var(--red700); }
+.ended, .ended time, .ended strong { color: var(--text-muted); }
+.ended .crest { filter: grayscale(1); opacity: 0.55; }
+
+/* 앱: 가로로 미는 카드. 화면 양 끝까지 흐른다. */
+.cards { display: flex; gap: var(--spacing-2); margin-inline: -20px; padding-inline: 20px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 20px; scrollbar-width: none; }
+.cards::-webkit-scrollbar { display: none; }
+.card { flex: 0 0 174px; display: grid; align-content: start; gap: 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-field); color: var(--text-strong); font-size: var(--font-size-label); text-decoration: none; scroll-snap-align: start; }
+.card time { font-weight: 800; color: var(--blue700); }
+.card > small:not(.live):not(.state) { overflow: hidden; font-size: var(--font-size-caption); color: var(--text-muted); text-overflow: ellipsis; white-space: nowrap; }
+.card > .state, .card > .live { font-size: var(--font-size-label); }
+.cardTeam { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-2); min-width: 0; }
+.moreCard { flex: 0 0 92px; display: grid; place-items: center; border-radius: var(--radius-field); background: var(--tint-blue); color: var(--blue700); font-size: var(--font-size-label); font-weight: 700; text-align: center; text-decoration: none; scroll-snap-align: start; }
+
+/* 「모두 보기」 */
+.all { margin-top: var(--spacing-5); padding: 0 20px; }
+.date { margin: 0 0 var(--spacing-3); font-size: var(--font-size-label); color: var(--text-muted); }
+.competition { min-width: 0; margin-bottom: var(--spacing-4); padding: var(--spacing-2) var(--spacing-4) var(--spacing-3); border: 1px solid var(--border); border-radius: var(--radius-container); }
+.place { margin: 0 0 var(--spacing-1); font-size: var(--font-size-caption); color: var(--text-muted); }
+.skeleton { height: 220px; border-radius: var(--radius-container); }
+
+@media (min-width: 1024px) {
+  .box { position: relative; display: flex; flex-direction: column; height: 246px; overflow: hidden; padding: var(--spacing-2) var(--spacing-4) 0; border: 1px solid var(--border); border-radius: var(--radius-container); }
+  .box::after { content: ''; position: absolute; inset: auto 0 0; height: 28px; background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
+  .list { display: block; flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 28px; scrollbar-width: none; }
+  .list::-webkit-scrollbar { display: none; }
+  .list:focus-visible { outline: 2px solid var(--blue500); outline-offset: -2px; }
+  .cards { display: none; }
+  .all { padding-inline: 0; }
+  .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-4); align-items: start; }
+  .columns .competition { margin-bottom: 0; }
+}
+@media (hover: hover) {
+  .match:hover .team > span { text-decoration: underline; text-underline-offset: 3px; }
+  .more:hover { color: var(--text-strong); }
+}

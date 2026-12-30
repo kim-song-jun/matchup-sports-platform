@@ -38,16 +38,16 @@ const RESTORE_TIMEOUT_MS = 1500;
 
 type ScrollHost = Element | (Window & typeof globalThis);
 
-function getScrollElement(): ScrollHost | null {
+export function getScrollElement(): ScrollHost | null {
   if (typeof window === 'undefined') return null;
   if (window.matchMedia(DESKTOP_QUERY).matches) return window;
   return document.querySelector('.tm-scroll-area') ?? window;
 }
 
-function getScrollTop(el: ScrollHost): number {
+export function getScrollTop(el: ScrollHost): number {
   return el === window ? window.scrollY : (el as Element).scrollTop;
 }
-function setScrollTop(el: ScrollHost, top: number) {
+export function setScrollTop(el: ScrollHost, top: number) {
   if (el === window) window.scrollTo(0, top);
   else (el as Element).scrollTop = top;
 }

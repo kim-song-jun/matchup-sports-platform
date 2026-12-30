@@ -75,26 +75,26 @@ describe('대회·리그 탐색 (real DB)', () => {
     const result = await read.list({ kind: 'tournament', sportId, genderCategory: 'mixed', format: 'knockout', feeMax: 0, stage: 'recruiting' });
     expect(result.items.map((item) => item.id)).toEqual([ids.available]);
   });
-  it('기본 정렬은 진행 중 → 접수 중 → 준비 중 → 접수 마감 → 종료이고 그룹 안은 최근 등록순이며 cursor가 중복·누락 없이 이어진다', async () => {
+  it('기본 정렬은 접수 중 → 진행 중 → 접수 마감 → 준비 중 → 종료이고 그룹 안에서 날짜가 같으면 최근 등록순이며 cursor가 중복·누락 없이 이어진다', async () => {
     await prisma.v1Tournament.update({ where: { id: ids.fullLeague }, data: { createdAt: new Date('2099-01-02') } });
     await prisma.v1Tournament.update({ where: { id: ids.activeLeague }, data: { createdAt: new Date('2099-01-01') } });
     await prisma.v1Tournament.update({ where: { id: ids.draftLeague }, data: { createdAt: new Date('2099-01-02') } });
     await prisma.v1Tournament.update({ where: { id: ids.noDeadlineLeague }, data: { createdAt: new Date('2099-01-01') } });
     const first = await read.list({ kind: 'league', sportId, limit: 3, withTotal: 'true' });
-    expect(first.items.map((item) => item.id)).toEqual([ids.fullLeague, ids.activeLeague, ids.openLeague]);
+    expect(first.items.map((item) => item.id)).toEqual([ids.openLeague, ids.fullLeague, ids.activeLeague]);
     expect(first.pageInfo.total).toBe(7);
     const second = await read.list({ kind: 'league', sportId, limit: 10, cursor: first.pageInfo.nextCursor! });
-    expect(second.items.map((item) => item.id)).toEqual([ids.draftLeague, ids.noDeadlineLeague, ids.closedLeague, ids.finishedLeague]);
+    expect(second.items.map((item) => item.id)).toEqual([ids.closedLeague, ids.draftLeague, ids.noDeadlineLeague, ids.finishedLeague]);
   });
   it('전체 탭도 대회와 리그를 같은 그룹 순서로 섞는다', async () => {
     const result = await read.list({ kind: 'all', sportId, limit: 20 });
     const order = result.items.map((item) => item.id);
     const position = (id: string) => order.indexOf(id);
-    // 진행 중 < 접수 중 < 준비 중(리그만) < 접수 마감 < 종료
-    expect(position(ids.activeLeague)).toBeLessThan(position(ids.available));
-    expect(position(ids.available)).toBeLessThan(position(ids.draftLeague));
-    expect(position(ids.draftLeague)).toBeLessThan(position(ids.full));
-    expect(position(ids.expired)).toBeLessThan(position(ids.finishedLeague));
+    // 접수 중 < 진행 중 < 접수 마감 < 준비 중(리그만) < 종료
+    expect(position(ids.available)).toBeLessThan(position(ids.activeLeague));
+    expect(position(ids.activeLeague)).toBeLessThan(position(ids.full));
+    expect(position(ids.expired)).toBeLessThan(position(ids.draftLeague));
+    expect(position(ids.draftLeague)).toBeLessThan(position(ids.finishedLeague));
     expect(order).not.toContain(ids.hidden);
   });
 });

@@ -2,7 +2,7 @@
 
 import { useImperativeHandle, useState } from 'react';
 import { PromoCardFields, type TournamentPromoCardValue } from '@/components/admin/tournaments/promo-card-fields';
-import { useV1MasterSports, useV1UploadImages } from '@/hooks/use-v1-api';
+import { useV1UploadImages } from '@/hooks/use-v1-api';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { saveStep } from '@/lib/sequential-save';
 import { resolveTournamentImage } from '@/lib/tournament-promo';
@@ -49,7 +49,6 @@ const toDraft = (tournament: V1Tournament): PromoDraft => ({
 
 function PromoForm({ base, disabled, ref, onDirtyChange, onBusyChange }: InfoSectionFormProps) {
   const { draft, initial, set } = useSectionDraft(base, toDraft, onDirtyChange);
-  const { data: sports } = useV1MasterSports();
   const uploadImages = useV1UploadImages();
   const [uploadingSlot, setUploadingSlot] = useState<Slot | null>(null);
   const [imageError, setImageError] = useState<{ slot: Slot; message: string } | null>(null);
@@ -65,7 +64,6 @@ function PromoForm({ base, disabled, ref, onDirtyChange, onBusyChange }: InfoSec
   const fallback = {
     title: base.title,
     venue: base.venue ?? null,
-    sportName: sports?.find((sport) => sport.id === base.sportId)?.name ?? null,
   };
 
   useImperativeHandle(ref, () => ({

@@ -2,8 +2,10 @@ import type { CompetitionKind } from '@/components/v1-ui/competition-kind-segmen
 import { COMPETITION_STAGE_LABEL, COMPETITION_STAGES, type CompetitionStage } from '@/lib/v1-status-labels';
 import type { V1TournamentListItem, V1TournamentListPage } from '@/types/api';
 
-export const DISCOVERY_FILTER_KEYS = ['query', 'stage', 'sportId', 'genderCategory', 'dateFrom', 'dateTo', 'format', 'feeMin', 'feeMax'] as const;
+export const DISCOVERY_FILTER_KEYS = ['query', 'stage', 'sportId', 'sido', 'genderCategory', 'dateFrom', 'dateTo', 'format', 'feeMin', 'feeMax'] as const;
 export const DISCOVERY_QUERY_KEYS = [...DISCOVERY_FILTER_KEYS, 'status'] as const;
+/** 필터 시트의 지역. 서버 `sido` 가 받는 시·도 짧은 이름과 같다. */
+export const SIDO_NAMES = ['서울', '경기', '인천', '강원', '충북', '충남', '대전', '세종', '전북', '전남', '광주', '경북', '경남', '대구', '울산', '부산', '제주'] as const;
 export type CompetitionDiscoveryFilters = {
   kind: CompetitionKind;
   /** 대회·리그 이름 또는 장소 검색어(최대 50자). */
@@ -11,6 +13,8 @@ export type CompetitionDiscoveryFilters = {
   /** 카드 오른쪽 위 상태 배지와 1:1인 상태 필터. 목록 순서는 서버가 같은 상태 그룹으로 고정한다. */
   stage?: CompetitionStage;
   sportId?: string;
+  /** 시·도 짧은 이름(「경기」). */
+  sido?: (typeof SIDO_NAMES)[number];
   genderCategory?: 'mixed' | 'male' | 'female';
   dateFrom?: string;
   dateTo?: string;
@@ -55,6 +59,7 @@ export function readCompetitionDiscovery(params: URLSearchParams, kind: Competit
     // 대회 초안은 공개하지 않으므로 대회 탭에는 '준비 중' 상태가 없다.
     stage: effectiveKind === 'tournament' && stage === 'preparing' ? undefined : stage,
     sportId: params.get('sportId') || undefined,
+    sido: choice(params.get('sido'), SIDO_NAMES),
     dateFrom: date(params.get('dateFrom')),
     dateTo: date(params.get('dateTo')),
     genderCategory: choice(params.get('genderCategory'), ['male', 'female', 'mixed'] as const),
@@ -66,7 +71,7 @@ export function readCompetitionDiscovery(params: URLSearchParams, kind: Competit
   };
 }
 
-export function competitionDiscoveryHref(filters: CompetitionDiscoveryFilters, extras?: { filter?: boolean; cleared?: boolean; page?: number }): string {
+export function competitionDiscoveryHref(filters: CompetitionDiscoveryFilters, extras?: { filter?: boolean; cleared?: boolean; page?: number; matches?: boolean }): string {
   const params = new URLSearchParams();
   if (filters.kind !== 'all') params.set('kind', filters.kind);
   for (const key of DISCOVERY_FILTER_KEYS) {
@@ -75,6 +80,7 @@ export function competitionDiscoveryHref(filters: CompetitionDiscoveryFilters, e
   }
   if (extras?.page && extras.page > 1) params.set('page', String(extras.page));
   if (extras?.filter) params.set('filter', '1');
+  if (extras?.matches) params.set('view', 'matches');
   if (extras?.cleared) params.set('notice', 'type-filters-cleared');
   return `/tournaments${params.size ? `?${params}` : ''}`;
 }
@@ -105,6 +111,13 @@ export function discoveryRangeError(filters: CompetitionDiscoveryFilters): { fie
  */
 export const TOURNAMENT_LIST_PAGE_SIZE = 24;
 
+/**
+ * 상태를 고르지 않은 목록은 종료를 최근 2개만 받는다(「종료 모두 보기」가 나머지를 연다).
+ * 서버 seed 와 클라이언트 요청이 같은 값을 써야 한다.
+ */
+export const completedPreviewParam = (filters: CompetitionDiscoveryFilters): { completedPreview?: 'true' } =>
+  filters.stage ? {} : { completedPreview: 'true' };
+
 /** 서버 seed와 클라이언트가 같은 정규화된 필터로 첫 페이지를 요청한다(정렬은 서버가 상태 그룹으로 고정한다). */
 export function competitionDiscoverySeedPath(filters: CompetitionDiscoveryFilters, sports: ReadonlyArray<{ id: string }>): string | null {
   if (filters.sportId && sports.length === 0) return null;
@@ -116,6 +129,7 @@ export function competitionDiscoverySeedPath(filters: CompetitionDiscoveryFilter
     if (key === 'sportId' && !sports.some((sport) => sport.id === value)) continue;
     if (value !== undefined) params.set(key, String(value));
   }
+  if (completedPreviewParam(filters).completedPreview) params.set('completedPreview', 'true');
   params.set('withTotal', 'true');
   return `/tournaments?${params}`;
 }

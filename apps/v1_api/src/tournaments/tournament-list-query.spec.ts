@@ -13,20 +13,21 @@ describe('listTournamentIds cursor validation', () => {
   };
 
   it.each([
-    ['month 99', '9999-99-99 99:99:99'],
-    ['Feb 30', '2026-02-30 10:00:00'],
-    ['hour 24', '2026-03-01 24:00:00'],
-    ['year 0000', '0000-01-01 00:00:00'],
-  ])('rejects a well-shaped but non-existent timestamp (%s) without reaching the database', async (_label, sortAt) => {
-    expect(await run(token(['v2', 0, sortAt, 'x']))).toEqual({ rows: [], queried: 0 });
+    ['a number instead of text', ['v4', 0, 0, 1, '1', 'x']],
+    ['not a number', ['v4', 0, 0, '2026-03-01 10:00:00', '1', 'x']],
+    ['beyond bigint', ['v4', 0, 0, '9999999999999999999', '1', 'x']],
+    ['a bad tie key', ['v4', 0, 0, '1', '1;--', 'x']],
+    ['an unknown group', ['v4', 9, 0, '1', '1', 'x']],
+  ])('rejects a key the database could not read (%s) without reaching it', async (_label, parts) => {
+    expect(await run(token(parts))).toEqual({ rows: [], queried: 0 });
   });
 
   it.each([
-    ['plain', '2026-03-01 10:00:00'],
-    ['microseconds', '2026-03-01 10:00:00.123456'],
-    ['leap day', '2028-02-29 23:59:59'],
-  ])('lets a real timestamp (%s) through to the query', async (_label, sortAt) => {
-    expect(await run(token(['v2', 1, sortAt, 'x']))).toEqual({ rows: [], queried: 1 });
+    ['microseconds', '1772359200123456'],
+    ['a finished row (negated)', '-1772359200123456'],
+    ['no date', '9223372036854775807'],
+  ])('lets a real sort key (%s) through to the query', async (_label, sortKey) => {
+    expect(await run(token(['v4', 1, 0, sortKey, '-1772359200000000', 'x']))).toEqual({ rows: [], queried: 1 });
   });
 });
 
@@ -124,7 +125,7 @@ describe('MD-QA #145 public list capacity SQL binding', () => {
     if (statement === undefined) throw new Error('The actual public list query was not built');
     // Actual generated SQL is the database consumer contract; this does not claim PostgreSQL ordering execution.
     expect(statement.text).toMatch(
-      /WHEN 'in_progress' THEN 0\s+WHEN 'open' THEN \(CASE WHEN[\s\S]*t\.max_teams[\s\S]*THEN 3 ELSE 1 END\)\s+WHEN 'draft' THEN 2\s+WHEN 'closed' THEN 3\s+WHEN 'completed' THEN 4\s+ELSE 5 END/,
+      /WHEN 'in_progress' THEN 1\s+WHEN 'open' THEN \(CASE WHEN[\s\S]*t\.max_teams[\s\S]*THEN 2 ELSE 0 END\)\s+WHEN 'draft' THEN 3\s+WHEN 'closed' THEN 2\s+WHEN 'completed' THEN 4\s+ELSE 5 END/,
     );
     expect(statement.values).toEqual(expect.arrayContaining(['confirmed', 'awaiting_payment', 'payment_checking', 'paid']));
   });
@@ -159,14 +160,18 @@ describe('single state order and filter', () => {
     return statements[0];
   };
 
-  it('orders by group, newest registration first, with rows lacking a date last', async () => {
+  it('orders by group, then the date a visitor acts on, then the newest registration', async () => {
     const statement = await build({ kind: 'all' });
-    expect(statement.text).toContain('ORDER BY f.grp ASC, (f.sort_at IS NULL) ASC, f.sort_at DESC, f.id COLLATE "C" ASC');
-    expect(statement.text).toContain("CASE WHEN t.status::text = 'completed' THEN COALESCE(t.scheduled_end_at, t.scheduled_at) ELSE t.created_at END AS sort_at");
+    expect(statement.text).toContain('ORDER BY f.grp ASC, f.pref ASC, f.sort_key ASC, f.tie_key ASC, f.id COLLATE "C" ASC');
+    const sortKey = statement.text.slice(statement.text.indexOf('AS pref,'), statement.text.indexOf('AS sort_key,'));
+    expect(sortKey).toMatch(/WHEN 'in_progress' THEN \(\s*SELECT MIN\(CASE WHEN g\.state::text IN \('LIVE', 'PAUSED'\) THEN 0/);
+    expect(sortKey).toMatch(/WHEN 'open' THEN \(CASE WHEN[\s\S]*t\.scheduled_at[\s\S]*ELSE [\s\S]*t\.registration_deadline_at/);
+    expect(sortKey).toMatch(/WHEN 'completed' THEN -\(EXTRACT\(EPOCH FROM COALESCE\(t\.scheduled_end_at, t\.scheduled_at\)\)/);
+    expect(statement.values).toContain('9223372036854775807');
   });
 
   it.each([
-    ['ongoing', 0], ['recruiting', 1], ['preparing', 2], ['recruit_closed', 3], ['completed', 4],
+    ['recruiting', 0], ['ongoing', 1], ['recruit_closed', 2], ['preparing', 3], ['completed', 4],
   ] as const)('stage %s filters on the same group rank the order uses (%i)', async (stage, rank) => {
     const statement = await build({ kind: 'league', stage });
     expect(statement.text).toContain(') = $');
@@ -174,16 +179,40 @@ describe('single state order and filter', () => {
     expect(statement.text).toContain('t.is_public = true');
   });
 
-  it('carries a version tag with [group, sortAt, id] in the cursor and refuses every older shape', async () => {
-    const queryRaw = jest.fn().mockResolvedValue([{ id: 'a', grp: 1, sort_at: '2026-11-01 09:00:00.123456' }]);
+  it('carries a version tag with [group, preference, sort key, tie key, id] in the cursor and refuses every older shape', async () => {
+    const queryRaw = jest.fn().mockResolvedValue([{ id: 'a', grp: 1, pref: 0, sort_key: '1793523600123456', tie_key: '-1793520000000000' }]);
     const rows = await listTournamentIds({ $queryRaw: queryRaw } as never, {}, { limit: 1 });
-    expect(JSON.parse(Buffer.from(rows[0].cursor, 'base64url').toString('utf8'))).toEqual(['v2', 1, '2026-11-01 09:00:00.123456', 'a']);
+    expect(rows[0].stage).toBe('ongoing');
+    expect(JSON.parse(Buffer.from(rows[0].cursor, 'base64url').toString('utf8'))).toEqual(['v4', 1, 0, '1793523600123456', '-1793520000000000', 'a']);
     queryRaw.mockClear();
-    // The deploy-time shapes: three parts (before the 2026-11-03 order) and four parts with a sort mode.
-    for (const old of [[1, '2026-11-01 09:00:00', 'a'], [1, '2026-11-01 09:00:00', 'a', 'latest'], ['v1', 1, '2026-11-01 09:00:00', 'a']]) {
+    // The deploy-time shapes: v2/v3 (before the 2026-12-29 order), three parts and four parts with a sort mode.
+    for (const old of [
+      ['v2', 1, '2026-11-01 09:00:00', 'a'], ['v3', 1, 0, '2026-11-01 09:00:00', 'a'],
+      [1, '2026-11-01 09:00:00', 'a'], [1, '2026-11-01 09:00:00', 'a', 'latest'],
+    ]) {
       expect(await listTournamentIds({ $queryRaw: queryRaw } as never, {}, { limit: 1, cursor: token(old) })).toEqual([]);
     }
     expect(queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('completedPreview keeps the first finished rows only, and the counts still report all of them', async () => {
+    const preview = await build({ kind: 'all', completedPreview: 'true' });
+    expect(preview.text).toContain('ROW_NUMBER() OVER (PARTITION BY f.grp ORDER BY f.grp ASC');
+    expect(preview.text).toMatch(/WHERE grp <> \$\d+ OR place <= \$\d+/);
+    expect((await build({ kind: 'all' })).text).not.toContain('ROW_NUMBER');
+
+    const counted = [{ grp: 0, total: 3n }, { grp: 4, total: 7n }];
+    const db = { $queryRaw: jest.fn().mockResolvedValue(counted) } as never;
+    const stageCounts = { recruiting: 3, ongoing: 0, recruit_closed: 0, preparing: 0, completed: 7 };
+    expect(await countTournamentList(db, { completedPreview: 'true' })).toEqual({ total: 5, stageCounts });
+    expect(await countTournamentList(db, {})).toEqual({ total: 10, stageCounts });
+  });
+
+  it('sido matches the region, or the address of a row without one', async () => {
+    const statement = await build({ kind: 'all', sido: '경기' });
+    expect(statement.text).toMatch(/r\.level = 1 AND r\.name = \$\d+\) OR rp\.name = \$\d+/);
+    expect(statement.text).toMatch(/t\.region_id IS NULL AND split_part\(btrim\(t\.venue_address\), ' ', 1\) IN \(/);
+    expect(statement.values).toEqual(expect.arrayContaining(['경기', '경기도']));
   });
 });
 
@@ -223,21 +252,10 @@ describe('activity-region preference (preferRegionId)', () => {
     return { statement: statements[0], rows, queried: queryRaw.mock.calls.length };
   };
 
-  it('without a preference the SQL has no preference column and the order is exactly the default one', async () => {
-    const { statement } = await capture({ kind: 'all' });
-    expect(statement.text).not.toContain('pref');
-    expect(statement.text).toContain('ORDER BY f.grp ASC, (f.sort_at IS NULL) ASC, f.sort_at DESC, f.id COLLATE "C" ASC');
-  });
-
-  it('an empty preference counts as none', async () => {
-    const { statement } = await capture({ kind: 'all', preferRegionId: '' });
-    expect(statement.text).not.toContain('pref');
-  });
-
-  it('orders by the preference right after the group, so the group order is untouched', async () => {
-    const { statement } = await capture({ kind: 'all', preferRegionId: 'region-seoul' });
-    expect(statement.text).toContain('ORDER BY f.grp ASC, f.pref ASC, (f.sort_at IS NULL) ASC, f.sort_at DESC, f.id COLLATE "C" ASC');
-    expect(statement.text).toContain('SELECT f.id, f.grp, f.pref, f.sort_at::text AS sort_at FROM filtered f');
+  it.each([undefined, ''])('without a preference (%j) every row carries the same value, so the order is the default one', async (preferRegionId) => {
+    const { statement } = await capture({ kind: 'all', preferRegionId });
+    expect(statement.text).toMatch(/\s0 AS pref,/);
+    expect(statement.text).not.toContain('v1_regions r WHERE r.parent_id');
   });
 
   it('a province also covers its districts, and a row with no region is never preferred', async () => {
@@ -256,32 +274,29 @@ describe('activity-region preference (preferRegionId)', () => {
     expect(where).not.toContain('t.region_id');
   });
 
-  it('carries [v3, group, preference, sortAt, id] in the cursor', async () => {
-    const queryRaw = jest.fn().mockResolvedValue([{ id: 'a', grp: 1, pref: 0, sort_at: '2026-11-01 09:00:00.123456' }]);
+  it('tags its cursor differently from the default order', async () => {
+    const queryRaw = jest.fn().mockResolvedValue([{ id: 'a', grp: 1, pref: 1, sort_key: '5', tie_key: '-6' }]);
     const rows = await listTournamentIds({ $queryRaw: queryRaw } as never, { preferRegionId: 'region-seoul' }, { limit: 1 });
-    expect(JSON.parse(Buffer.from(rows[0].cursor, 'base64url').toString('utf8'))).toEqual(['v3', 1, 0, '2026-11-01 09:00:00.123456', 'a']);
+    expect(JSON.parse(Buffer.from(rows[0].cursor, 'base64url').toString('utf8'))).toEqual(['v5', 1, 1, '5', '-6', 'a']);
   });
 
-  it('resumes with a keyset that compares group, then preference, then the usual key', async () => {
-    const { statement, queried } = await capture({ preferRegionId: 'region-seoul' }, token(['v3', 1, 1, '2026-11-01 09:00:00', 'a']));
+  it('resumes with a keyset over exactly the columns the order uses', async () => {
+    const { statement, queried } = await capture({ preferRegionId: 'region-seoul' }, token(['v5', 1, 1, '5', '-6', 'a']));
     expect(queried).toBe(1);
-    expect(statement.text).toContain('f.pref > c.pref OR (f.pref = c.pref AND (');
-    expect(statement.text).toContain('AS grp, $');
-    expect(statement.text).toContain('::int AS pref, $');
-    expect(statement.values).toEqual(expect.arrayContaining([1, 1, '2026-11-01 09:00:00', 'a']));
+    expect(statement.text).toContain('WHERE (f.grp, f.pref, f.sort_key, f.tie_key, f.id COLLATE "C")');
+    expect(statement.values.slice(-6, -1)).toEqual([1, 1, '5', '-6', 'a']);
   });
 
   it('refuses a cursor of the other shape without reaching the database', async () => {
     // A default-order cursor on a preference read, and a preference cursor on a default read: both are a stale tab.
-    expect(await capture({ preferRegionId: 'region-seoul' }, token(['v2', 1, '2026-11-01 09:00:00', 'a']))).toMatchObject({ rows: [], queried: 0 });
-    expect(await capture({}, token(['v3', 1, 0, '2026-11-01 09:00:00', 'a']))).toMatchObject({ rows: [], queried: 0 });
+    expect(await capture({ preferRegionId: 'region-seoul' }, token(['v4', 1, 0, '5', '-6', 'a']))).toMatchObject({ rows: [], queried: 0 });
+    expect(await capture({}, token(['v5', 1, 0, '5', '-6', 'a']))).toMatchObject({ rows: [], queried: 0 });
   });
 
   it.each([
-    ['preference 2', ['v3', 1, 2, '2026-11-01 09:00:00', 'a']],
-    ['preference as text', ['v3', 1, '0', '2026-11-01 09:00:00', 'a']],
-    ['four parts', ['v3', 1, '2026-11-01 09:00:00', 'a']],
-    ['non-existent timestamp', ['v3', 1, 0, '2026-02-30 10:00:00', 'a']],
+    ['preference 2', ['v5', 1, 2, '5', '-6', 'a']],
+    ['preference as text', ['v5', 1, '0', '5', '-6', 'a']],
+    ['five parts', ['v5', 1, 0, '5', 'a']],
   ])('rejects a malformed preference cursor (%s)', async (_label, parts) => {
     expect(await capture({ preferRegionId: 'region-seoul' }, token(parts))).toMatchObject({ rows: [], queried: 0 });
   });

@@ -89,7 +89,10 @@ export function PromoCardFields({
   const showResetHint = Boolean(onResetFacts) && !canResetFacts;
   const trimmedDefaultImageUrl = defaultImageUrl?.trim() ?? '';
   const usingDefaultImage = !value.imageUrl.trim() && Boolean(trimmedDefaultImageUrl);
-  const cardTitle = variant === 'home' ? '홈 오늘의 추천' : '대회 목록 상단';
+  const isHome = variant === 'home';
+  const cardTitle = isHome ? '홈 오늘의 추천' : '대회 목록 상단';
+  const defaultBadge = isHome ? '참가팀 모집 중' : '추천 대회';
+  const introOnlyHint = '홈 배너에는 나오지 않고 서비스 소개 화면에만 쓰여요.';
   const bodyId = `${prefix}-body`;
   // 사실 문구(날짜·장소·상금)는 대회 정보로 자동 채워지므로 "입력한 항목"에서 뺀다.
   const keptCount = [value.title, value.subtitle, value.badgeText, value.teamsText, value.imageUrl].filter(
@@ -189,7 +192,7 @@ export function PromoCardFields({
       {folded ? null : (
         <div id={bodyId}>
           <div className="mt-4">
-            {variant === 'home' ? (
+            {isHome ? (
               <PromoHomePreview fields={previewFields} fallback={fallback} />
             ) : (
               <PromoListPreview fields={previewFields} fallback={fallback} />
@@ -209,7 +212,7 @@ export function PromoCardFields({
                 className={inputClass}
               />
             </Field>
-            <Field id={`${prefix}-badge`} label="배지" hint="카드 맨 위 작은 라벨. 비우면 '추천 대회'가 나와요.">
+            <Field id={`${prefix}-badge`} label="배지" hint={`비우면 「${defaultBadge}」 라벨이 나와요.`}>
               <input
                 id={`${prefix}-badge`}
                 value={value.badgeText}
@@ -217,7 +220,7 @@ export function PromoCardFields({
                 disabled={disabled}
                 maxLength={60}
                 aria-describedby={`${prefix}-badge-hint`}
-                placeholder="추천 대회"
+                placeholder={defaultBadge}
                 className={inputClass}
               />
             </Field>
@@ -225,7 +228,7 @@ export function PromoCardFields({
               <Field
                 id={`${prefix}-subtitle`}
                 label="소개 문구"
-                hint="제목 아래 한 줄. 비우면 대회 장소가 대신 나와요."
+                hint={isHome ? '홈 배너에는 나오지 않아요.' : '날짜·강조·장소·상금 문구 중 하나라도 적으면 나오지 않아요.'}
               >
                 <input
                   id={`${prefix}-subtitle`}
@@ -238,7 +241,7 @@ export function PromoCardFields({
                 />
               </Field>
             </div>
-            <Field id={`${prefix}-date`} label="날짜 문구" hint="「다시 채우기」를 누르면 대회 일정으로 채워요.">
+            <Field id={`${prefix}-date`} label="날짜 문구" hint={isHome ? '제목 아래 한 줄이에요. 비우면 대회 장소가 대신 나와요.' : '「다시 채우기」를 누르면 대회 일정으로 채워요.'}>
               <input
                 id={`${prefix}-date`}
                 value={value.dateText}
@@ -252,7 +255,7 @@ export function PromoCardFields({
             <Field
               id={`${prefix}-teams`}
               label="강조 문구"
-              hint="날짜와 장소 사이에 들어가는 자유 문구예요. 비워도 돼요."
+              hint={isHome ? introOnlyHint : '날짜와 장소 사이에 들어가는 자유 문구예요. 비워도 돼요.'}
             >
               <input
                 id={`${prefix}-teams`}
@@ -265,7 +268,7 @@ export function PromoCardFields({
                 className={inputClass}
               />
             </Field>
-            <Field id={`${prefix}-location`} label="장소 문구" hint="「다시 채우기」를 누르면 대회 장소로 채워요.">
+            <Field id={`${prefix}-location`} label="장소 문구" hint={isHome ? introOnlyHint : '「다시 채우기」를 누르면 대회 장소로 채워요.'}>
               <input
                 id={`${prefix}-location`}
                 value={value.locationText}
@@ -279,7 +282,7 @@ export function PromoCardFields({
             <Field
               id={`${prefix}-prize`}
               label="상금 문구"
-              hint="「다시 채우기」를 누르면 상금과 시상 요약으로 채워요."
+              hint={isHome ? introOnlyHint : '「다시 채우기」를 누르면 상금과 시상 요약으로 채워요.'}
             >
               <input
                 id={`${prefix}-prize`}

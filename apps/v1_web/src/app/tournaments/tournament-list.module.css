@@ -1,0 +1,81 @@
+.duo { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-4); padding: var(--spacing-2) 20px 0; }
+.search { margin: var(--spacing-1) 20px 0; }
+.body { margin-top: var(--spacing-5); padding: 0 20px; }
+.notice { margin: 0; padding: 0 20px; }
+
+/* 상태 묶음. */
+.groups { display: grid; gap: 28px; margin-top: var(--spacing-3); transition: opacity var(--duration-fast); }
+.groups[aria-busy='true'] { opacity: 0.6; }
+.groupHead { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-3); min-height: 44px; margin-bottom: var(--spacing-1); }
+.groupHead h2 { margin: 0; font-size: var(--font-size-body); font-weight: 800; color: var(--text-strong); }
+.groupHead h2 span { color: var(--blue700); }
+.more { flex-shrink: 0; display: inline-flex; align-items: center; min-height: 44px; font-size: var(--font-size-label); font-weight: 700; color: var(--text-muted); }
+/* 종료만 펼쳐 본 목록은 길다 — 돌아가는 버튼이 따라온다. */
+.fold { position: sticky; top: var(--v1-sticky-top, 0px); z-index: 5; background: var(--bg); }
+.rows { display: grid; gap: var(--spacing-4); }
+
+/* 한 줄. */
+.row { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 12px; align-items: start; color: inherit; text-decoration: none; }
+.photo { position: relative; display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; border-radius: var(--radius-field); background: var(--grey150); color: var(--text-muted); }
+.photo img { width: 100%; height: 100%; object-fit: cover; }
+.photo::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--border); }
+.text { min-width: 0; }
+.title { display: block; font-size: var(--font-size-body); line-height: 1.4; font-weight: 800; color: var(--text-strong); word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
+.when { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-1); margin-top: var(--spacing-1); font-size: var(--font-size-label); font-weight: 600; color: var(--text); }
+.when > span:first-child { margin-right: 2px; }
+.badge { padding: 2px 8px; border-radius: var(--radius-pill); font-size: var(--font-size-micro); line-height: 1.4; font-weight: 700; white-space: nowrap; }
+.kind { box-shadow: inset 0 0 0 1px var(--border-strong); color: var(--text-muted); }
+.deadline { margin-left: auto; background: var(--red50); color: var(--red700); font-weight: 800; }
+.meta { display: block; margin-top: var(--spacing-1); overflow: hidden; font-size: var(--font-size-caption); color: var(--text-muted); text-overflow: ellipsis; white-space: nowrap; }
+.foot { display: flex; align-items: baseline; justify-content: space-between; gap: var(--spacing-2); margin-top: var(--spacing-1); font-size: var(--font-size-label); font-weight: 700; color: var(--text-strong); }
+.count { font-weight: 500; color: var(--text); }
+.hot { color: var(--red700); }
+.bar { display: flex; height: 6px; margin-top: 8px; overflow: hidden; border-radius: var(--radius-pill); background: var(--grey200); }
+.barConfirmed { background: var(--blue500); }
+.barPending { background: color-mix(in srgb, var(--blue500) 40%, transparent); }
+
+/* 「지금 경기 중」 */
+.live { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; padding: 2px var(--spacing-2); border-radius: var(--radius-pill); background: var(--static-red); color: var(--static-white); font-size: var(--font-size-caption); }
+.live::before { content: ''; width: 6px; height: 6px; border-radius: var(--radius-circle); background: currentColor; animation: live-dot 1.4s ease-in-out infinite; }
+@keyframes live-dot { 50% { opacity: 0.25; } }
+
+/* 종료된 줄은 통째로 가라앉힌다. 글자는 회색이어도 읽히는 색을 쓴다. */
+.ended .photo { filter: grayscale(1); opacity: 0.55; }
+.ended .title, .ended .when, .ended .foot { color: var(--text-muted); }
+.ended .badge:not(.kind) { background: var(--grey150); color: var(--grey700); }
+
+.skeletonLines { display: grid; gap: var(--spacing-2); }
+.skeletonLines > span { height: 16px; border-radius: var(--radius-tight); }
+.skeletonLines > span:first-child { height: 22px; width: 80%; }
+.skeletonLines > span:last-child { width: 55%; }
+
+/* 협찬 문의 */
+.ask { display: flex; align-items: center; gap: var(--spacing-3); min-height: 60px; margin: 28px 20px 0; padding: var(--spacing-3) var(--spacing-4); border-radius: var(--radius-field); background: var(--tint-blue); color: var(--blue700); text-decoration: none; }
+.ask strong { display: block; font-size: var(--font-size-body-sm); color: var(--text-strong); }
+.ask small { display: block; font-size: var(--font-size-caption); color: var(--text); }
+.ask > span { flex: 1; min-width: 0; }
+
+@media (min-width: 1024px) {
+  /* 종류 탭은 위 여백 12px 뒤에 44px 높이로 놓인다. 검색 칸도 같은 줄에 맞춘다. */
+  .top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--spacing-5); }
+  .search { flex: 0 1 360px; margin: var(--spacing-3) 0 0; }
+  .duo { gap: 20px; padding-inline: 0; }
+  .duo.paired { grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr); }
+  .body, .notice { padding-inline: 0; }
+  /* 한 줄뿐인 묶음은 옆 묶음과 나란히 반씩 쓴다. */
+  .groups { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 28px; }
+  .groups > :not(.single) { grid-column: 1 / -1; }
+  .rows { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 28px; }
+  .single .rows { grid-template-columns: minmax(0, 1fr); }
+  .row { grid-template-columns: 92px minmax(0, 1fr); gap: 12px; }
+  .title { font-size: var(--font-size-body-lg); }
+  .ask { margin-inline: 0; }
+}
+@media (hover: hover) {
+  .row:hover .title { color: var(--blue700); }
+  .more:hover { color: var(--text-strong); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live::before { animation: none; }
+  .groups { transition: none; }
+}

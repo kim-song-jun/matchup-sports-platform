@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 const globalsCss = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
 const desktopShellCss = readFileSync(resolve(process.cwd(), 'src/app/desktop/_shell.css'), 'utf8');
-const tournamentsCss = readFileSync(resolve(process.cwd(), 'src/app/desktop/tournaments.css'), 'utf8');
 
 function appSourcesEnablingViewportFitCover(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -789,19 +788,6 @@ describe('데스크톱(≥1024) 틴트 지면 위 보조 텍스트', () => {
   // 라는 **세 셀렉터 목록의 마지막 줄 앞에** 새 규칙을 끼워 넣는 바람에, 앞의 두
   // 셀렉터가 `display: contents` 를 잃고 대신 토큰 override 를 받았다. 모바일 채팅
   // 레이아웃이 깨지는 회귀인데 tsc·기존 테스트 어느 것도 잡지 못했다.
-  it('대회 프로모 단계는 배경을 까는 그 규칙 안에서 토큰을 올린다', () => {
-    const tournamentsCss = readFileSync(resolve(process.cwd(), 'src/app/desktop/tournaments.css'), 'utf8');
-    // 이 배경은 미디어 쿼리 안에서만 깔린다 — 밖에서는 지면이 흰색이라 올릴 필요가 없다.
-    // 그래서 "배경을 주는 규칙"과 "토큰을 올리는 규칙"이 같아야 조건이 어긋나지 않는다.
-    const rule = [...tournamentsCss.matchAll(/\.tm-tournament-promo-step\s*\{([^}]*)\}/g)]
-      .map(([, body]) => body)
-      .find((body) => /background:\s*var\(--grey50\)/.test(body));
-
-    expect(rule, '--grey50 배경을 주는 .tm-tournament-promo-step 규칙을 찾지 못했다').toBeDefined();
-    expect(rule).toMatch(/--text-caption:\s*var\(--grey700\)/);
-    expect(rule).toMatch(/--text-muted:\s*var\(--grey700\)/);
-  });
-
   it('세 창의 display: contents 목록이 쪼개지지 않았다', () => {
     const rule = chatCss.match(
       /\.tm-chat-mobile-pane,\s*\.tm-chat-desktop-workspace,\s*\.tm-chat-desktop-thread-pane\s*\{([^}]*)\}/,
@@ -927,8 +913,6 @@ describe('파랑 히어로 지면 — 다크에서 그라디언트 끝이 밝아
   });
 
   it.each([
-    'src/components/tournaments/tournament-promo-carousel.tsx',
-    'src/components/admin/promo-card-preview.tsx',
     'src/app/tournaments/[id]/tournament-detail-client.tsx',
   ])('%s 는 그라디언트를 직접 쓰지 않고 토큰을 쓴다', (file) => {
     const source = readFileSync(resolve(process.cwd(), file), 'utf8');
@@ -1022,32 +1006,6 @@ describe('icon button hit targets', () => {
     expect(rule).toBeDefined();
     expect(rule).toMatch(/width:\s*44px/);
     expect(rule).toMatch(/flex-shrink:\s*0/);
-  });
-
-  it('대회 프로모 점 버튼은 WCAG 2.5.8 의 24px 를 채우고 서로 겹치지 않는다', () => {
-    const btn = body(tournamentsCss, '.tm-tournament-promo-dot-button');
-    const row = body(tournamentsCss, '.tm-tournament-promo-dots');
-
-    expect(btn).toBeDefined();
-    expect(row).toBeDefined();
-
-    const size = Number(btn?.match(/width:\s*(\d+)px/)?.[1]);
-    const gap = Number(row?.match(/gap:\s*(\d+)(?:px)?/)?.[1]);
-    expect(size).toBeGreaterThanOrEqual(24);
-    expect(btn).toMatch(/height:\s*24px/);
-
-    // 중심 간격 = 버튼 폭 + gap. 24 이상이어야 2.5.8 간격 요건을 만족한다.
-    expect(size + gap).toBeGreaterThanOrEqual(24);
-
-    // 44px 히트박스를 쓰면 이 줄에서는 서로 겹친다 — 그래서 .tm-tap-44 를 쓰지 않았다.
-    expect(btn).not.toMatch(/tm-tap-44/);
-  });
-
-  it('보이는 점 자체는 그대로다 — 히트박스만 넓혔다', () => {
-    const dot = body(tournamentsCss, '.tm-tournament-promo-dot');
-
-    expect(dot).toBeDefined();
-    expect(dot).toMatch(/width:\s*5px/);
   });
 });
 

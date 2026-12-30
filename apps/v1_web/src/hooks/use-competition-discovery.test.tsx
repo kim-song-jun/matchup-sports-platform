@@ -57,14 +57,14 @@ describe('목록 훅 → HTTP → 필터·정렬 응답 계약', () => {
     await waitFor(() => expect(hook.result.current.data?.items.map((item) => item.id).sort()).toEqual(['active-league', 'full-league']));
     hook.unmount(); client.clear();
   });
-  it('정렬은 진행 중 → 접수 중 → 접수 마감 순이다', async () => {
+  it('정렬은 접수 중 → 진행 중 → 접수 마감 순이다', async () => {
     server.use(...createCompetitionDiscoveryHandlers(api, fixtures));
     const { wrapper, client } = setup({ kind: 'all' });
     const hook = renderHook(() => useCompetitionDiscovery({ kind: 'all', limit: 20 }), { wrapper });
     await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));
     const order = hook.result.current.data!.items.map((item) => item.id);
-    expect(order.indexOf('active-league')).toBeLessThan(order.indexOf('available'));
-    expect(order.indexOf('available')).toBeLessThan(order.indexOf('full'));
+    expect(order.indexOf('available')).toBeLessThan(order.indexOf('active-league'));
+    expect(order.indexOf('active-league')).toBeLessThan(order.indexOf('full'));
     expect(order).not.toContain('hidden');
     hook.unmount(); client.clear();
   });

@@ -167,6 +167,8 @@ export const v1Keys = {
   adminOperationFlagsSimplifiedGateStatus: () =>
     [...v1Keys.all, 'admin', 'operation-flags', 'simplified-gate-status'] as const,
   tournaments: (filters?: Record<string, unknown>) => [...v1Keys.all, 'tournaments', filters ?? {}] as const,
+  competitionMatchDay: (kind: string) => [...v1Keys.all, 'tournaments', 'match-day', kind] as const,
+  competitionMatchDates: (kind: string, month: string) => [...v1Keys.all, 'tournaments', 'match-dates', kind, month] as const,
   tournament: (id: string) => [...v1Keys.all, 'tournaments', id] as const,
   tournamentCampaigns: (filters?: Record<string, unknown>) => [...v1Keys.all, 'tournaments', 'campaigns', filters ?? {}] as const,
   tournamentCampaign: (slug: string) => [...v1Keys.all, 'tournaments', 'campaigns', slug] as const,

@@ -34,6 +34,8 @@ function item(id: string, title: string): V1TournamentListItem {
 }
 
 const requested: string[] = [];
+const NO_MATCHES = { date: null as string | null, isToday: false, matches: [] as unknown[] };
+let matchDay = NO_MATCHES;
 const FUTSAL_ID = '8c0ae163-e4d0-4037-8cf2-4e18216fe0f8';
 
 const isPromoRequest = (url: string) => new URL(url).searchParams.get('promo') === 'list';
@@ -66,6 +68,7 @@ function stubApi(respond: (url: string) => Response) {
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
     const url = String(input);
     requested.push(url);
+    if (url.includes('/tournaments/match-day')) return envelope(matchDay);
     if (url.includes('/master/sports')) {
       const response = respond(url);
       return response.ok ? envelope([{ id: '8c0ae163-e4d0-4037-8cf2-4e18216fe0f8', name: '풋살', code: 'futsal' }]) : response;
@@ -100,7 +103,7 @@ function itemListNames(html: string): string[] {
 
 function expectFirstCardLink(html: string, detailPath: string) {
   const document = new DOMParser().parseFromString(markup(html), 'text/html');
-  const href = document.querySelector('[role="list"][aria-label="대회 목록"] [role="listitem"] a')?.getAttribute('href');
+  const href = document.querySelector('#tournament-list [role="listitem"] a')?.getAttribute('href');
   expect(href).toBeTruthy();
   const detailUrl = new URL(href!, 'https://teameet.test');
   expect(detailUrl.origin).toBe('https://teameet.test');
@@ -209,7 +212,7 @@ describe('/tournaments 서버 렌더', () => {
 
     const html = await serverHtml('sportId=8c0ae163-e4d0-4037-8cf2-4e18216fe0f8');
 
-    expect(requested.some((url) => url.includes('/tournaments?'))).toBe(false);
+    expect(listRequests()).toEqual([]);
     expect(markup(html)).not.toContain('필터와 무관한 전체 대회');
     expect(itemListNames(html)).toEqual([]);
   });
@@ -219,7 +222,7 @@ describe('/tournaments 서버 렌더', () => {
 
     await serverHtml('kind=tournament&status=draft');
 
-    expect(requestedPath('/tournaments?kind=tournament&limit=24&withTotal=true')).toBe(true);
+    expect(requestedPath('/tournaments?kind=tournament&limit=24&completedPreview=true&withTotal=true')).toBe(true);
     expect(requested.some((url) => url.includes('status=draft'))).toBe(false);
   });
 
@@ -260,24 +263,35 @@ describe('/tournaments 추천 캐러셀 seed', () => {
     vi.restoreAllMocks();
   });
 
-  it.each(['', 'kind=league', 'page=2'])('홍보 대회가 있으면 "%s" 의 첫 HTML 에 캐러셀이 바로 들어간다', async (query) => {
+  it.each([
+    ['', 'all'], ['kind=league', 'league'], ['page=2', 'all'],
+    // 배너는 종류 탭만 따르고 종목 필터에는 반응하지 않는다.
+    [`sportId=${FUTSAL_ID}`, 'all'],
+  ])('홍보 대회가 있으면 "%s" 의 첫 HTML 에 캐러셀이 바로 들어간다', async (query, kind) => {
     stubLists(() => envelope({ items: [promoted('p-1', '홍보 대회')], pageInfo: { nextCursor: null, hasNext: false } }));
 
     const html = await serverHtml(query);
 
-    expect(requestedPath('/tournaments?status=open&promo=list&limit=50')).toBe(true);
+    expect(requestedPath(`/tournaments?status=open&promo=list&kind=${kind}&limit=50`)).toBe(true);
     expect(markup(html)).toContain('홍보 대회 자세히 보기');
     expect(html).not.toContain('추천 대회 불러오는 중');
   });
 
-  it('종목 필터는 목록과 같은 sportId 로 추천도 읽는다', async () => {
-    stubLists(() => envelope({ items: [promoted('p-futsal', '풋살 홍보 대회')], pageInfo: { nextCursor: null, hasNext: false } }));
-
-    const html = await serverHtml(`sportId=${FUTSAL_ID}`);
-
-    expect(requestedPath(`/tournaments?status=open&promo=list&sportId=${FUTSAL_ID}&limit=50`)).toBe(true);
-    expect(markup(html)).toContain('풋살 홍보 대회 자세히 보기');
-    expect(html).not.toContain('추천 대회 불러오는 중');
+  it('오늘 경기도 첫 HTML 에 들어가고, 경기가 없으면 칸이 없다', async () => {
+    stubLists(() => envelope({ items: [], pageInfo: { nextCursor: null, hasNext: false } }));
+    expect(markup(await serverHtml('kind=league'))).not.toContain('모두 보기');
+    matchDay = { date: '2026-12-29', isToday: true, matches: [{
+      id: 'm-1', competition: { id: 'l-1', title: '화요 리그', kind: 'league' }, startAt: '2026-12-29T11:00:00.000Z', state: 'scheduled',
+      home: { name: '한강 FC', logoUrl: null }, away: { name: '마포 FC', logoUrl: null }, score: null, placeName: null,
+    }] };
+    try {
+      const html = markup(await serverHtml('kind=league'));
+      expect(requestedPath('/tournaments/match-day?kind=league')).toBe(true);
+      expect(html).toContain('한강 FC');
+      expect(html).toContain('오늘 경기');
+    } finally {
+      matchDay = NO_MATCHES;
+    }
   });
 
   it.each([
@@ -293,23 +307,23 @@ describe('/tournaments 추천 캐러셀 seed', () => {
     expect(html).not.toContain('tm-tournament-promo-carousel');
   });
 
-  it('seed 의 필터가 지금 필터와 다르면 그 항목을 쓰지 않고 기존 로딩 경로를 탄다', () => {
+  it('seed 의 종류가 지금 탭과 다르면 그 항목을 쓰지 않고 기존 로딩 경로를 탄다', () => {
     searchParamsState.value = new URLSearchParams();
 
     const html = clientHtml(
       <TournamentsListPageClient promoSeed={{
-        query: `/tournaments?status=open&promo=list&sportId=${FUTSAL_ID}&limit=50`,
-        items: [promoted('p-other', '다른 종목 홍보 대회')],
+        query: '/tournaments?status=open&promo=list&kind=league&limit=50',
+        items: [promoted('p-other', '다른 종류 홍보 대회')],
       }} />,
     );
 
-    expect(html).not.toContain('다른 종목 홍보 대회');
+    expect(html).not.toContain('다른 종류 홍보 대회');
     expect(html).toContain('추천 대회 불러오는 중');
   });
 });
 
 describe('/tournaments 추천 캐러셀 — 브라우저 조회 실패', () => {
-  const promoQuery = '/tournaments?status=open&promo=list&limit=50';
+  const promoQuery = '/tournaments?status=open&promo=list&kind=all&limit=50';
   let promoResponse: () => Promise<Response>;
 
   beforeEach(() => {
@@ -321,7 +335,7 @@ describe('/tournaments 추천 캐러셀 — 브라우저 조회 실패', () => {
     );
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => String(input).includes('promo=list')
       ? promoResponse()
-      : envelope(String(input).includes('/master/sports') ? [] : { items: [], pageInfo: { nextCursor: null, hasNext: false } })));
+      : envelope(String(input).includes('/match-day') ? NO_MATCHES : String(input).includes('/master/sports') ? [] : { items: [], pageInfo: { nextCursor: null, hasNext: false } })));
   });
   afterEach(() => {
     cleanup();

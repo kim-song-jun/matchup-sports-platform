@@ -5,15 +5,13 @@ import { TournamentTitle } from './tournament-title';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { ErrorState } from '@/components/v1-ui/primitives';
-import { TrophyIcon } from '@/components/v1-ui/icons';
-import { responsiveBackgroundImageVars } from '@/lib/assets';
-import { getSortedTournamentPromos, resolveTournamentImage } from '@/lib/tournament-promo';
+import { ChevronLeftIcon, ChevronRightIcon } from '@/components/v1-ui/icons';
+import { optimizedCssUrl } from '@/lib/assets';
+import { getSortedTournamentPromos, promoListLine, resolveTournamentImage } from '@/lib/tournament-promo';
 import type { V1TournamentListItem } from '@/types/api';
 
-// 슬라이드 폭: 휴대폰·태블릿 ≤600px(앱 프레임 상한), 데스크톱 1440 에서 1072px.
-// 데스크톱은 스크림 아래 홍보 배너라 960 이면 충분하다 — 1072 로 올리면 2배 폭이 3840 단계로 넘어간다.
-const PROMO_CARD_NARROW_WIDTH = 600;
-const PROMO_CARD_WIDE_WIDTH = 960;
+/** 홈 배너와 같은 사진 폭 — 배너 오른쪽 60%에만 깔린다. */
+const BANNER_PX = 640;
 
 type TournamentPromoCarouselProps = {
   items: V1TournamentListItem[];
@@ -141,16 +139,16 @@ export function TournamentPromoCarousel({
           >
             {promos.map((promo, index) => {
             const title = promo.promoListTitle?.trim() || promo.title;
-            const subtitle = promo.promoListSubtitle?.trim();
             const badge = promo.promoListBadgeText?.trim() || '추천 대회';
             // 목록 홍보 이미지를 따로 지정하지 않았으면 대회 커버(기본 이미지)를 그대로 쓴다.
             const imageUrl = resolveTournamentImage(promo, 'list');
-            const facts = [
-              promo.promoListDateText?.trim(),
-              promo.promoListTeamsText?.trim(),
-              promo.promoListLocationText?.trim(),
-            ].filter(Boolean).join(' · ');
-            const prizeText = promo.promoListPrizeText?.trim();
+            const line = promoListLine({
+              dateText: promo.promoListDateText,
+              teamsText: promo.promoListTeamsText,
+              locationText: promo.promoListLocationText,
+              prizeText: promo.promoListPrizeText,
+              subtitle: promo.promoListSubtitle,
+            });
 
             return (
               <article
@@ -163,34 +161,13 @@ export function TournamentPromoCarousel({
                   href={promo.campaignSlug
                     ? `/tournaments/campaigns/${promo.campaignSlug}`
                     : `/tournaments/${promo.id}`}
-                  className={`tm-tournament-promo-card tm-pressable${imageUrl ? ' tm-responsive-bg' : ''}`}
+                  className="tm-home-promo tm-pressable"
                   aria-label={`${title} 자세히 보기`}
-                  // background 단축 속성은 .tm-responsive-bg 의 background-image 를 덮으므로 longhand 만 쓴다.
-                  style={imageUrl
-                    ? {
-                        ...responsiveBackgroundImageVars(imageUrl, PROMO_CARD_NARROW_WIDTH, PROMO_CARD_WIDE_WIDTH),
-                        backgroundPosition: 'center',
-                        backgroundSize: 'cover',
-                      }
-                    : { background: 'var(--brand-hero-gradient)' }}
                 >
-                  {imageUrl ? <span className="tm-tournament-promo-card-scrim" aria-hidden="true" /> : null}
-                  {!imageUrl ? (
-                    <TrophyIcon className="tm-tournament-promo-card-watermark" size={144} strokeWidth={1.2} aria-hidden="true" />
-                  ) : null}
-                  <div className="tm-tournament-promo-card-content">
-                    <span className="tm-tournament-promo-card-badge">
-                      <TrophyIcon size={12} strokeWidth={2} aria-hidden="true" />
-                      {badge}
-                    </span>
-                    <div className="tm-text-body-lg tm-tournament-promo-card-title"><TournamentTitle title={title} /></div>
-                    {subtitle ? <div className="tm-text-caption tm-tournament-promo-card-meta">{subtitle}</div> : null}
-                    {facts ? <div className="tm-text-caption tm-tournament-promo-card-meta">{facts}</div> : null}
-                    <div className="tm-tournament-promo-card-footer">
-                      <span className="tm-text-caption">{prizeText}</span>
-                      <span className="tm-tournament-promo-card-cta">자세히 보기</span>
-                    </div>
-                  </div>
+                  {imageUrl ? <span className="tm-home-promo-image" aria-hidden="true" style={{ backgroundImage: optimizedCssUrl(imageUrl, BANNER_PX) }} /> : null}
+                  <span>{badge}</span>
+                  <strong><TournamentTitle title={title} /></strong>
+                  {line ? <span>{line}</span> : null}
                 </Link>
               </article>
             );
@@ -204,10 +181,17 @@ export function TournamentPromoCarousel({
           </span>
 
           {promos.length > 1 ? (
-            <div className="tm-tournament-promo-dots" aria-label={`추천 대회 ${activeIndex + 1} / ${promos.length}`}>
+            <div className="tm-home-ad-controls" role="group" aria-label="추천 대회 넘기기">
+              <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost" aria-label="이전 추천 대회" onClick={() => moveTo((activeIndex + promos.length - 1) % promos.length)}>
+                <ChevronLeftIcon size={18} aria-hidden="true" />
+              </button>
+              <span className="tm-text-caption tab-num" aria-hidden="true">{activeIndex + 1} / {promos.length}</span>
+              <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost" aria-label="다음 추천 대회" onClick={() => moveTo((activeIndex + 1) % promos.length)}>
+                <ChevronRightIcon size={18} aria-hidden="true" />
+              </button>
               <button
                 type="button"
-                className="tm-tournament-promo-dot-button"
+                className="tm-btn tm-btn-icon tm-btn-ghost"
                 aria-label={manuallyPaused ? '자동 전환 다시 시작' : '자동 전환 멈추기'}
                 aria-pressed={manuallyPaused}
                 onClick={() => setManuallyPaused((paused) => !paused)}
@@ -216,18 +200,6 @@ export function TournamentPromoCarousel({
                   ? <Play size={14} strokeWidth={2} aria-hidden="true" />
                   : <Pause size={14} strokeWidth={2} aria-hidden="true" />}
               </button>
-              {promos.map((promo, index) => (
-                <button
-                  key={promo.id}
-                  type="button"
-                  className="tm-tournament-promo-dot-button"
-                  aria-label={`${index + 1}번째 추천 대회 보기`}
-                  aria-current={index === activeIndex ? 'true' : undefined}
-                  onClick={() => moveTo(index)}
-                >
-                  <span className="tm-tournament-promo-dot" aria-hidden="true" />
-                </button>
-              ))}
             </div>
           ) : null}
         </div>

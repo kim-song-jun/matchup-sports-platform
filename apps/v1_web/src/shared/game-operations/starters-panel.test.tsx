@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { StartersPanel } from './starters-panel';
+import { v1Keys } from '@/lib/query-keys';
 import type { GameLineup, GameSide } from '@/types/game-operations';
 
 const api = vi.hoisted(() => vi.fn());
@@ -15,9 +16,9 @@ const LINEUPS = [{
 }] as unknown as GameLineup[];
 
 describe('StartersPanel', () => {
-  const renderPanel = (onError = vi.fn()) => {
+  const renderPanel = (onError = vi.fn(), client = new QueryClient()) => {
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={client}>
         <StartersPanel gameId="g" sides={[SIDE]} lineups={LINEUPS} starterLimit={2} onError={onError} />
       </QueryClientProvider>,
     );
@@ -32,6 +33,18 @@ describe('StartersPanel', () => {
     await userEvent.click(screen.getByRole('button', { name: /다/ }));
     await userEvent.click(screen.getByRole('button', { name: '선발 저장' }));
     expect(api).toHaveBeenCalledWith('/games/g/sides/home/starters', { method: 'PUT', body: JSON.stringify({ benchParticipantIds: ['p2'] }) });
+  });
+
+  // 콘솔의 라인업(선발 표시·교체 후보)은 경기 상세에서 온다 — 라인업 키만 새로 받으면 화면이 옛 값에 머문다.
+  it('저장하면 콘솔이 읽는 경기 상세를 새로 받는다', async () => {
+    api.mockReset().mockResolvedValue({});
+    const client = new QueryClient();
+    client.setQueryData(v1Keys.game('g'), {});
+    renderPanel(vi.fn(), client);
+    await userEvent.click(screen.getByRole('button', { name: '선발 정하기' }));
+    await userEvent.click(screen.getByRole('button', { name: /다/ }));
+    await userEvent.click(screen.getByRole('button', { name: '선발 저장' }));
+    expect(client.getQueryState(v1Keys.game('g'))?.isInvalidated).toBe(true);
   });
 
   it('저장에 실패하면 알리고 고른 상태를 남긴다', async () => {

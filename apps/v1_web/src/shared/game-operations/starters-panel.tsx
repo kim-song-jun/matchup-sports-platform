@@ -63,7 +63,7 @@ function SideStarters({ gameId, side, roster, starterLimit, onError }: {
         method: 'PUT',
         body: JSON.stringify({ benchParticipantIds: [...bench] }),
       });
-      await queryClient.invalidateQueries({ queryKey: v1Keys.gameLineups(gameId) });
+      await queryClient.invalidateQueries({ queryKey: v1Keys.game(gameId) });
       setDraftBench(null);
       setOpen(false);
     } catch (err) {

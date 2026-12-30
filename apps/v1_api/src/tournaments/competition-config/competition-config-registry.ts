@@ -144,6 +144,8 @@ export class CompetitionConfigRegistry {
     configId: string,
     dto: CreateCompetitionConfigVersionDto,
     tournamentId?: string,
+    /** 내부 호출 전용 — 원본과 다른 계열에 발행한다. 생략하면 원본 계열을 잇는다. */
+    lineageName?: string,
   ) {
     // Only internal tournament editing supplies a scope; the global catalogue mutation API stays admin-only.
     const admin = tournamentId === undefined
@@ -160,14 +162,15 @@ export class CompetitionConfigRegistry {
           message: '경기 설정을 찾을 수 없어요.',
         });
       }
+      const name = lineageName ?? source.name;
       const latest = await tx.v1CompetitionConfigVersion.findFirst({
-        where: { sportCode: source.sportCode, name: source.name },
+        where: { sportCode: source.sportCode, name },
         orderBy: { version: 'desc' },
       });
       const row = await tx.v1CompetitionConfigVersion.create({
         data: {
           sportCode: source.sportCode,
-          name: source.name,
+          name,
           version: (latest?.version ?? 0) + 1,
           createdByUserId: user.id,
           ...this.configWriteData(config),

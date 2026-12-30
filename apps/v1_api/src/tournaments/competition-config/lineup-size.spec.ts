@@ -1,6 +1,7 @@
 import { FOOTBALL_V1_CONFIG, FUTSAL_V1_CONFIG } from './competition-config.presets';
 import { CompetitionConfig } from './competition-config.types';
 import {
+  EXTRA_LINEUP_SIZES,
   buildLineupSizeConfig,
   canonicalCompetitionConfigForSport,
   selectableLineupSizes,
@@ -29,6 +30,11 @@ describe('selectableLineupSizes', () => {
     // candidate: its own canonical maxPlayers.
     expect(FOOTBALL_V1_CONFIG.lineup.formations).toEqual([]);
     expect(selectableLineupSizes(FOOTBALL_V1_CONFIG)).toEqual([FOOTBALL_V1_CONFIG.lineup.maxPlayers]);
+  });
+
+  it('offers 8-a-side for football without inventing formation coordinates', () => {
+    expect(selectableLineupSizes(FOOTBALL_V1_CONFIG, EXTRA_LINEUP_SIZES.football)).toEqual([8, 11]);
+    expect(buildLineupSizeConfig(FOOTBALL_V1_CONFIG, 8).lineup).toMatchObject({ minPlayers: 7, maxPlayers: 8 });
   });
 
   it('always includes the canonical maxPlayers even if no formation happens to produce it', () => {

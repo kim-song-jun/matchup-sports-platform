@@ -33,15 +33,24 @@ export function canonicalCompetitionConfigForSport(normalizedSportCode: string):
 }
 
 /**
+ * 대형 사전과 무관하게 고를 수 있는 출전 인원. 축구 8인제는 대형 좌표 없이 자유 배치로 운영한다
+ * (11인제도 같다) — 좌표를 지어내지 않고 인원 후보만 더한다.
+ */
+export const EXTRA_LINEUP_SIZES: Readonly<Record<string, readonly number[]>> = {
+  football: [8],
+};
+
+/**
  * 관리자가 고를 수 있는 "출전 인원"(GK 포함 총원) 후보값. canonical
  * `lineup.formations`가 실제로 지원하는 필드 인원수(outfield) + GK 1명에서 파생한다 —
  * 없는 대형을 지어내지 않는다(예: 축구는 아직 `formations`가 비어 있어 canonical 기본값
  * 하나만 후보가 된다). canonical `maxPlayers` 자체는 formations 데이터가 없는 종목도 최소
  * 하나의 후보를 갖도록 항상 포함한다.
  */
-export function selectableLineupSizes(config: CompetitionConfig): number[] {
+export function selectableLineupSizes(config: CompetitionConfig, extraSizes: readonly number[] = []): number[] {
   const sizes = new Set<number>(config.lineup.formations.map((formation) => formation.outfield + 1));
   sizes.add(config.lineup.maxPlayers);
+  for (const size of extraSizes) sizes.add(size);
   return [...sizes].sort((a, b) => a - b);
 }
 

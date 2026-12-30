@@ -456,6 +456,23 @@ type ScheduleEventRow = {
 // 소유한다 -- 백필이 만든 "모른다"는 값을 뒤로 보내는 규칙은 팀 전적의 이벤트 요약도
 // 그대로 필요해서 공유 파일로 옮겼다(위 import 참고).
 
+/** 파울 기록에 붙은 페널티킥 시도. 페널티킥이 아닌 파울(과 다른 사건)은 null. */
+function penaltyKickOf(payload: Prisma.JsonValue): { kickerParticipantId: string | null; scored: boolean } | null {
+  if (payload === null || typeof payload !== 'object' || Array.isArray(payload) || payload.penaltyKick !== true) return null;
+  if (typeof payload.scored !== 'boolean') return null;
+  return { kickerParticipantId: typeof payload.kickerParticipantId === 'string' ? payload.kickerParticipantId : null, scored: payload.scored };
+}
+
+/** 페널티킥으로 넣은 골 — 골 기록의 `payload.penaltyKick`. */
+function isPenaltyKickGoal(payload: Prisma.JsonValue): boolean {
+  return payload !== null && typeof payload === 'object' && !Array.isArray(payload) && payload.penaltyKick === true;
+}
+
+function outParticipantIdOf(payload: Prisma.JsonValue): string | null {
+  if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  return typeof payload.outParticipantId === 'string' ? payload.outParticipantId : null;
+}
+
 @Injectable()
 export class PublicTournamentRecordsService {
   constructor(
@@ -1794,12 +1811,17 @@ export class PublicTournamentRecordsService {
     const eventRows = events
       .filter(
         (event) =>
-          scoringTypes.has(event.type) &&
+          (scoringTypes.has(event.type) || event.type === 'SUBSTITUTION' || penaltyKickOf(event.payload) !== null) &&
           (!reversedIds.has(event.id) || (officialParticipants !== undefined && event.type === 'CARD')) &&
-          (revisionGoals === null || event.type === 'CARD'),
+          // 공식 스냅샷이 있으면 골만 스냅샷에서 다시 만든다.
+          (revisionGoals === null || (event.type !== 'GOAL' && event.type !== 'OWN_GOAL')),
       )
       .map((event) => {
-        const consent = event.participantId === null ? undefined : consentMap.get(event.participantId);
+        // 페널티킥 시도는 파울 기록에 붙어 있다 — 차는 쪽은 파울한 팀의 상대다.
+        const kick = event.type === 'FOUL' ? penaltyKickOf(event.payload) : null;
+        const subjectId = kick === null ? event.participantId : kick.kickerParticipantId;
+        const sideId = kick === null ? event.sideId : (sides.find((side) => side.id !== event.sideId)?.id ?? event.sideId);
+        const consent = subjectId === null ? undefined : consentMap.get(subjectId);
         // 동의(consent) 게이트는 lineup과 정확히 동일하게 적용한다 -- eligible 이
         // false 면 participantId 와 마찬가지로 이름/등번호도 null. `isStaffBypass`
         // (issue #377) 는 이 동의 게이트만 건너뛴다 -- `participant` 조회 자체는
@@ -1811,19 +1833,23 @@ export class PublicTournamentRecordsService {
         // 게이트는 따르지 않는다 -- 그 게이트는 "경기 전 선발 명단 노출"을 막는 규칙이고,
         // 골/카드 이벤트는 경기가 시작된 뒤에만 발생하므로 득점자를 보여주는 것이 선발
         // 명단을 미리 흘리는 것이 아니다.
-        const participant = event.participantId === null ? undefined : participantById.get(event.participantId);
+        const participant = subjectId === null ? undefined : participantById.get(subjectId);
 
         return {
-          type: event.type,
+          type: kick === null ? event.type : ('PENALTY_KICK' as const),
           cardColor: event.type === 'CARD' ? parseCardColor(event.payload) : null,
-          sideId: event.sideId,
+          sideId,
+          ...(kick === null ? {} : { scored: kick.scored }),
+          // 교체의 주어는 들어온 선수다. 나간 선수는 득점자와 같은 동의 규칙으로 따로 싣는다.
+          ...(event.type === 'SUBSTITUTION' ? { out: presentEventAssist(outParticipantIdOf(event.payload), assistCtx) } : {}),
+          ...(event.type === 'GOAL' && isPenaltyKickGoal(event.payload) ? { penaltyKick: true as const } : {}),
           // `sideId`는 스키마상 nullable(`String?`)이지만 GOAL/CARD 이벤트는 게임
           // 로직상 항상 한쪽 사이드에 귀속되므로 실질적으로는 null이 되지 않는다 --
           // 그래도 타입 안전을 위해 null이면 'away'로 접지(fail-safe)한다.
-          side: sideKeyById.get(event.sideId ?? '') === 'HOME' ? ('home' as const) : ('away' as const),
-          participantId: eligible ? event.participantId : null,
+          side: sideKeyById.get(sideId ?? '') === 'HOME' ? ('home' as const) : ('away' as const),
+          participantId: eligible ? subjectId : null,
           participantName: eligible
-            ? event.participantId === null
+            ? subjectId === null
               ? null
               : resolveParticipantDisplayName(participant, nameProfileByUserId)
             : null,
@@ -1848,6 +1874,7 @@ export class PublicTournamentRecordsService {
     // 공식 리비전 스냅샷은 분 단위(올림)만 저장하므로, 정정된 정확한 시각(예 9:30)은 접힌 사건 시각에서 되찾는다.
     // 스냅샷 분과 어긋나면(스냅샷이 다른 값으로 확정된 경우) 스냅샷 분을 그대로 쓴다.
     const liveClockById = new Map(liveEvents.map((live) => [live.id, live.clockMs] as const));
+    const penaltyGoalIds = new Set(liveEvents.filter((live) => isPenaltyKickGoal(live.payload)).map((live) => live.id));
     const revisionRows = revisionGoals.map((event) => {
       const consent = event.participantId === null ? undefined : consentMap.get(event.participantId);
       const eligible = resolveParticipantNameEligible(isStaffBypass, consent);
@@ -1858,6 +1885,7 @@ export class PublicTournamentRecordsService {
         type: event.ownGoal ? ('OWN_GOAL' as const) : ('GOAL' as const),
         cardColor: null,
         sideId: event.sideId,
+        ...(event.id !== undefined && penaltyGoalIds.has(event.id) ? { penaltyKick: true as const } : {}),
         side: sideKeyById.get(event.sideId ?? '') === 'HOME' ? ('home' as const) : ('away' as const),
         participantId: eligible ? event.participantId : null,
         participantName: eligible

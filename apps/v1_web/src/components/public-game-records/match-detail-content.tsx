@@ -182,6 +182,13 @@ function EventRow({
           </ProfileLink>
         </span>
       </span>
+      {event.out ? (
+        <span style={{ fontSize: 'var(--font-size-caption)', color: 'var(--text-caption)' }}>
+          나감 ·{' '}
+          {event.out.jerseyNumber !== null ? <span className="tab-num">{event.out.jerseyNumber} </span> : null}
+          <ProfileLink href={event.out.profileHref}>{presentParticipantName(event.out.participantName)}</ProfileLink>
+        </span>
+      ) : null}
       {assist !== null ? (
         <span style={{ fontSize: 'var(--font-size-caption)', color: 'var(--text-caption)' }}>
           도움 ·{' '}
@@ -252,6 +259,30 @@ function EventRow({
   );
 }
 
+/** 페널티킥 시도 — 성공한 킥은 아래 타임라인의 골이기도 해서 여기서 따로 모아 보여준다. */
+function PenaltyKickList({ kicks }: { kicks: readonly PublicMatchEvent[] }) {
+  if (kicks.length === 0) return null;
+  return (
+    <section aria-label="페널티킥" style={{ marginBottom: 16, padding: 12, borderRadius: 'var(--radius-control)', border: '1px solid var(--border)' }}>
+      <h3 style={{ margin: '0 0 8px', fontSize: 'var(--font-size-caption)', fontWeight: 700, color: 'var(--text-caption)' }}>페널티킥</h3>
+      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {kicks.map((kick, index) => (
+          <li key={index} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--font-size-body-sm)' }}>
+            <span className="tab-num" style={{ color: 'var(--text-caption)', minWidth: 32 }}>{formatClock(kick.clockMs)}</span>
+            <span style={{ flex: 1, minWidth: 0, color: 'var(--text-strong)', fontWeight: 600, wordBreak: 'break-word' }}>
+              {kick.side === 'home' ? '홈' : '원정'} · {kick.jerseyNumber !== null ? `${kick.jerseyNumber} ` : ''}
+              <ProfileLink href={kick.profileHref}>{presentParticipantName(kick.participantName)}</ProfileLink>
+            </span>
+            <span style={{ fontWeight: 700, color: kick.scored ? 'var(--blue700)' : 'var(--text-caption)' }}>
+              {kick.scored ? '성공' : '실패'}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function EventsSection({
   events,
   isStatusOnly,
@@ -289,7 +320,7 @@ function EventsSection({
   const byPeriod = new Map<number, PublicMatchEvent[]>();
   const unknownPeriodEvents: PublicMatchEvent[] = [];
   for (const event of events) {
-    if (secondYellowRed.absorbedYellows.has(event)) continue;
+    if (secondYellowRed.absorbedYellows.has(event) || event.type === 'PENALTY_KICK') continue;
     if (event.period === null) {
       unknownPeriodEvents.push(event);
       continue;
@@ -322,6 +353,7 @@ function EventsSection({
   return (
     <>
       <ForfeitRecordsCaption isForfeit={isForfeit} hasRecords={events.length > 0} variant="detail" />
+      <PenaltyKickList kicks={events.filter((event) => event.type === 'PENALTY_KICK')} />
       <div role="list" aria-label="득점·카드" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         {groups.map((group) => (
           <div key={group.id} role="group" aria-labelledby={group.id}>

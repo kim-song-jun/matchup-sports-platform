@@ -860,3 +860,51 @@ describe('ActionTargetPicker — 카드의 팀 파울 질문', () => {
     expect(screen.queryByRole('button', { name: '명단 다시 불러오기' })).not.toBeInTheDocument();
   });
 });
+
+describe('ActionTargetPicker — 축구 파울의 페널티킥', () => {
+  function renderFoul() {
+    const onCommit = vi.fn();
+    const onCommitPenalty = vi.fn();
+    render(
+      <ActionTargetPicker
+        open
+        actionLabel="파울"
+        actionType="FOUL"
+        frozen={FROZEN}
+        sides={SIDES}
+        lineups={SUB_LINEUPS}
+        allowTeamOnly
+        onPitchParticipantIds={SUB_ON_PITCH}
+        onCommit={onCommit}
+        onCommitSubstitutions={vi.fn()}
+        onCommitPenalty={onCommitPenalty}
+        onCancel={vi.fn()}
+      />,
+    );
+    return { onCommit, onCommitPenalty };
+  }
+
+  it('프리킥이면 파울만 적는다', async () => {
+    const { onCommit, onCommitPenalty } = renderFoul();
+    await userEvent.click(screen.getByRole('button', { name: /정우진/ }));
+    await userEvent.click(screen.getByRole('button', { name: '프리킥' }));
+    expect(onCommit).toHaveBeenCalledWith(expect.objectContaining({ type: 'FOUL', participantId: 'p-out', sideId: 's-home', payload: {} }));
+    expect(onCommitPenalty).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['성공', true, 2],
+    ['실패', false, 1],
+  ] as const)('페널티킥 %s 은 상대 키커를 싣고 성공일 때만 골을 함께 적는다', async (label, scored, count) => {
+    const { onCommitPenalty } = renderFoul();
+    await userEvent.click(screen.getByRole('button', { name: /정우진/ }));
+    await userEvent.click(screen.getByRole('button', { name: '페널티킥' }));
+    await userEvent.click(screen.getByRole('button', { name: label }));
+    await userEvent.click(screen.getByRole('button', { name: /조현우/ }));
+
+    const inputs = onCommitPenalty.mock.calls[0]![0];
+    expect(inputs).toHaveLength(count);
+    expect(inputs[0]).toMatchObject({ type: 'FOUL', sideId: 's-home', payload: { penaltyKick: true, kickerParticipantId: 'p-away', scored } });
+    if (scored) expect(inputs[1]).toMatchObject({ type: 'GOAL', sideId: 's-away', participantId: 'p-away', payload: { penaltyKick: true } });
+  });
+});

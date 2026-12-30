@@ -1628,8 +1628,8 @@ export function OperateConsoleCore({
   );
 
   // 여러 명 교체 — 하나씩 차례로 보낸다(동시에 보내면 버전이 겹친다). 되돌리기는 한 번에 전부.
-  const handleSubstitutions = useCallback(
-    async (inputs: readonly EventCaptureCommitInput[]) => {
+  const submitBatch = useCallback(
+    async (inputs: readonly EventCaptureCommitInput[], noun: string) => {
       if (commandBlocked || inputs.length === 0) return;
       setPendingAction(null);
       setRecordError(null);
@@ -1659,12 +1659,11 @@ export function OperateConsoleCore({
         }
       }
       if (recordedIds.length === 0) return;
-      const noun = `${recordedIds.length}명 교체`;
       if (!connected) {
-        showToast(`${noun}를 이 기기에 적었어요`, { description: '연결되면 보내요' });
+        showToast(`${noun} 기록을 이 기기에 적었어요`, { description: '연결되면 보내요' });
         return;
       }
-      showToast(`${noun}를 기록했어요`, {
+      showToast(`${noun} 기록을 저장했어요`, {
         description: '잘못 눌렀으면 5초 안에 되돌려요',
         action: { label: '되돌리기', onClick: () => void undoRecord(recordedIds, noun) },
       });
@@ -2954,7 +2953,8 @@ export function OperateConsoleCore({
           onRefreshLineups={() => void lineupsQuery.refetch()}
           refreshingLineups={lineupsQuery.isFetching === true}
           onCommit={handleCommit}
-          onCommitSubstitutions={handleSubstitutions}
+          onCommitSubstitutions={(inputs) => void submitBatch(inputs, `${inputs.length}명 교체`)}
+          onCommitPenalty={gameDetail.data?.stoppageTime === true ? (inputs) => void submitBatch(inputs, '페널티킥') : undefined}
           onCancel={() => setPendingAction(null)}
         />
       )}

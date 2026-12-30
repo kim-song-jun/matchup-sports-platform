@@ -2201,7 +2201,7 @@ describe('OperateConsole — 선수 교체', () => {
     );
     expect(testFixtures.operations().submitEvent).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(await screen.findByText('1명 교체를 기록했어요')).toBeInTheDocument();
+    expect(await screen.findByText('1명 교체 기록을 저장했어요')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '되돌리기' })).toBeInTheDocument();
   });
 

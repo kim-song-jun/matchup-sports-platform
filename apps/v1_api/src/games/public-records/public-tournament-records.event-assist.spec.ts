@@ -41,7 +41,7 @@ const PROFILES = [
 
 type FakeEvent = {
   id: string;
-  type: 'GOAL' | 'OWN_GOAL' | 'CARD';
+  type: 'GOAL' | 'OWN_GOAL' | 'CARD' | 'FOUL' | 'SUBSTITUTION';
   sideId: string;
   participantId: string | null;
   assistParticipantId: string | null;
@@ -215,5 +215,33 @@ describe.each(['live', 'official'] as const)('자책골 경기 상세 (%s)', (so
     }));
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ type: 'OWN_GOAL', side: 'away', sideId: 'side-away', participantName: '골잡이', jerseyNumber: 9, assist: null });
+  });
+});
+
+describe('PublicTournamentRecordsService -- 교체와 페널티킥', () => {
+  const sub: FakeEvent = { ...goal('s1', ASSISTER.id, null, 30_000), type: 'SUBSTITUTION', payload: { outParticipantId: SCORER.id } };
+  // 원정 파울 -> 홈의 김득점이 찼다.
+  const kickFoul: FakeEvent = { ...goal('f1', null, null, 60_000), type: 'FOUL', sideId: 'side-away', payload: { penaltyKick: true, kickerParticipantId: SCORER.id, scored: true } };
+  const kickGoal: FakeEvent = { ...goal('g1', SCORER.id, null, 60_000), sequence: 60_001, payload: { penaltyKick: true } };
+  const plainFoul: FakeEvent = { ...goal('f2', SCORER.id, null, 70_000), type: 'FOUL' };
+
+  it('교체는 들어온 선수와 나간 선수를, 페널티킥은 차는 팀·키커·성공 여부를 싣고 보통 파울은 싣지 않는다', async () => {
+    const events = await getEvents(buildFakePrisma({ events: [sub, kickFoul, kickGoal, plainFoul], consentedUserIds: [] }));
+
+    expect(events.map((event) => event.type)).toEqual(['SUBSTITUTION', 'PENALTY_KICK', 'GOAL']);
+    expect(events[0]).toMatchObject({ participantId: ASSISTER.id, out: { jerseyNumber: 9, participantName: '골잡이' } });
+    expect(events[1]).toMatchObject({ side: 'home', participantId: SCORER.id, scored: true });
+    expect(events[2]).toMatchObject({ penaltyKick: true });
+  });
+
+  it('종료 후 공식 스냅샷에서도 페널티킥 골 표시와 교체·시도가 남는다', async () => {
+    const events = await getEvents(buildFakePrisma({
+      events: [sub, kickFoul, kickGoal],
+      consentedUserIds: [],
+      official: { goalEvents: [{ id: 'g1', sideId: 'side-home', participantId: SCORER.id, minute: 1, period: 1, ownGoal: false }] },
+    }));
+
+    expect(events.map((event) => event.type).sort()).toEqual(['GOAL', 'PENALTY_KICK', 'SUBSTITUTION']);
+    expect(events.find((event) => event.type === 'GOAL')).toMatchObject({ penaltyKick: true });
   });
 });

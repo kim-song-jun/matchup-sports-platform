@@ -145,7 +145,12 @@ export function formatGoalMinute(clockMs: number | null): string {
 export function eventPresentation(event: {
   type: string;
   cardColor: 'YELLOW' | 'RED' | null;
+  penaltyKick?: boolean;
 }): { icon: string; label: string; badge?: string; overlap?: true } {
+  if (event.type === 'GOAL' && event.penaltyKick) return { icon: '⚽', label: '페널티킥 골', badge: 'PK' };
+  // 페널티킥 시도는 타임라인이 아니라 별도 칸에 나오지만, 시각 고치기 이력 줄은 이 라벨을 쓴다.
+  if (event.type === 'PENALTY_KICK') return { icon: '⚽', label: '페널티킥' };
+  if (event.type === 'SUBSTITUTION') return { icon: '⇄', label: '교체' };
   if (event.type === 'GOAL') return { icon: '⚽', label: '골' };
   if (event.type === 'OWN_GOAL') return { icon: '⚽', label: '자책골', badge: 'OG' };
   if (event.type === 'CARD' && event.cardColor === 'RED') return { icon: '🟥', label: '레드카드' };

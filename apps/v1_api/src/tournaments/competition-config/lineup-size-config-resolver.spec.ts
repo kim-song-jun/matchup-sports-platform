@@ -1,5 +1,9 @@
 import { UnprocessableEntityException } from '@nestjs/common';
+import { competitionConfigContentHash } from './competition-config';
+import { FOOTBALL_V1_CONFIG } from './competition-config.presets';
+import { CompetitionConfigRegistry } from './competition-config-registry';
 import { LineupSizeConfigResolver } from './lineup-size-config-resolver';
+import { buildLineupSizeConfig } from './lineup-size';
 import type { V1AuthUser } from '../../auth/v1-auth-user';
 
 /**
@@ -57,5 +61,64 @@ describe('LineupSizeConfigResolver — 교체 상한 계층 경계', () => {
     expect(error).not.toBeNull();
     expect((error as { response?: { code?: string } }).response?.code).not.toBe('SUBSTITUTION_LIMIT_REQUIRED');
     expect(error).not.toBeInstanceOf(UnprocessableEntityException);
+  });
+});
+
+describe('LineupSizeConfigResolver — 발행 계열', () => {
+  const user = { id: 'admin-1' } as V1AuthUser;
+  let createVersion: jest.SpyInstance;
+
+  beforeEach(() => {
+    createVersion = jest
+      .spyOn(CompetitionConfigRegistry.prototype, 'createVersion')
+      .mockResolvedValue({ id: 'new', version: 1, contentHash: 'h' } as never);
+  });
+  afterEach(() => createVersion.mockRestore());
+
+  function resolver(existing: unknown = null) {
+    const prisma = {
+      v1CompetitionConfigVersion: {
+        findUnique: jest.fn().mockResolvedValue(existing),
+        findFirst: jest.fn().mockResolvedValueOnce(null).mockResolvedValue({ id: 'football-latest' }),
+      },
+    };
+    return new LineupSizeConfigResolver(prisma as never, {} as never);
+  }
+
+  it('8명은 친선 기본 계열(football-v1)이 아니라 대회 전용 계열에 발행한다', async () => {
+    await resolver().resolveVersionForLineupConfig(user, 'football', { maxPlayers: 8 });
+    expect(createVersion).toHaveBeenCalledWith(
+      user,
+      'football-latest',
+      { config: buildLineupSizeConfig(FOOTBALL_V1_CONFIG, 8) },
+      undefined,
+      'football-tournament-rules-v1',
+    );
+  });
+
+  it('종목 기본 내용은 기본 계열에 발행한다', async () => {
+    await resolver().resolveVersionForLineupConfig(user, 'football', {});
+    expect(createVersion.mock.calls[0][4]).toBe('football-v1');
+  });
+
+  it('같은 내용이 이미 있으면 계열과 무관하게 재사용한다', async () => {
+    const existing = {
+      id: 'eight',
+      version: 1,
+      sportCode: 'football',
+      contentHash: competitionConfigContentHash(buildLineupSizeConfig(FOOTBALL_V1_CONFIG, 8)),
+    };
+    await expect(resolver(existing).resolveVersionForLineupConfig(user, 'football', { maxPlayers: 8 })).resolves.toEqual({
+      id: 'eight',
+      version: 1,
+      contentHash: existing.contentHash,
+    });
+    expect(createVersion).not.toHaveBeenCalled();
+  });
+
+  it('목록에 없는 인원(9명)은 거부한다', async () => {
+    await expect(resolver().resolveVersionForLineupConfig(user, 'football', { maxPlayers: 9 })).rejects.toMatchObject({
+      response: { code: 'LINEUP_SIZE_UNSUPPORTED' },
+    });
   });
 });

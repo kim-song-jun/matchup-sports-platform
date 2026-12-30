@@ -2531,7 +2531,7 @@ describe('TournamentsAdminService', () => {
       await expect(service.update(ownerAuthUser, 'tournament-1', {
         expectedVersion: TOURNAMENT_ROW_UPDATED_AT, substitutionMode: 'limited', maxSubstitutions: 5,
       })).resolves.toMatchObject({ id: 'tournament-1' });
-      expect(createVersion).toHaveBeenCalledWith(ownerAuthUser, pin.id, expect.objectContaining({ config: expect.objectContaining({ lineup: expect.objectContaining({ substitutions: 'limited', maxSubstitutions: 5 }) }) }), 'tournament-1');
+      expect(createVersion).toHaveBeenCalledWith(ownerAuthUser, pin.id, expect.objectContaining({ config: expect.objectContaining({ lineup: expect.objectContaining({ substitutions: 'limited', maxSubstitutions: 5 }) }) }), 'tournament-1', '기존 풋살 설정');
     } finally {
       createVersion.mockRestore();
       change.mockRestore();
@@ -2610,6 +2610,8 @@ describe('TournamentsAdminService', () => {
           }),
         }),
         'tournament-1',
+        // 종목 기본값과 다른 내용은 친선 기본 계열이 아니라 대회 전용 계열에 발행한다.
+        'futsal-tournament-rules-v1',
       );
     } finally {
       createVersionSpy.mockRestore();

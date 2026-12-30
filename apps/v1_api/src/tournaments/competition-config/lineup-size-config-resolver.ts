@@ -5,7 +5,12 @@ import { V1AuthUser } from '../../auth/v1-auth-user';
 import { competitionConfigContentHash } from './competition-config';
 import { CompetitionConfigRegistry } from './competition-config-registry';
 import { COMPETITION_CONFIG_VERSION_REPOINT_SEEDS } from './competition-config-version-repoint';
-import { buildLineupSizeConfig, canonicalCompetitionConfigForSport, selectableLineupSizes } from './lineup-size';
+import {
+  EXTRA_LINEUP_SIZES,
+  buildLineupSizeConfig,
+  canonicalCompetitionConfigForSport,
+  selectableLineupSizes,
+} from './lineup-size';
 import { SELECTABLE_SUBSTITUTION_MODES, buildSubstitutionPolicyConfig } from './substitution-policy';
 import { CompetitionConfig } from './competition-config.types';
 
@@ -15,9 +20,9 @@ import { CompetitionConfig } from './competition-config.types';
  * 버전 체계를 find-or-create로 재사용한다:
  *
  *   신규 생성은 canonical, 기존 수정은 고정된 config의 lineup만 바꾼 content 구성
- *   → content_hash로 같은 (sportCode, name) 계열에 이미 그 내용의 버전이 있으면 재사용
+ *   → content_hash로 같은 종목에 이미 그 내용의 버전이 있으면 재사용
  *   → 없으면 CompetitionConfigRegistry.createVersion()(기존 관리자 API가 이미 쓰는 경로)으로
- *     새 버전 발행
+ *     새 버전 발행. 종목 기본값과 다른 내용은 대회 전용 계열에 쌓는다
  *
  * 기존 버전 행은 절대 UPDATE하지 않는다 — DB 트리거
  * `v1_block_used_config_mutation()`이 사용 중인 버전의 수정을 막는 이유(완료된 경기의
@@ -32,7 +37,10 @@ export class LineupSizeConfigResolver {
 
   /** 이 sportCode(정규화 전)에서 관리자가 고를 수 있는 출전 인원 후보 목록. */
   selectableLineupSizesForSportCode(normalizedSportCode: string): number[] {
-    return selectableLineupSizes(canonicalCompetitionConfigForSport(normalizedSportCode));
+    return selectableLineupSizes(
+      canonicalCompetitionConfigForSport(normalizedSportCode),
+      EXTRA_LINEUP_SIZES[normalizedSportCode],
+    );
   }
 
   /** 관리자가 고를 수 있는 교체 방식(제한/무제한) — 모든 종목 공통(substitution-policy.ts 참고). */
@@ -80,7 +88,7 @@ export class LineupSizeConfigResolver {
   ): Promise<{ id: string; version: number; contentHash: string }> {
     const canonical = canonicalCompetitionConfigForSport(normalizedSportCode);
     const source = overrides.baseConfig ?? canonical;
-    const options = selectableLineupSizes(canonical);
+    const options = this.selectableLineupSizesForSportCode(normalizedSportCode);
     const targetMaxPlayers = overrides.maxPlayers ?? source.lineup.maxPlayers;
     if (!options.includes(targetMaxPlayers)) {
       throw new UnprocessableEntityException({
@@ -172,26 +180,32 @@ export class LineupSizeConfigResolver {
       });
     }
 
-    // content_hash는 (sportCode, name) 범위가 아니라 테이블 전체에서 유일하다
-    // (schema.prisma) — repoint 모듈(competition-config-version-repoint.ts)이 같은
-    // 이유로 두는 것과 동일한 방어. 이 검사 없이 바로 createVersion()을 호출하면
-    // 우연히 다른 계열의 콘텐츠와 바이트가 같을 때 원인 불명의 유니크 제약 위반으로
-    // 실패한다.
-    const collision = await this.prisma.v1CompetitionConfigVersion.findUnique({
+    // content_hash 는 테이블 전체에서 유일하다. 같은 종목의 다른 계열에 있는 같은 내용은 재사용하고,
+    // 다른 종목이면 재사용하지 않고(V1Game 종목 검증 트리거 위반) 거부한다.
+    const globalCollision = await this.prisma.v1CompetitionConfigVersion.findUnique({
       where: { contentHash },
-      select: { id: true, sportCode: true, name: true },
+      select: { id: true, version: true, contentHash: true, sportCode: true },
     });
-    if (collision) {
-      throw new UnprocessableEntityException({
-        code: 'COMPETITION_CONFIG_CONTENT_HASH_COLLISION',
-        message: '동일한 경기 설정 내용이 이미 다른 종목 계열에 존재해요. 관리자에게 문의해 주세요.',
-      });
+    if (globalCollision) {
+      if (globalCollision.sportCode !== normalizedSportCode) {
+        throw new UnprocessableEntityException({
+          code: 'COMPETITION_CONFIG_CONTENT_HASH_COLLISION',
+          message: '동일한 경기 설정 내용이 이미 다른 종목 계열에 존재해요. 관리자에게 문의해 주세요.',
+        });
+      }
+      return { id: globalCollision.id, version: globalCollision.version, contentHash: globalCollision.contentHash };
     }
+
+    // 종목 기본 계열(`football-v1` 등)의 최신 버전은 친선 팀매치의 기본값이다
+    // (resolve-team-match-competition-config.ts). 대회에서 바꾼 값은 거기 쌓지 않는다.
+    const publishName = name === seed.name && contentHash !== competitionConfigContentHash(seed.config)
+      ? `${normalizedSportCode}-tournament-rules-v1`
+      : name;
 
     const registry = new CompetitionConfigRegistry(this.prisma, this.adminContext);
     const created = await registry.createVersion(user, latest.id, {
       config: targetConfig as unknown as Record<string, unknown>,
-    }, tournamentId);
+    }, tournamentId, publishName);
     return { id: created.id, version: created.version, contentHash: created.contentHash };
   }
 }

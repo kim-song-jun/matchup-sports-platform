@@ -244,6 +244,8 @@ export interface GameDetail {
   teamFoulThreshold?: number;
   /** 카드를 기록할 때 팀 파울에 넣을지 묻는가(풋살). 이 필드가 없던 서버 응답에서는 묻지 않고 전처럼 센다. */
   cardTeamFoulChoice?: boolean;
+  /** 정규 시간 뒤에도 추가시간이 흐르고 운영자가 눌러야 끝나는가(축구). */
+  stoppageTime?: boolean;
 }
 
 /** `result.penaltyShootout` from the game's pinned competition config, resolved

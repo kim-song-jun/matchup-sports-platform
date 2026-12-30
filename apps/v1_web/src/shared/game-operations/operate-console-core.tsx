@@ -922,7 +922,10 @@ export function OperateConsoleCore({
   const [periodExpiryRetry, setPeriodExpiryRetry] = useState(0);
   const currentPeriodId = currentPeriod?.id ?? null;
   const periodExpired = !gameDetailBehind && gameState === 'LIVE' && currentPeriodId !== null && currentPeriodId === expiredPeriodId;
-  const periodRefreshNeeded = periodExpired || gameDetailBehind;
+  // 축구는 정규 시간이 지나도 자동으로 끝나지 않는다 — 종료 버튼만 강조하고, 서버 종료를 기다리지 않는다.
+  const stoppageTime = gameDetail.data?.stoppageTime === true;
+  const periodAutoEnds = periodExpired && !stoppageTime;
+  const periodRefreshNeeded = periodAutoEnds || gameDetailBehind;
   const handlePeriodExpiryChange = useCallback((expired: boolean) => {
     setExpiredPeriodId(expired ? currentPeriodId : null);
   }, [currentPeriodId]);
@@ -2397,7 +2400,7 @@ export function OperateConsoleCore({
     canOperate,
     syncGap: ops.sync.status === 'gap',
     behind: gameDetailBehind,
-    periodExpired,
+    periodExpired: periodAutoEnds,
     expiryError: periodRefreshNeeded ? periodExpiryError : null,
     startBlockedByTeams,
     commandError,
@@ -2497,6 +2500,7 @@ export function OperateConsoleCore({
         periodCount={periodCount}
         singleExtra={singleExtra}
         periodDurationMinutes={currentPeriodDurationMinutes}
+        stoppageTime={stoppageTime}
         onExpiryChange={handlePeriodExpiryChange}
       />
     ) : regulationEnded || (halftime && progressStrip === null) ? (

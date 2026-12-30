@@ -28,6 +28,8 @@ export interface ElapsedMatchClockProps {
   readonly singleExtra?: boolean;
   /** 현재 기간의 설정 시간. 연장 기간도 자기 durationMinutes를 사용한다. */
   readonly periodDurationMinutes?: number | null;
+  /** 정규 시간 뒤는 `+m:ss` 추가시간으로 따로 보여 준다(축구). */
+  readonly stoppageTime?: boolean;
   /** 만료는 안내만 하며 기간 종료의 확정은 서버 응답을 따른다. */
   readonly onExpiryChange?: (expired: boolean) => void;
 }
@@ -53,6 +55,7 @@ export function ElapsedMatchClock({
   periodCount,
   singleExtra,
   periodDurationMinutes,
+  stoppageTime = false,
   onExpiryChange,
 }: ElapsedMatchClockProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -78,6 +81,11 @@ export function ElapsedMatchClock({
   const hasTargetDuration = periodDurationMinutes != null && periodDurationMinutes > 0;
   const targetClock = hasTargetDuration ? formatStopwatchClock(periodDurationMinutes * 60_000) : null;
 
+  const addedMs =
+    stoppageTime && hasTargetDuration && elapsedMs >= periodDurationMinutes * 60_000 ? elapsedMs - periodDurationMinutes * 60_000 : null;
+  const shownClock = addedMs === null ? formatStopwatchClock(elapsedMs) : formatStopwatchClock(periodDurationMinutes! * 60_000);
+  const addedClock = addedMs === null ? null : `+${formatStopwatchClock(addedMs)}`;
+
   return (
     <div className="flex flex-wrap items-center gap-2" aria-live="off">
       <span className="flex items-baseline gap-1.5">
@@ -85,17 +93,21 @@ export function ElapsedMatchClock({
           className={`text-[length:var(--font-size-kpi)] font-extrabold leading-none tabular-nums ${
             isPaused
               ? 'text-[var(--text-muted)]'
-              : expired
+              : expired && addedMs === null
                 ? 'text-[var(--orange700)]'
                 : 'text-[var(--text-strong)]'
           }`}
-          aria-label={`${periodPrefix(periodNumber, periodCount, singleExtra)}경과 시간 ${formatStopwatchClock(elapsedMs)}${
-            isPaused ? ' (일시 중지됨)' : expired ? ' (시간 경과)' : ''
-          }`}
+          aria-label={`${periodPrefix(periodNumber, periodCount, singleExtra)}경과 시간 ${shownClock}${
+            addedClock === null ? '' : ` 추가시간 ${addedClock}`
+          }${isPaused ? ' (일시 중지됨)' : expired && addedClock === null ? ' (시간 경과)' : ''}`}
         >
-          {formatStopwatchClock(elapsedMs)}
+          {shownClock}
         </span>
-        {targetClock !== null ? (
+        {addedClock !== null ? (
+          <span aria-hidden="true" className="text-[length:var(--font-size-heading)] font-extrabold leading-none tabular-nums text-[var(--orange700)]">
+            {addedClock}
+          </span>
+        ) : targetClock !== null ? (
           <span
             aria-hidden="true"
             className="text-[length:var(--font-size-body-sm)] font-semibold tabular-nums text-[var(--text-muted)]"
@@ -110,6 +122,7 @@ export function ElapsedMatchClock({
           일시 중지
         </span>
       ) : expired ? (
+        addedClock !== null ? null :
         <span className="tm-on-tint flex items-center gap-1 rounded-full bg-[var(--tint-orange)] px-2 py-0.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--orange700)]">
           시간 경과
         </span>

@@ -25,6 +25,23 @@ describe('ElapsedMatchClock — 경과 시간 표시', () => {
     expect(screen.getByText('10:00')).toBeInTheDocument();
   });
 
+  it('축구는 정규 시간 뒤를 추가시간으로 따로 보여 준다', () => {
+    render(
+      <ElapsedMatchClock
+        periodNumber={1}
+        periodStartedAtMs={new Date('2026-08-07T23:42:47.000Z').getTime()}
+        offsetMs={0}
+        pausedTotalMs={0}
+        pausedAtMs={null}
+        periodDurationMinutes={25}
+        stoppageTime
+      />,
+    );
+    expect(screen.getByText('25:00')).toBeInTheDocument();
+    expect(screen.getByText('+02:13')).toBeInTheDocument();
+    expect(screen.queryByText('시간 경과')).not.toBeInTheDocument();
+  });
+
   it('오프셋(서버-기기 시각차)을 반영해서 계산한다', () => {
     render(
       <ElapsedMatchClock

@@ -1,4 +1,4 @@
-import type { V1ScoreboardDisplayOptions, V1TournamentGenderCategory } from './api';
+import type { V1ScoreboardDisplayOptions, V1SubstitutionMode, V1TournamentGenderCategory } from './api';
 
 export interface LeagueSettings {
   leagueId: string;
@@ -19,6 +19,11 @@ export interface LeagueSettings {
   updatedAt: string;
   status: string;
   sportName: string;
+  /** 출전 인원(GK 포함). 경기 설정이 없으면 null. */
+  lineupMaxPlayers?: number | null;
+  substitutionMode?: V1SubstitutionMode | null;
+  /** 자유 교체면 null. */
+  maxSubstitutions?: number | null;
   /** 전광판(전체 화면 보기)에서 관전자에게 허용할 표시 항목. null·생략은 모두 허용(기본값)이다. */
   scoreboardDisplayOptions?: V1ScoreboardDisplayOptions | null;
 }
@@ -39,6 +44,10 @@ export interface UpdateLeagueSettings {
   maxPlayers?: number | null;
   /** 생략하면 기존 성별 유지. */
   genderCategory?: V1TournamentGenderCategory;
+  /** 아래 셋은 생략하면 기존 값 유지. 리그가 시작되면 바꿀 수 없다. */
+  lineupMaxPlayers?: number;
+  substitutionMode?: V1SubstitutionMode;
+  maxSubstitutions?: number;
   /** 생략하면 기존 전광판 표시 항목 유지. */
   scoreboardDisplayOptions?: V1ScoreboardDisplayOptions | null;
 }

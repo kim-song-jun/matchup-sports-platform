@@ -248,10 +248,14 @@ export class LeagueMatchAdminService {
 
     // 출전 인원을 고른 경우에만 그 인원의 설정 버전을 고정한다 — 생략하면 종목 기본값(거울) 그대로다.
     let lineupConfigVersionId: string | undefined;
-    if (dto.lineupMaxPlayers !== undefined) {
+    if (dto.lineupMaxPlayers !== undefined || dto.substitutionMode !== undefined || dto.maxSubstitutions !== undefined) {
       const { code } = await this.prisma.v1Sport.findUniqueOrThrow({ where: { id: dto.sportId }, select: { code: true } });
       lineupConfigVersionId = (await new LineupSizeConfigResolver(this.prisma, this.adminContext)
-        .resolveVersionForLineupConfig(user, normalizeCompetitionSportCode(code), { maxPlayers: dto.lineupMaxPlayers })).id;
+        .resolveVersionForLineupConfig(user, normalizeCompetitionSportCode(code), {
+          maxPlayers: dto.lineupMaxPlayers,
+          substitutionMode: dto.substitutionMode,
+          maxSubstitutions: dto.maxSubstitutions,
+        })).id;
     }
 
     const league = await this.prisma.$transaction(async (tx) => {

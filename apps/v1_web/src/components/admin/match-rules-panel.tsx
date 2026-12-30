@@ -1,0 +1,190 @@
+'use client';
+
+import { useId, useState, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { deciderPayloadOf, deciderSummaryText, type deciderFormOf } from '@/lib/match-decider';
+import { MatchDeciderFields } from '@/components/admin/match-decider-fields';
+import { periodLabels, switchPeriodCount } from '@/lib/tournament-period-phases';
+import type { V1LineupSizeOptions, V1SubstitutionMode } from '@/types/api';
+
+type DeciderForm = ReturnType<typeof deciderFormOf>;
+type Overrides = { sportId: string; size?: number; mode?: V1SubstitutionMode; maxSubs?: string };
+export type MatchRulesInitial = Overrides;
+
+/**
+ * 만들기 화면의 출전 인원·교체. 고르지 않은 값은 종목 기본값이고, 종목을 바꾸면 고른 값은 버린다.
+ * `payload` 는 기본값과 다를 때만 채워진다 — 안 고르면 요청이 지금과 같다.
+ */
+export function useMatchRules(options: V1LineupSizeOptions | undefined, sportId: string, initial?: MatchRulesInitial) {
+  const [overrides, setOverrides] = useState<Overrides>(initial ?? { sportId });
+  const own: Overrides = overrides.sportId === sportId ? overrides : { sportId };
+  const defaultSize = options?.defaultMaxPlayers ?? null;
+  const defaultMode = options?.defaultSubstitutionMode ?? 'limited';
+  const defaultSubs = options?.defaultMaxSubstitutions == null ? '' : String(options.defaultMaxSubstitutions);
+  const size = own.size ?? defaultSize;
+  const mode = own.mode ?? defaultMode;
+  const maxSubs = own.maxSubs ?? defaultSubs;
+  const substitutionChanged = mode !== defaultMode || (mode === 'limited' && maxSubs !== defaultSubs);
+  const error = substitutionChanged && mode === 'limited' && !(/^\d+$/.test(maxSubs) && Number(maxSubs) <= 50)
+    ? '허용 교체 횟수는 0~50 사이로 입력해 주세요.'
+    : null;
+  return {
+    size,
+    mode,
+    maxSubs,
+    error,
+    set: (next: Omit<Overrides, 'sportId'>) => setOverrides({ ...own, ...next }),
+    payload: {
+      ...(size !== null && size !== defaultSize ? { lineupMaxPlayers: size } : {}),
+      ...(substitutionChanged ? { substitutionMode: mode, ...(mode === 'limited' ? { maxSubstitutions: Number(maxSubs) } : {}) } : {}),
+    },
+  };
+}
+
+export const substitutionText = (mode: V1SubstitutionMode, maxSubs: string) =>
+  mode === 'rolling' ? '자유 교체' : `교체 ${maxSubs || '-'}회`;
+
+const chipCls = 'min-h-[44px] rounded-xl border border-[var(--border-strong)] px-4 tm-text-body-sm font-medium text-[var(--text-strong)] aria-pressed:border-blue-500 aria-pressed:bg-[var(--tint-blue)] aria-pressed:text-[var(--blue700)] disabled:opacity-60';
+const inputCls = 'min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] text-[var(--text-strong)] disabled:opacity-60';
+const legendCls = 'mb-1 block tm-text-body-sm font-medium text-[var(--text-strong)]';
+
+function Chips<T extends string | number>({ legend, options, value, onChange, disabled, children }: {
+  legend: string;
+  options: ReadonlyArray<{ value: T; label: string }>;
+  value: T | null;
+  onChange: (value: T) => void;
+  disabled?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <fieldset className="space-y-2">
+      <legend className={legendCls}>{legend}</legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map((option) => (
+          <button key={option.value} type="button" aria-pressed={value === option.value} disabled={disabled} onClick={() => onChange(option.value)} className={chipCls}>
+            {option.label}
+          </button>
+        ))}
+      </div>
+      {children}
+    </fieldset>
+  );
+}
+
+/** 출전 인원 + 교체. 만들기 화면의 묶음과 리그 경기 규칙 카드가 같이 쓴다. */
+export function LineupRuleFields({ options, rules, idPrefix, disabled }: {
+  options: V1LineupSizeOptions;
+  rules: Pick<ReturnType<typeof useMatchRules>, 'size' | 'mode' | 'maxSubs' | 'error' | 'set'>;
+  idPrefix: string;
+  disabled?: boolean;
+}) {
+  return (
+    <>
+      <Chips
+        legend="출전 인원"
+        options={options.options.map((value) => ({ value, label: `${value}명` }))}
+        value={rules.size}
+        onChange={(size) => rules.set({ size })}
+        disabled={disabled}
+      />
+      <Chips
+        legend="교체"
+        options={options.substitutionModes.map((value) => ({ value, label: value === 'rolling' ? '자유 교체' : '횟수 제한' }))}
+        value={rules.mode}
+        onChange={(mode) => rules.set({ mode })}
+        disabled={disabled}
+      >
+        {rules.mode === 'limited' ? (
+          <div className="max-w-40">
+            <label htmlFor={`${idPrefix}-max-subs`} className="mb-1 block tm-text-caption text-[var(--text-muted)]">허용 교체 횟수 (회)</label>
+            <input
+              id={`${idPrefix}-max-subs`}
+              inputMode="numeric"
+              value={rules.maxSubs}
+              disabled={disabled}
+              onChange={(event) => rules.set({ maxSubs: event.target.value.replace(/\D/g, '') })}
+              aria-invalid={rules.error ? true : undefined}
+              className={inputCls}
+            />
+            {rules.error ? <p role="alert" className="mt-1 tm-text-caption text-[var(--red700)]">{rules.error}</p> : null}
+          </div>
+        ) : null}
+      </Chips>
+    </>
+  );
+}
+
+/** 접힌 「경기 규칙」 묶음 — 경기 시간·출전 인원·교체·연장(승부차기). */
+export function MatchRulesPanel({ options, rules, periodMinutes, onPeriodsChange, decider, open, onToggle, idPrefix, disabled }: {
+  options: V1LineupSizeOptions;
+  rules: ReturnType<typeof useMatchRules>;
+  periodMinutes: string[];
+  onPeriodsChange: (next: string[]) => void;
+  decider?: { value: DeciderForm; onChange: (next: DeciderForm) => void; isLeague: boolean; invalidFieldId?: string };
+  open: boolean;
+  onToggle: () => void;
+  idPrefix: string;
+  disabled?: boolean;
+}) {
+  const panelId = useId();
+  const names = periodLabels(periodMinutes.length);
+  const summary = [
+    rules.size === null ? null : `${rules.size}명`,
+    periodMinutes.length === 0 ? null : periodMinutes.map((value, index) => `${names[index]} ${value}분`).join(' · '),
+    substitutionText(rules.mode, rules.maxSubs),
+    decider ? deciderSummaryText(deciderPayloadOf(decider.value, decider.isLeague), decider.isLeague) : null,
+  ].filter(Boolean).join(' · ');
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={onToggle}
+        className="flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-4 py-3 text-left transition-colors hover:bg-[var(--grey100)] focus-visible:outline-2 focus-visible:outline-[var(--blue500)]"
+      >
+        <span className="min-w-0">
+          <span className="block text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">경기 규칙 (선택)</span>
+          <span className="mt-0.5 block text-[length:var(--font-size-caption)] text-[var(--grey700)]">{summary}</span>
+        </span>
+        <ChevronDown size={18} aria-hidden="true" className={`shrink-0 text-[var(--text-muted)] transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open ? (
+        <div id={panelId} className="mt-4 space-y-4">
+          {periodMinutes.length > 0 ? (
+            <Chips
+              legend="경기 시간"
+              options={[{ value: 2, label: '전·후반' }, { value: 1, label: '단판' }]}
+              value={periodMinutes.length}
+              onChange={(count) => { if (count !== periodMinutes.length) onPeriodsChange(switchPeriodCount(periodMinutes, count === 1 ? 1 : 2)); }}
+              disabled={disabled}
+            >
+              <div className="grid grid-cols-2 gap-3">
+                {periodMinutes.map((value, index) => (
+                  <div key={names[index]}>
+                    <label htmlFor={`${idPrefix}-period-${index}`} className="mb-1 block tm-text-caption text-[var(--text-muted)]">{names[index]} (분)</label>
+                    <input
+                      id={`${idPrefix}-period-${index}`}
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={240}
+                      value={value}
+                      disabled={disabled}
+                      onChange={(event) => onPeriodsChange(periodMinutes.map((v, i) => (i === index ? event.target.value : v)))}
+                      className={inputCls}
+                    />
+                  </div>
+                ))}
+              </div>
+            </Chips>
+          ) : null}
+          <LineupRuleFields options={options} rules={rules} idPrefix={idPrefix} disabled={disabled} />
+          {decider ? (
+            <MatchDeciderFields value={decider.value} onChange={decider.onChange} isLeague={decider.isLeague} disabled={disabled ?? false} invalidFieldId={decider.invalidFieldId} />
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

@@ -89,6 +89,18 @@ export class CreateLeagueMatchDto {
   @Max(11)
   lineupMaxPlayers?: number;
 
+  /** 교체 방식. 생략하면 종목 기본값 또는 지금 값을 유지한다. */
+  @IsOptional()
+  @IsIn(['limited', 'rolling'])
+  substitutionMode?: 'limited' | 'rolling';
+
+  /** 'limited'일 때의 교체 횟수. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(50)
+  maxSubstitutions?: number;
+
   /** 참가팀 정원. null·생략은 무제한이며 팀당 선수 정원(maxPlayers)과 독립이다. */
   @Transform(({ obj }) => obj.maxTeams, { toClassOnly: true })
   @IsOptional()

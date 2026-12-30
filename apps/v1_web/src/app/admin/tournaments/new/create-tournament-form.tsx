@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, Check, ChevronDown, Info } from 'lucide-react';
 import { AdminButton, AdminPageHeader } from '@/components/admin';
-import { deciderFieldId, MatchDeciderFields } from '@/components/admin/match-decider-fields';
+import { deciderFieldId } from '@/components/admin/match-decider-fields';
+import { MatchRulesPanel, useMatchRules } from '@/components/admin/match-rules-panel';
 import { PrizeBreakdownEditor } from '@/components/admin/tournaments/prize-breakdown-editor';
 import { TournamentDatetimeField } from '@/components/admin/tournaments/tournament-datetime-field';
 import {
@@ -183,11 +184,12 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [prizeOpen, setPrizeOpen] = useState(false);
   const [decider, setDecider] = useState(() => deciderFormOf());
-  const [deciderOpen, setDeciderOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [rulesTried, setRulesTried] = useState(false);
+  const [periodOverride, setPeriodOverride] = useState<{ sportId: string; minutes: string[] } | null>(null);
   const [deciderTried, setDeciderTried] = useState(false);
   // 대회는 만들었는데 연장·승부차기만 저장하지 못한 경우 — 같은 대회를 또 만들지 않게 버튼을 잠근다.
   const [deciderFailedId, setDeciderFailedId] = useState<string | null>(null);
-  const deciderPanelId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const submitErrorRef = useRef<HTMLDivElement>(null);
   const focusFirstErrorRef = useRef(false);
@@ -200,9 +202,13 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
   const { data: lineupSizeOptions } = useV1LineupSizeOptions(state.sportId || null);
   // 경기 시간이 있는 종목의 토너먼트가 있는 방식에서만 의미가 있다.
   const showDecider = Boolean(lineupSizeOptions?.supported) && state.format !== 'league';
-  const deciderSummary = deciderSummaryText(deciderPayloadOf(decider, false), false);
-  const deciderChanged = showDecider && deciderSummary !== deciderSummaryText(deciderPayloadOf(deciderFormOf(), false), false);
+  const deciderChanged = showDecider && deciderSummaryText(deciderPayloadOf(decider, false), false) !== deciderSummaryText(deciderPayloadOf(deciderFormOf(), false), false);
   const deciderIssue = showDecider ? deciderError(decider, false) : null;
+  const rules = useMatchRules(lineupSizeOptions, state.sportId);
+  const defaultPeriodMinutes = (lineupSizeOptions?.defaultPeriods ?? []).map((period) => String(period.durationMinutes));
+  const periodMinutes = periodOverride?.sportId === state.sportId ? periodOverride.minutes : defaultPeriodMinutes;
+  const periodsChanged = periodMinutes.join() !== defaultPeriodMinutes.join();
+  const periodsInvalid = periodMinutes.some((value) => !/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 240);
   const deadlineHint = registrationDeadlineHint(state);
   const locked = pending || !canWrite;
   const isPrizeOpen = prizeOpen || Boolean(errors.prizePool);
@@ -265,15 +271,20 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
     }
     if (deciderIssue) {
       setDeciderTried(true);
-      setDeciderOpen(true);
+      setRulesOpen(true);
       requestAnimationFrame(() => document.getElementById(deciderFieldId(deciderIssue.field))?.focus());
+      return;
+    }
+    if (periodsInvalid || rules.error) {
+      setRulesTried(true);
+      setRulesOpen(true);
       return;
     }
     setSubmitError(null);
     setPending(true);
-    createTournament.mutate(buildCreatePayload(state), {
+    createTournament.mutate({ ...buildCreatePayload(state), ...rules.payload }, {
       onSuccess: async (tournament) => {
-        if (deciderChanged) {
+        if (deciderChanged || periodsChanged) {
           // 생성 API 는 경기 설정을 받지 않는다 — 만든 뒤 설정 버전을 읽어 같은 경기 시간에 얹어 저장한다.
           try {
             const current = await v1Get<TournamentPeriodSettingsResponse>(`/admin/tournaments/${tournament.id}/periods`);
@@ -283,14 +294,16 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
             await savePeriods.mutateAsync({
               tournamentId: tournament.id,
               expectedVersion: current.expectedVersion,
-              periods: current.periods.map((period) => ({ durationMinutes: period.durationMinutes })),
-              decider: deciderPayloadOf(decider, false),
+              periods: periodsChanged
+                ? periodMinutes.map((value) => ({ durationMinutes: Number(value) }))
+                : current.periods.map((period) => ({ durationMinutes: period.durationMinutes })),
+              ...(deciderChanged ? { decider: deciderPayloadOf(decider, false) } : {}),
             });
           } catch (error) {
             setDeciderFailedId(tournament.id);
             setPending(false);
             setSubmitError(
-              extractOperatorErrorMessage(error, '대회는 만들었지만 연장·승부차기 설정을 저장하지 못했어요. 대회 경기 규칙에서 다시 저장해 주세요.'),
+              extractOperatorErrorMessage(error, '대회는 만들었지만 경기 시간·연장 설정을 저장하지 못했어요. 대회 경기 규칙에서 다시 저장해 주세요.'),
             );
             return;
           }
@@ -553,40 +566,26 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
             ) : null}
           </TournamentGenderChoiceField>
 
-          {showDecider ? (
+          {lineupSizeOptions?.supported ? (
             <div className="border-t border-[var(--list-row-border)] pt-5">
-              <button
-                type="button"
-                aria-expanded={deciderOpen}
-                aria-controls={deciderPanelId}
-                onClick={() => setDeciderOpen((open) => !open)}
-                className="flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-4 py-3 text-left transition-colors hover:bg-[var(--grey100)] focus-visible:outline-2 focus-visible:outline-[var(--blue500)]"
-              >
-                <span className="min-w-0">
-                  <span className="block text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">
-                    연장 · 승부차기 (선택)
-                  </span>
-                  <span className="mt-0.5 block text-[length:var(--font-size-caption)] text-[var(--grey700)]">
-                    {deciderChanged ? deciderSummary : '정하지 않으면 지금처럼 연장 없이 승부차기 3명이에요.'}
-                  </span>
-                </span>
-                <ChevronDown
-                  size={18}
-                  aria-hidden="true"
-                  className={`shrink-0 text-[var(--text-muted)] transition-transform ${deciderOpen ? 'rotate-180' : ''}`}
-                />
-              </button>
-
-              {deciderOpen ? (
-                <div id={deciderPanelId} className="mt-4">
-                  <MatchDeciderFields
-                    value={decider}
-                    onChange={setDecider}
-                    isLeague={false}
-                    disabled={locked}
-                    invalidFieldId={deciderTried && deciderIssue ? deciderFieldId(deciderIssue.field) : undefined}
-                  />
-                </div>
+              <MatchRulesPanel
+                options={lineupSizeOptions}
+                rules={rules}
+                idPrefix="create"
+                periodMinutes={periodMinutes}
+                onPeriodsChange={(next) => setPeriodOverride({ sportId: state.sportId, minutes: next })}
+                decider={showDecider ? {
+                  value: decider,
+                  onChange: setDecider,
+                  isLeague: false,
+                  invalidFieldId: deciderTried && deciderIssue ? deciderFieldId(deciderIssue.field) : undefined,
+                } : undefined}
+                open={rulesOpen}
+                onToggle={() => setRulesOpen((open) => !open)}
+                disabled={locked}
+              />
+              {rulesTried && periodsInvalid ? (
+                <p role="alert" className="mt-2 tm-text-caption text-[var(--red700)]">각 경기 시간은 1~240분 사이의 정수로 입력해 주세요.</p>
               ) : null}
             </div>
           ) : null}

@@ -42,6 +42,12 @@ export function nextSeasonPrefill(
       ? periods.map((period) => String(period.durationMinutes))
       : null,
     decider: decider ?? null,
+    rules: {
+      sportId: league.sportId ?? '',
+      size: settings.lineupMaxPlayers ?? undefined,
+      mode: settings.substitutionMode ?? undefined,
+      maxSubs: settings.maxSubstitutions == null ? undefined : String(settings.maxSubstitutions),
+    },
   };
 }
 

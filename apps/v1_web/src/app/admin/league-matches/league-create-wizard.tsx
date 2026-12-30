@@ -9,9 +9,10 @@ import { useLeagueToast } from './[leagueId]/league-admin-context';
 import { EntityPicker, type EntityPickerItem } from '@/components/admin/entity-picker';
 import { WizardStepper } from '@/components/admin/wizard-stepper';
 import { GenderCategoryField, genderCategoryLabel } from '@/components/admin/gender-category-field';
-import { deciderFieldId, MatchDeciderFields } from '@/components/admin/match-decider-fields';
+import { deciderFieldId } from '@/components/admin/match-decider-fields';
+import { MatchRulesPanel, substitutionText, useMatchRules, type MatchRulesInitial } from '@/components/admin/match-rules-panel';
 import { deciderError, deciderFormOf, deciderPayloadOf, deciderSummaryText, type MatchDecider } from '@/lib/match-decider';
-import { periodLabels, switchPeriodCount } from '@/lib/tournament-period-phases';
+import { periodLabels } from '@/lib/tournament-period-phases';
 import { v1Get } from '@/lib/api-client';
 import {
   useSaveTournamentPeriodSettings,
@@ -77,6 +78,8 @@ export interface LeagueCreatePrefill {
   periodMinutes: string[] | null;
   /** 지난 리그의 「승부 가리기」 설정. */
   decider?: MatchDecider | null;
+  /** 지난 리그의 출전 인원·교체. */
+  rules?: MatchRulesInitial;
 }
 
 export function LeagueCreateWizard({
@@ -168,6 +171,8 @@ export function LeagueCreateWizard({
     if (periodsDirty) return;
     setPeriodMinutes(defaultPeriodsKey === '' ? [] : defaultPeriodsKey.split(','));
   }, [defaultPeriodsKey, periodsDirty]);
+  const rules = useMatchRules(lineupSizeOptions, sportId, prefill?.rules);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const periodNames = periodLabels(periodMinutes.length);
   const periodsInvalid = periodMinutes.some((value) => !/^\d+$/.test(value.trim()) || Number(value) < 1 || Number(value) > 240);
   const rosterLimitInvalid = rosterLimitError(rosterLimit);
@@ -216,6 +221,7 @@ export function LeagueCreateWizard({
     if (target === 2) {
       if (periodsInvalid) return '각 경기 시간은 1~240분 사이의 정수로 입력해 주세요.';
       if (deciderIssue) return deciderIssue.message;
+      if (rules.error) return rules.error;
       if (rosterLimitInvalid) return rosterLimitInvalid;
       if (plannedFixtureCountInvalid) return '총 경기 수는 1~500 사이로 입력해 주세요.';
       const teamFoulThresholdInvalid = leagueTeamFoulThresholdError(teamFoulThreshold);
@@ -264,6 +270,7 @@ export function LeagueCreateWizard({
       ? { teamFoulThreshold: parseTeamFoulThresholdInput(teamFoulThreshold) as number }
       : {}),
     showTeamFouls,
+    ...rules.payload,
     ...(deadlineIso !== null ? { registrationDeadlineAt: deadlineIso } : {}),
     ...(feeValue !== null ? { entryFee: feeValue } : {}),
     ...(paid ? { bankName: bankName.trim(), bankAccount: bankAccount.trim(), bankHolder: bankHolder.trim() } : {}),
@@ -509,57 +516,23 @@ export function LeagueCreateWizard({
                 disabled={locked}
               />
 
-              {periodMinutes.length > 0 && (
-                <fieldset className="space-y-2">
-                  <legend className="mb-1 block tm-text-body-sm font-medium text-[var(--text-strong)]">경기 시간</legend>
-                  <div className="flex gap-2">
-                    {([2, 1] as const).map((count) => (
-                      <button
-                        key={count}
-                        type="button"
-                        aria-pressed={periodMinutes.length === count}
-                        onClick={() => {
-                          if (periodMinutes.length === count) return;
-                          setPeriodMinutes(switchPeriodCount(periodMinutes, count));
-                          setPeriodsDirty(true);
-                        }}
-                        className="min-h-[44px] rounded-xl border border-[var(--border-strong)] px-4 tm-text-body-sm font-medium text-[var(--text-strong)] aria-pressed:border-blue-500 aria-pressed:bg-[var(--tint-blue)] aria-pressed:text-[var(--blue700)]"
-                      >
-                        {count === 2 ? '전·후반' : '단판'}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    {periodMinutes.map((value, index) => (
-                      <div key={periodNames[index]}>
-                        <label htmlFor={`league-period-${index}`} className="mb-1 block tm-text-caption text-[var(--text-muted)]">{periodNames[index]} (분)</label>
-                        <input
-                          id={`league-period-${index}`}
-                          type="number"
-                          inputMode="numeric"
-                          min={1}
-                          max={240}
-                          value={value}
-                          onChange={(e) => {
-                            setPeriodMinutes(periodMinutes.map((v, i) => (i === index ? e.target.value : v)));
-                            setPeriodsDirty(true);
-                          }}
-                          className={inputClass}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                  <p className="tm-text-caption text-[var(--text-muted)]">종목 기본값을 채워 두었어요. 대진을 만들 때 이 시간이 기본으로 쓰여요.</p>
-                </fieldset>
-              )}
-
-              {periodMinutes.length > 0 && (
-                <MatchDeciderFields
-                  value={decider}
-                  onChange={setDecider}
-                  isLeague
+              {lineupSizeOptions?.supported && (
+                <MatchRulesPanel
+                  options={lineupSizeOptions}
+                  rules={rules}
+                  idPrefix="league"
+                  periodMinutes={periodMinutes}
+                  onPeriodsChange={(next) => { setPeriodMinutes(next); setPeriodsDirty(true); }}
+                  decider={periodMinutes.length > 0 ? {
+                    value: decider,
+                    onChange: setDecider,
+                    isLeague: true,
+                    invalidFieldId: deciderIssue ? deciderFieldId(deciderIssue.field) : undefined,
+                  } : undefined}
+                  // 고쳐야 할 값이 있으면 접어 두지 않는다.
+                  open={rulesOpen || periodsInvalid || deciderIssue !== null || rules.error !== null}
+                  onToggle={() => setRulesOpen((current) => !current)}
                   disabled={locked}
-                  invalidFieldId={deciderIssue ? deciderFieldId(deciderIssue.field) : undefined}
                 />
               )}
 
@@ -591,6 +564,7 @@ export function LeagueCreateWizard({
                 ['참가비', feeValue === null ? '나중에 정해요' : formatEntryFee(feeValue)],
                 ...(paid ? [['입금 계좌', `${bankName.trim()} ${bankAccount.trim()} (${bankHolder.trim()})`]] : []),
                 ['팀 명단 인원', rosterLimit.unlimited ? '제한 없음' : `${rosterLimit.minPlayers}~${rosterLimit.maxPlayers}명`],
+                ...(rules.size === null ? [] : [['출전 인원', `${rules.size}명`], ['교체', substitutionText(rules.mode, rules.maxSubs)]]),
                 ['총 경기 수', plannedFixtureCount.trim() === '' ? '정하지 않음' : `${plannedFixtureCount}경기`],
                 ['경기 시간', periodMinutes.length === 0 ? '종목 기본값' : periodMinutes.map((value, index) => `${periodNames[index]} ${value}분`).join(' · ')],
                 ...(periodMinutes.length > 0 ? [['무승부일 때', deciderSummaryText(deciderPayloadOf(decider, true), true)]] : []),

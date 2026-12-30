@@ -206,6 +206,30 @@ describe('대회 만들기 한 화면 폼', { timeout: 20_000 }, () => {
     expect(field(/팀 수/)).toHaveValue('2');
   });
 
+  it('접힌 경기 규칙에서 고른 출전 인원만 더해 보낸다', async () => {
+    useCreateHandler();
+    server.use(http.get('*/api/v1/admin/competition-configs/lineup-size-options', () => HttpResponse.json({
+      status: 'success', timestamp: TIMESTAMP,
+      data: {
+        sportId: 'sport-futsal', supported: true, options: [8, 11], defaultMaxPlayers: 11,
+        substitutionModes: ['limited', 'rolling'], defaultSubstitutionMode: 'limited', defaultMaxSubstitutions: 5,
+        defaultPeriods: [{ label: '전반', durationMinutes: 45 }, { label: '후반', durationMinutes: 45 }],
+      },
+    })));
+    renderPage();
+    await fillRequired();
+    const toggle = await screen.findByRole('button', { name: /경기 규칙/ });
+    expect(screen.queryByRole('button', { name: '8명' })).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: '8명' }));
+    expect(toggle).toHaveTextContent('8명 · 전반 45분 · 후반 45분 · 교체 5회');
+    fireEvent.click(submitButton());
+
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]).toMatchObject({ lineupMaxPlayers: 8 });
+    expect(posted[0]).not.toHaveProperty('substitutionMode');
+  });
+
   it('채운 값을 서버 기본값을 덮지 않는 최소 필드로 보내고 개요로 이동한다 — 연달아 눌러도 한 번만', async () => {
     useCreateHandler(async () => {
       await delay(30);

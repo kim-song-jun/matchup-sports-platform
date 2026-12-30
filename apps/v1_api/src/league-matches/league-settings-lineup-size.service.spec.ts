@@ -56,6 +56,13 @@ describe('리그 출전 인원 변경', () => {
     expect(change).toHaveBeenCalledWith(h.db, user, 'league-1', { competitionConfigVersionId: 'cfg-8', expectedVersion: dto.expectedUpdatedAt });
   });
 
+  it('교체 방식만 바꿔도 새 설정 버전을 고정한다', async () => {
+    const h = await setup('draft');
+    await updateLeagueSettings(h.prisma, h.admins, user, 'league-1', { ...dto, substitutionMode: 'rolling' });
+    expect(resolve).toHaveBeenCalledWith(user, 'football', expect.objectContaining({ maxPlayers: 11, substitutionMode: 'rolling', maxSubstitutions: null }));
+    expect(change).toHaveBeenCalled();
+  });
+
   it('지금 값(11명)을 그대로 보내면 설정을 건드리지 않는다', async () => {
     const h = await setup('in_progress');
     await updateLeagueSettings(h.prisma, h.admins, user, 'league-1', { ...dto, lineupMaxPlayers: 11 });

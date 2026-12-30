@@ -170,6 +170,7 @@ describe('pasted links', () => {
     ['/tournaments/abc', '/tournaments/abc'],
     ['https://teameet.co.kr.example.com/a', 'https://teameet.co.kr.example.com/a'],
     ['naver.com/abc', 'naver.com/abc'],
+    ['없음', '없음'],
     ['', ''],
   ])('%s -> %s', (typed, path) => {
     expect(toAppPath(typed)).toBe(path);

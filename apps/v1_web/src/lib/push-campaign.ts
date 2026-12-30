@@ -274,7 +274,8 @@ export function isAudienceReady(form: CampaignForm): boolean {
 
 const TEAMEET_ORIGIN = /^(?:https?:)?(?:\/\/)?(?:(?:www|alpha)\.)?teameet\.co\.kr(?=[/?#]|$)/i;
 // "tournaments/abc" only misses the slash; a scheme or a dotted first segment means another site.
-const SLASHLESS_PATH = /^[^/?#.:\s]+(?:[/?#]|$)/;
+// Route names are ASCII, so a word like "없음" stays as typed and is flagged instead of becoming a dead link.
+const SLASHLESS_PATH = /^[A-Za-z0-9_-]+(?:[/?#]|$)/;
 
 /** Operators paste the address bar; the server only takes an in-app path. Anything else is returned as typed. */
 export function toAppPath(value: string): string {

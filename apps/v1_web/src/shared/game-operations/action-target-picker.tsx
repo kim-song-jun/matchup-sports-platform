@@ -503,6 +503,9 @@ export function ActionTargetPicker({
                 lineups={lineups}
                 onSelectPlayer={selectPlayer}
                 sentOffParticipantIds={sentOffParticipantIds}
+                // 벤치에서도 카드는 받을 수 있어서, 벤치 표시는 골·자책골 목록에만 한다.
+                onPitchParticipantIds={actionType === 'GOAL' || actionType === 'OWN_GOAL' ? onPitchParticipantIds : undefined}
+                substitutedParticipantIds={substitutedParticipantIds}
                 lineupPositions={lineupPositions}
                 renderSideFooter={allowTeamOnly ? unknownPlayerButton : undefined}
               />

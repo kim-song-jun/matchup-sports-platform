@@ -44,9 +44,14 @@ function Team({ team, end = false }: { team: V1CompetitionDayMatch['home']; end?
   );
 }
 
-function StateLabel({ state }: { state: V1CompetitionDayMatch['state'] }) {
+function StateLabel({ match: { state, score } }: { match: V1CompetitionDayMatch }) {
   if (state === 'scheduled') return null;
-  return <small className={state === 'live' ? styles.live : styles.state}>{state === 'live' ? '진행 중' : '종료'}</small>;
+  const penalties = score?.penalties;
+  return (
+    <small className={state === 'live' ? styles.live : styles.state}>
+      {state === 'live' ? '진행 중' : '종료'}{penalties ? ` · PK ${penalties.home}:${penalties.away}` : ''}
+    </small>
+  );
 }
 
 /** 한 경기 한 줄. 오늘이 아닌 날의 칸에는 시간 대신 날짜만 적는다. */
@@ -59,7 +64,7 @@ function MatchRow({ match, when }: { match: V1CompetitionDayMatch; when: string 
         ? <strong className={styles.score}>{match.score.home} : {match.score.away}</strong>
         : <span className={styles.versus}>vs</span>}
       <Team team={match.away} end />
-      <StateLabel state={match.state} />
+      <StateLabel match={match} />
     </Link>
   );
 }
@@ -70,7 +75,7 @@ function MatchCard({ match, when }: { match: V1CompetitionDayMatch; when: string
   );
   return (
     <Link className={`${styles.card} tab-num${match.state === 'ended' ? ` ${styles.ended}` : ''}`} href={matchHref(match)} {...gaClick('list_card', { section: 'match_day' })}>
-      {match.state === 'scheduled' ? <time dateTime={match.startAt}>{when}</time> : <StateLabel state={match.state} />}
+      {match.state === 'scheduled' ? <time dateTime={match.startAt}>{when}</time> : <StateLabel match={match} />}
       <small>{match.competition.title}</small>
       {side(match.home, match.score?.home)}
       {side(match.away, match.score?.away)}

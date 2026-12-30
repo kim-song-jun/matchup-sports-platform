@@ -4383,7 +4383,7 @@ export type V1CompetitionDayMatch = {
   home: { name: string; logoUrl: string | null };
   away: { name: string; logoUrl: string | null };
   /** 공개할 수 있는 점수가 있을 때만. */
-  score: { home: number; away: number } | null;
+  score: { home: number; away: number; penalties: { home: number; away: number } | null } | null;
   placeName: string | null;
 };
 export type V1CompetitionMatchDay = {

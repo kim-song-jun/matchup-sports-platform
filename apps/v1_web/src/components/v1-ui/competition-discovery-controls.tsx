@@ -162,7 +162,8 @@ export function useCompetitionSearch(filters: CompetitionDiscoveryFilters) {
   const commit = (raw: string) => {
     cancel();
     const query = cleanQuery(raw);
-    if (query === (filtersRef.current.query ?? undefined)) return;
+    // 보낸 검색어가 아직 주소에 없을 때 지우면 주소와는 같아도 다시 보내야 한다.
+    if (query === filtersRef.current.query && query === sentRef.current) return;
     sentRef.current = query;
     router.replace(competitionDiscoveryHref({ ...filtersRef.current, query }), { scroll: false });
   };

@@ -21,7 +21,7 @@ function renderFields(canResetFacts: boolean) {
       variant="home"
       value={EMPTY_VALUE}
       onChange={() => {}}
-      fallback={{ title: '테스트 대회', venue: null, sportName: null }}
+      fallback={{ title: '테스트 대회', venue: null }}
       onResetFacts={() => {}}
       canResetFacts={canResetFacts}
     />,
@@ -62,7 +62,7 @@ describe('PromoCardFields — 다시 채우기 버튼', () => {
         variant="home"
         value={EMPTY_VALUE}
         onChange={() => {}}
-        fallback={{ title: '테스트 대회', venue: null, sportName: null }}
+        fallback={{ title: '테스트 대회', venue: null }}
         priorityError="우선순위는 숫자로 입력해 주세요."
       />,
     );

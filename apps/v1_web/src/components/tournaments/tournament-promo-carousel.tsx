@@ -7,7 +7,7 @@ import { Pause, Play } from 'lucide-react';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { ChevronLeftIcon, ChevronRightIcon } from '@/components/v1-ui/icons';
 import { optimizedCssUrl } from '@/lib/assets';
-import { getSortedTournamentPromos, resolveTournamentImage } from '@/lib/tournament-promo';
+import { getSortedTournamentPromos, promoListLine, resolveTournamentImage } from '@/lib/tournament-promo';
 import type { V1TournamentListItem } from '@/types/api';
 
 /** 홈 배너와 같은 사진 폭 — 배너 오른쪽 60%에만 깔린다. */
@@ -142,12 +142,13 @@ export function TournamentPromoCarousel({
             const badge = promo.promoListBadgeText?.trim() || '추천 대회';
             // 목록 홍보 이미지를 따로 지정하지 않았으면 대회 커버(기본 이미지)를 그대로 쓴다.
             const imageUrl = resolveTournamentImage(promo, 'list');
-            const facts = [
-              promo.promoListDateText?.trim(),
-              promo.promoListTeamsText?.trim(),
-              promo.promoListLocationText?.trim(),
-              promo.promoListPrizeText?.trim(),
-            ].filter(Boolean).join(' · ') || promo.promoListSubtitle?.trim();
+            const line = promoListLine({
+              dateText: promo.promoListDateText,
+              teamsText: promo.promoListTeamsText,
+              locationText: promo.promoListLocationText,
+              prizeText: promo.promoListPrizeText,
+              subtitle: promo.promoListSubtitle,
+            });
 
             return (
               <article
@@ -166,7 +167,7 @@ export function TournamentPromoCarousel({
                   {imageUrl ? <span className="tm-home-promo-image" aria-hidden="true" style={{ backgroundImage: optimizedCssUrl(imageUrl, BANNER_PX) }} /> : null}
                   <span>{badge}</span>
                   <strong><TournamentTitle title={title} /></strong>
-                  {facts ? <span>{facts}</span> : null}
+                  {line ? <span>{line}</span> : null}
                 </Link>
               </article>
             );

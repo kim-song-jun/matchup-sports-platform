@@ -334,9 +334,6 @@
   --teameet-visual-viewport-height: 100dvh;
   --teameet-keyboard-inset: 0px;
 
-  /* 공유 추천 미디어(.tm-featured-media)는 모든 소비자와 뷰포트에서 2:1 crop을 유지한다. */
-  --tm-featured-media-ratio: 2 / 1;
-
   /* 전광판 전용 — DESIGN.md §11 예외. 다른 화면에서 쓰지 않는다.
    * 1u = 1920×1080 에서 16px. 칸 높이·글자 크기는 모두 u 의 배수라 화면 크기에 비례해 커지고 줄어든다. */
   --sb-u: min(0.8333vw, 1.4815vh);
@@ -3165,52 +3162,6 @@ label.tm-btn:focus-within {
   font-size: var(--font-size-micro);
   font-weight: 700;
   line-height: 1;
-}
-
-.tm-featured-media {
-  /* 고정 height 대신 비율 고정 — 카드 폭이 breakpoint별로 달라져도 동일한 crop 유지 */
-  aspect-ratio: var(--tm-featured-media-ratio);
-  position: relative;
-}
-
-.tm-featured-overlay {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(25, 31, 40, 0.08), rgba(25, 31, 40, 0.58));
-}
-
-.tm-featured-text {
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 14px;
-  color: var(--static-white);
-}
-
-.tm-featured-card {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  /* hairline shadow — media+content 를 한 덩어리로 묶어 '붕 떠' 보이지 않게 한다.
-     2026-09-07 정정: 주석은 계속 "hairline" 이라고 적혀 있었지만 실제로 걸려 있던 값은
-     --shadow-dropdown(0 8px 24px) 이었다. 그건 tokens.css 가 "dropdown / overlay —
-     검색 드롭다운, 툴팁, 하단 스크림" 용으로 정의한 elevation-2 이고, hairline 토큰
-     (--shadow-card, 0 1px 2px)보다 blur 가 12배다. alpha 390 실측에서 홈만 그림자 6개,
-     다른 5개 화면은 0개였다 — 홈이 유일한 이탈자였다. DESIGN.md §4.1 "기본 카드에는
-     none 또는 hairline-level shadow만 허용 / 큰 blur radius 금지" 에 맞춘다. */
-  box-shadow: var(--shadow-card);
-}
-
-.tm-featured-content {
-  padding: 16px;
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-}
-
-.tm-featured-cta {
-  margin-top: 12px;
-  width: 100%;
 }
 
 /*

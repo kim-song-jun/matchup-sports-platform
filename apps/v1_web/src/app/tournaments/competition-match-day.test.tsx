@@ -40,6 +40,12 @@ describe('오늘 경기 칸', () => {
     ]);
   });
 
+  it('승부차기로 끝난 경기는 승부차기 점수를 함께 적는다', () => {
+    box(day([match('1', { state: 'ended', score: { home: 1, away: 1, penalties: { home: 4, away: 3 } } }), match('2', { state: 'ended', score: { home: 2, away: 0, penalties: null } })]));
+    expect(screen.getAllByText('종료 · PK 4:3')).toHaveLength(2);
+    expect(screen.getAllByText('종료')).toHaveLength(2);
+  });
+
   it('앱 카드는 6개까지만 보이고 나머지 수를 알린다', () => {
     box(day(Array.from({ length: 8 }, (_, index) => match(String(index)))));
     expect(screen.getByRole('link', { name: '2경기 더 보기' })).toHaveAttribute('href', '/tournaments?view=matches');
@@ -48,7 +54,7 @@ describe('오늘 경기 칸', () => {
 
 describe('경기 모두 보기', () => {
   it('대회마다 상세로 가는 링크가 있고 다른 날도 시간을 보여 준다', () => {
-    all(day([match('1', { state: 'live', score: { home: 2, away: 1 }, placeName: '용산 풋살장' }), match('2', { competition: cup })], false));
+    all(day([match('1', { state: 'live', score: { home: 2, away: 1, penalties: null }, placeName: '용산 풋살장' }), match('2', { competition: cup })], false));
     expect(screen.getByRole('link', { name: '겨울 컵 상세 보기' })).toHaveAttribute('href', '/tournaments/c-1');
     expect(screen.getByRole('region', { name: '화요 리그' })).toHaveTextContent(/용산 풋살장.*20:00.*2 : 1.*진행 중/);
     expect(screen.getByRole('link', { name: '전체 목록 보기' })).toHaveAttribute('href', '/tournaments');

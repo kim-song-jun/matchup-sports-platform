@@ -30,6 +30,16 @@ describe('오늘 경기 칸', () => {
     expect(day.matches[1]).toMatchObject({ competition: { id: 'league', title: '화요 리그', kind: 'league' }, home: { name: '홈', logoUrl: null }, away: { logoUrl: '/a.png' }, score: null });
   });
 
+  it('승부차기 점수를 함께 주되, 점수를 가리는 경기는 통째로 가린다', async () => {
+    const shootout = (id: string, mode: string) => {
+      const row = dayMatch(id, 'ENDED');
+      row.game = { ...row.game, visibilityPolicy: { mode }, currentOfficialRevision: { state: 'OFFICIAL', score: { home: 1, away: 1, penalties: { home: 4, away: 3 } } } as never };
+      return row;
+    };
+    const day = await loadCompetitionMatchDay(matchDayDb(new Date('2026-12-29T01:00:00Z'), [shootout('open', 'LIVE'), shootout('masked', 'STATUS_ONLY')]), 'all', now);
+    expect(day.matches.map((match) => match.score)).toEqual([{ home: 1, away: 1, penalties: { home: 4, away: 3 } }, null]);
+  });
+
   it('오늘 경기가 없으면 가장 가까운 날이고, 예정도 없으면 날짜가 없다', async () => {
     // KST 로는 1월 3일이다.
     const later = await loadCompetitionMatchDay(matchDayDb(new Date('2027-01-02T16:00:00Z'), [dayMatch('later', 'SCHEDULED')]), 'league', now);

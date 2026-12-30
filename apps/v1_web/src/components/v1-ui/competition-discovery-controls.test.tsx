@@ -275,6 +275,15 @@ describe('한 벌의 목록 조작 — 폭에 따른 배치는 CSS 가 한다', 
     view.rerender(<Controls {...props} />);
     expect(input).toHaveValue('');
   });
+  it('보낸 검색어가 주소에 닿기 전에 지워도 지운 것을 보낸다', () => {
+    render(<Controls {...props} />);
+    const input = screen.getByRole('searchbox', { name: '대회 검색' });
+    fireEvent.change(input, { target: { value: '서울' } });
+    fireEvent.submit(input.closest('form')!);
+    fireEvent.click(screen.getByRole('button', { name: '검색어 지우기' }));
+    expect(navigation.replace).toHaveBeenCalledTimes(2);
+    expect(navigation.replace.mock.calls[1][0]).not.toContain('query=');
+  });
   it('검색 칸이 사라지면 기다리던 검색을 보내지 않는다', () => {
     vi.useFakeTimers();
     const view = render(<Controls {...props} />);

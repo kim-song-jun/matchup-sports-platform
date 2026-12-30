@@ -913,7 +913,6 @@ describe('파랑 히어로 지면 — 다크에서 그라디언트 끝이 밝아
   });
 
   it.each([
-    'src/components/admin/promo-card-preview.tsx',
     'src/app/tournaments/[id]/tournament-detail-client.tsx',
   ])('%s 는 그라디언트를 직접 쓰지 않고 토큰을 쓴다', (file) => {
     const source = readFileSync(resolve(process.cwd(), file), 'utf8');

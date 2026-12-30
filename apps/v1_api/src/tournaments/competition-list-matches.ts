@@ -6,6 +6,7 @@ import { kstDayRange } from '../common/pagination/list-facets';
 import { tallyLiveScore } from '../games/public-records/public-live-score';
 import { isPublicLiveEnabled } from '../games/public-records/public-live-flag';
 import { resolvePublicScorePresentation } from '../games/public-records/public-score-presentation';
+import { parseScore } from '../games/public-records/public-score-value';
 import { effectivePublicVisibilityMode, publicFixtureStatus } from '../games/public-records/public-visibility';
 import { kstDayKey, leagueWeekCounter } from '../league-matches/league-week-number';
 import { bucketLeagueFixtures } from '../league-matches/league-standings-source';
@@ -291,7 +292,7 @@ export async function loadCompetitionMatchDay(db: Db, kind: CompetitionListKind,
 
     const side = (assigned: { name: string; profile: { logoUrl: string | null } | null } | null | undefined, label: string | null) =>
       assigned ? { name: assigned.name, logoUrl: assigned.profile?.logoUrl ?? null } : { name: label ?? '미정', logoUrl: null };
-    const official = game.currentOfficialRevision?.state === 'OFFICIAL' ? publicScore(game.currentOfficialRevision.score) : null;
+    const official = game.currentOfficialRevision?.state === 'OFFICIAL' ? parseScore(game.currentOfficialRevision.score) : null;
     const [latest] = game.resultRevisions;
     const { score } = resolvePublicScorePresentation({
       mode,
@@ -300,7 +301,7 @@ export async function loadCompetitionMatchDay(db: Db, kind: CompetitionListKind,
       liveScore: state === 'live' && mode === 'live'
         ? { ...tallyLiveScore(events.filter((event) => event.gameId === game.id), new Map(game.sides.map((entry) => [entry.id, entry.sideKey]))), penalties: null }
         : null,
-      submittedScore: latest?.state === 'SUBMITTED' ? publicScore(latest.score) : null,
+      submittedScore: latest?.state === 'SUBMITTED' ? parseScore(latest.score) : null,
     });
     return [{
       id: row.id,
@@ -309,7 +310,7 @@ export async function loadCompetitionMatchDay(db: Db, kind: CompetitionListKind,
       state,
       home: side(details ? details.homeRegistration?.team : row.hostTeam, publicFixtureSideLabel(row.homeSlot, details?.homeDisplayLabel)),
       away: side(details ? details.awayRegistration?.team : row.approvedApplicantTeam, publicFixtureSideLabel(row.awaySlot, details?.awayDisplayLabel)),
-      score: score && { home: score.home, away: score.away },
+      score,
       placeName: row.field?.name ?? row.placeName,
     }];
   });
@@ -332,9 +333,4 @@ export async function loadCompetitionMatchDates(db: Pick<Db, 'v1TeamMatch'>, kin
     orderBy: { startAt: 'asc' },
   });
   return [...new Set(rows.flatMap((row) => (row.startAt ? [kstDayKey(row.startAt)] : [])))];
-}
-
-function publicScore(value: Prisma.JsonValue) {
-  const score = parseTournamentFixtureOfficialScore(value);
-  return score && { home: score.homeScore, away: score.awayScore, penalties: null };
 }

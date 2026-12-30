@@ -165,33 +165,5 @@ test.describe('Teameet shared visual contracts', () => {
       }
       expect(browserProblems).toEqual({ badResponses: [], failedRequests: [], consoleProblems: [] });
     });
-
-    test(`/home shared featured media uses 2:1 at ${viewport.width}x${viewport.height}`, async ({ page }) => {
-      // Given: every loaded shared featured-media consumer rendered on the live home route.
-      const browserProblems = watchBrowserProblems(page);
-      await page.setViewportSize(viewport);
-      await page.goto('/home');
-      const featuredMedia = page.locator('.tm-featured-card:not([aria-busy="true"]) .tm-featured-media');
-      await expect(featuredMedia.first()).toBeVisible({ timeout: 20_000 });
-      expect(await featuredMedia.count()).toBeGreaterThan(0);
-
-      // When: each consumer's computed aspect ratio and border-box are measured.
-      const measurements = await featuredMedia.evaluateAll((elements) =>
-        elements.map((element) => {
-          const rect = element.getBoundingClientRect();
-          return {
-            computedRatio: getComputedStyle(element).aspectRatio,
-            renderedRatio: rect.width / rect.height,
-          };
-        }),
-      );
-
-      // Then: every shared consumer has the same 2:1 crop contract.
-      for (const measurement of measurements) {
-        expect(measurement.computedRatio).toBe('2 / 1');
-        expect(measurement.renderedRatio).toBeCloseTo(2, 2);
-      }
-      expect(browserProblems).toEqual({ badResponses: [], failedRequests: [], consoleProblems: [] });
-    });
   }
 });

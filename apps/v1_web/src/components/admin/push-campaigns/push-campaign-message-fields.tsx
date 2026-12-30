@@ -9,6 +9,7 @@ import {
   formatCampaignTime,
   isKstQuietHour,
   nextKstNineAm,
+  toAppPath,
   type CampaignForm,
   type CampaignFormErrors,
 } from '@/lib/push-campaign';
@@ -103,13 +104,18 @@ export function PushCampaignMessageFields({ form, errors, onChange, disabled, no
           type="text"
           value={form.deepLink}
           onChange={(e) => onChange({ deepLink: e.target.value })}
+          onBlur={() => {
+            const path = toAppPath(form.deepLink);
+            if (path !== form.deepLink) onChange({ deepLink: path });
+          }}
           disabled={disabled}
           placeholder={form.isAdvertisement ? '/events' : '/notices/123'}
           aria-invalid={errors.deepLink ? true : undefined}
-          aria-describedby={errors.deepLink ? 'push-campaign-link-error' : undefined}
+          aria-describedby={errors.deepLink ? 'push-campaign-link-error push-campaign-link-hint' : 'push-campaign-link-hint'}
           className={TEXT_INPUT}
         />
         <FieldError id="push-campaign-link-error" message={errors.deepLink} />
+        <p id="push-campaign-link-hint" className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">팀밋 주소를 그대로 붙여넣어도 돼요.</p>
       </div>
 
       <div className="flex flex-col gap-1 rounded-xl border border-[var(--list-row-border)] p-3">

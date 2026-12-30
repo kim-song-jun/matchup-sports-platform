@@ -713,6 +713,7 @@ export class LeagueSeriesAdminService {
             maxPlayers: true,
             maxTeams: true,
             genderCategory: true,
+            competitionConfigVersionId: true,
           },
         });
         const inheritedByTier = new Map(previousSeasonRows.map(({ tier, ...values }) => [tier, values]));

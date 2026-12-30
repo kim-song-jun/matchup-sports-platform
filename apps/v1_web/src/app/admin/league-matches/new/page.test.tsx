@@ -49,10 +49,10 @@ vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
     data: {
       sportId: 'sport-futsal',
       supported: true,
-      options: [],
-      defaultMaxPlayers: null,
-      substitutionModes: [],
-      defaultSubstitutionMode: null,
+      options: [5, 6],
+      defaultMaxPlayers: 6,
+      substitutionModes: ['limited', 'rolling'],
+      defaultSubstitutionMode: 'rolling',
       defaultMaxSubstitutions: null,
       defaultPeriods: [
         { label: '전반', durationMinutes: 20 },
@@ -136,6 +136,8 @@ async function toGameSettings() {
   next();
   await pickTeams(['팀A', '팀B']);
   next();
+  // 경기 시간은 접힌 「경기 규칙」 안에 있다.
+  fireEvent.click(screen.getByRole('button', { name: /경기 규칙/ }));
 }
 
 describe('AdminLeagueMatchNewPage — 대회처럼 단계로 만든다', () => {
@@ -547,5 +549,19 @@ describe('AdminLeagueMatchNewPage — 대회처럼 단계로 만든다', () => {
     expect(screen.queryByText(/missing period settings version/)).not.toBeInTheDocument();
     expect(savePeriodsMock).not.toHaveBeenCalled();
     expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it('경기 규칙에서 고른 출전 인원·교체만 만들기 요청에 싣는다', async () => {
+    mockData();
+    const mutateAsync = mockCreate();
+    await toGameSettings();
+    fireEvent.click(screen.getByRole('button', { name: '5명' }));
+    fireEvent.click(screen.getByRole('button', { name: '횟수 제한' }));
+    fireEvent.change(screen.getByLabelText('허용 교체 횟수 (회)'), { target: { value: '7' } });
+    next();
+    fireEvent.click(screen.getByRole('button', { name: '리그 만들기' }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ lineupMaxPlayers: 5, substitutionMode: 'limited', maxSubstitutions: 7 }),
+    ));
   });
 });

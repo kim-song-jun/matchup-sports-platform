@@ -486,6 +486,10 @@ export interface V1CreateLeaguePayload {
   showTeamFouls?: boolean;
   /** 이어 갈 지난 시즌(다음 시즌 만들기). */
   previousLeagueId?: string;
+  /** 생략하면 종목 기본값. */
+  lineupMaxPlayers?: number;
+  substitutionMode?: 'limited' | 'rolling';
+  maxSubstitutions?: number;
 }
 
 export type V1LeagueStateValue = 'draft' | 'active' | 'completed' | 'on_hold';

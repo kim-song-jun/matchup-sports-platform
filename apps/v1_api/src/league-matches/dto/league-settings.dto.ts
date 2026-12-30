@@ -64,6 +64,25 @@ export class UpdateLeagueSettingsDto {
   @Max(50)
   maxPlayers?: number | null;
 
+  /** 한 경기 출전 인원(골키퍼 포함). 생략하면 종목 기본값(축구 11명) 또는 지금 값을 유지한다. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(11)
+  lineupMaxPlayers?: number;
+
+  /** 교체 방식. 생략하면 종목 기본값 또는 지금 값을 유지한다. */
+  @IsOptional()
+  @IsIn(['limited', 'rolling'])
+  substitutionMode?: 'limited' | 'rolling';
+
+  /** 'limited'일 때의 교체 횟수. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(50)
+  maxSubstitutions?: number;
+
   /** 생략은 기존 성별 유지. 이 화면에는 미지정으로 되돌리는 길을 두지 않는다. */
   @IsOptional()
   @IsIn(TOURNAMENT_GENDER_CATEGORIES, { message: '성별 카테고리가 올바르지 않아요.' })

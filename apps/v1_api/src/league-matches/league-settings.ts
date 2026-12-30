@@ -7,6 +7,10 @@ import { findTournamentOnSurface, LEAGUE_KINDS } from '../tournaments/tournament
 import { UpdateLeagueSettingsDto } from './dto/league-settings.dto';
 import { countCapacityReservations } from '../tournaments/registration-capacity';
 import { normalizeScoreboardDisplayOptions } from '../tournaments/scoreboard-display-options';
+import { normalizeCompetitionSportCode, validateCompetitionConfig } from '../tournaments/competition-config/competition-config';
+import { parseLineupLimits } from '../tournaments/competition-config/competition-config.parse';
+import { LineupSizeConfigResolver } from '../tournaments/competition-config/lineup-size-config-resolver';
+import { TournamentCompetitionConfig } from '../tournaments/competition-config/tournament-competition-config';
 
 /** 팀 명단 인원 범위. maxPlayers 가 null(제한 없음)이면 최소만 본다. */
 export function assertLeagueRosterRange(minPlayers: number | undefined, maxPlayers: number | null | undefined): void {
@@ -21,7 +25,7 @@ export function assertLeagueRosterRange(minPlayers: number | undefined, maxPlaye
 const select = {
   id: true, title: true, rulesText: true, regionId: true, scheduledAt: true, scheduledEndAt: true,
   registrationDeadlineAt: true, plannedFixtureCount: true, maxTeams: true, minPlayers: true, maxPlayers: true, genderCategory: true, scoreboardDisplayOptions: true, updatedAt: true, status: true,
-  sport: { select: { name: true } },
+  sport: { select: { name: true, code: true } }, competitionConfigVersionId: true, competitionConfig: { select: { lineup: true } },
 } satisfies Prisma.V1TournamentSelect;
 
 async function load(db: Prisma.TransactionClient | PrismaService, leagueId: string) {
@@ -38,6 +42,9 @@ function view(row: Awaited<ReturnType<typeof load>>) {
     minPlayers: row.minPlayers,
     maxPlayers: row.maxPlayers,
     genderCategory: row.genderCategory,
+    lineupMaxPlayers: parseLineupLimits(row.competitionConfig?.lineup ?? null).maxPlayers,
+    substitutionMode: parseLineupLimits(row.competitionConfig?.lineup ?? null).substitutions,
+    maxSubstitutions: parseLineupLimits(row.competitionConfig?.lineup ?? null).maxSubstitutions,
     scoreboardDisplayOptions: normalizeScoreboardDisplayOptions(row.scoreboardDisplayOptions),
     updatedAt: row.updatedAt.toISOString(), status: row.status, sportName: row.sport.name };
 }
@@ -59,6 +66,55 @@ export async function getLeagueSettings(prisma: PrismaService, admins: AdminCont
   await admins.getActiveAdmin(user.id);
   return view(await load(prisma, id));
 }
+type LineupRules = { maxPlayers: number; substitutionMode?: 'limited' | 'rolling'; maxSubstitutions: number | null };
+
+/** 지금 값과 다른 것이 있을 때만 바꿀 전체 값을 돌려준다. */
+function changedLineupRules(current: ReturnType<typeof view>, dto: UpdateLeagueSettingsDto): LineupRules | null {
+  const maxPlayers = dto.lineupMaxPlayers ?? current.lineupMaxPlayers;
+  const substitutionMode = dto.substitutionMode ?? current.substitutionMode ?? undefined;
+  const maxSubstitutions = substitutionMode === 'rolling'
+    ? null
+    : (dto.maxSubstitutions ?? current.maxSubstitutions);
+  const same = maxPlayers === current.lineupMaxPlayers
+    && substitutionMode === (current.substitutionMode ?? undefined)
+    && maxSubstitutions === current.maxSubstitutions;
+  return same || maxPlayers === null ? null : { maxPlayers, substitutionMode, maxSubstitutions };
+}
+
+/**
+ * 출전 인원·교체만 바꾼 설정 버전을 리그에 고정한다. 경기 시간 등 나머지는 지금 버전을 잇고,
+ * 시작한 리그·결과가 있는 리그는 대회와 같이 잠근다.
+ */
+async function changeLineupRules(
+  tx: Prisma.TransactionClient, prisma: PrismaService, admins: AdminContextService, user: V1AuthUser,
+  current: Awaited<ReturnType<typeof load>>, next: LineupRules,
+) {
+  const locked = () => new ConflictException({ code: 'LEAGUE_LINEUP_SIZE_LOCKED', message: '리그가 시작됐거나 기록된 결과가 있어 출전 인원·교체를 변경할 수 없어요.' });
+  if (current.status === 'in_progress' || current.status === 'completed' || current.status === 'cancelled') throw locked();
+  const pinned = current.competitionConfigVersionId
+    ? await tx.v1CompetitionConfigVersion.findUnique({ where: { id: current.competitionConfigVersionId } })
+    : null;
+  const resolved = await new LineupSizeConfigResolver(prisma, admins).resolveVersionForLineupConfig(
+    user,
+    normalizeCompetitionSportCode(current.sport.code),
+    {
+      ...next,
+      tournamentId: current.id,
+      baseConfigName: pinned?.name,
+      baseConfig: pinned ? validateCompetitionConfig({
+        periods: pinned.periods, events: pinned.events, lineup: pinned.lineup,
+        result: pinned.result, tieBreak: pinned.tieBreak, visibility: pinned.visibility,
+      }, { preserveMissingCatalogKeys: true }) : undefined,
+    },
+  );
+  if (resolved.id === current.competitionConfigVersionId) return;
+  const change = await new TournamentCompetitionConfig(prisma, admins).changeForLeague(tx, user, current.id, {
+    competitionConfigVersionId: resolved.id,
+    expectedVersion: current.updatedAt.toISOString(),
+  });
+  if (change.confirmationRequired) throw locked();
+}
+
 export async function updateLeagueSettings(prisma: PrismaService, admins: AdminContextService, user: V1AuthUser, id: string, dto: UpdateLeagueSettingsDto) {
   const admin = await admins.getMutationAdmin(user.id);
   return prisma.$transaction(async (tx) => {
@@ -95,6 +151,8 @@ export async function updateLeagueSettings(prisma: PrismaService, admins: AdminC
     if (deadline?.getTime() !== current.registrationDeadlineAt?.getTime() && deadline !== null && deadline.getTime() <= Date.now()) {
       throw new UnprocessableEntityException({ code: 'LEAGUE_REGISTRATION_DEADLINE_PAST', message: '새 신청 마감은 현재보다 뒤여야 해요. 신청을 바로 닫으려면 리그 관리에서 「접수 마감하기」를 눌러 주세요.' });
     }
+    const rules = changedLineupRules(view(current), dto);
+    if (rules) await changeLineupRules(tx, prisma, admins, user, current, rules);
     const updated = await tx.v1Tournament.update({ where: { id }, data: {
       title: dto.title.trim(), rulesText: dto.rulesText.trim() || null, regionId: dto.regionId,
       scheduledAt: startsOn, scheduledEndAt: endsOn, registrationDeadlineAt: deadline,

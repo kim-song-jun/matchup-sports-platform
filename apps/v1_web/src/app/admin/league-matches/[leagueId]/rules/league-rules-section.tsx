@@ -5,6 +5,7 @@ import { TournamentPeriodSettingsEditor } from '@/components/admin/tournament-pe
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1AdminLeagueMatch } from '@/hooks/admin/use-v1-admin-leagues';
 import { useLeagueToast } from '../league-admin-context';
+import { LeagueLineupSettings } from '../league-lineup-settings';
 import { LeagueDisciplineSettings } from '../league-discipline-settings';
 import { LeagueTeamFoulThresholdSettings } from '../league-team-foul-threshold-settings';
 
@@ -21,6 +22,7 @@ export default function LeagueRulesSection({ leagueId }: { leagueId: string }) {
       <div className="[&>section]:mb-0">
         <TournamentPeriodSettingsEditor tournamentId={leagueId} canWrite={canWrite} showToast={showToast} />
       </div>
+      <LeagueLineupSettings league={series} canWrite={canWrite} showToast={showToast} />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 items-start [&>section]:mb-0">
         <LeagueDisciplineSettings league={series} canWrite={canWrite} showToast={showToast} />
         <LeagueTeamFoulThresholdSettings league={series} canWrite={canWrite} showToast={showToast} />

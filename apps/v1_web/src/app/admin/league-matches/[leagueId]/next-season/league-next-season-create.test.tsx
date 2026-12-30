@@ -34,6 +34,7 @@ describe('nextSeasonPrefill', () => {
       entryFee: 30000, bankName: '팀밋은행', bankAccount: '123', bankHolder: '운영자',
       rosterLimit: { unlimited: false, minPlayers: '6', maxPlayers: '12' },
       maxTeams: '8', plannedFixtureCount: '14', teamFoulThreshold: '', showTeamFouls: false, periodMinutes: ['25', '20'], decider: null,
+      rules: { sportId: 'sport-futsal', size: undefined, mode: undefined, maxSubs: undefined },
     });
   });
 

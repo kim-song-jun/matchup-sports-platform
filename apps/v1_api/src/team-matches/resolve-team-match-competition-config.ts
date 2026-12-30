@@ -3,6 +3,7 @@ import type { V1CompetitionConfigVersion } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { ConflictException, UnprocessableEntityException } from '@nestjs/common';
 import { competitionConfigContentHash, tryNormalizeCompetitionSportCode, validateCompetitionConfig, validateCompetitionPeriods } from '../tournaments/competition-config/competition-config';
+import { canonicalCompetitionConfigForSport } from '../tournaments/competition-config/lineup-size';
 import { isReusableCompetitionPeriodConfig, normalizeCompetitionPeriods } from '../tournaments/competition-config/competition-config-periods';
 import { MAX_TEAM_MATCH_PERIOD_MINUTES } from './team-match-periods.constants';
 
@@ -24,8 +25,16 @@ export async function resolveTeamMatchCompetitionConfig(
   });
   const competitionSportCode = tryNormalizeCompetitionSportCode(sport?.code);
   if (competitionSportCode === null) return null;
-  return tx.v1CompetitionConfigVersion.findFirst({
-    where: { sportCode: competitionSportCode, name: `${competitionSportCode}-v1`, status: 'ACTIVE' },
+  const lineage = { sportCode: competitionSportCode, name: `${competitionSportCode}-v1`, status: 'ACTIVE' } as const;
+  // 종목 기본값은 "가장 최신 버전"이 아니라 코드의 기본 규칙과 내용이 같은 버전이다. 대회에서
+  // 경기 시간·연장 등을 바꾸면 같은 계열에 새 버전이 쌓여, 최신을 고르면 그 대회의 값이 친선에 번진다.
+  const canonical = await tx.v1CompetitionConfigVersion.findFirst({
+    where: { ...lineage, contentHash: competitionConfigContentHash(canonicalCompetitionConfigForSport(competitionSportCode)) },
+    select: { id: true },
+  });
+  // 기본 규칙 행이 아직 없는 환경(backfill 전)만 최신 버전으로 잇는다.
+  return canonical ?? tx.v1CompetitionConfigVersion.findFirst({
+    where: lineage,
     orderBy: { version: 'desc' },
     select: { id: true },
   });

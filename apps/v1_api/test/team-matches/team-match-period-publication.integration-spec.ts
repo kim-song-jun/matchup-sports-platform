@@ -117,7 +117,8 @@ describe('MD-QA #141 shared period publication through HTTP and PostgreSQL', () 
       } else {
         saved = await savePeriods(leagueId, minutes);
         const options = await request(server()).get(`/api/v1/teams/${teamIds[0]}/team-match-rule-options`).set('x-v1-user-id', ownerId).expect(200);
-        expect(options.body.data.periods).toEqual([{ code: 'SINGLE_PERIOD', label: '단일', durationMinutes: minutes, extraTime: false }]);
+        // 리그에서 저장한 시간은 친선 기본값이 되지 않는다 — 기본값은 종목의 기본 규칙 그대로다.
+        expect(options.body.data.periods).toEqual(originalConfig.periods);
         expect(options.body.data.twoPeriodDefaults).toEqual(originalConfig.periods);
         const afterAdminGlobals = await globalVersions();
         ordinary = await createMatch(`일반 ${order} ${suiteId}`, minutes);

@@ -296,6 +296,12 @@ const hostErrorPolicy: { errorMessage: OperateConsoleRuntime['errorMessage'] } =
 const teamMatchHostPolicy = () => { hostErrorPolicy.errorMessage = extractErrorMessage; };
 afterEach(() => { hostErrorPolicy.errorMessage = extractOperatorErrorMessage; });
 
+vi.mock('./starters-panel', () => ({
+  StartersPanel: ({ onSaved }: { onSaved: () => unknown }) => (
+    <button type="button" onClick={() => void onSaved()}>선발 저장 흉내</button>
+  ),
+}));
+
 function CoreHarness({
   fixtureId = 'f-1',
   takeoverEnabled = true,
@@ -2602,6 +2608,19 @@ describe('OperateConsole — 라인업 게이트 (UX 감사 item 2)', () => {
 });
 
 // UX 감사 item 3 — "경기 종료"가 확인 없이 즉시 실행됐다(되돌릴 수 없는 동작).
+describe('OperateConsole — 선발 저장', () => {
+  // 대회 콘솔은 명단을 대진 명단 조회에서, 친선 콘솔은 운영 명단 조회에서 가져온다 — 저장 뒤에는 콘솔이 받은 그 조회를 다시 부른다.
+  it('선발을 저장하면 콘솔이 쓰는 명단을 다시 받는다', async () => {
+    const refetch = vi.fn(async () => undefined);
+    testFixtures.operations.mockReturnValue(consoleState());
+    testFixtures.game.mockReturnValue({ data: { id: 'game-1', state: 'SCHEDULED', version: 0, sides: [], periods: [], lineups: [], starterLimit: 8 }, isLoading: false, isError: false, error: null });
+    testFixtures.lineups.mockReturnValue({ data: { gameId: 'game-1', lineups: [] }, isLoading: false, isError: false, error: null, refetch });
+    render(<CoreHarness />);
+    fireEvent.click(screen.getByRole('button', { name: '선발 저장 흉내' }));
+    expect(refetch).toHaveBeenCalled();
+  });
+});
+
 describe('OperateConsole — 경기 종료 확인 (UX 감사 item 3)', () => {
   beforeEach(() => {
     testFixtures.auth.mockReturnValue({ data: { user: { id: 'user-1' } } });

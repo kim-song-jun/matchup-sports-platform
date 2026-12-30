@@ -209,10 +209,8 @@ describe('POST /games/:gameId/events — SUBSTITUTION (live-substitution)', () =
     // "누가 선발/후보인가"만 필요하므로 saveLineup(다른 레인이 동시 작업 중)을
     // 거치지 않고 직접 세팅한다. Bench 2는 started=false로 남긴다(교체 IN 후보로
     // 계속 쓴다).
-    await prisma.v1GameParticipant.updateMany({
-      where: { id: { in: [homeBench1Id, homeBench2Id] } },
-      data: { started: false },
-    });
+    await expect(service.setSideStarters(authUser(ids.operator), gameId, homeSideId, [homeBench1Id, homeBench2Id]))
+      .resolves.toEqual({ sideId: homeSideId, starterCount: 2, benchCount: 2 });
     await prisma.v1GameParticipant.update({
       where: { id: homeStarter1Id },
       // This is a position-inheritance regression, not a goalkeeper-specific
@@ -445,5 +443,12 @@ describe('POST /games/:gameId/events — SUBSTITUTION (live-substitution)', () =
     );
     expectHttpCode(failure, 422, 'SUBSTITUTION_NOT_TRACKED');
     expect(await prisma.v1GameEvent.findFirst({ where: { gameId: rollingGameId, clientEventId: 'sub-rolling-blocked' } })).toBeNull();
+  });
+
+  it('교체를 적은 뒤에는 선발을 바꿀 수 없고, 풋살은 선발·후보를 나누지 않는다', async () => {
+    const locked = await captureFailure(() => service.setSideStarters(authUser(ids.operator), gameId, homeSideId, []));
+    expectHttpCode(locked, 409, 'STARTERS_LOCKED');
+    const unsupported = await captureFailure(() => service.setSideStarters(authUser(ids.operator), rollingGameId, rollingHomeSideId, []));
+    expectHttpCode(unsupported, 422, 'STARTERS_NOT_SUPPORTED');
   });
 });

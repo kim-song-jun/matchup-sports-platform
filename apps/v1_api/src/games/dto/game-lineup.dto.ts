@@ -1,4 +1,4 @@
-import { IsBoolean } from 'class-validator';
+import { IsBoolean, ArrayMaxSize, IsArray, IsString } from 'class-validator';
 
 /**
  * 명단 검인(체크인) — 이 참가자가 실제로 도착했는지를 현장에서 확정한다.
@@ -11,4 +11,11 @@ import { IsBoolean } from 'class-validator';
 export class SetParticipantArrivalDto {
   @IsBoolean()
   arrived!: boolean;
+}
+
+export class SetSideStartersDto {
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  benchParticipantIds!: string[];
 }

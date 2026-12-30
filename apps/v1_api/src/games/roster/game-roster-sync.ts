@@ -75,6 +75,7 @@ export interface ShownArrival {
   readonly userId: string | null;
   readonly displayNameSnapshot: string;
   readonly arrivedAt: Date | null;
+  readonly started?: boolean;
 }
 
 /**
@@ -83,11 +84,21 @@ export interface ShownArrival {
  * 계정 없는 행은 이름으로 대조하고, 같은 이름은 `shown` 순서대로 1:1 소진한다.
  */
 export function carryArrivals(shown: readonly ShownArrival[], desired: readonly ParticipantRow[]): Array<Date | null> {
+  return matchShown(shown, desired).map((row) => row?.arrivedAt ?? null);
+}
+
+/** 선발·후보도 검인처럼 이월한다. 후보를 고른 명단에 새로 들어온 선수는 후보다. */
+export function carryStarted(shown: readonly ShownArrival[], desired: readonly ParticipantRow[]): boolean[] {
+  const hasBench = shown.some((row) => row.started === false);
+  return matchShown(shown, desired).map((row) => (row === undefined ? !hasBench : row.started !== false));
+}
+
+function matchShown(shown: readonly ShownArrival[], desired: readonly ParticipantRow[]): Array<ShownArrival | undefined> {
   const keyOf = (row: { userId: string | null; displayNameSnapshot: string }) =>
     row.userId !== null ? `u:${row.userId}` : `g:${row.displayNameSnapshot}`;
-  const buckets = new Map<string, Array<Date | null>>();
-  for (const row of shown) buckets.set(keyOf(row), [...(buckets.get(keyOf(row)) ?? []), row.arrivedAt]);
-  return desired.map((row) => buckets.get(keyOf(row))?.shift() ?? null);
+  const buckets = new Map<string, ShownArrival[]>();
+  for (const row of shown) buckets.set(keyOf(row), [...(buckets.get(keyOf(row)) ?? []), row]);
+  return desired.map((row) => buckets.get(keyOf(row))?.shift());
 }
 
 /** 그 사이드에서 화면(검인 패널)이 보여 주는 리비전의 참가자 — 제출본이 있으면 제출본, 없으면 최신. */
@@ -99,7 +110,7 @@ async function loadShownArrivals(tx: Tx, gameId: string, sideId: string): Promis
   const rows = await tx.v1GameParticipant.findMany({
     where: { lineupId: { in: lineups.map((lineup) => lineup.id) } },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    select: { sideId: true, lineupId: true, userId: true, displayNameSnapshot: true, arrivedAt: true },
+    select: { sideId: true, lineupId: true, userId: true, displayNameSnapshot: true, arrivedAt: true, started: true },
   });
   return selectLineupParticipantsWithDraftFallback(rows, lineups);
 }
@@ -359,6 +370,7 @@ async function syncLockedGameSide(
   ]);
   const kind = context.isLeague ? KIND.league : KIND.tournament;
   const arrivals = carryArrivals(shownArrivals, desired);
+  const starters = carryStarted(shownArrivals, desired);
   const now = new Date();
   const lineup = await tx.v1GameLineup.create({
     data: {
@@ -380,8 +392,8 @@ async function syncLockedGameSide(
       displayNameSnapshot: row.displayNameSnapshot,
       jerseyNumber: row.jerseyNumber,
       position: row.position ?? null,
-      // 명단 = 출전자(정본 §3). 출전 판정은 이 값을 읽는다.
-      started: true,
+      // false 는 축구에서 고른 후보뿐이다. 출전 판정은 이 값을 읽는다.
+      started: starters[index],
       arrivedAt: arrivals[index],
     })),
     select: { id: true, userId: true },

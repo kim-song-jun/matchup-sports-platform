@@ -11,6 +11,7 @@ import { LineupGrid, rosterForSide } from './lineup-grid';
 import { participantIdentityName } from './participant-identity';
 import { periodPrefix } from './period-label';
 import { formatPlayerLabel } from './player-label';
+import { SubstitutionSheet } from './substitution-sheet';
 import { SentOffConfirmPanel } from './sent-off-confirm-panel';
 import { SendOffPanel } from './send-off-panel';
 import { TeamFoulQuestion } from './team-foul-choice';
@@ -95,6 +96,8 @@ export interface ActionTargetPickerProps {
   readonly onRefreshLineups?: () => void;
   readonly refreshingLineups?: boolean;
   readonly onCommit: (input: EventCaptureCommitInput) => void;
+  /** 교체는 한 번에 여러 명이라 따로 받는다. */
+  readonly onCommitSubstitutions: (inputs: readonly EventCaptureCommitInput[]) => void;
   readonly onCancel: () => void;
 }
 
@@ -145,12 +148,9 @@ export function ActionTargetPicker({
   onRefreshLineups,
   refreshingLineups = false,
   onCommit,
+  onCommitSubstitutions,
   onCancel,
 }: ActionTargetPickerProps) {
-  const [substitutionOut, setSubstitutionOut] = useState<{
-    readonly sideId: string;
-    readonly participant: GameLineupParticipant;
-  } | null>(null);
   // 퇴장한 선수를 골랐을 때 "그래도 기록할까요?"를 기다리는 선택. 이 동안 목록 자리에 확인 패널이 뜬다.
   const [sentOffPending, setSentOffPending] = useState<{
     readonly sideId: string;
@@ -176,7 +176,6 @@ export function ActionTargetPicker({
   // 새 액션에 새어 들어가면 안 되므로 actionType/시각이 바뀔 때마다 초기화한다.
   // 퇴장 확인 대기 중인 선택도 같은 이유로 새 액션에 넘어가면 안 된다.
   useEffect(() => {
-    setSubstitutionOut(null);
     setSentOffPending(null);
     setTeamFoulPending(null);
     setSendOffPending(null);
@@ -190,31 +189,16 @@ export function ActionTargetPicker({
     onClose: onCancel,
   });
 
-  // 교체 단계가 바뀌면 다이얼로그 안 첫 focusable 로 포커스를 **재고정**한다.
-  //
-  // 1단계는 <LineupGrid>, 2단계는 <div> 를 같은 자리에 렌더한다 — element type 이
-  // 달라 React 가 서브트리를 언마운트하므로 방금 누른 선수 버튼이 사라지고
-  // document.activeElement 가 body 로 떨어진다. 훅의 focus trap 은 activeElement 가
-  // first/last 일 때만 되감으므로 body 상태에서는 아무 개입도 하지 않고, 그 순간 Tab 이
-  // 다이얼로그 밖 배경 문서로 샌다(WCAG 2.1.2). '뒤로'로 1단계에 돌아올 때도 같다.
-  //
-  // 훅의 초기 포커스는 deps 가 [open] 뿐이고 `dialog.contains(activeElement)` 가드까지
-  // 있어 이 전환을 커버하지 못한다. 재고정 트리거를 훅에 넣으면 소비처 19곳이 함께
-  // 영향을 받으므로, 이 화면만 갖는 2단계 문제는 이 파일에서 국소로 해결한다.
-  // 이전 값을 ref 로 추적해 **바뀔 때만** 옮기므로 초기 마운트(open 시)에는
-  // 훅의 초기 포커스와 경합하지 않는다.
-  //
-  // 퇴장 확인 패널도 같은 문제를 갖는다 — 선수 버튼이 사라지고, '다른 선수 고르기'로 목록에 돌아올 때
-  // 포커스가 body 로 떨어진다. 패널이 떠 있는 동안은 패널이 스스로 첫 버튼에 포커스를 잡으므로
-  // 여기서는 건너뛰고, 패널이 닫혀 목록으로 돌아올 때만 첫 focusable 로 옮긴다.
+  // 확인 패널에서 목록으로 돌아올 때 누른 버튼이 사라져 포커스가 body 로 떨어지면 focus trap 이 샌다
+  // (WCAG 2.1.2). 훅의 초기 포커스는 [open] 때만이라 여기서 다이얼로그 첫 focusable 로 다시 잡는다.
   const lastFocusKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    const currentKey = sendOffPending?.participant.id ?? teamFoulPending?.participant.id ?? sentOffPending?.participant.id ?? substitutionOut?.participant.id ?? null;
+    const currentKey = sendOffPending?.participant.id ?? teamFoulPending?.participant.id ?? sentOffPending?.participant.id ?? null;
     if (lastFocusKeyRef.current === currentKey) return;
     lastFocusKeyRef.current = currentKey;
     if (!open || sentOffPending !== null || teamFoulPending !== null || sendOffPending !== null) return;
     dialogRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus();
-  }, [open, substitutionOut, sentOffPending, teamFoulPending, sendOffPending, dialogRef]);
+  }, [open, sentOffPending, teamFoulPending, sendOffPending, dialogRef]);
 
   if (!open) return null;
 
@@ -254,7 +238,7 @@ export function ActionTargetPicker({
   };
 
   // 퇴장한 선수(레드카드가 기록된 선수)를 골랐으면 바로 기록하지 않고 확인 패널을 먼저 띄운다.
-  // 교체는 이 경로를 타지 않는다 — 1·2단계 선택은 `setSubstitutionOut`·`commitSubstitution`이 따로 받는다.
+  // 교체는 이 경로를 타지 않는다 — `SubstitutionSheet` 가 따로 받는다.
   const selectPlayer = (input: { sideId: string; participant: GameLineupParticipant }) => {
     if (sentOffParticipantIds?.has(input.participant.id)) {
       setSentOffPending(input);
@@ -277,19 +261,6 @@ export function ActionTargetPicker({
     });
   };
 
-  const commitSubstitution = (input: { sideId: string; participant: GameLineupParticipant }) => {
-    if (substitutionOut === null) return;
-    onCommit({
-      type: 'SUBSTITUTION',
-      participantId: input.participant.id,
-      sideId: substitutionOut.sideId,
-      period: frozen.period,
-      clockMs: frozen.clockMs,
-      occurredAt: frozen.occurredAt,
-      payload: { outParticipantId: substitutionOut.participant.id },
-    });
-  };
-
   const remainingSubstitutionsLabel = (sideId: string): string | null => {
     if (!substitutionPolicy || substitutionPolicy.mode !== 'limited' || substitutionPolicy.maxSubstitutions === null) {
       return null;
@@ -299,6 +270,11 @@ export function ActionTargetPicker({
     return `남은 교체 ${remaining}회 (${used}/${substitutionPolicy.maxSubstitutions} 사용)`;
   };
 
+  const remainingSubstitutions = (sideId: string): number | null =>
+    substitutionPolicy?.mode === 'limited' && substitutionPolicy.maxSubstitutions !== null
+      ? Math.max(0, substitutionPolicy.maxSubstitutions - (substitutionUsedBySideId?.[sideId] ?? 0))
+      : null;
+
   const isSubstitution = actionType === 'SUBSTITUTION';
 
   const sentOffRed = sentOffPending === null ? undefined : sentOffRedCards?.get(sentOffPending.participant.id);
@@ -306,13 +282,11 @@ export function ActionTargetPicker({
     sentOffRed === undefined ? null : `${periodPrefix(sentOffRed.period, periodCount, singleExtra)}${formatMatchClock(sentOffRed.clockMs)}`;
 
   let titleText = `${actionLabel} · ${TARGET_QUESTION[actionType] ?? '누구인가요?'}`;
-  if (isSubstitution) {
-    titleText = substitutionOut === null ? `${actionLabel} · 나가는 선수` : `${actionLabel} · 들어오는 선수`;
-  }
+  if (isSubstitution) titleText = actionLabel;
   if (teamFoulPending !== null) titleText = '팀 파울에도 넣을까요?';
-  // 이 단계에서 선수를 누르면 곧바로 저장되는가 — 교체 1단계와 퇴장 확인 중, 팀 파울 질문이 남은 카드는 아니다.
+  // 이 단계에서 선수를 누르면 곧바로 저장되는가 — 교체와 퇴장 확인 중, 팀 파울 질문이 남은 카드는 아니다.
   const asksTeamFoulNext = actionType === 'CARD' && teamFoulChoice !== undefined && teamFoulPending === null && sendOffPending === null;
-  const tapSaves = sentOffPending === null && !asksTeamFoulNext && (!isSubstitution || substitutionOut !== null);
+  const tapSaves = sentOffPending === null && !asksTeamFoulNext && !isSubstitution;
 
   const sendOffTitle =
     sendOffPending === null
@@ -380,11 +354,6 @@ export function ActionTargetPicker({
             <h2 id="action-target-picker-title" className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">
               {sendOffTitle ?? titleText}
             </h2>
-            {isSubstitution && substitutionOut !== null ? (
-              <p className="mt-0.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">
-                {participantIdentityName(substitutionOut.participant)} 선수와 교체
-              </p>
-            ) : null}
             {/* 액션 탭 시점을 얼린 값 — 선수를 고르는 동안 흘러가지 않는다. */}
             <p className="mt-0.5 text-[length:var(--font-size-caption)] font-medium tabular-nums text-[var(--blue700)]" aria-live="polite">
               {periodPrefix(frozen.period, periodCount, singleExtra)}{formatMatchClock(frozen.clockMs)}로 기록돼요{tapSaves ? ' · 누르면 바로 저장돼요' : ''}
@@ -443,48 +412,32 @@ export function ActionTargetPicker({
               }}
             />
           ) : isSubstitution ? (
-            substitutionOut === null ? (
-              <div className="flex flex-col gap-3">
-                {renderRefreshBanner(sides)}
-                <LineupGrid
-                  sides={sides}
-                  lineups={lineups}
-                  onSelectPlayer={setSubstitutionOut}
-                  sentOffParticipantIds={sentOffParticipantIds}
-                  lineupPositions={lineupPositions}
-                  filterParticipantIds={onPitchParticipantIds}
-                />
-              </div>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {remainingSubstitutionsLabel(substitutionOut.sideId) ? (
-                  <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">
-                    {remainingSubstitutionsLabel(substitutionOut.sideId)}
-                  </p>
-                ) : null}
-                {renderRefreshBanner(sides.filter((side) => side.id === substitutionOut.sideId))}
-                <LineupGrid
-                  sides={sides}
-                  lineups={lineups}
-                  onSelectPlayer={commitSubstitution}
-                  sentOffParticipantIds={sentOffParticipantIds}
-                  lineupPositions={lineupPositions}
-                  restrictSideId={substitutionOut.sideId}
-                  filterParticipantIds={
-                    new Set(
-                      rosterForSide(lineups, substitutionOut.sideId)
-                        .map((participant) => participant.id)
-                        .filter((id) => id !== substitutionOut.participant.id)
-                        .filter((id) => !substitutedParticipantIds?.has(id))
-                        .filter((id) => !sentOffParticipantIds?.has(id)),
-                    )
-                  }
-                />
-                <Button size="md" variant="outline" onClick={() => setSubstitutionOut(null)}>
-                  뒤로
-                </Button>
-              </div>
-            )
+            <div className="flex flex-col gap-3">
+              {renderRefreshBanner(sides)}
+              <SubstitutionSheet
+                key={frozen.occurredAt}
+                sides={sides}
+                lineups={lineups}
+                onPitchParticipantIds={onPitchParticipantIds}
+                substitutedParticipantIds={substitutedParticipantIds}
+                sentOffParticipantIds={sentOffParticipantIds}
+                remainingOf={remainingSubstitutions}
+                remainingLabelOf={remainingSubstitutionsLabel}
+                onSubmit={(pairs) =>
+                  onCommitSubstitutions(
+                    pairs.map((pair) => ({
+                      type: 'SUBSTITUTION' as const,
+                      participantId: pair.inParticipantId,
+                      sideId: pair.sideId,
+                      period: frozen.period,
+                      clockMs: frozen.clockMs,
+                      occurredAt: frozen.occurredAt,
+                      payload: { outParticipantId: pair.outParticipantId },
+                    })),
+                  )
+                }
+              />
+            </div>
           ) : (
             <>
               {actionType === 'OWN_GOAL' ? (

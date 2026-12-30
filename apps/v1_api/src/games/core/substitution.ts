@@ -27,6 +27,8 @@ export interface SubstitutionParticipant {
   readonly id: string;
   readonly sideId: string;
   readonly started: boolean;
+  /** 같은 명단 리비전의 행끼리 후보가 있는지 보기 위한 값. */
+  readonly lineupId?: string;
   /** Last-known pitch placement — carried forward onto the incoming
    * participant's row by the caller when a substitution is accepted (see
    * `validateSubstitution`'s return value). Not itself derived; a plain
@@ -243,6 +245,14 @@ export function validateSubstitution(input: ValidateSubstitutionInput): {
       'SUBSTITUTION_IN_ALREADY_ON_PITCH',
       '이미 교체에 쓴 선수는 다시 들어올 수 없어요',
     );
+  }
+  // 선발·후보를 나눈 경기(축구)는 지금 뛰는 선수가 다시 들어올 수 없다. 나누지 않은 경기는 명단 전원이
+  // 피치 위로 파생되므로 이 검사를 하지 않는다.
+  const hasBench = input.participants.some(
+    (p) => p.sideId === input.sideId && p.lineupId === inParticipant.lineupId && !p.started,
+  );
+  if (hasBench && onPitch.has(input.inParticipantId)) {
+    throw new GameContractError('SUBSTITUTION_IN_ALREADY_ON_PITCH', '이미 뛰고 있는 선수예요');
   }
   if (isSentOff(input.inParticipantId, input.priorEvents)) {
     throw new GameContractError('SUBSTITUTION_INVALID', '퇴장한 선수는 들어올 수 없어요');

@@ -2188,13 +2188,10 @@ describe('OperateConsole — 선수 교체', () => {
     fireEvent.click(screen.getByRole('button', { name: /^교체/ }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
 
-    // 1단계(나갈 선수 — p-1)를 고르면 2단계(들어올 선수)로 넘어간다. 목킹된
-    // LineupGrid는 실제 컴포넌트처럼 2단계에만 restrictSideId를 받으므로
-    // 그때는 다른 참가자(p-2)를 돌려준다 — 나가는/들어오는 선수가 같아지는
-    // 걸 이 테스트 수준에서도 막는다(실제 계약: validateSubstitution은 둘이
-    // 같으면 거부한다).
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'select-player' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'select-player' }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.click(within(dialog.getByRole('group', { name: '나감' })).getByRole('button', { name: /정우진/ }));
+    fireEvent.click(within(dialog.getByRole('group', { name: '들어옴' })).getByRole('button', { name: /이민호/ }));
+    fireEvent.click(dialog.getByRole('button', { name: '1명 교체 저장' }));
 
     // 교체도 확인 없이 저장한다.
     await waitFor(() =>
@@ -2204,7 +2201,7 @@ describe('OperateConsole — 선수 교체', () => {
     );
     expect(testFixtures.operations().submitEvent).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(await screen.findByText('교체 · 강남 풋살 클럽 · 정우진 → 이민호 기록했어요')).toBeInTheDocument();
+    expect(await screen.findByText('1명 교체를 기록했어요')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '되돌리기' })).toBeInTheDocument();
   });
 
@@ -2343,8 +2340,12 @@ describe('OperateConsole — 선수 교체', () => {
     render(<CoreHarness />);
 
     fireEvent.click(screen.getByRole('button', { name: /^교체/ }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'select-player' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'select-player' }));
+    const dialog = within(screen.getByRole('dialog'));
+    const incoming = within(dialog.getByRole('group', { name: '들어옴' }));
+    expect(incoming.queryByRole('button', { name: /정우진/ })).toBeNull();
+    fireEvent.click(within(dialog.getByRole('group', { name: '나감' })).getByRole('button', { name: /이민호/ }));
+    fireEvent.click(incoming.getByRole('button', { name: /박서준/ }));
+    fireEvent.click(dialog.getByRole('button', { name: '1명 교체 저장' }));
 
     await waitFor(() =>
       expect(testFixtures.operations().submitEvent).toHaveBeenCalledWith(

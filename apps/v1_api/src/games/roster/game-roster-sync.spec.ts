@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { fillLeagueTeamRoster } from '../../league-matches/league-roster-autofill';
 import {
   carryArrivals,
+  carryStarted,
   handleCompetitionRosterResync,
   syncCompetitionTeamRosters,
   syncGameSideRoster,
@@ -517,5 +518,17 @@ describe('syncGameSideRoster — REVOKED 동의 일괄 이월', () => {
         },
       ],
     });
+  });
+});
+
+describe('carryStarted', () => {
+  const row = (userId: string, started?: boolean) => ({ userId, displayNameSnapshot: userId, jerseyNumber: null, arrivedAt: null, started });
+
+  it('후보를 고른 명단은 그대로 이월하고 새로 들어온 선수는 후보다', () => {
+    expect(carryStarted([row('a', true), row('b', false)], [row('a'), row('b'), row('c')])).toEqual([true, false, false]);
+  });
+
+  it('후보가 없으면 모두 선발이다', () => {
+    expect(carryStarted([row('a', true)], [row('a'), row('c')])).toEqual([true, true]);
   });
 });

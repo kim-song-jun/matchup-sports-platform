@@ -37,6 +37,7 @@ import { ActionTargetPicker, type EventCaptureCommitInput } from './action-targe
 import { activeCardsOf, cardsCancelledTogether, hasTwoYellows, hasRedCard, isAccumulatedRed, isSecondYellowWithoutRed, isCardAfterSendOff, yellowsHeldBeforeSendOff } from './second-yellow';
 import { rosterForSide } from './lineup-grid';
 import { ElapsedMatchClock } from './elapsed-match-clock';
+import { StartersPanel } from './starters-panel';
 import { deriveConsoleStatus } from './console-status';
 import { ConsoleStatusPanel, type RosterRow } from './console-status-panel';
 import { ConsoleScoreCard } from './console-score-card';
@@ -1626,6 +1627,51 @@ export function OperateConsoleCore({
     [commandBlocked, showToast, confirm, waitForQueueIdle, waitForEventSettled, waitForReverseInFlight, undoRecord, gameDetail.data?.sides, lineupsQuery.data, clockWarningMinutes, periodCount],
   );
 
+  // 여러 명 교체 — 하나씩 차례로 보낸다(동시에 보내면 버전이 겹친다). 되돌리기는 한 번에 전부.
+  const handleSubstitutions = useCallback(
+    async (inputs: readonly EventCaptureCommitInput[]) => {
+      if (commandBlocked || inputs.length === 0) return;
+      setPendingAction(null);
+      setRecordError(null);
+      const sidesNow = gameDetail.data?.sides ?? [];
+      const lineupsNow = lineupsQuery.data ?? [];
+      const first = inputs[0]!;
+      const warningMinutes = clockWarningMinutes(first.clockMs);
+      if (
+        warningMinutes !== null &&
+        !(await confirm(clockCheckConfirmCopy(first, sidesNow, lineupsNow, warningMinutes, periodCount, singleExtra)))
+      ) {
+        return;
+      }
+      const connected = opsRef.current.connectionStatus === 'connected';
+      await waitForReverseInFlight();
+      const recordedIds: string[] = [];
+      for (const [index, input] of inputs.entries()) {
+        const recordedId = await opsRef.current.submitEvent(input);
+        if (recordedId === null) {
+          setRecordError({ kind: 'save', message: RECORD_SAVE_FAILED });
+          break;
+        }
+        recordedIds.push(recordedId);
+        if (connected && index < inputs.length - 1) {
+          if ((await waitForEventSettled(recordedId)) !== 'acked') break;
+          await waitForQueueIdle();
+        }
+      }
+      if (recordedIds.length === 0) return;
+      const noun = `${recordedIds.length}명 교체`;
+      if (!connected) {
+        showToast(`${noun}를 이 기기에 적었어요`, { description: '연결되면 보내요' });
+        return;
+      }
+      showToast(`${noun}를 기록했어요`, {
+        description: '잘못 눌렀으면 5초 안에 되돌려요',
+        action: { label: '되돌리기', onClick: () => void undoRecord(recordedIds, noun) },
+      });
+    },
+    [commandBlocked, showToast, confirm, waitForQueueIdle, waitForEventSettled, waitForReverseInFlight, undoRecord, gameDetail.data?.sides, lineupsQuery.data, clockWarningMinutes, periodCount],
+  );
+
   // 이슈 #376 — 예전엔 ops.reverseEvent(되돌리기) + ops.submitEvent(재제출) 두 번
   // 왕복했다: 같은 렌더의 ops 클로저를 공유하다 보니 submitEvent가 reverseEvent의
   // 버전 갱신을 반영하지 못한 stale expectedVersion을 큐에 넣어 구조적으로
@@ -2260,6 +2306,7 @@ export function OperateConsoleCore({
   }
 
   const matchInPlay = gameState === 'LIVE' || gameState === 'PAUSED';
+  const starterLimit = gameDetail.data?.starterLimit ?? null;
   const teamFoulCard =
     cardTeamFoulChoice && ops.changeCardTeamFoul !== undefined ? teamFoulCardOf(editTarget, editLinked, ops.liveEvents) : null;
   const halftime = halftimePeriod !== null && gameState === 'LIVE';
@@ -2813,6 +2860,10 @@ export function OperateConsoleCore({
         )}
 
         {/* 출전 명단 편집은 킥오프 전에만 띄운다 — 경기가 시작되면 이 자리는 기록이 차지한다. */}
+        {canOperate && !sampleMode && starterLimit !== null && (gameState === 'SCHEDULED' || matchInPlay) &&
+        !ops.liveEvents.some((event) => event.type === 'SUBSTITUTION') ? (
+          <StartersPanel gameId={gameId!} sides={sides} lineups={lineups} starterLimit={starterLimit} onError={showToast} />
+        ) : null}
         {leaseRequired && gameState === 'SCHEDULED' && renderKickoffChecklist?.({
           gameId: gameId ?? '',
           sides,
@@ -2903,6 +2954,7 @@ export function OperateConsoleCore({
           onRefreshLineups={() => void lineupsQuery.refetch()}
           refreshingLineups={lineupsQuery.isFetching === true}
           onCommit={handleCommit}
+          onCommitSubstitutions={handleSubstitutions}
           onCancel={() => setPendingAction(null)}
         />
       )}

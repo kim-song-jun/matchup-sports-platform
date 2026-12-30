@@ -25,7 +25,7 @@ import {
   ReverseGameEventDto,
   CorrectGameEventTimeDto,
 } from './dto/game-event.dto';
-import { SetParticipantArrivalDto } from './dto/game-lineup.dto';
+import { SetParticipantArrivalDto, SetSideStartersDto } from './dto/game-lineup.dto';
 import {
   CreateGameResultRevisionDto,
   DecideGameResultRevisionDto,
@@ -287,6 +287,18 @@ export class GamesController {
     @Param('sideId') sideId: string,
   ) {
     return this.gamesService.confirmSideArrival(user, gameId, sideId);
+  }
+
+  /** 축구의 선발·후보 — 후보로 둘 참가자만 보낸다. */
+  @Put(':gameId/sides/:sideId/starters')
+  @UseGuards(V1AuthGuard)
+  setSideStarters(
+    @CurrentUser() user: V1AuthUser,
+    @Param('gameId') gameId: string,
+    @Param('sideId') sideId: string,
+    @Body() dto: SetSideStartersDto,
+  ) {
+    return this.gamesService.setSideStarters(user, gameId, sideId, dto.benchParticipantIds);
   }
 
   @Post(':gameId/result-recovery/derive-and-submit')

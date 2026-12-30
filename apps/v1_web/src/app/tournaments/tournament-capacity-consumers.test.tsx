@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { V1TournamentListItem } from '@/types/api';
-import { TournamentCard } from './tournament-card';
+import { competitionStageOf, TournamentCard } from './tournament-card';
 import { TournamentDetailView } from './[id]/tournament-detail-client';
 import { TournamentApplyPageClient } from './[id]/apply/tournament-apply-client';
 import { MyRegistrationPageClient } from './[id]/my/my-registration-client';
@@ -69,19 +69,13 @@ describe.each(scenarios)('공개 정원 소비자 — $name', ({ overrides, limi
     api.useV1Team.mockReturnValue({ data: undefined });
   });
 
-  it('목록 카드는 접수 상태 배지 하나에 실제 참가팀 정원을 따로 보여요', () => {
+  it('목록 줄은 실제 참가팀 정원으로 신청 접수 중과 접수 마감을 가르고 정원이 있을 때만 막대를 그려요', () => {
     const item: V1TournamentListItem = capacityTournament(overrides);
     render(<TournamentCard item={item} />);
-    // 오른쪽 위 배지는 상태 하나다(2026-11-03). 정원이 차면 접수 중이 접수 마감으로 바뀐다.
-    const label = full ? '접수 마감' : '신청 접수 중';
-    expect(screen.getByRole('link')).toHaveAccessibleName(`${item.title} — 풋살 — ${label}`);
-    if (limit === null) {
-      expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
-      expect(screen.getByText(`${occupied}팀 참가`)).toBeInTheDocument();
-    } else {
-      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuemax', String(limit));
-      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', String(occupied));
-    }
+    expect(competitionStageOf(item)).toBe(full ? 'recruit_closed' : 'recruiting');
+    if (full) expect(screen.getByText(/팀 참가 확정$/)).toBeInTheDocument();
+    if (limit !== null && !full) expect(screen.getByTestId('applicant-bar')).toBeInTheDocument();
+    else expect(screen.queryByTestId('applicant-bar')).not.toBeInTheDocument();
   });
 
   it('상세가 참가팀 정원과 팀당 선수 상한을 별도로 보여 주고 가득 차면 신청 링크를 닫아요', () => {

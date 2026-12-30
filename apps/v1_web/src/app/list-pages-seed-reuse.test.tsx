@@ -36,6 +36,7 @@ function stubApi() {
     );
     if (path === '/auth/me' || path.startsWith('/me') || path.startsWith('/search')) return body(null, 401);
     if (path.startsWith('/master/')) return body([]);
+    if (path === '/tournaments/match-day') return body({ date: null, isToday: false, matches: [] });
     return body({
       items: [],
       nextCursor: null,

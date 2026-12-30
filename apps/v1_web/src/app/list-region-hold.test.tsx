@@ -167,6 +167,7 @@ beforeEach(() => {
     if (path === '/master/regions') return reply({ regions });
     if (path === '/master/sports') return reply({ sports: [sport] });
     if (path.startsWith('/me/') || path.includes('promo=') || path.startsWith('/teams/recruiting')) return reply({ items: [], pageInfo: { hasNext: false } });
+    if (path.startsWith('/tournaments/match-day')) return reply({ date: null, isToday: false, matches: [] });
     if (byMyRegion(path)) return (await regionList.promise).clone();
     if (path.includes('cursor=')) return reply(pageOf(NEXT));
     return defaultList();

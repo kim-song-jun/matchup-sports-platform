@@ -12,6 +12,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { PROVINCE_NAMES } from '../../places/region-names';
 import { MAX_PAGE_NUMBER } from '../../common/pagination/page-args';
 import {
   COMPETITION_LIST_KINDS,
@@ -137,6 +138,16 @@ export class TournamentListQueryDto {
   @MaxLength(100)
   preferRegionId?: string;
 
+  /** 시·도 짧은 이름(「경기」)으로 거른다. 연결된 지역이 없으면 구장 주소의 첫 낱말로 판단한다 — 카드의 `region` 과 같은 규칙이다. */
+  @IsOptional()
+  @IsIn(PROVINCE_NAMES)
+  sido?: string;
+
+  /** 끝난 대회·리그를 최근 2개만 담는다(목록 첫 화면). 나머지는 `stage=completed` 로 따로 읽는다. 개수(`stageCounts`)는 전부 센다. */
+  @IsOptional()
+  @IsIn(['true'])
+  completedPreview?: 'true';
+
   /** 대회·리그(체계) 이름, 구장 이름·주소, 지역 부분 일치(대소문자 무시). 공백으로 나눈 낱말이 모두 맞아야 한다. 매치·팀·리그 목록의 `query` 와 같은 길이 제한이다. 공개 범위·상태 조건 위에 더해 거른다. */
   @IsOptional()
   @IsString()
@@ -179,6 +190,18 @@ export class TournamentListQueryDto {
   @Min(1)
   @Max(50)
   limit?: number;
+}
+
+export class CompetitionMatchDayQueryDto {
+  /** 목록 탭과 같은 값. 기본은 `all` 이다. */
+  @IsOptional()
+  @IsIn(COMPETITION_LIST_KINDS)
+  kind?: CompetitionListKind;
+}
+
+export class CompetitionMatchDatesQueryDto extends CompetitionMatchDayQueryDto {
+  @Matches(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/)
+  month!: string;
 }
 
 /**

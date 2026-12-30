@@ -142,7 +142,7 @@ test.describe('Teameet shared visual contracts', () => {
       await page.goto('/tournaments');
       const routeFrame = page.locator('.tm-tournament-list');
       const promo = page.locator('.tm-tournament-promo-carousel');
-      const listGrid = page.locator('.tm-tournament-list-grid');
+      const listGrid = page.locator('#tournament-list');
       await expect(promo).toBeVisible();
       await expect(listGrid).toBeVisible();
 
@@ -153,15 +153,15 @@ test.describe('Teameet shared visual contracts', () => {
         measure(listGrid),
       ]);
 
-      // Then: mobile/tablet retain 20px insets; desktop promo aligns to the list grid.
+      // Then: mobile/tablet retain 20px insets; on desktop the promo starts at the list edge and today's matches may take the rest of the row.
       if (viewport.width < 1024) {
         expect(promoRect.left - routeFrameRect.left).toBeCloseTo(20, 0);
         expect(routeFrameRect.right - promoRect.right).toBeCloseTo(20, 0);
-        expect(listGridRect.left - routeFrameRect.left).toBeCloseTo(20, 0);
-        expect(routeFrameRect.right - listGridRect.right).toBeCloseTo(20, 0);
+        expect(listGridRect.left).toBeCloseTo(routeFrameRect.left, 0);
+        expect(listGridRect.right).toBeCloseTo(routeFrameRect.right, 0);
       } else {
         expect(promoRect.left).toBeCloseTo(listGridRect.left, 0);
-        expect(promoRect.right).toBeCloseTo(listGridRect.right, 0);
+        expect(promoRect.right).toBeLessThanOrEqual(listGridRect.right + 1);
       }
       expect(browserProblems).toEqual({ badResponses: [], failedRequests: [], consoleProblems: [] });
     });

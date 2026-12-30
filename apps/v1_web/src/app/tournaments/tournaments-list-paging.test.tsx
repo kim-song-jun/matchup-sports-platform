@@ -154,6 +154,27 @@ describe('대회 목록 — 데스크톱 페이지네이션 / 모바일 무한 �
     expect(lastParams.page).toBe(3);
   });
 
+  it.each([[false, 1], [true, 0]])('검색을 누르면 폰에서만 목록으로 내려가고 키보드를 닫는다 (데스크톱 %s)', async (desktop, scrolls) => {
+    setViewport(desktop);
+    const original = Element.prototype.scrollIntoView;
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      tournamentsMock.mockReturnValue(listResult({ items: [card('t-1')], pageInfo: { nextCursor: null, hasNext: false } }));
+      renderPage();
+      const user = userEvent.setup();
+      const input = screen.getByRole('searchbox', { name: '대회 검색' });
+      await user.type(input, '마포');
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      await user.keyboard('{Enter}');
+      expect(navigation.replace).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView).toHaveBeenCalledTimes(scrolls);
+      expect(document.activeElement === input).toBe(desktop);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('데스크톱: 전체 건수와 현재 구간을 보여준다', () => {
     setViewport(true);
     tournamentsMock.mockReturnValue(

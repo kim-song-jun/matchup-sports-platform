@@ -6,14 +6,17 @@ import { TournamentsReadService } from '../../src/tournaments/tournaments-read.s
 import { PUBLIC_COMPETITION_STATUS_WHERE } from '../../src/tournaments/tournaments-read.query';
 import { TOURNAMENT_SURFACE_KIND } from '../../src/tournaments/tournament-surface';
 import { PUBLIC_COMPETITION_WHERE } from '../../src/common/competition/competition-visibility';
+import { kstDayRange } from '../../src/common/pagination/list-facets';
+import { FUTSAL_V1_CONFIG } from '../../src/tournaments/competition-config/competition-config.presets';
+import { competitionConfigContentHash } from '../../src/tournaments/competition-config/competition-config.validator';
 import { createV1IntegrationApp } from '../integration/integration-app';
 
 /**
  * The public list order is computed by the database. The fixture mixes every group, null dates,
  * id ties, and rows the public surface must hide, so a wrong ORDER BY, keyset comparison or filter
- * changes the visible sequence. Order: in progress, recruiting, preparing (league draft), recruitment closed,
- * finished. Inside a group the most recently registered row (`createdAt`) comes first; finished rows sort by
- * when they ended. A stored `open` row the card shows as "접수 마감" (deadline passed or capacity held) must
+ * changes the visible sequence. Order: recruiting, in progress, recruitment closed, preparing (league draft),
+ * finished. Inside a group: nearest deadline, playing now then nearest next match, nearest start, most recent end.
+ * Rows without that date go last, the most recently registered (`createdAt`) first. A stored `open` row the card shows as "접수 마감" (deadline passed or capacity held) must
  * sort with the closed group; unlimited leagues keep their stored status.
  */
 describe('대회 공개 목록 DB 정렬·페이지 계약', () => {
@@ -28,6 +31,7 @@ describe('대회 공개 목록 DB 정렬·페이지 계약', () => {
   const id = (name: string) => `${prefix}-${name}`;
   const day = (d: number) => new Date(Date.UTC(2026, 9, d));
   const PAST_DEADLINE = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const NEAR_DEADLINE = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
   const FUTURE_DEADLINE = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
   type Seed = {
@@ -51,7 +55,7 @@ describe('대회 공개 목록 DB 정렬·페이지 계약', () => {
   const seeds: Seed[] = [
     { name: 'c-old', status: 'completed', start: day(1), end: day(2) },
     { name: 'ip-late', status: 'in_progress', start: day(20) },
-    { name: 'o-late', status: 'open', start: day(25) },
+    { name: 'o-late', status: 'open', start: day(25), deadline: NEAR_DEADLINE },
     { name: 'cl-late', status: 'closed', start: day(18) },
     { name: 'c-new', status: 'completed', start: day(3), end: day(9) },
     { name: 'c-noend', status: 'completed', start: day(7), end: null },
@@ -131,25 +135,25 @@ describe('대회 공개 목록 DB 정렬·페이지 계약', () => {
   const ids = (res: { items: Array<{ id: string }> }) => res.items.map((i) => i.id.slice(prefix.length + 1));
 
   const TOURNAMENT_ORDER = [
-    // in progress: most recently registered first
+    // recruiting: nearest deadline, then rows without one — most recently registered first, id breaks the o-tie tie
+    'o-late', 'o-future-deadline', 'f-female', 'o-cancelled-reg', 'o-room', 'legacy-null-kind', 'o-nodate', 'o-tie-a', 'o-tie-b', 'o-soon',
+    // in progress, no next match: most recently registered first
     'ip-soon', 'ip-late',
-    // recruiting: most recently registered first, id breaks the o-tie tie
-    'f-female', 'o-cancelled-reg', 'o-room', 'o-future-deadline', 'legacy-null-kind', 'o-nodate', 'o-tie-a', 'o-tie-b', 'o-soon', 'o-late',
-    // closed: stored closed plus stored-open rows past their deadline or at capacity, most recently registered first
-    'o-full-pending', 'o-full-confirmed', 'o-expired', 'cl-soon', 'cl-late',
+    // closed: stored closed plus stored-open rows past their deadline or at capacity, nearest start first
+    'o-full-confirmed', 'o-expired', 'cl-soon', 'o-full-pending', 'cl-late',
     // finished: most recently ended first (end falls back to start), no date last
     'c-new', 'c-noend', 'c-old', 'c-nodate',
   ];
-  // League rows join the same groups: a league draft is its own "preparing" group between recruiting and closed.
+  // League rows join the same groups: a league draft is its own "preparing" group between closed and finished.
   const ALL_ORDER = [
+    'o-late', 'o-future-deadline', 'f-female', 'lg-full', 'o-cancelled-reg', 'o-room', 'lg-open', 'legacy-null-kind', 'o-nodate', 'o-tie-a', 'o-tie-b', 'o-soon',
     'ip-soon', 'ip-late',
-    'f-female', 'lg-full', 'o-cancelled-reg', 'o-room', 'o-future-deadline', 'lg-open', 'legacy-null-kind', 'o-nodate', 'o-tie-a', 'o-tie-b', 'o-soon', 'o-late',
+    'o-full-confirmed', 'o-expired', 'cl-soon', 'o-full-pending', 'cl-late', 'lg-expired',
     'lg-draft',
-    'lg-expired', 'o-full-pending', 'o-full-confirmed', 'o-expired', 'cl-soon', 'cl-late',
     'c-new', 'c-noend', 'lg-done', 'c-old', 'c-nodate',
   ];
 
-  it('groups in_progress -> recruiting -> closed -> completed, newest registration first inside a group', async () => {
+  it('groups recruiting -> in_progress -> closed -> completed, the date to act on first inside a group', async () => {
     expect(ids(await list({ limit: 50 }))).toEqual(TOURNAMENT_ORDER);
   });
 
@@ -158,16 +162,16 @@ describe('대회 공개 목록 DB 정렬·페이지 계약', () => {
     const closedNames = ['cl-soon', 'cl-late', 'o-expired', 'o-full-confirmed', 'o-full-pending', 'lg-expired'];
     const firstClosed = Math.min(...closedNames.map((name) => order.indexOf(name)));
     const lastClosed = Math.max(...closedNames.map((name) => order.indexOf(name)));
-    expect(firstClosed).toBe(order.indexOf('lg-draft') + 1);
-    expect(lastClosed).toBe(order.indexOf('c-new') - 1);
+    expect(firstClosed).toBe(order.indexOf('ip-late') + 1);
+    expect(lastClosed).toBe(order.indexOf('lg-draft') - 1);
     for (const name of ['o-future-deadline', 'o-room', 'o-cancelled-reg', 'lg-full']) {
-      expect(order.indexOf(name)).toBeLessThan(order.indexOf('lg-draft'));
+      expect(order.indexOf(name)).toBeLessThan(order.indexOf('ip-soon'));
     }
   });
 
-  it('kind=league puts a league draft between recruiting and closed, and kind=all merges both kinds in one order', async () => {
+  it('kind=league puts a league draft between closed and finished, and kind=all merges both kinds in one order', async () => {
     expect(ids(await list({ kind: 'league', limit: 50 }))).toEqual([
-      'lg-full', 'lg-open', 'lg-draft', 'lg-expired', 'lg-done',
+      'lg-full', 'lg-open', 'lg-expired', 'lg-draft', 'lg-done',
     ]);
     expect(ids(await list({ kind: 'all', limit: 50 }))).toEqual(ALL_ORDER);
   });
@@ -205,9 +209,10 @@ describe('대회 공개 목록 DB 정렬·페이지 계약', () => {
     for (const cursor of [
       id('o-soon'),
       'no-such-id',
-      forge(['v2', 9, null, 'x']),
-      forge(['v2', 0, '9999-99-99 99:99:99', 'x']),
-      forge(['v2', 0, '2026-02-30 10:00:00', 'x']),
+      forge(['v4', 9, 0, '1', '1', 'x']),
+      forge(['v4', 0, 0, '9999999999999999999', '1', 'x']),
+      // Issued before the 2026-12-29 order.
+      forge(['v2', 0, '2026-03-01 10:00:00', 'x']),
       // Cursors issued before the 2026-11-03 order: three parts, or four with a sort mode that no longer exists.
       forge([0, '2026-03-01 10:00:00', 'x']),
       forge([0, '2026-03-01 10:00:00', 'x', 'latest']),
@@ -242,16 +247,16 @@ describe('대회 공개 목록 DB 정렬·페이지 계약', () => {
 
   it('page 1 wins over a cursor sent with it: the first rows, reported as page 1 with the total', async () => {
     const first = await list({ limit: 1 });
-    expect(ids(first)).toEqual(['ip-soon']);
+    expect(ids(first)).toEqual(['o-late']);
     const res = await list({ cursor: first.pageInfo.nextCursor, page: 1, limit: 2 });
-    expect(ids(res)).toEqual(['ip-soon', 'ip-late']);
+    expect(ids(res)).toEqual(['o-late', 'o-future-deadline']);
     expect(res.pageInfo).toMatchObject({ page: 1, total: TOURNAMENT_ORDER.length, hasPrev: false });
   });
 
   it('filters keep their meaning: status, gender, sport', async () => {
     expect(ids(await list({ status: 'completed', limit: 50 }))).toEqual(['c-new', 'c-noend', 'c-old', 'c-nodate']);
     expect(ids(await list({ status: 'draft', limit: 50 }))).toEqual([]);
-    expect(ids(await list({ kind: 'league', status: 'draft', limit: 50 }))).toEqual(['lg-full', 'lg-open', 'lg-draft', 'lg-expired']);
+    expect(ids(await list({ kind: 'league', status: 'draft', limit: 50 }))).toEqual(['lg-full', 'lg-open', 'lg-expired', 'lg-draft']);
     expect(ids(await list({ genderCategory: 'female', limit: 50 }))).toEqual(['f-female']);
     const other = await read.list({ sportId: otherSportId, limit: 50 } as never);
     expect(ids(other)).toEqual(['f-other-sport']);
@@ -259,7 +264,7 @@ describe('대회 공개 목록 DB 정렬·페이지 계약', () => {
 
   it('stage selects exactly the rows whose card shows that state', async () => {
     expect(ids(await list({ stage: 'ongoing', limit: 50 }))).toEqual(['ip-soon', 'ip-late']);
-    expect(ids(await list({ stage: 'recruiting', limit: 50 }))).toEqual(TOURNAMENT_ORDER.slice(2, 12));
+    expect(ids(await list({ stage: 'recruiting', limit: 50 }))).toEqual(TOURNAMENT_ORDER.slice(0, 10));
     expect(ids(await list({ stage: 'recruit_closed', limit: 50 }))).toEqual(TOURNAMENT_ORDER.slice(12, 17));
     expect(ids(await list({ stage: 'completed', limit: 50 }))).toEqual(TOURNAMENT_ORDER.slice(17));
     // A tournament draft is operator preparation and never public; only a league draft is "preparing".
@@ -273,7 +278,7 @@ describe('대회 공개 목록 DB 정렬·페이지 계약', () => {
     await db.v1Tournament.update({ where: { id: id('lg-open') }, data: { status: 'closed' } });
     try {
       const result = await list({ kind: 'league', status: 'draft', limit: 50, page: 1 });
-      expect(ids(result)).toEqual(['lg-full', 'lg-draft', 'lg-expired', 'lg-open']);
+      expect(ids(result)).toEqual(['lg-full', 'lg-open', 'lg-expired', 'lg-draft']);
       expect(result.pageInfo).toMatchObject({ total: 4 });
     } finally {
       await db.v1Tournament.update({ where: { id: id('lg-open') }, data: { status: 'open' } });
@@ -319,12 +324,67 @@ describe('대회 공개 목록 DB 정렬·페이지 계약', () => {
       } });
     }
     const actual = await read.list({ sportId: sport.id, kind: 'all', limit: 50 });
-    // Recruiting first, then the league drafts (their own group whatever their capacity), then the full rows; newest first inside each.
+    // Recruiting first (no deadline: newest first), then the full rows, then the league drafts (their own group whatever their
+    // capacity); those two start nearest first.
     expect(actual.items.map(item => item.title)).toEqual([
       'tournament-room', 'league-cancelled', 'league-cancel-requested', 'league-waitlisted', 'league-room', 'league-unlimited',
-      'league-draft-unlimited', 'league-draft-room', 'league-draft-full',
-      'legacy-null-full', 'tournament-full', 'league-full',
+      'league-full', 'tournament-full', 'legacy-null-full',
+      'league-draft-full', 'league-draft-room', 'league-draft-unlimited',
     ]);
+  });
+
+  it('completedPreview serves two finished rows, ends the list there, and still counts every finished row', async () => {
+    const res = await list({ limit: 50, completedPreview: 'true', withTotal: 'true' });
+    expect(ids(res)).toEqual(TOURNAMENT_ORDER.slice(0, 19));
+    expect(res.pageInfo).toMatchObject({ total: 19, hasNext: false });
+    expect(res.stageCounts).toEqual({ recruiting: 10, ongoing: 2, recruit_closed: 5, preparing: 0, completed: 4 });
+  });
+
+  it('in progress: playing now, then the nearest next match, then no next match — the card and the match-day box read the same matches', async () => {
+    const team = await db.v1Team.findUniqueOrThrow({ where: { id: teamId } });
+    const sport = await db.v1Sport.create({ data: { code: `list-next-${prefix}`, name: '다음 경기' } });
+    const makeTeam = (name: string) => db.v1Team.create({ data: { ownerUserId: team.ownerUserId, regionId: team.regionId, sportId: sport.id, name } });
+    const [home, away] = [await makeTeam('다음 홈'), await makeTeam('다음 원정')];
+    const contentHash = competitionConfigContentHash(FUTSAL_V1_CONFIG);
+    const config = await db.v1CompetitionConfigVersion.upsert({ where: { contentHash }, update: {}, create: {
+      sportCode: 'futsal', name: 'futsal-v1', version: 1, contentHash, ...JSON.parse(JSON.stringify(FUTSAL_V1_CONFIG)),
+    } });
+    const hours = (count: number) => new Date(Date.now() + count * 60 * 60 * 1000);
+    const league = async (title: string, match: { startAt: Date; state: 'LIVE' | 'SCHEDULED'; mode?: 'HIDDEN' } | null) => {
+      const row = await db.v1Tournament.create({ data: {
+        title, sportId: sport.id, kind: 'regular_league', status: 'in_progress', isPublic: true, teamCount: 8, scheduledAt: day(1), competitionConfigVersionId: config.id,
+      } });
+      if (!match) return row.id;
+      const teamMatch = await db.v1TeamMatch.create({ data: {
+        leagueId: row.id, hostTeamId: home.id, approvedApplicantTeamId: away.id, sportId: sport.id, title, status: 'matched',
+        startAt: match.startAt, endAt: new Date(match.startAt.getTime() + 60 * 60 * 1000), competitionConfigVersionId: config.id,
+      } });
+      const game = await db.v1Game.create({ data: { teamMatchId: teamMatch.id, sourceType: 'TEAM_MATCH', competitionConfigVersionId: config.id, state: match.state } });
+      await db.v1GameVisibilityPolicy.create({ data: { gameId: game.id, mode: match.mode ?? 'LIVE' } });
+      return row.id;
+    };
+    // Registered in reverse of the expected order, so only the next match can explain the result.
+    await league('숨긴 경기', { startAt: hours(1), state: 'SCHEDULED', mode: 'HIDDEN' });
+    await league('먼 경기', { startAt: hours(72), state: 'SCHEDULED' });
+    await league('가까운 경기', { startAt: hours(48), state: 'SCHEDULED' });
+    const live = await league('지금 경기', { startAt: hours(-1), state: 'LIVE' });
+    await league('다음 경기 없음', null);
+
+    const res = await read.list({ sportId: sport.id, kind: 'league', limit: 50 });
+    expect(res.items.map((item) => item.title)).toEqual(['지금 경기', '가까운 경기', '먼 경기', '다음 경기 없음', '숨긴 경기']);
+    expect(res.items.map((item) => ('nextMatch' in item && item.nextMatch ? [item.nextMatch.live, item.nextMatch.label] : null))).toEqual([
+      [true, '1주차'], [false, '1주차'], [false, '1주차'], null, null,
+    ]);
+
+    const dayBox = await read.matchDay('league');
+    const own = dayBox.matches.filter((match) => match.competition.id === live);
+    // Within an hour after midnight KST the running match belongs to yesterday.
+    if (hours(-1).getTime() >= kstDayRange(new Date()).gte.getTime()) {
+      expect(own).toMatchObject([{ state: 'live', home: { name: '다음 홈' }, away: { name: '다음 원정' }, competition: { kind: 'league' } }]);
+    }
+    const start = hours(48);
+    const kstMonth = new Date(start.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    expect((await read.matchDates(kstMonth.slice(0, 7), 'league')).dates).toContain(kstMonth);
   });
 
   /** Reference check: the SQL filter selects the same row set as the Prisma `where` the surface constants express. */

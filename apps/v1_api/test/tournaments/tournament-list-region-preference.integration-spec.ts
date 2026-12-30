@@ -41,9 +41,9 @@ describe('대회 공개 목록 활동 지역 우선 DB 계약', () => {
     { name: 'c-other', status: 'completed', region: 'other', created: 6, end: day(9) },
     { name: 'c-mine', status: 'completed', region: 'district', created: 7, end: day(3) },
   ];
-  // 상태 묶음(진행 중 → 모집 중 → 끝남)은 지역과 무관하게 이 순서다. 묶음 안은 최신 등록(끝난 대회는 최신 종료)이 먼저다.
-  const DEFAULT_ORDER = ['ip-other', 'ip-mine', 'o-other-new', 'o-none', 'o-mine-p', 'o-mine-d', 'c-other', 'c-mine'];
-  const PREFERRED_ORDER = ['ip-mine', 'ip-other', 'o-mine-p', 'o-mine-d', 'o-other-new', 'o-none', 'c-mine', 'c-other'];
+  // 상태 묶음(모집 중 → 진행 중 → 끝남)은 지역과 무관하게 이 순서다. 마감·다음 경기가 없으면 묶음 안은 최신 등록(끝난 대회는 최신 종료)이 먼저다.
+  const DEFAULT_ORDER = ['o-other-new', 'o-none', 'o-mine-p', 'o-mine-d', 'ip-other', 'ip-mine', 'c-other', 'c-mine'];
+  const PREFERRED_ORDER = ['o-mine-p', 'o-mine-d', 'o-other-new', 'o-none', 'ip-mine', 'ip-other', 'c-mine', 'c-other'];
 
   beforeAll(async () => {
     ({ app, cleanup } = await createV1IntegrationApp());
@@ -94,7 +94,7 @@ describe('대회 공개 목록 활동 지역 우선 DB 계약', () => {
 
   it('구/군을 주면 그 구/군만 내 지역이다 — 같은 시/도 전체로 등록된 대회는 아니다', async () => {
     expect(ids(await list({ limit: 50, preferRegionId: districtId }))).toEqual([
-      'ip-mine', 'ip-other', 'o-mine-d', 'o-other-new', 'o-none', 'o-mine-p', 'c-mine', 'c-other',
+      'o-mine-d', 'o-other-new', 'o-none', 'o-mine-p', 'ip-mine', 'ip-other', 'c-mine', 'c-other',
     ]);
   });
 

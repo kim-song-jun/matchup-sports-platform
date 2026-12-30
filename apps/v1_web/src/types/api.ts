@@ -4364,8 +4364,33 @@ export type V1TournamentListItem = {
   campaignSlug: string | null;
   confirmedCount: number;
   pendingPaymentCount: number;
+  /** 서버가 이 줄을 담은 상태 묶음. 공개 목록에만 있고, 다섯 상태가 아니면 null. */
+  stage?: 'preparing' | 'recruiting' | 'recruit_closed' | 'ongoing' | 'completed' | null;
+  /** 진행 중인 줄에만: 지금 하는 경기, 없으면 가장 가까운 다음 경기. `label` 은 「2주차」·「8강」. */
+  nextMatch?: { startAt: string; live: boolean; label: string } | null;
+  /** 종료된 줄에만: 우승팀 이름(정해졌을 때). */
+  championName?: string | null;
   createdAt: string;
   updatedAt: string;
+};
+
+/** `GET /tournaments/match-day` — 목록 위 「오늘 경기」 칸. */
+export type V1CompetitionDayMatch = {
+  id: string;
+  competition: { id: string; title: string; kind: 'tournament' | 'league' };
+  startAt: string;
+  state: 'live' | 'scheduled' | 'ended';
+  home: { name: string; logoUrl: string | null };
+  away: { name: string; logoUrl: string | null };
+  /** 공개할 수 있는 점수가 있을 때만. */
+  score: { home: number; away: number } | null;
+  placeName: string | null;
+};
+export type V1CompetitionMatchDay = {
+  /** KST 날짜. 오늘도 앞으로도 경기가 없으면 null. */
+  date: string | null;
+  isToday: boolean;
+  matches: V1CompetitionDayMatch[];
 };
 
 /**
@@ -5462,6 +5487,8 @@ export type V1TournamentListPage = {
   // 커서(모바일 무한 스크롤)와 페이지 번호(데스크톱) 두 방식을 같은 응답으로 지원한다 —
   // `page` 를 보낸 요청에만 total/totalPages 가 채워진다(COUNT 를 그때만 돌린다).
   pageInfo: PageInfo;
+  /** 상태 묶음마다 조건에 맞는 전체 개수. 개수를 센 요청(page·withTotal)에만 있다. */
+  stageCounts?: Record<'preparing' | 'recruiting' | 'recruit_closed' | 'ongoing' | 'completed', number>;
 };
 
 export type V1AdminTournamentListPage = {

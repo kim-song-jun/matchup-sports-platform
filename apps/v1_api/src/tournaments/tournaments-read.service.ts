@@ -7,6 +7,8 @@ import type { V1AuthUser } from '../auth/v1-auth-user';
 import { TournamentStaffAccessService } from './staff/tournament-staff-access.service';
 import { presentTournamentCard } from './tournament-card.presenter';
 import { countTournamentList, listTournamentIds } from './tournament-list-query';
+import { loadChampionNames, loadCompetitionMatchDates, loadCompetitionMatchDay, loadNextMatches } from './competition-list-matches';
+import type { CompetitionListKind } from './tournament-surface';
 import { loadCompetitionRegionResolver } from '../places/competition-region';
 import {
   isBracketPublished,
@@ -139,7 +141,8 @@ export class TournamentsReadService {
       limit,
       ...(page !== undefined ? { offset: (page - 1) * limit } : { cursor: query.cursor }),
     });
-    const total = wantsPageNumbers || query.withTotal ? await countTournamentList(this.prisma, query) : null;
+    const counts = wantsPageNumbers || query.withTotal ? await countTournamentList(this.prisma, query) : null;
+    const total = counts?.total ?? null;
     const hasNext = window.length > limit;
     const pageWindow = hasNext ? window.slice(0, limit) : window;
     const pageIds = pageWindow.map((row) => row.id);
@@ -151,14 +154,29 @@ export class TournamentsReadService {
             where: { id: { in: pageIds } },
             include: TOURNAMENT_LIST_INCLUDE,
           });
-    const regionOf = await loadCompetitionRegionResolver(this.prisma);
+    const stageById = new Map(pageWindow.map((row) => [row.id, row.stage]));
+    const [regionOf, nextMatches, championNames] = await Promise.all([
+      loadCompetitionRegionResolver(this.prisma),
+      loadNextMatches(this.prisma, pageIds.filter((id) => stageById.get(id) === 'ongoing'), now),
+      loadChampionNames(this.prisma, loaded.filter((row) => stageById.get(row.id) === 'completed')),
+    ]);
     const byId = new Map(loaded.map((row) => [row.id, row]));
     const pageItems = pageIds.flatMap((id) => byId.get(id) ?? []);
 
     const nextCursor = hasNext ? (pageWindow.at(-1)?.cursor ?? null) : null;
 
     return {
-      items: pageItems.map((row) => ({ ...presentTournamentCard(row, now), region: regionOf(row) })),
+      items: pageItems.map((row) => {
+        const stage = stageById.get(row.id) ?? null;
+        return {
+          ...presentTournamentCard(row, now),
+          region: regionOf(row),
+          stage,
+          ...(stage === 'ongoing' ? { nextMatch: nextMatches.get(row.id) ?? null } : {}),
+          ...(stage === 'completed' ? { championName: championNames.get(row.id) ?? null } : {}),
+        };
+      }),
+      ...(counts ? { stageCounts: counts.stageCounts } : {}),
       // 페이지 번호를 묻지 않은 요청에는 **예전과 똑같은 두 필드만** 돌려준다. total 을
       // 세지 않았으므로 `total: 0`/`totalPages: 0` 을 실어 보내면 "전체 0건"이라는 거짓말이
       // 되고, 커서 클라이언트가 그 값을 읽기 시작하면 조용히 틀린 화면이 나온다.
@@ -166,6 +184,16 @@ export class TournamentsReadService {
         ? buildPageInfo({ page, limit, total, hasNext, nextCursor })
         : { nextCursor, hasNext, ...(query.withTotal ? { total } : {}) },
     };
+  }
+
+  /** 목록 위 「오늘 경기」 칸. 필터와 무관하게 탭(종류)만 따른다. */
+  matchDay(kind: CompetitionListKind = 'all') {
+    return loadCompetitionMatchDay(this.prisma, kind, new Date());
+  }
+
+  /** 필터 달력에서 경기가 있는 날. */
+  async matchDates(month: string, kind: CompetitionListKind = 'all') {
+    return { dates: await loadCompetitionMatchDates(this.prisma, kind, month, new Date()) };
   }
 
   /**

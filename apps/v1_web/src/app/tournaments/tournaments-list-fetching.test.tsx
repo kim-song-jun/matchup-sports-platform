@@ -93,7 +93,7 @@ vi.mock('@/hooks/use-competition-discovery', () => ({
 vi.mock('@/hooks/use-media-query', () => ({ useMediaQuery: () => state.desktop, DESKTOP_LIST_MEDIA_QUERY: '' }));
 vi.mock('@/hooks/use-infinite-scroll', () => ({ useInfiniteScroll: () => ({ current: null }) }));
 
-const grid = () => screen.getByRole('list', { name: '대회 목록' });
+const grid = () => screen.getByRole('list', { name: '신청 접수 중 대회 목록' }).closest('section')!.parentElement;
 const nextPage = () => screen.getByRole('button', { name: '다음 페이지' });
 
 describe('/tournaments 목록 — 흐리게 하고 번호를 잠그는 때', () => {

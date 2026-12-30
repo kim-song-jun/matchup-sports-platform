@@ -43,6 +43,7 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1MasterRegions: () => ({ data: [], isPending: false }),
   useV1Profile: () => ({ data: undefined, isPending: false, isError: false }),
 }));
+vi.mock('@/hooks/use-competition-match-day', () => ({ useCompetitionMatchDay: () => ({ data: undefined }), useCompetitionMatchDates: () => ({ data: undefined }) }));
 vi.mock('@/hooks/use-v1-app-shell', () => ({
   useV1AuthMe: () => ({ data: undefined, isPending: false }),
 }));
@@ -109,20 +110,14 @@ describe('#1543 대회 목록 — 상태와 모순되지 않는 영역 이름', 
       render(<TournamentsPage />);
 
       const region = screen.getByRole('region', { name: '대회 목록' });
-      const headingId = region.getAttribute('aria-labelledby');
-      expect(headingId).toBeTruthy();
-      expect(document.querySelectorAll(`[id="${headingId}"]`)).toHaveLength(1);
-      const accessibleHeading = document.getElementById(headingId!);
-      expect(region).toContainElement(accessibleHeading);
-      expect(accessibleHeading).toHaveTextContent(/^대회 목록$/);
       expect(tournamentsMock.mock.calls.at(-1)?.[0]).toMatchObject({
         kind: 'tournament', stage: stageFor(status), sportId: SWIMMING_ID, genderCategory: 'male',
       });
-      const summary = `${status ? `${label} · ` : ''}수영 · 남성부`;
+      const summary = `${status ? `${label} · ` : ''}남성부`;
       expect(within(region).getByRole('link', { name: `필터 열기 — 현재 ${summary}` }))
         .toHaveAttribute('href', competitionDiscoveryHref(readCompetitionDiscovery(params, params.get('kind') === 'tournament' ? 'tournament' : 'all'), { filter: true }));
       if (hasItems) {
-        const list = within(region).getByRole('list', { name: '대회 목록' });
+        const list = within(region).getByRole('list', { name: `${status ? label : '신청 접수 중'} 대회 목록` });
         const detailHref = within(list).getByRole('link', { name: /수영 대조 대회/ }).getAttribute('href');
         expect(detailHref).toBeTruthy();
         const detailUrl = new URL(detailHref!, 'https://teameet.test');
@@ -130,11 +125,11 @@ describe('#1543 대회 목록 — 상태와 모순되지 않는 영역 이름', 
         expect(detailUrl.pathname).toBe('/tournaments/swimming-control');
         expect(detailUrl.hash).toBe('');
         expect([...detailUrl.searchParams.entries()]).toEqual([]);
-        expect(within(region).queryByText('선택한 조건에 맞는 대회가 없어요')).not.toBeInTheDocument();
+        expect(within(region).queryByText('조건에 맞는 대회가 없어요')).not.toBeInTheDocument();
       } else {
-        expect(within(region).getByText('선택한 조건에 맞는 대회가 없어요')).toBeInTheDocument();
+        expect(within(region).getByText('조건에 맞는 대회가 없어요')).toBeInTheDocument();
         // 빈 결과의 초기화는 현재 대회 유형을 유지한다.
-        expect(within(region).getByRole('link', { name: '필터 초기화' }))
+        expect(within(region).getByRole('link', { name: '조건 모두 지우기' }))
           .toHaveAttribute('href', '/tournaments?kind=tournament');
       }
     });
@@ -144,7 +139,8 @@ describe('#1543 대회 목록 — 상태와 모순되지 않는 영역 이름', 
     search = 'kind=league&status=completed';
     render(<TournamentsPage />);
     const region = screen.getByRole('region', { name: '대회 목록' });
-    expect(within(region).getByRole('link', { name: '정규 리그' })).toHaveAttribute('aria-current', 'page');
+    expect(region).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '리그' })).toHaveAttribute('aria-current', 'page');
     expect(tournamentsMock.mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'league', stage: 'completed' });
   });
 });
@@ -173,15 +169,15 @@ describe('#1516 대회 목록 — 조건에 맞는 정상 빈 결과', () => {
         ...(withSport ? { genderCategory: 'male' } : {}),
       });
       const summary = withSport
-        ? `${status ? `${label} · ` : ''}수영 · 남성부`
+        ? `${status ? `${label} · ` : ''}남성부`
         : label;
       expect(screen.getByRole('link', { name: `필터 열기 — 현재 ${summary}` })).toHaveAttribute(
         'href', competitionDiscoveryHref(readCompetitionDiscovery(params, params.get('kind') === 'tournament' ? 'tournament' : 'all'), { filter: true }),
       );
-      expect(screen.getByText(withSport ? '선택한 조건에 맞는 대회가 없어요' : '선택한 조건에 맞는 대회·리그가 없어요')).toBeInTheDocument();
-      expect(screen.getByText('필터를 바꾸거나 초기화해서 다시 찾아보세요.')).toBeInTheDocument();
+      expect(screen.getByText(withSport ? '조건에 맞는 대회가 없어요' : '조건에 맞는 대회·리그가 없어요')).toBeInTheDocument();
+      expect(screen.getByText('필터를 바꾸거나 모두 지우고 다시 찾아보세요.')).toBeInTheDocument();
       expect(screen.queryByText(/모집 중인 대회가 없어요|대회 알림/)).not.toBeInTheDocument();
-      expect(screen.getByRole('link', { name: '필터 초기화' })).toHaveAttribute(
+      expect(screen.getByRole('link', { name: '조건 모두 지우기' })).toHaveAttribute(
         'href', withSport ? '/tournaments?kind=tournament' : '/tournaments',
       );
     });
@@ -196,7 +192,7 @@ describe('#1516 대회 목록 — 조건에 맞는 정상 빈 결과', () => {
     render(<TournamentsPage />);
     expect(screen.getByRole('region', { name: '대회 목록' })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('대회 목록 연결에 실패했어요.');
-    expect(screen.queryByText('선택한 조건에 맞는 대회가 없어요')).not.toBeInTheDocument();
+    expect(screen.queryByText('조건에 맞는 대회가 없어요')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: '목록 다시 불러오기' }));
     expect(refetch).toHaveBeenCalledOnce();
   });
@@ -208,7 +204,7 @@ describe('#1516 대회 목록 — 조건에 맞는 정상 빈 결과', () => {
     render(<TournamentsPage />);
     expect(screen.getByRole('region', { name: '대회 목록' })).toBeInTheDocument();
     expect(screen.getByLabelText('대회 목록 불러오는 중')).toHaveAttribute('aria-busy', 'true');
-    expect(screen.queryByText('선택한 조건에 맞는 대회가 없어요')).not.toBeInTheDocument();
+    expect(screen.queryByText('조건에 맞는 대회가 없어요')).not.toBeInTheDocument();
   });
 });
 
@@ -246,49 +242,17 @@ describe('대회 목록 — 유형(kind) 축', () => {
     search = 'kind=league';
     render(<TournamentsPage />);
     const nav = screen.getByRole('navigation', { name: '대회 유형' });
-    expect(within(nav).getByRole('link', { name: '정규 리그' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: '리그' })).toHaveAttribute('aria-current', 'page');
   });
 
-  /**
-   * B안의 핵심은 **자리**다 — 유형 세그먼트가 목록 헤더 아래, 종목 칩과 한 덩어리에 있어야
-   * "제목 → 유형 → 종목 → 카드"가 한 줄로 읽힌다. 예전처럼 화면 맨 위(목록 섹션 **밖**)로
-   * 돌아가면 그 사이를 프로모 배너가 가른다. 그건 시각 변경이 아니라 정보구조 변경이라
-   * 여기서 잠근다.
-   */
-  /**
-   * **계약이 바뀌었다(2026-09-01 B안).** 종목 칩 줄이 필터 시트로 들어가고 그 자리에
-   * **요약 한 줄**이 왔다 — 사용자가 *"세로 높이를 지금보다 늘리지 않는 것이 핵심"* 이라고
-   * 못박아서, 새 줄을 얹지 않고 **교체**했다.
-   *
-   * 그래서 `role="group" name="종목 필터"` 는 이 화면에 더 이상 없다. 다만 **검사하려던
-   * 의도는 그대로다**: 유형 세그먼트가 목록 섹션 안에 있고, 필터 줄보다 앞에 온다.
-   */
-  it('유형 세그먼트는 목록 섹션 안에, 필터 요약 줄보다 앞에 있다', () => {
-    search = '';
-    const { container } = render(<TournamentsPage />);
-    const section = container.querySelector('#tournament-list');
-    expect(section).not.toBeNull();
-
-    const segment = within(section as HTMLElement).getByRole('navigation', { name: '대회 유형' });
-    const filterSummary = within(section as HTMLElement).getByRole('link', { name: /^필터 열기/ });
-    expect(filterSummary).not.toBeNull();
-
-    // DOCUMENT_POSITION_FOLLOWING(4) = segment 뒤에 요약 줄이 온다
-    expect(
-      segment.compareDocumentPosition(filterSummary as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-
-  /**
-   * 높이 조건은 **줄 수**로 지킨다 — 칩 줄을 지우고 요약 줄을 넣었으므로 둘이 동시에
-   * 있으면 안 된다. 있으면 한 줄이 늘어난 것이고 사용자가 못박은 조건이 깨진다.
-   */
-  it('종목 칩 줄과 요약 줄이 동시에 있지 않다 — 교체지 추가가 아니다', () => {
-    search = '';
-    const { container } = render(<TournamentsPage />);
-    const section = container.querySelector('#tournament-list') as HTMLElement;
-
-    expect(within(section).getByRole('link', { name: /^필터 열기/ })).toBeInTheDocument();
-    expect(section.querySelector('.tm-sport-chip-row')).toBeNull();
+  it('종류 탭 → 종목 탭 → 필터 순서이고 종류 탭은 목록 섹션 밖 맨 위에 있다', () => {
+    render(<TournamentsPage />);
+    const kinds = screen.getByRole('navigation', { name: '대회 유형' });
+    const list = screen.getByRole('region', { name: '대회 목록' });
+    const sports = within(list).getByRole('navigation', { name: '종목 필터' });
+    const filter = within(list).getByRole('link', { name: /^필터 열기/ });
+    expect(list).not.toContainElement(kinds);
+    expect(kinds.compareDocumentPosition(sports)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(sports.compareDocumentPosition(filter)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });

@@ -21,14 +21,15 @@ const results = [];
 
 try {
   // ── 1) 태블릿 2열 (#816) ─────────────────────────────────────────
-  // 390 은 1열, 768 은 2열, 1024+ 는 3열이어야 한다.
-  for (const [w, wantCols] of [[390, 1], [768, 2], [1024, 3], [1440, 3]]) {
+  // 대회 목록은 상태 묶음마다 한 격자다. 1024 부터 2열, 그보다 좁으면 1열이다.
+  for (const [w, wantCols] of [[390, 1], [768, 1], [1024, 2], [1440, 2]]) {
     const page = await browser.newPage({ viewport: { width: w, height: 1100 } });
     const resp = await page.goto(BASE + '/tournaments', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(2600);
     const got = await page.evaluate(() => {
-      const grid = document.querySelector('.tm-tournament-list-grid');
-      if (!grid) return { err: '.tm-tournament-list-grid 없음' };
+      // 줄이 가장 많은 묶음을 잰다 — 한 줄뿐인 묶음은 반 폭만 쓴다.
+      const grid = [...document.querySelectorAll('#tournament-list [role="list"]')].sort((a, b) => b.children.length - a.children.length)[0];
+      if (!grid) return { err: '대회 목록 없음' };
       const cards = [...grid.children].filter((e) => e.getBoundingClientRect().width > 100);
       if (!cards.length) return { err: '카드 0개' };
       // 같은 행에 있는 카드끼리 top 이 같다 — 좌표로 세면 눈으로 세는 것보다 정확하다.

@@ -308,7 +308,7 @@ describe('TournamentsReadService', () => {
   /** Routes `$queryRaw` calls: id-window queries get `ids`, COUNT queries get `total`. */
   function mockListQueries(ids: string[], total = ids.length) {
     prisma.$queryRaw.mockImplementation(async (strings: TemplateStringsArray) =>
-      strings.join('?').includes('COUNT(*)') ? [{ total: BigInt(total) }] : ids.map((id) => ({ id, grp: 0, sort_at: '2026-11-01 09:00:00' })),
+      strings.join('?').includes('COUNT(*)') ? [{ grp: 0, total: BigInt(total) }] : ids.map((id) => ({ id, grp: 0, pref: 0, sort_key: '1793523600000000', tie_key: '-5' })),
     );
     prisma.v1Tournament.findMany.mockImplementation(async (args: { where: { id: { in: string[] } } }) =>
       args.where.id.in.map((id) => tournamentCard({ id })),
@@ -363,7 +363,7 @@ describe('TournamentsReadService', () => {
     mockListQueries([]);
     await service.list({ cursor: result.pageInfo.nextCursor as string, limit: 2 });
     const [, ...params] = prisma.$queryRaw.mock.calls[0];
-    expect(params).toEqual(expect.arrayContaining([0, '2026-11-01 09:00:00', 't-2']));
+    expect(params).toEqual(expect.arrayContaining([0, '1793523600000000', '-5', 't-2']));
   });
 
   it('list: an empty window loads nothing and returns an empty page', async () => {
@@ -382,6 +382,8 @@ describe('TournamentsReadService', () => {
     const result = await service.list({ page: 2, limit: 20 });
 
     expect(result.pageInfo).toMatchObject({ page: 2, total: 42, totalPages: 3, hasPrev: true });
+    expect(result.stageCounts).toEqual({ recruiting: 42, ongoing: 0, recruit_closed: 0, preparing: 0, completed: 0 });
+    expect(result.items[0].stage).toBe('recruiting');
   });
 
   it('list: page 1 wins over a cursor sent with it — the window is the top of the list, not the rows after the cursor', async () => {

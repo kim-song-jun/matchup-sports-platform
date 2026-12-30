@@ -19,6 +19,12 @@ const PROVINCE_ALIASES: Record<string, readonly string[]> = {
   제주: ['제주특별자치도', '제주도'],
 };
 
+/** 시·도 짧은 이름 17개. */
+export const PROVINCE_NAMES = Object.keys(PROVINCE_ALIASES);
+
+/** 짧은 이름으로 부른 시·도의 모든 표기(짧은 이름 포함). */
+export const provinceNameForms = (short: string): string[] => [short, ...(PROVINCE_ALIASES[short] ?? [])];
+
 const SHORT_NAME_BY_ALIAS = new Map(
   Object.entries(PROVINCE_ALIASES).flatMap(([short, aliases]) => aliases.map((alias) => [alias, short] as const)),
 );

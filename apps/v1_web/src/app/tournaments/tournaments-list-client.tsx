@@ -2,24 +2,27 @@
 
 import { tournamentListTitle } from './tournament-list-copy';
 
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, type MouseEvent as ReactMouseEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ClipboardEdit, Wallet, ListChecks, Grid2x2, GitFork, Trophy } from 'lucide-react';
 import {
   CompetitionKindSegment,
   parseCompetitionKind,
   type CompetitionKind,
 } from '@/components/v1-ui/competition-kind-segment';
-import { CompetitionDiscoveryControls } from '@/components/v1-ui/competition-discovery-controls';
+import { CompetitionDiscoveryControls, CompetitionSearchForm, useCompetitionSearch, type CompetitionSearch } from '@/components/v1-ui/competition-discovery-controls';
 import { resolveSportIdParam } from '@/components/v1-ui/competition-filter-model';
-import { readCompetitionDiscovery, competitionDiscoveryHref, competitionDiscoverySeedPath, type CompetitionDiscoveryFilters } from '@/lib/competition-discovery';
+import { completedPreviewParam, readCompetitionDiscovery, competitionDiscoveryHref, competitionDiscoverySeedPath, type CompetitionDiscoveryFilters } from '@/lib/competition-discovery';
 import { useCompetitionDiscovery } from '@/hooks/use-competition-discovery';
+import { useCompetitionMatchDay } from '@/hooks/use-competition-match-day';
 import { useListRegionPreference } from '@/hooks/use-list-region-preference';
 import { useListRegionHold } from '@/hooks/use-list-region-hold';
 import { ListRegionHold } from '@/components/v1-ui/list-region-hold';
 import { ListRegionNotice } from '@/components/v1-ui/list-region-notice';
-import { EmptyState, ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
+import { useAppBackClick } from '@/components/v1-ui/app-back-link';
+import { ChevronRightIcon, TrophyIcon } from '@/components/v1-ui/icons';
+import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
+import { getScrollElement, getScrollTop, restoreWhenTallEnough, setScrollTop } from '@/components/v1-ui/scroll-restoration';
 import { TournamentPromoCarousel } from '@/components/tournaments/tournament-promo-carousel';
 import { useV1AllTournaments, useV1MasterSports } from '@/hooks/use-v1-api';
 import { useMediaQuery, DESKTOP_LIST_MEDIA_QUERY } from '@/hooks/use-media-query';
@@ -28,10 +31,15 @@ import { useCursorPagination, useCursorPaginationSnapshot } from '@/hooks/use-cu
 import { PaginationBar } from '@/components/v1-ui/pagination-bar';
 import { gaClick, trackControl } from '@/lib/click-analytics';
 import { extractErrorMessage } from '@/lib/error-message';
-import { TOURNAMENT_LIST_PAGE_SIZE, tournamentPromoSeedPath, type TournamentListSeed, type TournamentPromoSeed } from '@/lib/public-list-seed';
+import { TOURNAMENT_LIST_PAGE_SIZE, tournamentPromoSeedPath, type CompetitionMatchDaySeed, type TournamentListSeed, type TournamentPromoSeed } from '@/lib/public-list-seed';
 import { v1Keys } from '@/lib/query-keys';
-import { TournamentCard } from './tournament-card';
+import { readScrollPosition, saveScrollPosition } from '@/lib/scroll-positions';
+import { getCurrentRedirectPath } from '@/lib/session-storage';
+import { COMPETITION_STAGE_LABEL, type CompetitionStage } from '@/lib/v1-status-labels';
 import type { V1TournamentListItem } from '@/types/api';
+import { CompetitionMatchDayAll, CompetitionMatchDayBox } from './competition-match-day';
+import { competitionStageOf, TournamentCard } from './tournament-card';
+import styles from './tournament-list.module.css';
 
 const TOURNAMENT_LIST_ERROR_FALLBACK = '대회 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
 
@@ -56,7 +64,7 @@ function tournamentPagePath(params: URLSearchParams, page: number): string {
   return `/tournaments${query ? `?${query}` : ''}`;
 }
 
-type TournamentListFilters = CompetitionDiscoveryFilters & { limit: number; withTotal: 'true'; preferRegionId?: string };
+type TournamentListFilters = CompetitionDiscoveryFilters & { limit: number; withTotal: 'true'; completedPreview?: 'true'; preferRegionId?: string };
 
 /**
  * 대회 목록의 페이지 이동은 화면 폭에 따라 **다른 방식**을 쓴다.
@@ -75,17 +83,68 @@ type TournamentListFilters = CompetitionDiscoveryFilters & { limit: number; with
  * Suspense 경계가 없다 — page.tsx 가 요청 시점 렌더라 useSearchParams 가 suspend 하지 않는다.
  * 정적 프리렌더로 되돌리면 빌드가 missing-suspense 로 실패한다.
  */
-type TournamentListSeeds = { readonly seed?: TournamentListSeed; readonly promoSeed?: TournamentPromoSeed };
+type TournamentListSeeds = { readonly seed?: TournamentListSeed; readonly promoSeed?: TournamentPromoSeed; readonly matchDaySeed?: CompetitionMatchDaySeed };
 
-export function TournamentsListPageClient({ seed, promoSeed }: TournamentListSeeds) {
+/** 서버 순서(`tournament-list-query.ts`)와 같은 묶음 순서. null 은 다섯 상태가 아닌 줄. */
+const STAGE_ORDER: ReadonlyArray<CompetitionStage | null> = ['recruiting', 'ongoing', 'recruit_closed', 'preparing', 'completed', null];
+
+/** 목록을 펼친 화면. 상세에 다녀와도 돌아갈 자리를 알도록 모듈에 둔다. */
+let listBeforeExpand: string | null = null;
+
+/**
+ * 「모두 보기」로 펼치면 펼친 곳이 보이게, 목록으로 돌아오면 보던 자리로 맞춘다. 같은 경로 안의 이동이라
+ * `ScrollRestoration` 이 다루지 않는다. 목록이 필터마다 다시 마운트되므로 그 위에서 부른다.
+ */
+function useExpandScroll(expanded: 'matches' | 'completed' | null) {
+  const previous = useRef(expanded);
+  const opening = useRef(false);
+  useEffect(() => {
+    if (previous.current === expanded) return;
+    const collapsed = expanded === null;
+    previous.current = expanded;
+    const el = getScrollElement();
+    if (!el) return;
+    if (opening.current) {
+      opening.current = false;
+      if (expanded === 'matches') setScrollTop(el, 0);
+      else document.getElementById('tournament-list')?.scrollIntoView?.({ block: 'start' });
+      return;
+    }
+    if (!collapsed || listBeforeExpand !== getCurrentRedirectPath()) return;
+    listBeforeExpand = null;
+    const saved = readScrollPosition(getCurrentRedirectPath());
+    if (saved !== null) return restoreWhenTallEnough(el, saved);
+  }, [expanded]);
+  return () => {
+    const el = getScrollElement();
+    listBeforeExpand = getCurrentRedirectPath();
+    if (el) saveScrollPosition(listBeforeExpand, getScrollTop(el));
+    opening.current = true;
+  };
+}
+
+export function TournamentsListPageClient({ seed, promoSeed, matchDaySeed }: TournamentListSeeds) {
   const params = useSearchParams();
   const filters = readCompetitionDiscovery(new URLSearchParams(params.toString()), parseCompetitionKind(params.get('kind'), 'all'));
   // 필터마다 다시 마운트돼도 카드 가림은 목록을 열 때 한 번이다.
   const cardsShown = useRef(false);
-  return <TournamentsListContent key={competitionDiscoveryHref(filters)} cardsShown={cardsShown} seed={seed} promoSeed={promoSeed} />;
+  const onExpand = useExpandScroll(params.get('view') === 'matches' ? 'matches' : filters.stage === 'completed' ? 'completed' : null);
+  const isDesktop = useMediaQuery(DESKTOP_LIST_MEDIA_QUERY);
+  const search = useCompetitionSearch(filters);
+  return (
+    <div className="tm-tournament-list">
+      <h1 className="sr-only">{tournamentListTitle(filters.kind)}</h1>
+      {/* 아래 내용은 필터마다 다시 마운트된다. 검색 칸이 그 안에 있으면 치는 도중 초점이 풀린다. */}
+      <div className={styles.top}>
+        <CompetitionKindSegment active={filters.kind} filters={{ ...filters, query: search.query }} />
+        {params.get('view') === 'matches' ? null : <CompetitionSearchForm search={search} className={styles.search} onSubmitted={isDesktop ? undefined : scrollToList} />}
+      </div>
+      <TournamentsListContent key={competitionDiscoveryHref(filters)} search={search} cardsShown={cardsShown} onExpand={onExpand} seed={seed} promoSeed={promoSeed} matchDaySeed={matchDaySeed} />
+    </div>
+  );
 }
 
-function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListSeeds & { readonly cardsShown: { current: boolean } }) {
+function TournamentsListContent({ search, cardsShown, onExpand, seed, promoSeed, matchDaySeed }: TournamentListSeeds & { readonly search: CompetitionSearch; readonly cardsShown: { current: boolean }; readonly onExpand: () => void }) {
   const isDesktop = useMediaQuery(DESKTOP_LIST_MEDIA_QUERY);
 
   /* 유형 필터(전체/정규 대회/정규 리그)는 **URL 이 소유한다** — 링크로 공유되고 뒤로가기가
@@ -114,9 +173,7 @@ function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListS
   const activeKind: CompetitionKind = filters.kind;
   const rawSportId = filters.sportId ?? null;
   const filterSheetOpen = searchParams.get('filter') === '1';
-  const [searchDraft, setSearchDraft] = useState(filters.query ?? '');
-  useEffect(() => { setSearchDraft(filters.query ?? ''); }, [filters.query]);
-  const effectiveQuery = searchDraft.replace(/\u0000/g, '').trim().slice(0, 50) || undefined;
+  const matchesOpen = searchParams.get('view') === 'matches';
 
   /* D3: 데이터드리븐 종목 필터 — DB seed 기준 유효한 종목만 노출 (하드코딩 제거) */
   const { data: sportsData } = useV1MasterSports({ seed: seed?.sports });
@@ -134,7 +191,7 @@ function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListS
   });
 
   // 활동 지역 우선 — 각 상태 묶음 안에서 내 지역 대회·리그가 먼저다(걸러 내지 않고 묶음 순서·묶음 안 순서는 그대로).
-  // 이 목록에는 지역 필터가 없다. 기준이 바뀌면(로그인·프로필이 도착하면) 새 기준의 1페이지부터 다시 쌓는다 — 커서는 그 순서의 토큰이다.
+  // 필터의 지역(시·도)과는 별개로, 고른 지역 안에서도 내 지역이 먼저다. 기준이 바뀌면(로그인·프로필이 도착하면) 새 기준의 1페이지부터 다시 쌓는다 — 커서는 그 순서의 토큰이다.
   const regionPreference = useListRegionPreference({
     listId: 'tournaments',
     viewKey: competitionDiscoveryHref(filters),
@@ -144,7 +201,7 @@ function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListS
   });
   // 모바일은 커서 페이지를 누적한다 — 필터 되감기·상세 복귀 복원은 useCursorPagination(매치·팀매치와 같은 훅).
   const mobileFilters: TournamentListFilters = {
-    ...filters, limit: TOURNAMENT_LIST_PAGE_SIZE, sportId: querySportId, withTotal: 'true',
+    ...filters, limit: TOURNAMENT_LIST_PAGE_SIZE, sportId: querySportId, withTotal: 'true', ...completedPreviewParam(filters),
     ...(regionPreference.preferRegionId ? { preferRegionId: regionPreference.preferRegionId } : {}),
   };
   const { cursor, accumulated: allItems, setPagination, snapshotKey } = useCursorPagination<V1TournamentListItem>(
@@ -173,13 +230,12 @@ function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListS
     regionPreference.hold.defaultOrder,
   );
   const regionHold = useListRegionHold(regionPreference.hold, isPending || isPlaceholderData, Boolean(data));
-  const matchedPromoSeed = promoSeed?.query === tournamentPromoSeedPath(querySportId) ? promoSeed : undefined;
-  const promoTournaments = useV1AllTournaments({
-    status: 'open',
-    promo: 'list',
-    // 목록과 **같은 값**을 쓴다 — 여기만 원본을 넘기면 이쪽 요청이 400 이 난다.
-    sportId: querySportId,
-  }, { seed: matchedPromoSeed?.items, seedFetchedAt: matchedPromoSeed?.fetchedAt });
+  // 배너와 「오늘 경기」는 종류 탭만 따르고 종목·필터에는 반응하지 않는다.
+  const matchedPromoSeed = promoSeed?.query === tournamentPromoSeedPath(activeKind) ? promoSeed : undefined;
+  const promoTournaments = useV1AllTournaments({ status: 'open', promo: 'list', kind: activeKind },
+    { seed: matchedPromoSeed?.items, seedFetchedAt: matchedPromoSeed?.fetchedAt });
+  const matchedDaySeed = matchDaySeed?.kind === activeKind ? matchDaySeed : undefined;
+  const matchDay = useCompetitionMatchDay(activeKind, matchedDaySeed?.data, matchedDaySeed?.fetchedAt);
   // A failed refetch drops the placeholder; the strip the server already drew stays.
   const promoItems = promoTournaments.data ?? matchedPromoSeed?.items;
   // Usually nothing is promoted, and a skeleton that then vanishes moves the whole page. So after a failed
@@ -206,6 +262,9 @@ function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListS
   const hasNext = data?.pageInfo?.hasNext ?? false;
   const totalPages = data?.pageInfo?.totalPages ?? 0;
   const total = data?.pageInfo?.total ?? 0;
+  const { stageCounts } = data ?? {};
+  // 목록에 다 싣지 않은 종료까지 센다.
+  const allCount = stageCounts ? Object.values(stageCounts).reduce((sum, count) => sum + count, 0) : data?.pageInfo?.total;
   const lastPage = Math.max(1, totalPages);
   // 직전 응답의 범위로 새 요청을 보정하지 않는다. 성공한 현재 응답이 범위를 알려 준 뒤에만
   // 저장 URL을 보정한다. 결과가 0개인 경우에도 조회 가능한 첫 페이지를 사용한다.
@@ -248,39 +307,45 @@ function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListS
     setPageDraft({ query: listQuery, page: next });
     router.replace(tournamentPagePath(new URLSearchParams(listQuery), next), { scroll: false });
     // 페이지를 갈아끼우면 목록 머리로 올려준다 — 안 그러면 새 페이지의 중간부터 보인다.
-    // `window.scrollTo` 가 아니라 `scrollIntoView` 인 이유: 이 앱의 스크롤 컨테이너는
-    // window 가 아니라 `.tm-scroll-area` 라 window 스크롤은 아무 일도 하지 않는다.
-    // 함수 존재를 확인하는 건 구현이 없는 렌더러(jsdom 등)에서 예외로 터지지 않게 하려는
-    // 것이다 — 스크롤 위치는 목록을 못 넘기게 만들 만큼 중요한 일이 아니다.
-    const anchor = document.getElementById('tournament-list');
-    if (anchor !== null && typeof anchor.scrollIntoView === 'function') {
-      anchor.scrollIntoView({ block: 'start' });
-    }
+    scrollToList();
   };
 
+  const currentFilters = { ...filters, sportId: querySportId };
+  const listHref = competitionDiscoveryHref(currentFilters);
+  // 상태 탭이 아니라 「종료 모두 보기」로 온 화면도 같은 주소다 — 상태를 뺀 목록으로 돌아간다.
+  const allStagesHref = competitionDiscoveryHref({ ...currentFilters, stage: undefined });
+  const backToList = useAppBackClick(listHref);
+  const backToAllStages = useAppBackClick(allStagesHref);
+  const showDayBox = !matchesOpen && (matchDay.data?.matches.length ?? 0) > 0;
+  const groups = STAGE_ORDER.flatMap((stage) => {
+    const items = displayItems.filter((item) => competitionStageOf(item) === stage);
+    return items.length > 0 ? [{ stage, items }] : [];
+  });
+
   return (
-    <div className="tm-tournament-list">
-      <h1 className="sr-only">{tournamentListTitle(activeKind)}</h1>
+    <>
+      {searchParams.get('notice') === 'type-filters-cleared' && <p role="status" className={`tm-text-caption ${styles.notice}`}>유형을 바꿔 대회 전용 필터를 해제했어요. 공통 조건은 유지해요.</p>}
 
-      {/* ── 홍보 카드뉴스 캐러셀 — 관리자가 리스트 홍보를 켠 open 대회를 우선순위 순으로 노출 ── */}
-      <TournamentPromoCarousel
-        items={promoItems ?? []}
-        loading={promoItems === undefined && !holdNothing && promoTournaments.isPending}
-        error={promoItems === undefined && promoTournaments.isError}
-        onRetry={() => void promoTournaments.refetch()}
-      />
+      <div className={`${styles.duo}${showDayBox ? ` ${styles.paired}` : ''}`}>
+        {/* 관리자가 목록 홍보를 켠 모집 중 대회를 우선순위 순으로 보인다. */}
+        <TournamentPromoCarousel
+          items={promoItems ?? []}
+          loading={promoItems === undefined && !holdNothing && promoTournaments.isPending}
+          error={promoItems === undefined && promoTournaments.isError}
+          onRetry={() => void promoTournaments.refetch()}
+        />
+        {showDayBox ? <CompetitionMatchDayBox day={matchDay.data} allHref={competitionDiscoveryHref(currentFilters, { matches: true })} onOpenAll={whenFollowed(onExpand)} /> : null}
+      </div>
 
-      {/* ── Tournament list (리스트 우선 — 대회 탭의 핵심) ── */}
-      <section id="tournament-list" aria-labelledby="tournament-list-heading" className="tm-tournament-list-section">
-        <SectionTitle title="대회 목록" />
-        <div id="tournament-list-heading" className="sr-only">대회 목록</div>
-
-        <CompetitionKindSegment active={activeKind} filters={{ ...filters, sportId: querySportId, query: effectiveQuery }} />
-        {searchParams.get('notice') === 'type-filters-cleared' && <p role="status" className="tm-text-caption">유형을 바꿔 대회 전용 필터를 해제했어요. 공통 조건은 유지해요.</p>}
-        <CompetitionDiscoveryControls filters={{ ...filters, sportId: querySportId }} sports={filterSports}
+      {matchesOpen ? (
+        <CompetitionMatchDayAll day={matchDay.data} pending={matchDay.isPending} failed={matchDay.isError} checkedAt={matchDay.dataUpdatedAt}
+          onRetry={() => void matchDay.refetch()} listHref={listHref} onBackToList={backToList} />
+      ) : (
+      <section id="tournament-list" aria-label="대회 목록" className={styles.body}>
+        <CompetitionDiscoveryControls filters={currentFilters} sports={filterSports}
           sheetOpen={filterSheetOpen} page={page}
-          searchDraft={searchDraft} onSearchDraftChange={setSearchDraft}
-          total={isError ? undefined : data?.pageInfo?.total} pending={isPending} />
+          search={search}
+          total={isError ? undefined : allCount} pending={isPending} />
         <ListRegionNotice notice={regionPreference.notice} />
 
         {isPending || needsPageNormalization || emptyPreviousPage ? (
@@ -295,24 +360,39 @@ function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListS
         ) : displayItems.length === 0 ? (
           <EmptyState
             illustration={{ name: 'journey-done' }}
-            title={`선택한 조건에 맞는 ${activeKind === 'league' ? '리그가' : activeKind === 'tournament' ? '대회가' : '대회·리그가'} 없어요`}
-            sub="필터를 바꾸거나 초기화해서 다시 찾아보세요."
-            cta="필터 초기화"
+            title={`조건에 맞는 ${activeKind === 'league' ? '리그가' : activeKind === 'tournament' ? '대회가' : '대회·리그가'} 없어요`}
+            sub="필터를 바꾸거나 모두 지우고 다시 찾아보세요."
+            cta="조건 모두 지우기"
             ctaHref={competitionDiscoveryHref({ kind: activeKind })}
             ctaTracking={gaClick('filter_reset')}
           />
         ) : (
           <>
             <ListRegionHold hold={regionHold} skeleton={<TournamentSkeletonGrid count={displayItems.length} />}>
-              <div
-                role="list"
-                aria-label="대회 목록"
-                className="tm-tournament-list-grid"
-                aria-busy={replacingPage || undefined}
-              >
-                {displayItems.map((item, index) => (
-                  <TournamentCard key={item.id} item={item} position={index + 1} />
-                ))}
+              <div className={styles.groups} aria-busy={replacingPage || undefined}>
+                {groups.map(({ stage, items }) => {
+                  const label = stage ? COMPETITION_STAGE_LABEL[stage] : null;
+                  const count = (stage && stageCounts?.[stage]) ?? items.length;
+                  const fold = filters.stage === 'completed';
+                  return (
+                    <section key={stage ?? 'other'} className={items.length === 1 ? styles.single : undefined} aria-label={label ?? '그 밖의 대회'}>
+                      {label ? (
+                        <div className={`${styles.groupHead}${fold ? ` ${styles.fold}` : ''}`}>
+                          <h2>{label} <span className="tab-num">{count}</span></h2>
+                          {fold ? (
+                            <Link className={styles.more} href={allStagesHref} replace scroll={false} onClick={backToAllStages}>전체 목록 보기</Link>
+                          ) : stage === 'completed' && !filters.stage && count > items.length ? (
+                            <Link className={styles.more} href={competitionDiscoveryHref({ ...currentFilters, stage: 'completed' })} scroll={false}
+                              onClick={whenFollowed(onExpand)} {...gaClick('list_expand', { option: 'completed' })}>종료 모두 보기</Link>
+                          ) : null}
+                        </div>
+                      ) : null}
+                      <div role="list" aria-label={`${label ?? '그 밖의'} 대회 목록`} className={styles.rows}>
+                        {items.map((item) => <TournamentCard key={item.id} item={item} position={displayItems.indexOf(item) + 1} />)}
+                      </div>
+                    </section>
+                  );
+                })}
               </div>
             </ListRegionHold>
 
@@ -358,45 +438,33 @@ function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListS
             )}
           </>
         )}
-
-
       </section>
+      )}
 
-      <section
-        aria-labelledby="process-flow-heading"
-        className="tm-tournament-promo-section"
-        style={{ paddingTop: 28, paddingBottom: 4 }}
-      >
-        <h2 id="process-flow-heading" className="tm-tournament-promo-section-title">대회는 이렇게 진행돼요</h2>
-        <div className="tm-tournament-promo-steps">
-          {PROCESS_STEPS.map((step) => (
-            <div key={step.label} className="tm-tournament-promo-step">
-              <div className="tm-tournament-promo-step-icon" aria-hidden="true" style={{ color: 'var(--text-strong)' }}>
-                {step.icon}
-              </div>
-              <div className="tm-tournament-promo-step-text">
-                <span className="tm-tournament-promo-step-label">{step.label}</span>{' '}
-                <span className="tm-tournament-promo-step-sub" aria-hidden="true">{step.sub}</span>{' '}
-                <span className="tm-tournament-promo-step-desc" aria-hidden="true">{step.desc}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-    </div>
+      <Link className={`${styles.ask} tm-pressable`} href="/contact#hosting">
+        <TrophyIcon size={24} aria-hidden="true" />
+        <span><strong>대회 협찬 문의</strong><small>상품이나 상금으로 팀밋 대회를 지원해 보세요</small></span>
+        <ChevronRightIcon size={18} aria-hidden="true" />
+      </Link>
+    </>
   );
 }
 
-/* ── Static data ── */
+function scrollToList() {
+  // `window.scrollTo` 가 아니라 `scrollIntoView` 인 이유: 이 앱의 스크롤 컨테이너는
+  // window 가 아니라 `.tm-scroll-area` 라 window 스크롤은 아무 일도 하지 않는다.
+  // 함수 존재를 확인하는 건 구현이 없는 렌더러(jsdom 등)에서 예외로 터지지 않게 하려는
+  // 것이다 — 스크롤 위치는 목록을 못 넘기게 만들 만큼 중요한 일이 아니다.
+  const anchor = document.getElementById('tournament-list');
+  if (anchor !== null && typeof anchor.scrollIntoView === 'function') {
+    anchor.scrollIntoView({ block: 'start' });
+  }
+}
 
-const PROCESS_STEPS: Array<{ icon: React.ReactNode; label: string; sub: string; desc: string }> = [
-  { icon: <ClipboardEdit size={22} strokeWidth={1.8} />, label: '신청',      sub: '팀 정보 입력', desc: '원하는 대회를 찾아 팀 정보와 참가 인원을 입력해요.' },
-  { icon: <Wallet size={22} strokeWidth={1.8} />,        label: '결제',      sub: '참가비 납부', desc: '참가비를 결제하면 신청이 접수돼요.' },
-  { icon: <ListChecks size={22} strokeWidth={1.8} />,    label: '선수 명단', sub: '로스터 확정', desc: '함께 뛸 선수 명단을 등록하고 로스터를 확정해요.' },
-  { icon: <Grid2x2 size={22} strokeWidth={1.8} />,       label: '조별 리그', sub: '라운드 로빈', desc: '같은 조 팀들과 라운드 로빈으로 순위를 가려요.' },
-  { icon: <GitFork size={22} strokeWidth={1.8} />,       label: '결선',      sub: '단판 토너먼트', desc: '조별 순위에 따라 단판 토너먼트로 우승팀을 가려요.' },
-  { icon: <Trophy size={22} strokeWidth={1.8} />, label: '우승', sub: '시상 및 정산', desc: '최종 순위에 따라 시상과 상금 정산이 진행돼요.' },
-];
+/** 새 탭으로 여는 클릭은 이 화면을 펼치지 않는다. */
+const whenFollowed = (follow: () => void) => (event: ReactMouseEvent) => {
+  if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) follow();
+};
 
 /* ── Skeleton list ── */
 
@@ -408,32 +476,18 @@ function TournamentSkeletonList() {
   );
 }
 
-/** 실제 카드 그리드와 같은 열. 가림막으로 쓸 때는 카드 자리가 높이를 잘라 준다. */
+/** 실제 목록과 같은 열. 가림막으로 쓸 때는 카드 자리가 높이를 잘라 준다. */
 function TournamentSkeletonGrid({ count }: { count: number }) {
   return (
-    <div className="tm-tournament-list-grid">
-      <TournamentSkeletonCards count={count} />
+    <div className={styles.rows}>
+      {Array.from({ length: count }, (_, index) => (
+        <div key={index} className={styles.row} aria-hidden="true">
+          <span className={`tm-skeleton ${styles.photo}`} />
+          <span className={styles.skeletonLines}>
+            {[0, 1, 2, 3].map((line) => <span key={line} className="tm-skeleton" />)}
+          </span>
+        </div>
+      ))}
     </div>
   );
-}
-
-/** 실제 카드(`tournament-card.tsx`)의 칸 — 56px 아이콘 · 제목 두 줄 · 배지 줄 · 날짜 줄 · 아래 금액 줄. */
-function TournamentSkeletonCards({ count }: { count: number }) {
-  return Array.from({ length: count }, (_, index) => (
-    <div key={index} className="tm-card tm-list-skeleton-card" aria-hidden="true">
-      <div className="tm-list-skeleton-head">
-        <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-thumb" />
-        <div className="tm-list-skeleton-lines">
-          <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-title" />
-          <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-title is-short" />
-          <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-badges" />
-          <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-meta" />
-        </div>
-      </div>
-      <div className="tm-list-skeleton-foot">
-        <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-price" />
-        <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-price" />
-      </div>
-    </div>
-  ));
 }

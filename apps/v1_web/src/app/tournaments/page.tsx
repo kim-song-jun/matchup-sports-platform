@@ -2,10 +2,10 @@ import { DISCOVERY_QUERY_KEYS, readCompetitionDiscovery, competitionDiscoverySee
 import type { Metadata } from 'next';
 import { JsonLd } from '@/components/seo/json-ld';
 import { parseCompetitionKind } from '@/components/v1-ui/competition-kind-segment';
-import { firstSearchParam, hasListFilter, tournamentPromoSeedPath, type TournamentListSeed, type TournamentPromoSeed } from '@/lib/public-list-seed';
+import { firstSearchParam, hasListFilter, tournamentPromoSeedPath, type CompetitionMatchDaySeed, type TournamentListSeed, type TournamentPromoSeed } from '@/lib/public-list-seed';
 import { fetchSeoMasterSports, fetchSeoSeedWithTime } from '@/lib/seo-list';
 import { buildItemListLd } from '@/lib/structured-data';
-import type { V1TournamentListPage } from '@/types/api';
+import type { V1CompetitionMatchDay, V1TournamentListPage } from '@/types/api';
 import { buildTournamentListMetadata, tournamentListCanonical, tournamentListTitle } from './tournament-list-metadata';
 import { TournamentsListPageClient } from './tournaments-list-client';
 
@@ -36,22 +36,23 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
   const rawPage = firstSearchParam(params.page);
   const parsedPage = rawPage !== null && /^\d+$/.test(rawPage) ? Number(rawPage) : 1;
   const nonFirstPage = Number.isSafeInteger(parsedPage) && parsedPage > 1;
-  // The promo strip is on every page of the list, and a sport filter needs the master list to be validated.
-  const sports = nonFirstPage && !filters.sportId ? [] : await fetchSeoMasterSports();
+  const sports = nonFirstPage ? [] : await fetchSeoMasterSports();
   const query = nonFirstPage ? null : competitionDiscoverySeedPath(filters, sports);
-  const promoQuery = filters.sportId && sports.length === 0
-    ? null
-    : tournamentPromoSeedPath(sports.find((sport) => sport.id === filters.sportId)?.id);
+  // 배너와 「오늘 경기」는 모든 페이지에 있고 종류 탭만 따른다.
+  const promoQuery = tournamentPromoSeedPath(kind);
   const read = (path: string | null, label: string) => path
     ? fetchSeoSeedWithTime<V1TournamentListPage>(path, label, { cache: 'no-store' })
     : null;
-  const [seeded, promo] = await Promise.all([read(query, 'tournaments'), read(promoQuery, 'tournaments-promo')]);
+  const [seeded, promo, day] = await Promise.all([
+    read(query, 'tournaments'),
+    read(promoQuery, 'tournaments-promo'),
+    fetchSeoSeedWithTime<V1CompetitionMatchDay>(`/tournaments/match-day?kind=${kind}`, 'tournaments-match-day', { cache: 'no-store' }),
+  ]);
   // A partial promo list would be re-sorted wrongly, so only a complete one is a seed.
-  const promoSeed: TournamentPromoSeed | undefined = promoQuery
-    ? promo && !promo.data.pageInfo.hasNext
-      ? { query: promoQuery, items: promo.data.items, fetchedAt: promo.fetchedAt }
-      : { query: promoQuery }
-    : undefined;
+  const promoSeed: TournamentPromoSeed = promo && !promo.data.pageInfo.hasNext
+    ? { query: promoQuery, items: promo.data.items, fetchedAt: promo.fetchedAt }
+    : { query: promoQuery };
+  const matchDaySeed: CompetitionMatchDaySeed | undefined = day ? { kind, data: day.data, fetchedAt: day.fetchedAt } : undefined;
   const seed: TournamentListSeed | undefined = seeded && query
     ? { kind, page: seeded.data, query, sports, fetchedAt: seeded.fetchedAt }
     : undefined;
@@ -69,7 +70,7 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
           )}
         />
       ) : null}
-      <TournamentsListPageClient seed={seed} promoSeed={promoSeed} />
+      <TournamentsListPageClient seed={seed} promoSeed={promoSeed} matchDaySeed={matchDaySeed} />
     </>
   );
 }

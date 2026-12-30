@@ -12,6 +12,8 @@ describe('TournamentsReadController', () => {
   const tournamentsReadService = {
     list: jest.fn(),
     get: jest.fn(),
+    matchDay: jest.fn(),
+    matchDates: jest.fn(),
   };
 
   let controller: TournamentsReadController;

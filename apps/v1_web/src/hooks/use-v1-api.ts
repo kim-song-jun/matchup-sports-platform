@@ -3495,7 +3495,7 @@ export function useV1Tournaments(params?: TournamentListFilters, options?: { see
   });
 }
 
-type AllTournamentListFilters = Pick<TournamentListFilters, 'status' | 'sportId' | 'promo'>;
+type AllTournamentListFilters = Pick<TournamentListFilters, 'status' | 'sportId' | 'kind' | 'promo'>;
 
 /** 홈/목록 홍보 캐러셀은 홍보 우선순위로 다시 정렬하므로 잘린 한 페이지로는 안 된다 — cursor 페이지를
  * 전부 순회해 누적한다(`promo` 로 서버가 거르면 보통 한 번이다). 무한 루프 방지로 cursor 재등장을 감지한다. */

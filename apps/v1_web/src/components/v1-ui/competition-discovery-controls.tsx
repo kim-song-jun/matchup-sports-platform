@@ -1,16 +1,18 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Search, X } from 'lucide-react';
 import { BottomSheet } from './bottom-sheet';
+import { CompetitionPeriodPicker, periodLabel } from './competition-period-picker';
 import { gaClick, trackControl } from '@/lib/click-analytics';
 import { FilterIcon } from './icons';
 import {
   competitionDiscoveryHref,
   competitionStageRows,
   discoveryRangeError,
+  SIDO_NAMES,
   type CompetitionDiscoveryFilters,
 } from '@/lib/competition-discovery';
 import { COMPETITION_STAGE_LABEL } from '@/lib/v1-status-labels';
@@ -24,9 +26,10 @@ type Props = {
   total?: number;
   page?: number;
   pending: boolean;
-  searchDraft?: string;
-  onSearchDraftChange?: (next: string) => void;
+  search: CompetitionSearch;
 };
+/** 시트가 다루는 조건만 지운다. 검색어와 종목 탭은 시트 밖에서 고른 값이라 남긴다. */
+const withoutSheetFilters = ({ kind, query, sportId }: CompetitionDiscoveryFilters): CompetitionDiscoveryFilters => ({ kind, query, sportId });
 const GENDER_LABELS = { male: '남성부', female: '여성부', mixed: '혼성' };
 const FORMAT_LABELS = { league: '리그 방식', knockout: '토너먼트', group_knockout: '조별+결선', league_knockouts: '정규리그+복수 결선' };
 
@@ -55,8 +58,10 @@ function RangeError({ message }: { message: string }) {
   return <p role="alert" className="tm-create-field-error" ref={(node) => { node?.scrollIntoView?.({ block: 'nearest' }); }}>{message}</p>;
 }
 
-function DiscoveryFilterSheet({ filters, sports, page }: { filters: CompetitionDiscoveryFilters; sports: Sport[]; page?: number }) {
+function DiscoveryFilterSheet({ filters, page }: { filters: CompetitionDiscoveryFilters; page?: number }) {
   const [draft, setDraft] = useState(filters);
+  // 달력에서 시작하는 날만 누른 상태. 이대로 결과를 보면 그날 하루다.
+  const [awaitingEnd, setAwaitingEnd] = useState(false);
   const [error, setError] = useState<ReturnType<typeof discoveryRangeError>>(null);
   const router = useRouter();
   const id = useId();
@@ -69,35 +74,45 @@ function DiscoveryFilterSheet({ filters, sports, page }: { filters: CompetitionD
     <div className="tm-filter-sheet-handle" />
     <form id={`${id}-form`} onSubmit={(event) => {
       event.preventDefault();
-      const rangeError = discoveryRangeError(draft);
+      const next = awaitingEnd ? { ...draft, dateTo: draft.dateFrom } : draft;
+      const rangeError = discoveryRangeError(next);
       if (rangeError) { setError(rangeError); return; }
       trackControl('filter_apply');
-      router.replace(competitionDiscoveryHref(draft), { scroll: false });
+      router.replace(competitionDiscoveryHref(next), { scroll: false });
     }}>
       <div className="tm-filter-sheet-head">
         <div><div className="tm-text-subhead">필터</div><p className="tm-text-caption">조건을 고른 뒤 결과 보기를 눌러 주세요.</p></div>
         <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={() => {
-          setDraft({ kind: filters.kind }); setError(null);
+          setDraft(withoutSheetFilters(filters)); setAwaitingEnd(false); setError(null);
         }} {...gaClick('filter_reset')}>초기화</button>
       </div>
       <div className={styles.sections}>
+        <fieldset className={styles.group}>
+          <legend className="tm-text-label">기간</legend>
+          <CompetitionPeriodPicker kind={filters.kind} past={draft.stage === 'completed'} from={draft.dateFrom} to={draft.dateTo} awaitingEnd={awaitingEnd}
+            onChange={(period) => {
+              setDraft((previous) => ({ ...previous, dateFrom: period.from, dateTo: period.to }));
+              setAwaitingEnd(period.awaitingEnd);
+              setError(null);
+            }} />
+          {error?.field === 'date' && <RangeError message={error.message} />}
+        </fieldset>
+        <FilterChoices kind="region" title="지역" value={draft.sido} options={SIDO_NAMES.map((name) => ({ value: name, label: name }))} onChange={(value) => set('sido', value as typeof draft.sido)} />
         {competitionStageRows(filters.kind).map((row) => {
           // 두 줄은 하나의 선택이다 — 이 줄의 값이면 그 값을, 다른 줄의 값이면 이 줄은 '전체'로 보인다.
           const own = row.options.some((option) => option.value === draft.stage);
           return <FilterChoices key={row.title} kind="status" title={row.title} value={own ? draft.stage : undefined} options={row.options}
-            onChange={(value) => { if (value !== undefined || own) set('stage', value as typeof draft.stage); }} />;
+            onChange={(value) => {
+              if (value === undefined && !own) return;
+              // 종료는 지난 날짜, 나머지는 오늘부터 고른다. 그 경계를 넘으면 고른 기간이 맞지 않는다.
+              if ((value === 'completed') !== (draft.stage === 'completed')) {
+                setDraft((previous) => ({ ...previous, dateFrom: undefined, dateTo: undefined }));
+                setAwaitingEnd(false);
+              }
+              set('stage', value as typeof draft.stage);
+            }} />;
         })}
-        <FilterChoices kind="sport" title="종목" value={draft.sportId} options={sports.map((sport) => ({ value: sport.id, label: sport.label }))} onChange={(value) => set('sportId', value)} />
         <FilterChoices kind="gender" title="성별 부문" value={draft.genderCategory} options={Object.entries(GENDER_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => set('genderCategory', value as typeof draft.genderCategory)} />
-        <fieldset className={styles.group}>
-          <legend className="tm-text-label">{filters.kind === 'league' ? '시즌 기간' : tournament ? '개최 기간' : '개최·시즌 기간'}</legend>
-          <p className="tm-text-caption">선택한 기간과 겹치는 일정을 찾아요. 날짜 미정은 제외해요.</p>
-          <div className={styles.range}>
-            <label htmlFor={`${id}-from`}>시작 날짜<input id={`${id}-from`} type="date" value={draft.dateFrom ?? ''} onChange={(event) => set('dateFrom', event.target.value || undefined)} /></label>
-            <label htmlFor={`${id}-to`}>종료 날짜<input id={`${id}-to`} type="date" value={draft.dateTo ?? ''} onChange={(event) => set('dateTo', event.target.value || undefined)} /></label>
-          </div>
-          {error?.field === 'date' && <RangeError message={error.message} />}
-        </fieldset>
         {tournament && <>
           <FilterChoices kind="format" title="경기 방식" value={draft.format} options={Object.entries(FORMAT_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => set('format', value as typeof draft.format)} />
           <fieldset className={styles.group}>
@@ -123,6 +138,111 @@ function DiscoveryFilterSheet({ filters, sports, page }: { filters: CompetitionD
   </BottomSheet>;
 }
 
+const cleanQuery = (raw: string) => raw.replace(/\u0000/g, '').trim().slice(0, 50) || undefined;
+
+/** 검색 칸과 종목 탭이 함께 쓰는 검색어. 칸은 맨 위에, 탭은 목록 위에 따로 있다. */
+export function useCompetitionSearch(filters: CompetitionDiscoveryFilters) {
+  const router = useRouter();
+  const [draft, setDraft] = useState(filters.query ?? '');
+  // 이 칸이 마지막으로 보낸 검색어. 주소에 그 값이 도착했을 때 그사이 더 친 글자를 되돌리지 않는다.
+  const sentRef = useRef(filters.query);
+  const timerRef = useRef<number | null>(null);
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
+  const cancel = useCallback(() => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+  }, []);
+  useEffect(() => {
+    if (filters.query === sentRef.current) return;
+    sentRef.current = filters.query;
+    cancel();
+    setDraft(filters.query ?? '');
+  }, [filters.query, cancel]);
+  const commit = (raw: string) => {
+    cancel();
+    const query = cleanQuery(raw);
+    if (query === (filtersRef.current.query ?? undefined)) return;
+    sentRef.current = query;
+    router.replace(competitionDiscoveryHref({ ...filtersRef.current, query }), { scroll: false });
+  };
+  return {
+    draft,
+    /** 아직 주소에 없는 글자까지 다듬은 검색어. */
+    query: cleanQuery(draft),
+    cancel,
+    commit,
+    change: (next: string) => {
+      setDraft(next);
+      cancel();
+      timerRef.current = window.setTimeout(() => commit(next), 250);
+    },
+    clear: () => {
+      setDraft('');
+      commit('');
+    },
+    /** 아직 주소에 없는 검색어까지 넣어 종목을 바꾼다. */
+    selectSport: (sportId: string | undefined) => {
+      cancel();
+      const query = cleanQuery(draft);
+      sentRef.current = query;
+      router.replace(competitionDiscoveryHref({ ...filtersRef.current, query, sportId }), { scroll: false });
+    },
+  };
+}
+export type CompetitionSearch = ReturnType<typeof useCompetitionSearch>;
+
+export function CompetitionSearchForm({ search, className = '', onSubmitted }: {
+  search: CompetitionSearch;
+  className?: string;
+  /** 폰: 결과가 배너 아래에 있어, 검색을 누르면 키보드를 닫고 이 함수가 결과로 옮긴다. */
+  onSubmitted?: () => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const { cancel } = search;
+  // 칸이 사라지면 기다리던 검색도 보내지 않는다.
+  useEffect(() => cancel, [cancel]);
+  return (
+    <form
+      className={`${styles.searchForm} ${className}`}
+      role="search"
+      onSubmit={(event) => {
+        event.preventDefault();
+        search.commit(search.draft);
+        if (!onSubmitted) return;
+        inputRef.current?.blur();
+        onSubmitted();
+      }}
+    >
+      <input
+        ref={inputRef}
+        type="search"
+        className={styles.searchInput}
+        aria-label="대회 검색"
+        placeholder="대회명, 구장, 지역 검색"
+        maxLength={50}
+        value={search.draft}
+        onChange={(event) => search.change(event.target.value)}
+      />
+      <div className={styles.searchActions}>
+        {search.draft ? (
+          <button
+            type="button"
+            className={styles.searchIconBtn}
+            aria-label="검색어 지우기"
+            onClick={search.clear}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        ) : null}
+        <button type="submit" className={styles.searchIconBtn} aria-label="검색 실행">
+          <Search size={18} aria-hidden="true" />
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function CompetitionDiscoveryControls({
   filters,
   sports,
@@ -130,55 +250,17 @@ export function CompetitionDiscoveryControls({
   total,
   pending,
   page,
-  searchDraft: controlledSearchDraft,
-  onSearchDraftChange,
+  search,
 }: Props) {
-  const router = useRouter();
-  const [internalSearchDraft, setInternalSearchDraft] = useState(filters.query ?? '');
-  const isSearchControlled = controlledSearchDraft !== undefined && onSearchDraftChange !== undefined;
-  const searchDraft = isSearchControlled ? controlledSearchDraft : internalSearchDraft;
-  const setSearchDraft = (next: string) => {
-    if (isSearchControlled) onSearchDraftChange(next);
-    else setInternalSearchDraft(next);
-  };
-  const debounceRef = useRef<number | null>(null);
-  const filtersRef = useRef(filters);
-  filtersRef.current = filters;
-
-  useEffect(() => {
-    if (!isSearchControlled) setInternalSearchDraft(filters.query ?? '');
-  }, [filters.query, isSearchControlled]);
-
-  useEffect(() => () => {
-    if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
-  }, []);
-
-  const commitQuery = (raw: string) => {
-    if (debounceRef.current !== null) {
-      window.clearTimeout(debounceRef.current);
-      debounceRef.current = null;
-    }
-    const cleaned = raw.replace(/\u0000/g, '').trim().slice(0, 50) || undefined;
-    if (cleaned === (filtersRef.current.query ?? undefined)) return;
-    router.replace(competitionDiscoveryHref({ ...filtersRef.current, query: cleaned }), { scroll: false });
-  };
-
-  const handleSearchChange = (next: string) => {
-    setSearchDraft(next);
-    if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
-    debounceRef.current = window.setTimeout(() => commitQuery(next), 250);
-  };
-
-  const reset = { kind: filters.kind };
-  const count = [Boolean(filters.query), filters.stage !== undefined, filters.sportId !== undefined,
-    filters.genderCategory !== undefined, filters.format !== undefined, Boolean(filters.dateFrom || filters.dateTo),
+  const reset = withoutSheetFilters(filters);
+  // 검색어와 종목은 시트 밖에서 보이므로 필터 수에 넣지 않는다.
+  const count = [filters.stage !== undefined, filters.sido !== undefined, filters.genderCategory !== undefined, filters.format !== undefined, Boolean(filters.dateFrom || filters.dateTo),
     filters.feeMin !== undefined || filters.feeMax !== undefined].filter(Boolean).length;
   const summary = [
-    filters.query ? `"${filters.query}"` : null,
+    periodLabel(filters.dateFrom, filters.dateTo),
+    filters.sido,
     filters.stage ? COMPETITION_STAGE_LABEL[filters.stage] : null,
-    sports.find((sport) => sport.id === filters.sportId)?.label,
     filters.genderCategory ? GENDER_LABELS[filters.genderCategory] : null,
-    filters.dateFrom || filters.dateTo ? `${filters.dateFrom ?? '전체'} ~ ${filters.dateTo ?? '전체'}` : null,
     filters.format ? FORMAT_LABELS[filters.format] : null,
     filters.feeMin !== undefined || filters.feeMax !== undefined ? (filters.feeMax === 0 ? '무료' : filters.feeMax === undefined ? `${(filters.feeMin ?? 0).toLocaleString()}원 이상` : `${filters.feeMin?.toLocaleString() ?? '0'} ~ ${filters.feeMax.toLocaleString()}원`) : null,
   ].filter(Boolean).join(' · ');
@@ -188,45 +270,6 @@ export function CompetitionDiscoveryControls({
   // One markup for both widths: the server cannot know the viewport, so a JS branch here moves the list after hydration.
   return <>
     <div className={styles.wrapper}>
-      <div className={styles.searchRow}>
-        <form
-          className={styles.searchForm}
-          role="search"
-          onSubmit={(event) => {
-            event.preventDefault();
-            commitQuery(searchDraft);
-          }}
-        >
-          <input
-            type="search"
-            className={styles.searchInput}
-            aria-label="대회 검색"
-            placeholder="대회명, 구장, 지역 검색"
-            maxLength={50}
-            value={searchDraft}
-            onChange={(event) => handleSearchChange(event.target.value)}
-          />
-          <div className={styles.searchActions}>
-            {searchDraft ? (
-              <button
-                type="button"
-                className={styles.searchIconBtn}
-                aria-label="검색어 지우기"
-                onClick={() => {
-                  setSearchDraft('');
-                  commitQuery('');
-                }}
-              >
-                <X size={16} aria-hidden="true" />
-              </button>
-            ) : null}
-            <button type="submit" className={styles.searchIconBtn} aria-label="검색 실행">
-              <Search size={18} aria-hidden="true" />
-            </button>
-          </div>
-        </form>
-      </div>
-
       {sports.length > 0 ? (
         <nav className={styles.sportTabs} aria-label="종목 필터">
           {sportOptions.map((sport) => {
@@ -239,19 +282,7 @@ export function CompetitionDiscoveryControls({
                 aria-pressed={active}
                 onClick={() => {
                   if (active) return;
-                  if (debounceRef.current !== null) {
-                    window.clearTimeout(debounceRef.current);
-                    debounceRef.current = null;
-                  }
-                  const pendingQuery = searchDraft.replace(/\u0000/g, '').trim().slice(0, 50) || undefined;
-                  router.replace(
-                    competitionDiscoveryHref({
-                      ...filtersRef.current,
-                      query: pendingQuery,
-                      sportId: sport.id || undefined,
-                    }),
-                    { scroll: false },
-                  );
+                  search.selectSport(sport.id || undefined);
                 }}
                 {...gaClick('filter_chip', { option: 'sport' })}
               >
@@ -263,14 +294,14 @@ export function CompetitionDiscoveryControls({
       ) : null}
 
       <div className={styles.resultbar} role="group" aria-label="대회 목록 필터">
+        <span className={`tm-text-caption ${styles.count}`} aria-live="polite">{pending ? '불러오는 중…' : total === undefined ? '' : `총 ${total.toLocaleString()}개`}</span>
+        {summary && <div className={styles.summary}><span>{summary}</span><Link href={competitionDiscoveryHref(reset)} scroll={false} {...gaClick('filter_reset')}>초기화</Link></div>}
         <Link className={`tm-btn tm-btn-sm tm-btn-neutral ${styles.filter}`}
           aria-label={`필터 열기 — 현재 ${summary || '전체'}`} href={competitionDiscoveryHref(filters, { filter: true, page })} scroll={false} {...gaClick('filter_open')}>
           <FilterIcon size={18} aria-hidden="true" />필터{count > 0 && <> <span className={styles.filterCount}>{count}</span></>}
         </Link>
-        {summary && <div className={styles.summary}><span>{summary}</span><Link href={competitionDiscoveryHref(reset)} scroll={false} {...gaClick('filter_reset')}>초기화</Link></div>}
-        <span className={`tm-text-caption ${styles.count}`} aria-live="polite">{pending ? '불러오는 중…' : total === undefined ? '' : `총 ${total.toLocaleString()}개`}</span>
       </div>
     </div>
-    {sheetOpen && <DiscoveryFilterSheet key={competitionDiscoveryHref(filters)} filters={filters} sports={sports} page={page} />}
+    {sheetOpen && <DiscoveryFilterSheet key={competitionDiscoveryHref(filters)} filters={filters} page={page} />}
   </>;
 }

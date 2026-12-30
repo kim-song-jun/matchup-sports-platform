@@ -49,7 +49,7 @@ export function CoverImageUploader({
         {label}
       </span>
       <div className="grid gap-3 sm:grid-cols-[minmax(0,240px)_1fr] sm:items-center">
-        {/* 2026-08-11: 이 미리보기는 실제 노출 위치(tournament-card.tsx의 56×56 정사각 썸네일 —
+        {/* 2026-08-11: 이 미리보기는 실제 노출 위치(tournament-card.tsx의 정사각 썸네일 —
             대회 상세·목록 어디에도 와이드 히어로 사용처가 없음)를 그대로 반영해 1:1로 맞춘다.
             이전 16:9 미리보기는 관리자가 가로로 프레이밍한 사진을 업로드하게 유도했지만 실제
             화면에선 좌우가 크게 잘려 나가는 미리보기-실사용 불일치가 있었다. */}

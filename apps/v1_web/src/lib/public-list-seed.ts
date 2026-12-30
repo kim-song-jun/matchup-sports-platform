@@ -3,7 +3,7 @@ import { parseCompetitionKind } from '@/components/v1-ui/competition-kind-segmen
 import { resolveSportIdParam, statusFiltersFor } from '@/components/v1-ui/competition-filter-model';
 import { TOURNAMENT_LIST_PAGE_SIZE } from '@/lib/competition-discovery';
 import { toLevelCodes } from '@/lib/v1-levels';
-import type { CursorPage, V1Sport, V1TournamentListItem, V1TournamentListPage } from '@/types/api';
+import type { CursorPage, V1CompetitionMatchDay, V1Sport, V1TournamentListItem, V1TournamentListPage } from '@/types/api';
 import type { V1TournamentCampaignList } from '@/types/tournament-campaign';
 
 /*
@@ -33,10 +33,9 @@ export type TournamentListSeed = {
 /** Page size of the client's walk over promoted tournaments (`fetchAllV1Tournaments`). */
 export const TOURNAMENT_PROMO_PAGE_SIZE = 50;
 
-/** The first request `useV1AllTournaments({ status: 'open', promo: 'list', sportId })` sends. */
-export function tournamentPromoSeedPath(sportId?: string): string {
-  const query = new URLSearchParams({ status: 'open', promo: 'list' });
-  if (sportId) query.set('sportId', sportId);
+/** The first request `useV1AllTournaments({ status: 'open', promo: 'list', kind })` sends. */
+export function tournamentPromoSeedPath(kind: CompetitionKind): string {
+  const query = new URLSearchParams({ status: 'open', promo: 'list', kind });
   query.set('limit', String(TOURNAMENT_PROMO_PAGE_SIZE));
   return `/tournaments?${query.toString()}`;
 }
@@ -45,6 +44,13 @@ export type TournamentPromoSeed = {
   readonly query: string;
   /** Absent when the server could not read the whole promo list. */
   readonly items?: V1TournamentListItem[];
+  readonly fetchedAt?: number;
+};
+
+/** 목록 위 「오늘 경기」 칸의 첫 응답. 다른 탭의 값으로 쓰면 안 된다. */
+export type CompetitionMatchDaySeed = {
+  readonly kind: CompetitionKind;
+  readonly data: V1CompetitionMatchDay;
   readonly fetchedAt?: number;
 };
 

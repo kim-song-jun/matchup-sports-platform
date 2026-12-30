@@ -19,6 +19,7 @@ type ClockInput = {
   readonly currentPeriod?: number;
   readonly extraTime?: boolean;
   readonly sharedRecord?: boolean;
+  readonly sportCode?: string;
 };
 
 /** Persistence only: expiry decisions and lifecycle transitions belong to the real worker. */
@@ -39,6 +40,7 @@ function clockDatabase(input: ClockInput) {
   }));
   const config = {
     id: game.competitionConfigVersionId,
+    sportCode: input.sportCode ?? 'futsal',
     periods: FOOTBALL_V1_CONFIG.periods.map((period) => ({ ...period, extraTime: input.extraTime ?? period.extraTime })),
   };
   const match = {
@@ -192,6 +194,13 @@ describe('MD-QA #142 — production worker consumes persisted game-clock expiry'
     await cycle(db.prisma);
 
     expect(db.snapshot()).toEqual(before);
+  });
+
+  it('never ends a football period by itself — stoppage time runs until the operator ends it', async () => {
+    const db = clockDatabase({ sportCode: 'football', startedAt: new Date(NOW.getTime() - PERIOD_MS - 10 * MINUTE_MS) });
+    await cycle(db.prisma);
+    expect(db.snapshot().game).toMatchObject({ state: 'LIVE', version: 1 });
+    expect(db.snapshot().periods[0]).toMatchObject({ state: 'LIVE', endedAt: null });
   });
 
   it('closes the last period while leaving final end and all result revisions to the operator', async () => {

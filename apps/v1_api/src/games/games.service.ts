@@ -1276,7 +1276,7 @@ export class GamesService {
       // server source of truth (apps/v1_web/src/components/lineup/formation-slots.ts).
       const config = await tx.v1CompetitionConfigVersion.findUnique({
         where: { id: game.competitionConfigVersionId },
-        select: { lineup: true, periods: true, result: true },
+        select: { lineup: true, periods: true, result: true, sportCode: true },
       });
       const lineup = config === null ? {} : jsonObject(config.lineup);
       const { teamMatchId, teamMatch, ...gameFields } = game;
@@ -1337,6 +1337,8 @@ export class GamesService {
         ),
         // 카드를 기록할 때 팀 파울에 넣을지 물을지 — 풋살 규칙이라 풋살 경기에서만 묻는다.
         cardTeamFoulChoice: teamMatch?.sport?.code.toLowerCase() === 'futsal',
+        // 정규 시간 뒤에도 시계가 추가시간으로 흐르고 자동으로 끝나지 않는가(축구). `GameClockExpiryService` 와 같은 조건이다.
+        stoppageTime: config?.sportCode === 'football',
       };
     });
   }

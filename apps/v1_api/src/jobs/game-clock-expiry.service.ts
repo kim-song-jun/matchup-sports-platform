@@ -17,7 +17,7 @@ const CLOCK_ACTOR = { actorType: 'SYSTEM', systemActor: 'GAME_CLOCK_EXPIRY' } as
 const clockSelect = {
   id: true, sourceType: true, state: true, version: true,
   teamMatch: { select: { deletedAt: true } },
-  competitionConfig: { select: { periods: true } },
+  competitionConfig: { select: { periods: true, sportCode: true } },
   periods: {
     where: { state: 'LIVE' }, orderBy: { number: 'asc' }, take: 1,
     select: { id: true, state: true, number: true, startedAt: true, pausedAt: true, pausedTotalMs: true },
@@ -29,6 +29,8 @@ function expiredPeriod(game: ClockGame, now: Date) {
   // A shared score sheet owns result confirmation; it does not disable an already-started clock.
   if (game.sourceType !== 'TEAM_MATCH' || game.state !== 'LIVE' ||
       game.teamMatch === null || game.teamMatch.deletedAt !== null) return null;
+  // 축구는 추가시간이 있어 정규 시간이 지나도 운영자가 끝낼 때까지 흐른다(2026-12-30).
+  if (game.competitionConfig.sportCode === 'football') return null;
   const period = game.periods[0];
   if (!period || period.state !== 'LIVE' || period.startedAt === null || period.pausedAt !== null) return null;
   const duration = parsePeriodDurations(game.competitionConfig.periods)?.[period.number - 1];
@@ -56,6 +58,7 @@ export class GameClockExpiryService {
       where: {
         sourceType: 'TEAM_MATCH', state: 'LIVE',
         teamMatch: { is: { deletedAt: null } },
+        competitionConfig: { is: { sportCode: { not: 'football' } } },
         periods: { some: { state: 'LIVE', startedAt: { not: null }, pausedAt: null } },
         ...(this.cursor === null ? {} : { id: { gt: this.cursor } }),
       },

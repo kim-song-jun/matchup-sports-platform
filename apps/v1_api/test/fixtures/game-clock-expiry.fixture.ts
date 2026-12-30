@@ -6,14 +6,15 @@ import { GameTakeoverService } from '../../src/games/game-takeover.service';
 import { GamesService, canonicalGameCommandPayloadHash } from '../../src/games/games.service';
 import type { GameActorScope, GameSourceCreationInput } from '../../src/games/games.types';
 import type { PrismaService } from '../../src/prisma/prisma.service';
-import { FOOTBALL_V1_CONFIG } from '../../src/tournaments/competition-config/competition-config';
+import { FUTSAL_V1_CONFIG } from '../../src/tournaments/competition-config/competition-config.presets';
 import {
-  FOOTBALL_COMPETITION_CONFIG_ID,
+  FUTSAL_COMPETITION_CONFIG_ID,
   seedCompetitionConfigVersions,
 } from '../../src/tournaments/competition-config/competition-config-backfill';
 import { TournamentStaffAccessService } from '../../src/tournaments/staff/tournament-staff-access.service';
 
-export const CLOCK_EXPIRY_PERIOD_MS = FOOTBALL_V1_CONFIG.periods[0].durationMinutes * 60_000;
+// 축구는 추가시간이 흘러 자동 종료하지 않으므로, 자동 종료 시나리오는 풋살 설정으로 만든다.
+export const CLOCK_EXPIRY_PERIOD_MS = FUTSAL_V1_CONFIG.periods[0].durationMinutes * 60_000;
 
 /** The isolated integration environment owns the DB; every fixture row also has a unique ID. */
 export async function seedClockExpiryFixture(prisma: PrismaService) {
@@ -27,9 +28,9 @@ export async function seedClockExpiryFixture(prisma: PrismaService) {
     },
   });
   const sport = await prisma.v1Sport.upsert({
-    where: { code: 'football' },
+    where: { code: 'futsal' },
     update: {},
-    create: { code: 'football', name: 'Clock expiry football' },
+    create: { code: 'futsal', name: 'Clock expiry futsal' },
   });
   const region = await prisma.v1Region.create({
     data: { code: `clock-expiry-${suffix}`, name: 'Clock expiry region', level: 1 },
@@ -41,7 +42,7 @@ export async function seedClockExpiryFixture(prisma: PrismaService) {
     data: {
       sportId: sport.id,
       title: `Clock expiry ${suffix}`,
-      competitionConfigVersionId: FOOTBALL_COMPETITION_CONFIG_ID,
+      competitionConfigVersionId: FUTSAL_COMPETITION_CONFIG_ID,
     },
   });
   const [homeRegistration, awayRegistration] = await Promise.all([home, away].map((team) =>
@@ -104,7 +105,7 @@ export async function createClockExpiryGame(
       status: 'matched',
       startAt: new Date(Date.now() - 2 * CLOCK_EXPIRY_PERIOD_MS),
       endAt: input.scheduledEndAt ?? new Date(Date.now() + CLOCK_EXPIRY_PERIOD_MS),
-      competitionConfigVersionId: FOOTBALL_COMPETITION_CONFIG_ID,
+      competitionConfigVersionId: FUTSAL_COMPETITION_CONFIG_ID,
     },
   });
   if (!input.friendly) await prisma.v1TournamentMatchDetails.create({
@@ -122,7 +123,7 @@ export async function createClockExpiryGame(
   const source: GameSourceCreationInput = {
     sourceType: V1GameSourceType.TEAM_MATCH,
     sourceId: match.id,
-    competitionConfigVersionId: FOOTBALL_COMPETITION_CONFIG_ID,
+    competitionConfigVersionId: FUTSAL_COMPETITION_CONFIG_ID,
     sides: [
       { sideKey: V1GameSideKey.HOME, teamId: fixture.homeTeamId, displayNameSnapshot: 'Clock expiry Home' },
       { sideKey: V1GameSideKey.AWAY, teamId: fixture.awayTeamId, displayNameSnapshot: 'Clock expiry Away' },

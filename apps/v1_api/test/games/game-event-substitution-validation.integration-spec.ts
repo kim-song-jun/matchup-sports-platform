@@ -298,6 +298,24 @@ describe('POST /games/:gameId/events — SUBSTITUTION (live-substitution)', () =
     expectHttpCode(failure, 422, 'SUBSTITUTION_OUT_NOT_ON_PITCH');
   });
 
+  it('rejects a penalty kick taken by a player of the fouling side', async () => {
+    const token = await freshToken('penalty-own-kicker');
+    const failure = await captureFailure(() =>
+      service.appendEvent(authUser(ids.operator), gameId, 'penalty-own-kicker', {
+        expectedVersion: 1,
+        clientEventId: 'penalty-own-kicker',
+        takeoverToken: token,
+        type: 'FOUL' as never,
+        sideId: homeSideId,
+        period: 1,
+        clockMs: 500,
+        occurredAt: new Date().toISOString(),
+        payload: { penaltyKick: true, kickerParticipantId: homeStarter2Id, scored: false },
+      }),
+    );
+    expectHttpCode(failure, 422, 'PARTICIPANT_SIDE_MISMATCH');
+  });
+
   it('rejects a cross-side substitution', async () => {
     const token = await freshToken('sub-cross-side');
     const failure = await captureFailure(() =>

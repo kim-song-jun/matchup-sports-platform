@@ -451,7 +451,8 @@ interface PendingCommandRetry {
   readonly label: string;
 }
 
-function deriveLimitedSubstitutionOutParticipantIds(events: readonly GameEventRecord[]): ReadonlySet<string> {
+// 선발·후보를 나누지 않아 「들어올 수 있는 선수」는 피치 밖이 아니라 아직 교체에 안 쓴 선수다.
+function deriveSubstitutedParticipantIds(events: readonly GameEventRecord[]): ReadonlySet<string> {
   const reversedIds = new Set(
     events
       .map((event) => event.reversesEventId)
@@ -460,7 +461,7 @@ function deriveLimitedSubstitutionOutParticipantIds(events: readonly GameEventRe
   return new Set(
     events
       .filter((event) => event.type === 'SUBSTITUTION' && !reversedIds.has(event.id))
-      .map((event) => event.payload.outParticipantId)
+      .flatMap((event) => [event.participantId, event.payload.outParticipantId])
       .filter((id): id is string => typeof id === 'string'),
   );
 }
@@ -1074,9 +1075,9 @@ export function OperateConsoleCore({
     }
     return bySide;
   }, [gameDetail.data?.sides, ops.liveEvents]);
-  const substitutionOutParticipantIds = useMemo(
+  const substitutedParticipantIds = useMemo(
     () => gameDetail.data?.substitutionPolicy?.mode === 'limited'
-      ? deriveLimitedSubstitutionOutParticipantIds(ops.liveEvents)
+      ? deriveSubstitutedParticipantIds(ops.liveEvents)
       : new Set<string>(),
     [gameDetail.data?.substitutionPolicy?.mode, ops.liveEvents],
   );
@@ -1336,10 +1337,13 @@ export function OperateConsoleCore({
   const waitForEventSettled = useCallback(
     (clientEventId: string) =>
       new Promise<'acked' | 'failed'>((resolve) => {
+        let seen = false;
         const check = () => {
           const item = opsRef.current.queue.items.find((candidate) => candidate.clientEventId === clientEventId);
-          if (!item || item.status === 'failed') resolve('failed');
-          else if (item.status === 'acked') resolve('acked');
+          // 방금 적재한 항목은 다음 렌더 전까지 큐에 보이지 않는다 — 한 번 본 뒤에 사라진 것만 실패다.
+          if (item) seen = true;
+          if (item?.status === 'failed' || (!item && seen)) resolve('failed');
+          else if (item?.status === 'acked') resolve('acked');
           else eventSettledWaitersRef.current.push(check);
         };
         check();
@@ -2875,7 +2879,7 @@ export function OperateConsoleCore({
           lineups={lineups}
           allowTeamOnly={pendingAction.allowTeamOnly}
           onPitchParticipantIds={onPitchParticipantIds}
-          substitutionOutParticipantIds={substitutionOutParticipantIds}
+          substitutedParticipantIds={substitutedParticipantIds}
           substitutionPolicy={gameDetail.data?.substitutionPolicy ?? null}
           substitutionUsedBySideId={substitutionUsedBySideId}
           sentOffParticipantIds={sentOffParticipantIds}

@@ -300,25 +300,6 @@ describe('POST /games/:gameId/events — SUBSTITUTION (live-substitution)', () =
     expectHttpCode(failure, 422, 'SUBSTITUTION_OUT_NOT_ON_PITCH');
   });
 
-  it('rejects an incoming participant who is already on the pitch', async () => {
-    const token = await freshToken('sub-in-already-on-pitch');
-    const failure = await captureFailure(() =>
-      service.appendEvent(authUser(ids.operator), gameId, 'sub-in-already-on-pitch', {
-        expectedVersion: 1,
-        clientEventId: 'sub-in-already-on-pitch',
-        takeoverToken: token,
-        type: 'SUBSTITUTION' as never,
-        sideId: homeSideId,
-        participantId: homeStarter2Id, // already on the pitch
-        period: 1,
-        clockMs: 1000,
-        occurredAt: new Date().toISOString(),
-        payload: { outParticipantId: homeStarter1Id },
-      }),
-    );
-    expectHttpCode(failure, 422, 'SUBSTITUTION_IN_ALREADY_ON_PITCH');
-  });
-
   it('rejects a cross-side substitution', async () => {
     const token = await freshToken('sub-cross-side');
     const failure = await captureFailure(() =>
@@ -361,6 +342,26 @@ describe('POST /games/:gameId/events — SUBSTITUTION (live-substitution)', () =
     expect(incoming.position).toBe('GK');
     expect(incoming.positionX).toBe(50);
     expect(incoming.positionY).toBe(80);
+  });
+
+  // 선후발이 없어 「뛰는 중」만으로는 막지 않는다 — 이미 교체에 쓴 선수만 다시 못 들어온다.
+  it('rejects an incoming participant who was already used in a substitution', async () => {
+    const token = await freshToken('sub-in-already-used');
+    const failure = await captureFailure(() =>
+      service.appendEvent(authUser(ids.operator), gameId, 'sub-in-already-used', {
+        expectedVersion: 2,
+        clientEventId: 'sub-in-already-used',
+        takeoverToken: token,
+        type: 'SUBSTITUTION' as never,
+        sideId: homeSideId,
+        participantId: homeStarter1Id, // went off in `sub-valid`
+        period: 1,
+        clockMs: 2000,
+        occurredAt: new Date().toISOString(),
+        payload: { outParticipantId: homeStarter2Id },
+      }),
+    );
+    expectHttpCode(failure, 422, 'SUBSTITUTION_IN_ALREADY_ON_PITCH');
   });
 
   it('enforces the configured substitution cap once it is reached (maxSubstitutions: 1 in this fixture)', async () => {

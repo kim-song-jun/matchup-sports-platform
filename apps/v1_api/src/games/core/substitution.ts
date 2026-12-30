@@ -145,6 +145,32 @@ export function countActiveSubstitutions(
   ).length;
 }
 
+/** Everyone named by an active SUBSTITUTION, going off or coming on. There is no
+ * starter/bench split (roster = appearances), so "who may come on" is "who has
+ * not been used in a substitution yet" — not "who is off the pitch". */
+function substitutedParticipantIds(priorEvents: readonly SubstitutionPriorEvent[]): ReadonlySet<string> {
+  const reversedIds = new Set(priorEvents.map((event) => event.reversesEventId));
+  const used = new Set<string>();
+  for (const event of priorEvents) {
+    if (event.type !== 'SUBSTITUTION' || reversedIds.has(event.id)) continue;
+    const outParticipantId = outParticipantIdOf(event);
+    if (outParticipantId !== null) used.add(outParticipantId);
+    if (event.participantId !== null) used.add(event.participantId);
+  }
+  return used;
+}
+
+function isSentOff(participantId: string, priorEvents: readonly SubstitutionPriorEvent[]): boolean {
+  const reversedIds = new Set(priorEvents.map((event) => event.reversesEventId));
+  return priorEvents.some(
+    (event) =>
+      event.type === 'CARD' &&
+      event.participantId === participantId &&
+      event.payload.card === 'RED' &&
+      !reversedIds.has(event.id),
+  );
+}
+
 export interface ValidateSubstitutionInput {
   readonly sideId: string;
   readonly inParticipantId: string;
@@ -212,11 +238,14 @@ export function validateSubstitution(input: ValidateSubstitutionInput): {
       '나가는 선수가 지금 피치 위에 없어요',
     );
   }
-  if (onPitch.has(input.inParticipantId)) {
+  if (substitutedParticipantIds(input.priorEvents).has(input.inParticipantId)) {
     throw new GameContractError(
       'SUBSTITUTION_IN_ALREADY_ON_PITCH',
-      '들어오는 선수가 이미 피치 위에 있어요',
+      '이미 교체에 쓴 선수는 다시 들어올 수 없어요',
     );
+  }
+  if (isSentOff(input.inParticipantId, input.priorEvents)) {
+    throw new GameContractError('SUBSTITUTION_INVALID', '퇴장한 선수는 들어올 수 없어요');
   }
   if (input.substitutionMode === 'limited' && input.maxSubstitutions !== null) {
     const used = countActiveSubstitutions(input.sideId, input.priorEvents);

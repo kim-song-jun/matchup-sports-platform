@@ -270,37 +270,57 @@ describe('validateSubstitution', () => {
     ).toThrow(expect.objectContaining({ code: 'SUBSTITUTION_OUT_NOT_ON_PITCH' }));
   });
 
-  it('rejects an incoming participant who is already on the pitch', () => {
-    const bothStarted: SubstitutionParticipant[] = [
-      participant('out-1', 'side-home', true),
-      participant('also-on-1', 'side-home', true),
-    ];
-    expect(() =>
+  // 선후발이 없어 명단 전원이 뛰는 중으로 시작한다 — 아직 교체에 안 쓴 선수는 들어올 수 있어야 한다.
+  describe('전원이 뛰는 중인 명단 (선후발 없음)', () => {
+    const roster: SubstitutionParticipant[] = ['a', 'b', 'c', 'd'].map((id) => participant(id, 'side-home', true));
+    const run = (inParticipantId: string, outParticipantId: string, priorEvents: SubstitutionPriorEvent[] = []) =>
       validateSubstitution({
         sideId: 'side-home',
-        inParticipantId: 'also-on-1',
-        outParticipantId: 'out-1',
-        participants: bothStarted,
-        priorEvents: [],
-        // Task 166 이후 'rolling' 은 교체 기록 자체를 거부하므로, **다른 불변식**을
-        // 재는 이 케이스들은 'limited' + 무제한(null)으로 바꾼다 — 원래 의도(cap 이
-        // 방해하지 않는 상태에서 그 검사만 본다)는 그대로다.
+        inParticipantId,
+        outParticipantId,
+        participants: roster,
+        priorEvents,
         substitutionMode: 'limited',
-        maxSubstitutions: null,
-      }),
-    ).toThrow(expect.objectContaining({ code: 'SUBSTITUTION_IN_ALREADY_ON_PITCH' }));
+        maxSubstitutions: 3,
+      });
+    const redCard: SubstitutionPriorEvent = {
+      id: 'r1', sequence: 1, type: 'CARD', sideId: 'side-home', participantId: 'c', reversesEventId: null, payload: { card: 'RED' },
+    };
+
+    it('교체에 안 쓴 선수는 들어올 수 있다', () => {
+      expect(() => run('b', 'a')).not.toThrow();
+      expect(() => run('c', 'b', [subEvent('e1', 1, 'side-home', 'b', 'a')])).not.toThrow();
+    });
+
+    it('이미 나갔거나 들어온 선수는 다시 들어올 수 없다', () => {
+      const prior = [subEvent('e1', 1, 'side-home', 'b', 'a')];
+      expect(() => run('a', 'c', prior)).toThrow(expect.objectContaining({ code: 'SUBSTITUTION_IN_ALREADY_ON_PITCH' }));
+      expect(() => run('b', 'c', prior)).toThrow(expect.objectContaining({ code: 'SUBSTITUTION_IN_ALREADY_ON_PITCH' }));
+    });
+
+    it('되돌린 교체의 선수는 다시 고를 수 있다', () => {
+      const prior = [
+        subEvent('e1', 1, 'side-home', 'b', 'a'),
+        { ...subEvent('e2', 2, 'side-home', 'b', 'a', 'e1'), type: 'EVENT_REVERSAL' },
+      ];
+      expect(() => run('b', 'a', prior)).not.toThrow();
+    });
+
+    it('퇴장한 선수는 들어올 수 없고, 레드를 되돌리면 들어올 수 있다', () => {
+      expect(() => run('c', 'a', [redCard])).toThrow(expect.objectContaining({ code: 'SUBSTITUTION_INVALID' }));
+      expect(() => run('c', 'a', [redCard, { ...redCard, id: 'r2', sequence: 2, type: 'EVENT_REVERSAL', payload: {}, reversesEventId: 'r1' }])).not.toThrow();
+    });
   });
 
   it('enforces maxSubstitutions when limited', () => {
+    // e1 로 in-1 이 들어왔으니 다음 "out" 으로 쓰고, "in" 은 아직 안 쓴 선수로 횟수만 잰다.
     const priorEvents = [subEvent('e1', 1, 'side-home', 'in-1', 'out-1')];
-    // in-1 is now on the pitch after e1 — reuse it as the next "out" so this
-    // test only has to prove the counter, not chain more participants.
     expect(() =>
       validateSubstitution({
         sideId: 'side-home',
-        inParticipantId: 'out-1',
+        inParticipantId: 'unused-1',
         outParticipantId: 'in-1',
-        participants,
+        participants: [...participants, participant('unused-1', 'side-home', true)],
         priorEvents,
         substitutionMode: 'limited',
         maxSubstitutions: 1,
@@ -346,9 +366,9 @@ describe('validateSubstitution', () => {
     expect(() =>
       validateSubstitution({
         sideId: 'side-home',
-        inParticipantId: 'out-1',
+        inParticipantId: 'unused-1',
         outParticipantId: 'in-1',
-        participants,
+        participants: [...participants, participant('unused-1', 'side-home', true)],
         priorEvents,
         substitutionMode: 'limited',
         maxSubstitutions: 5,

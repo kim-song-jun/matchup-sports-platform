@@ -558,7 +558,7 @@ describe('ActionTargetPicker — 퇴장한 선수는 기록 전에 한 번 더 �
     expect(screen.queryByRole('button', { name: /선수 모름/ })).not.toBeInTheDocument();
   });
 
-  it('교체는 이 확인을 거치지 않는다 — 퇴장한 선수도 나가는 선수로 고를 수 있다', async () => {
+  it('퇴장한 선수는 자리를 채울 수 없어 교체의 나감 목록에도 없다', () => {
     renderPicker({
       actionLabel: '교체',
       actionType: 'SUBSTITUTION',
@@ -568,10 +568,7 @@ describe('ActionTargetPicker — 퇴장한 선수는 기록 전에 한 번 더 �
       sentOffRedCards: new Map([['p-out', { period: 1, clockMs: 60_000 }]]),
     });
 
-    await userEvent.click(screen.getByRole('button', { name: /정우진/ }));
-
-    expect(screen.queryByRole('group', { name: /퇴장한 선수예요/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /정우진/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: /정우진/ })).not.toBeInTheDocument();
   });
 });
 

@@ -310,6 +310,13 @@ describe('validateSubstitution', () => {
       expect(() => run('c', 'a', [redCard])).toThrow(expect.objectContaining({ code: 'SUBSTITUTION_INVALID' }));
       expect(() => run('c', 'a', [redCard, { ...redCard, id: 'r2', sequence: 2, type: 'EVENT_REVERSAL', payload: {}, reversesEventId: 'r1' }])).not.toThrow();
     });
+
+    it('퇴장한 선수는 교체로 내보낼 수 없고(자리를 채울 수 없다), 레드를 되돌리면 내보낼 수 있다', () => {
+      expect(() => run('a', 'c', [redCard])).toThrow(
+        expect.objectContaining({ code: 'SUBSTITUTION_INVALID', message: '퇴장한 선수는 교체할 수 없어요' }),
+      );
+      expect(() => run('a', 'c', [redCard, { ...redCard, id: 'r2', sequence: 2, type: 'EVENT_REVERSAL', payload: {}, reversesEventId: 'r1' }])).not.toThrow();
+    });
   });
 
   it('enforces maxSubstitutions when limited', () => {

@@ -35,7 +35,13 @@ export function SubstitutionSheet({
   const roster = rosterForSide(lineups, sideId);
   // 선발·후보를 나누지 않은 팀은 전원이 뛰는 중으로 보이므로, 들어올 선수를 "안 뛰는 선수"로 좁히지 않는다.
   const hasBench = roster.some((participant) => !participant.started);
-  const outPlayers = roster.filter((participant) => onPitchParticipantIds?.has(participant.id) !== false && !inIds.includes(participant.id));
+  // 퇴장한 선수의 자리는 채울 수 없어서 나갈 선수에서도 뺀다.
+  const outPlayers = roster.filter(
+    (participant) =>
+      onPitchParticipantIds?.has(participant.id) !== false &&
+      !sentOffParticipantIds?.has(participant.id) &&
+      !inIds.includes(participant.id),
+  );
   const inPlayers = roster.filter(
     (participant) =>
       !substitutedParticipantIds?.has(participant.id) &&

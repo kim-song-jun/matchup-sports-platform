@@ -240,6 +240,10 @@ export function validateSubstitution(input: ValidateSubstitutionInput): {
       '나가는 선수가 지금 피치 위에 없어요',
     );
   }
+  // 퇴장한 선수의 자리는 채울 수 없다 — 그 팀은 한 명 적게 뛴다. 퇴장 기록을 되돌리면 다시 교체할 수 있다.
+  if (isSentOff(input.outParticipantId, input.priorEvents)) {
+    throw new GameContractError('SUBSTITUTION_INVALID', '퇴장한 선수는 교체할 수 없어요');
+  }
   if (substitutedParticipantIds(input.priorEvents).has(input.inParticipantId)) {
     throw new GameContractError(
       'SUBSTITUTION_IN_ALREADY_ON_PITCH',

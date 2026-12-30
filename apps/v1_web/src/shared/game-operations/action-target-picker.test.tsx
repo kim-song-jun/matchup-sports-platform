@@ -267,7 +267,7 @@ describe('ActionTargetPicker — 액션 우선(액션 먼저, 대상은 나중)'
 /**
  * 라이브 선수 교체 — SUBSTITUTION만 내부에 2단계(나갈 선수 → 들어올 선수)를
  * 더 갖는다. `onPitchParticipantIds`로 1단계는 피치 위 선수만, 2단계는 같은
- * 팀 벤치만 필터한다(오조작 방지 1차 방어선 — 서버가 최종 검증하지만
+ * 팀에서 아직 교체에 안 쓴 선수만 보여준다(오조작 방지 1차 방어선 — 서버가 최종 검증하지만
  * 애초에 무효한 대상을 보여주지 않는다).
  */
 function subLineup(
@@ -370,6 +370,39 @@ describe('ActionTargetPicker — SUBSTITUTION (나갈 선수 → 들어올 선�
         occurredAt: '2026-08-07T00:00:00.000Z',
       }),
     );
+  });
+
+  it('전원이 뛰는 중이어도 2단계에는 교체에 안 쓴 같은 팀 선수가 보이고, 쓴 선수·퇴장 선수는 빠진다', async () => {
+    const lineups = [
+      subLineup(HOME, [
+        { id: 'p-out', name: '정우진', started: true },
+        { id: 'p-fresh', name: '이민호', started: true },
+        { id: 'p-used', name: '박서준', started: true },
+        { id: 'p-red', name: '최도윤', started: true },
+      ]),
+      subLineup(AWAY, [{ id: 'p-away', name: '조현우', started: true }]),
+    ];
+    render(
+      <ActionTargetPicker
+        open
+        actionLabel="교체"
+        actionType="SUBSTITUTION"
+        frozen={FROZEN}
+        sides={SIDES}
+        lineups={lineups}
+        allowTeamOnly={false}
+        onPitchParticipantIds={new Set(['p-out', 'p-fresh', 'p-red', 'p-away'])}
+        substitutedParticipantIds={new Set(['p-used'])}
+        sentOffParticipantIds={new Set(['p-red'])}
+        onCommit={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: /정우진/ }));
+    expect(screen.getByRole('button', { name: /이민호/ })).toBeInTheDocument();
+    for (const name of [/정우진/, /박서준/, /최도윤/, /조현우/]) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
   });
 
   it('2단계에서 "뒤로"를 누르면 1단계로 돌아가고 아직 아무것도 커밋하지 않는다', async () => {

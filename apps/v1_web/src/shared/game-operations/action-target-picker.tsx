@@ -59,14 +59,13 @@ export interface ActionTargetPickerProps {
   readonly allowTeamOnly: boolean;
   /** SUBSTITUTION 전용 — 지금 피치 위에 있는 참가자 id 집합(`on-pitch-state.
    * ts`가 `started` + 확정 이벤트 로그를 접어 만든 파생값). 1단계("나갈
-   * 선수")는 이 집합만, 2단계("들어올 선수")는 이 집합에 없는 같은 팀
-   * 선수만 보여준다 — 서버가 최종 검증을 하지만, 애초에 무효한 대상을
+   * 선수")는 이 집합만, 2단계("들어올 선수")는 아직 교체에 안 쓴 같은 팀
+   * 선수를 보여준다 — 서버가 최종 검증을 하지만, 애초에 무효한 대상을
    * 보여주지 않는 게 오조작을 줄이는 첫 번째 방어선이다. */
   readonly onPitchParticipantIds?: ReadonlySet<string>;
-  /** LIMITED substitution only — participants already used as an active OUT
-   * target cannot re-enter. A reversed substitution is omitted by the parent,
-   * so its former OUT participant becomes eligible again. */
-  readonly substitutionOutParticipantIds?: ReadonlySet<string>;
+  /** 아직 유효한 교체에 이름이 나온(나갔거나 들어온) 선수. 다시 들어올 수 없다.
+   * 되돌린 교체는 부모가 빼므로 그 선수는 다시 고를 수 있다. */
+  readonly substitutedParticipantIds?: ReadonlySet<string>;
   /** SUBSTITUTION 전용 — "남은 횟수" 표시용(요건: `substitutions === 'limited'`
    * 종목은 남은 교체 횟수를 UI에 보여준다). `null`이면 대회 config를 아직
    * 못 읽은 것이라 표시를 생략한다. */
@@ -134,7 +133,7 @@ export function ActionTargetPicker({
   lineups,
   allowTeamOnly,
   onPitchParticipantIds,
-  substitutionOutParticipantIds,
+  substitutedParticipantIds,
   substitutionPolicy,
   substitutionUsedBySideId,
   sentOffParticipantIds,
@@ -472,13 +471,13 @@ export function ActionTargetPicker({
                   lineupPositions={lineupPositions}
                   restrictSideId={substitutionOut.sideId}
                   filterParticipantIds={
-                    onPitchParticipantIds &&
-                      new Set(
-                        rosterForSide(lineups, substitutionOut.sideId)
-                          .filter((participant) => !onPitchParticipantIds.has(participant.id))
-                          .filter((participant) => !substitutionOutParticipantIds?.has(participant.id))
-                          .map((participant) => participant.id),
-                      )
+                    new Set(
+                      rosterForSide(lineups, substitutionOut.sideId)
+                        .map((participant) => participant.id)
+                        .filter((id) => id !== substitutionOut.participant.id)
+                        .filter((id) => !substitutedParticipantIds?.has(id))
+                        .filter((id) => !sentOffParticipantIds?.has(id)),
+                    )
                   }
                 />
                 <Button size="md" variant="outline" onClick={() => setSubstitutionOut(null)}>

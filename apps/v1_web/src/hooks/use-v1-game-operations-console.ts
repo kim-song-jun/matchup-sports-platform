@@ -1608,7 +1608,7 @@ export function gameOperationsErrorMessage(code: string): string {
     case 'SUBSTITUTION_OUT_NOT_ON_PITCH':
       return '나가는 선수가 이미 피치를 떠났어요. 새로고침 후 다시 확인해 주세요.';
     case 'SUBSTITUTION_IN_ALREADY_ON_PITCH':
-      return '들어오는 선수가 이미 피치 위에 있어요. 새로고침 후 다시 확인해 주세요.';
+      return '이미 교체에 쓴 선수는 다시 들어올 수 없어요. 새로고침 후 다시 확인해 주세요.';
     case 'SUBSTITUTION_LIMIT_REACHED':
       return '이 대회의 교체 횟수를 모두 사용했어요.';
     // 롤링(자유) 교체 종목은 교체를 기록하지 않는다(정본 §3). 콘솔은 그 종목에서 교체

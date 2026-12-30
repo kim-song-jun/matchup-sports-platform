@@ -1125,6 +1125,27 @@ describe('OperateConsole — 피리어드 생명주기 (T1-0)', () => {
       ]);
     });
 
+    it('방금 적재한 옐로가 아직 큐에 안 보여도 실패로 보지 않고, 확정되면 레드를 보낸다', async () => {
+      gameWithPeriods('LIVE', [{ number: 1, state: 'LIVE', startedAt: '2026-08-07T00:00:00.000Z', endedAt: null }]);
+      const state = consoleState({ liveEvents: [yellow(1, 'p-1')] });
+      state.submitEvent.mockResolvedValue('q-1');
+      testFixtures.operations.mockReturnValue(state);
+      const { rerender } = render(<CoreHarness />);
+      fireEvent.click(screen.getByRole('button', { name: /^옐로카드/ }));
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'select-player' }));
+      fireEvent.click(screen.getByRole('button', { name: '퇴장 기록' }));
+      await waitFor(() => expect(state.submitEvent).toHaveBeenCalledTimes(1));
+      expect(screen.queryByText(/옐로 기록이 실패했어요/)).toBeNull();
+
+      testFixtures.operations.mockReturnValue(
+        consoleState({ liveEvents: [yellow(1, 'p-1')], queue: { items: [queuedYellow('acked')] }, submitEvent: state.submitEvent }),
+      );
+      rerender(<CoreHarness />);
+
+      await waitFor(() => expect(state.submitEvent).toHaveBeenCalledTimes(2));
+      expect(state.submitEvent).toHaveBeenLastCalledWith(expect.objectContaining({ payload: { card: 'RED' } }));
+    });
+
     it('창을 닫거나 다른 선수로 돌아가면 아무것도 기록하지 않는다', () => {
       gameWithPeriods('LIVE', [{ number: 1, state: 'LIVE', startedAt: '2026-08-07T00:00:00.000Z', endedAt: null }]);
       const state = consoleState({ liveEvents: [yellow(1, 'p-1')] });

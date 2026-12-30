@@ -117,7 +117,10 @@ function makeWorld(teamCount = 4) {
   };
   const prisma = {
     v1Sport: { findFirst: jest.fn().mockResolvedValue({ id: 'sport-futsal', code: 'futsal' }) },
-    v1CompetitionConfigVersion: { findFirst: jest.fn().mockResolvedValue({ id: 'config-1', lineup: { minPlayers: 3, maxPlayers: 11 } }) },
+    v1CompetitionConfigVersion: {
+      findFirst: jest.fn().mockResolvedValue({ id: 'config-1', lineup: { minPlayers: 3, maxPlayers: 11 } }),
+      findUnique: jest.fn().mockResolvedValue({ id: 'config-1', lineup: { minPlayers: 3, maxPlayers: 11 } }),
+    },
     v1Game: {
       findMany: jest.fn().mockResolvedValue([]),
       findUnique: jest.fn(async ({ where }: { where: { id: string } }) => {
@@ -310,14 +313,42 @@ describe('MockTournamentSeedService', () => {
 
   // alpha 에는 ACTIVE config 가 5개 있고 종목마다 라인업 하한이 다르다(풋살 3명 · 축구 7명).
   // 종목을 안 맞추고 최신 것을 집으면 대회 종목과 어긋난 규칙이 박힌다.
-  it('대회 종목에 맞는 ACTIVE config 를 고른다', async () => {
+  it('종목의 기본 규칙 config 를 고른다', async () => {
     const { service, prisma } = makeWorld(4);
 
     await service.createTournament(user, { format: 'league', teamCount: 4 });
 
     expect(prisma.v1CompetitionConfigVersion.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { status: 'ACTIVE', sportCode: 'futsal' } }),
+      expect.objectContaining({ where: expect.objectContaining({ sportCode: 'futsal', name: 'futsal-v1', status: 'ACTIVE', contentHash: expect.any(String) }) }),
     );
+  });
+
+  it('축구를 고르면 축구 종목과 축구 팀으로만 만든다', async () => {
+    const { service, prisma } = makeWorld(4);
+    prisma.v1Sport.findFirst.mockResolvedValue({ id: 'sport-soccer', code: 'soccer' });
+
+    const result = await service.createTournament(user, { sport: 'soccer', format: 'league', teamCount: 4 });
+
+    expect(prisma.v1Sport.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { code: 'soccer' } }));
+    expect(prisma.v1CompetitionConfigVersion.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ sportCode: 'football', name: 'football-v1' }) }),
+    );
+    expect(prisma.v1Team.findMany.mock.calls[0][0].where).toMatchObject({ sportId: 'sport-soccer' });
+    expect(result.title).toContain('축구 11인');
+  });
+
+  it('축구 종목이 없으면 다른 종목으로 만들지 않는다', async () => {
+    const { service, prisma } = makeWorld(4);
+    prisma.v1Sport.findFirst.mockResolvedValue(null);
+
+    await expect(service.createTournament(user, { sport: 'soccer' })).rejects.toMatchObject({ response: { code: 'NO_SPORT' } });
+  });
+
+  it('순위별 결선 리그 목업은 축구를 거절한다', async () => {
+    const { service } = makeWorld(4);
+
+    await expect(service.createTournament(user, { sport: 'soccer', format: 'ranked_leagues', teamCount: 8 }))
+      .rejects.toMatchObject({ response: { code: 'MOCK_SEED_SPORT_UNSUPPORTED' } });
   });
 
   // alpha 실측: ACTIVE config 가 minPlayers 7 인데 목업이 멤버 4명 팀을 뽑아, 라인업 화면에서

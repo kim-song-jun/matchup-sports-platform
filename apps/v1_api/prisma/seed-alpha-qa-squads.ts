@@ -24,6 +24,9 @@ const PASSWORD_SOURCE_EMAIL = process.env.ALPHA_QA_PASSWORD_SOURCE_EMAIL ?? 'alp
 
 export const ALPHA_QA_SQUAD_TEAM_COUNT = 10;
 export const ALPHA_QA_SQUAD_MEMBERS_PER_TEAM = 10;
+/** 축구 목업 대회(8·11인)용. 11명이 뛰고도 교체가 남도록 팀당 12명이다. */
+export const ALPHA_QA_SOCCER_SQUAD_TEAM_COUNT = 8;
+export const ALPHA_QA_SOCCER_SQUAD_MEMBERS_PER_TEAM = 12;
 
 /** `ab200000-…-00000000000T` — 팀 슬롯 1..10. */
 function teamId(teamNo: number): string {
@@ -43,6 +46,19 @@ export function alphaQaSquadPhone(teamNo: number, playerNo: number): string {
   return alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.qaSquads, (teamNo - 1) * ALPHA_QA_SQUAD_MEMBERS_PER_TEAM + (playerNo - 1));
 }
 
+/** 축구 스쿼드는 풋살 뒤 슬롯(11번~)을 쓴다. 전화번호는 같은 블록의 남은 구간이다. */
+function soccerTeamNo(squadNo: number): number {
+  return ALPHA_QA_SQUAD_TEAM_COUNT + squadNo;
+}
+
+export function alphaQaSoccerSquadPhone(squadNo: number, playerNo: number): string {
+  const futsalPhones = ALPHA_QA_SQUAD_TEAM_COUNT * ALPHA_QA_SQUAD_MEMBERS_PER_TEAM;
+  return alphaTestPhone(
+    ALPHA_TEST_PHONE_BLOCKS.qaSquads,
+    futsalPhones + (squadNo - 1) * ALPHA_QA_SOCCER_SQUAD_MEMBERS_PER_TEAM + (playerNo - 1),
+  );
+}
+
 function nickname(teamNo: number, playerNo: number): string {
   return `QA${String(teamNo).padStart(2, '0')}팀선수${String(playerNo).padStart(2, '0')}`;
 }
@@ -57,9 +73,16 @@ export interface AlphaQaSquadSummary {
  * 팀 하나(선수 10명 + 팀 + 프로필 + 멤버십)를 한 트랜잭션 안에서 시드한다. 쿼리 수가 팀 크기로
  * 고정이라 alpha 호스트 속도와 무관하게 시간 한도 안에 끝난다.
  */
+interface SquadSpec {
+  readonly teamNo: number;
+  readonly name: string;
+  readonly members: number;
+  readonly phone: (playerNo: number) => string;
+}
+
 async function seedSquadTeam(
   tx: Prisma.TransactionClient,
-  teamNo: number,
+  { teamNo, name, members, phone }: SquadSpec,
   sportId: string,
   regionId: string,
   passwordHash: string,
@@ -67,14 +90,14 @@ async function seedSquadTeam(
 ): Promise<void> {
   const memberIds: string[] = [];
 
-  for (let playerNo = 1; playerNo <= ALPHA_QA_SQUAD_MEMBERS_PER_TEAM; playerNo += 1) {
+  for (let playerNo = 1; playerNo <= members; playerNo += 1) {
     const id = userId(teamNo, playerNo);
     const userEmail = email(teamNo, playerNo);
     const user = await tx.v1User.upsert({
       where: { id },
       update: {
         email: userEmail,
-        phone: alphaQaSquadPhone(teamNo, playerNo),
+        phone: phone(playerNo),
         // 휴대폰 인증은 쓰기 전역 게이트(V1AuthGuard)의 조건이다 — 미인증이면 로그인만 되고
         // 대회 신청·라인업 제출 같은 검증 동작을 아무것도 못 한다.
         phoneVerifiedAt: now,
@@ -86,7 +109,7 @@ async function seedSquadTeam(
       create: {
         id,
         email: userEmail,
-        phone: alphaQaSquadPhone(teamNo, playerNo),
+        phone: phone(playerNo),
         phoneVerifiedAt: now,
         emailVerifiedAt: now,
         accountStatus: 'active',
@@ -139,10 +162,10 @@ async function seedSquadTeam(
       ownerUserId: ownerId,
       sportId,
       regionId,
-      name: `(테스트) QA 스쿼드 ${String(teamNo).padStart(2, '0')}팀`,
+      name,
       status: 'active',
       // 스키마상 가입 정책은 approval_required | closed 둘뿐이다(공개 가입 값은 없다).
-      // 어차피 이 시드가 멤버 10명을 직접 넣으므로 신청 왕복은 필요 없다.
+      // 어차피 이 시드가 멤버를 직접 넣으므로 신청 왕복은 필요 없다.
       joinPolicy: 'approval_required',
       membersVisible: true,
       memberCount: memberIds.length,
@@ -153,7 +176,7 @@ async function seedSquadTeam(
       ownerUserId: ownerId,
       sportId,
       regionId,
-      name: `(테스트) QA 스쿼드 ${String(teamNo).padStart(2, '0')}팀`,
+      name,
       status: 'active',
       joinPolicy: 'approval_required',
       membersVisible: true,
@@ -184,18 +207,9 @@ async function seedSquadTeam(
   await refreshAlphaTeamMembershipCounts(tx, team.id);
 }
 
-/**
- * 계정을 한 트랜잭션에 몰아넣으면 쿼리가 계정 수만큼 늘어 5초 기본 한도에 걸린다. 팀마다
- * 트랜잭션을 나눠 한 트랜잭션의 크기를 고정한다. 모든 행이 결정적 id 의 upsert 라서 중간에
- * 실패해도 다시 돌리면 같은 상태로 수렴한다.
- *
- * @param prisma             트랜잭션을 직접 열기 위해 클라이언트를 받는다(`tx` 가 아니다).
- * @param sportId            팀 종목(풋살) — 호출부가 이미 조회해 둔 것을 그대로 쓴다.
- * @param regionId           팀 지역 — 위와 동일.
- * @param transactionOptions 팀 단위 트랜잭션에 적용할 옵션(시간 한도).
- */
-export async function seedAlphaQaSquads(
+async function seedSquads(
   prisma: PrismaClient,
+  specs: readonly SquadSpec[],
   sportId: string,
   regionId: string,
   transactionOptions: { readonly timeout: number },
@@ -223,15 +237,59 @@ export async function seedAlphaQaSquads(
   const passwordHash = source.passwordHash;
   const now = new Date();
 
-  for (let teamNo = 1; teamNo <= ALPHA_QA_SQUAD_TEAM_COUNT; teamNo += 1) {
+  for (const spec of specs) {
     await prisma.$transaction(
-      (tx) => seedSquadTeam(tx, teamNo, sportId, regionId, passwordHash, now),
+      (tx) => seedSquadTeam(tx, spec, sportId, regionId, passwordHash, now),
       transactionOptions,
     );
   }
 
-  return {
-    teams: ALPHA_QA_SQUAD_TEAM_COUNT,
-    users: ALPHA_QA_SQUAD_TEAM_COUNT * ALPHA_QA_SQUAD_MEMBERS_PER_TEAM,
-  };
+  return { teams: specs.length, users: specs.reduce((sum, spec) => sum + spec.members, 0) };
+}
+
+/**
+ * 계정을 한 트랜잭션에 몰아넣으면 쿼리가 계정 수만큼 늘어 5초 기본 한도에 걸린다. 팀마다
+ * 트랜잭션을 나눠 한 트랜잭션의 크기를 고정한다. 모든 행이 결정적 id 의 upsert 라서 중간에
+ * 실패해도 다시 돌리면 같은 상태로 수렴한다.
+ *
+ * @param prisma             트랜잭션을 직접 열기 위해 클라이언트를 받는다(`tx` 가 아니다).
+ * @param sportId            팀 종목(풋살) — 호출부가 이미 조회해 둔 것을 그대로 쓴다.
+ * @param regionId           팀 지역 — 위와 동일.
+ * @param transactionOptions 팀 단위 트랜잭션에 적용할 옵션(시간 한도).
+ */
+export async function seedAlphaQaSquads(
+  prisma: PrismaClient,
+  sportId: string,
+  regionId: string,
+  transactionOptions: { readonly timeout: number },
+): Promise<AlphaQaSquadSummary> {
+  const specs = Array.from({ length: ALPHA_QA_SQUAD_TEAM_COUNT }, (_, index): SquadSpec => {
+    const teamNo = index + 1;
+    return {
+      teamNo,
+      name: `(테스트) QA 스쿼드 ${String(teamNo).padStart(2, '0')}팀`,
+      members: ALPHA_QA_SQUAD_MEMBERS_PER_TEAM,
+      phone: (playerNo) => alphaQaSquadPhone(teamNo, playerNo),
+    };
+  });
+  return seedSquads(prisma, specs, sportId, regionId, transactionOptions);
+}
+
+/** 축구 QA 스쿼드. `sportId` 는 축구다. */
+export async function seedAlphaQaSoccerSquads(
+  prisma: PrismaClient,
+  sportId: string,
+  regionId: string,
+  transactionOptions: { readonly timeout: number },
+): Promise<AlphaQaSquadSummary> {
+  const specs = Array.from({ length: ALPHA_QA_SOCCER_SQUAD_TEAM_COUNT }, (_, index): SquadSpec => {
+    const squadNo = index + 1;
+    return {
+      teamNo: soccerTeamNo(squadNo),
+      name: `(테스트) QA 축구 ${String(squadNo).padStart(2, '0')}팀`,
+      members: ALPHA_QA_SOCCER_SQUAD_MEMBERS_PER_TEAM,
+      phone: (playerNo) => alphaQaSoccerSquadPhone(squadNo, playerNo),
+    };
+  });
+  return seedSquads(prisma, specs, sportId, regionId, transactionOptions);
 }

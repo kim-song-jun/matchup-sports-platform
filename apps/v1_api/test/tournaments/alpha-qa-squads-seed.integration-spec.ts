@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import {
+  ALPHA_QA_SOCCER_SQUAD_MEMBERS_PER_TEAM,
+  ALPHA_QA_SOCCER_SQUAD_TEAM_COUNT,
   ALPHA_QA_SQUAD_MEMBERS_PER_TEAM,
   ALPHA_QA_SQUAD_TEAM_COUNT,
   alphaQaSquadPhone,
+  seedAlphaQaSoccerSquads,
   seedAlphaQaSquads,
 } from '../../prisma/seed-alpha-qa-squads';
 
@@ -104,5 +107,20 @@ describe('alpha QA 스쿼드 시드(팀 10 × 선수 10)', () => {
     await seedAlphaQaSquads(prisma, sportId, regionId, TRANSACTION_OPTIONS);
     expect(await squadCounts()).toEqual({ users: squadCount, teams: ALPHA_QA_SQUAD_TEAM_COUNT, memberships: squadCount });
     expect((await prisma.v1Team.findMany({ where: { name: { startsWith: SQUAD_TEAM_NAME_PREFIX } } })).every((team) => team.memberCount === ALPHA_QA_SQUAD_MEMBERS_PER_TEAM)).toBe(true);
+  });
+
+  it('축구 스쿼드는 풋살 스쿼드와 겹치지 않고 팀당 12명으로 만든다', async () => {
+    const sport = await prisma.v1Sport.create({ data: { code: `squad-seed-soccer-${randomUUID().slice(0, 8)}`, name: '축구' } });
+    const before = await squadCounts();
+
+    await expect(seedAlphaQaSoccerSquads(prisma, sport.id, regionId, TRANSACTION_OPTIONS)).resolves.toEqual({
+      teams: ALPHA_QA_SOCCER_SQUAD_TEAM_COUNT,
+      users: ALPHA_QA_SOCCER_SQUAD_TEAM_COUNT * ALPHA_QA_SOCCER_SQUAD_MEMBERS_PER_TEAM,
+    });
+
+    const teams = await prisma.v1Team.findMany({ where: { sportId: sport.id } });
+    expect(teams).toHaveLength(ALPHA_QA_SOCCER_SQUAD_TEAM_COUNT);
+    expect(teams.every((team) => team.memberCount === ALPHA_QA_SOCCER_SQUAD_MEMBERS_PER_TEAM)).toBe(true);
+    expect((await squadCounts()).teams).toBe(before.teams);
   });
 });

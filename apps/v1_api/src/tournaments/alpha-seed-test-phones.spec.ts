@@ -20,8 +20,11 @@ import {
   leaguePersonaPhone,
 } from '../../prisma/seed-alpha-league-qa';
 import {
+  ALPHA_QA_SOCCER_SQUAD_MEMBERS_PER_TEAM,
+  ALPHA_QA_SOCCER_SQUAD_TEAM_COUNT,
   ALPHA_QA_SQUAD_MEMBERS_PER_TEAM,
   ALPHA_QA_SQUAD_TEAM_COUNT,
+  alphaQaSoccerSquadPhone,
   alphaQaSquadPhone,
 } from '../../prisma/seed-alpha-qa-squads';
 import { FEATURED_PERSONAS, PERSONAS } from '../../prisma/seed-alpha-tournament-qa';
@@ -46,9 +49,14 @@ const SEED_PHONES: ReadonlyArray<{ block: BlockName; phones: string[] }> = [
   },
   {
     block: 'qaSquads',
-    phones: range(ALPHA_QA_SQUAD_TEAM_COUNT).flatMap((team) =>
-      range(ALPHA_QA_SQUAD_MEMBERS_PER_TEAM).map((player) => alphaQaSquadPhone(team, player)),
-    ),
+    phones: [
+      ...range(ALPHA_QA_SQUAD_TEAM_COUNT).flatMap((team) =>
+        range(ALPHA_QA_SQUAD_MEMBERS_PER_TEAM).map((player) => alphaQaSquadPhone(team, player)),
+      ),
+      ...range(ALPHA_QA_SOCCER_SQUAD_TEAM_COUNT).flatMap((squad) =>
+        range(ALPHA_QA_SOCCER_SQUAD_MEMBERS_PER_TEAM).map((player) => alphaQaSoccerSquadPhone(squad, player)),
+      ),
+    ],
   },
   {
     block: 'kuffDemo',

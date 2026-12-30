@@ -104,3 +104,28 @@ describe('목업 카테고리 선택',()=>{
     expect(screen.getByRole('button',{name:'목업 대회 만들기'})).toBeDisabled();expect(screen.getByText(/4의 배수/)).toBeInTheDocument();expect(mocks.mutate).not.toHaveBeenCalled();
   });
 });
+
+describe('목업 종목 선택', () => {
+  beforeEach(() => mocks.mutate.mockReset());
+  const submitted = () => {
+    fireEvent.click(screen.getByRole('button', { name: '목업 대회 만들기' }));
+    return mocks.mutate.mock.calls[0][0];
+  };
+
+  it('기본값은 풋살 6인이다', () => {
+    render(<MockSeedPanel />);
+    expect(submitted()).toMatchObject({ sport: 'futsal', lineupMaxPlayers: 6 });
+  });
+
+  it('축구를 고르면 11인이 기본이고 8인을 고를 수 있으며 순위별 결선 리그는 빠진다', () => {
+    render(<MockSeedPanel />);
+    fireEvent.change(screen.getByLabelText('형식'), { target: { value: 'ranked_leagues' } });
+    fireEvent.change(screen.getByLabelText('종목'), { target: { value: 'soccer' } });
+
+    expect(screen.getByLabelText('출전 인원')).toHaveValue('11');
+    expect(screen.getByLabelText('형식')).toHaveValue('group_knockout');
+    expect(screen.queryByRole('option', { name: '예선+순위별 결선 리그' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('출전 인원'), { target: { value: '8' } });
+    expect(submitted()).toMatchObject({ sport: 'soccer', lineupMaxPlayers: 8 });
+  });
+});

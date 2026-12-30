@@ -11,7 +11,7 @@ import {
 // 건 이 이미지에 없는 `../src/...` import 다.
 import { ALPHA_TEST_PHONE_BLOCKS, alphaTestPhone } from './alpha-test-phone';
 import { seedAlphaRound12Manual } from './seed-alpha-round12-manual';
-import { seedAlphaQaSquads } from './seed-alpha-qa-squads';
+import { seedAlphaQaSoccerSquads, seedAlphaQaSquads } from './seed-alpha-qa-squads';
 import { seedAlphaKuffDemo } from './seed-alpha-kuff-demo';
 import { refreshAlphaTeamMembershipCounts } from './seed-alpha-membership-counts';
 import { deterministicCanonicalMatchId, ensureCanonicalOfficialResult, ensureCanonicalTournamentMatch, findTournamentOnSurfaceOrThrow } from './canonical-tournament-seed';
@@ -1175,6 +1175,10 @@ async function main() {
     // alpha 는 SMS 미설정 + 휴대폰 인증 강제라 API 로는 계정을 늘릴 수 없어(register →
     // PHONE_NOT_VERIFIED, phone/issue → SMS_NOT_CONFIGURED) 이 시드가 유일한 경로다.
     const squads = await seedAlphaQaSquads(prisma, sport.id, region.id, ALPHA_SEED_TRANSACTION_OPTIONS);
+    const soccer = await prisma.v1Sport.findFirst({ where: { code: 'soccer', isActive: true }, select: { id: true } });
+    const soccerSquads = soccer
+      ? await seedAlphaQaSoccerSquads(prisma, soccer.id, region.id, ALPHA_SEED_TRANSACTION_OPTIONS)
+      : { teams: 0, users: 0, skippedReason: 'active soccer sport not found' };
     // 시연용 KUFF 가상 대학팀 16개 + 시연 관리자 계정 — 목업 대회를 `teamIds` 로 만들 때 쓴다.
     const kuffDemo = await seedAlphaKuffDemo(prisma, sport.id, region.id, ALPHA_SEED_TRANSACTION_OPTIONS);
     const summary = {
@@ -1183,6 +1187,7 @@ async function main() {
       statuses: ALPHA_TOURNAMENT_SCENARIOS.map((scenario) => scenario.status),
       completedIncludes: ['results', 'videos', 'reviews', 'awards'],
       qaSquads: squads,
+      soccerSquads,
       kuffDemo,
     };
     if (!admin) throw new Error('An active admin is required for the manual round12 QA tournament.');

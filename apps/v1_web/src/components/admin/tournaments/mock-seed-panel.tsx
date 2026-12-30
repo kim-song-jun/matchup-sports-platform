@@ -8,6 +8,7 @@ import {
   useV1MockSeedAvailability,
   type CreateMockTournamentInput,
   type CreateMockTournamentResult,
+  type MockSeedSport,
 } from '@/hooks/admin/use-v1-admin-tournaments';
 import { InfoDisclosure } from '@/components/v1-ui/info-disclosure';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
@@ -21,6 +22,9 @@ const FORMATS: Array<{ value: NonNullable<CreateMockTournamentInput['format']>; 
   { value: 'league_knockouts', label: '정규리그+N개 토너먼트' },
   { value: 'ranked_leagues', label: '예선+순위별 결선 리그' },
 ];
+
+/** 첫 값이 종목 기본 인원이다. */
+const LINEUP_SIZES: Record<MockSeedSport, number[]> = { futsal: [6, 5], soccer: [11, 8] };
 
 const STATUSES: Array<{ value: NonNullable<CreateMockTournamentInput['status']>; label: string }> = [
   { value: 'open', label: '모집중' },
@@ -67,7 +71,9 @@ const FIELD_CLASS =
  * 시드가 대신 제출해 버리면 검증할 대상이 사라진다.
  */
 export function MockSeedPanel() {
-  const availability = useV1MockSeedAvailability();
+  const [sport, setSport] = useState<MockSeedSport>('futsal');
+  const [lineupSize, setLineupSize] = useState(LINEUP_SIZES.futsal[0]);
+  const availability = useV1MockSeedAvailability(sport);
   const createMock = useV1CreateMockTournament();
   const [format, setFormat] = useState<NonNullable<CreateMockTournamentInput['format']>>('group_knockout');
   const [teamCount, setTeamCount] = useState(4);
@@ -88,10 +94,17 @@ export function MockSeedPanel() {
   const teamCountTooHigh = teamCount > maxTeamCount;
   const blockReason = mockSeedBlockReason({ format, teamCount, status, withResults, reviewReady });
 
+  const changeSport = (next: MockSeedSport) => {
+    setSport(next);
+    setLineupSize(LINEUP_SIZES[next][0]);
+    // 순위별 결선 리그는 풋살 규정 전용이라 서버가 축구를 거절한다.
+    if (next === 'soccer' && format === 'ranked_leagues') setFormat('group_knockout');
+  };
+
   const submit = () => {
     setError(null);
     createMock.mutate(
-      { format, teamCount, status, withResults, reviewReady, withLineups: ranked || staged || withLineups },
+      { sport, lineupMaxPlayers: ranked ? undefined : lineupSize, format, teamCount, status, withResults, reviewReady, withLineups: ranked || staged || withLineups },
       {
         onSuccess: (result) => setCreated(result),
         onError: (err) => setError(extractOperatorErrorMessage(err, '목업 대회를 만들지 못했어요.')),
@@ -128,9 +141,24 @@ export function MockSeedPanel() {
 
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1">
+          <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">종목</span>
+          <select className={FIELD_CLASS} value={sport} onChange={(e) => changeSport(e.target.value as MockSeedSport)}>
+            <option value="futsal">풋살</option>
+            <option value="soccer">축구</option>
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-1">
+          <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">출전 인원</span>
+          <select className={FIELD_CLASS} value={ranked ? 6 : lineupSize} disabled={ranked} onChange={(e) => setLineupSize(Number(e.target.value))}>
+            {LINEUP_SIZES[sport].map((size) => <option key={size} value={size}>{size}명</option>)}
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-1">
           <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">형식</span>
           <select className={FIELD_CLASS} value={format} onChange={(e) => setFormat(e.target.value as typeof format)}>
-            {FORMATS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            {FORMATS.filter((option) => sport === 'futsal' || option.value !== 'ranked_leagues').map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
         </label>
 

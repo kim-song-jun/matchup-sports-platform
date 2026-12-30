@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import type { GameLineup, GameLineupParticipant, GameSide } from '@/types/game-operations';
 import type { V1LineupConfigPosition } from '@/types/api';
 import { StatusChip } from '@/components/v1-ui/status-chip';
-import { ARRIVAL_PENDING_CHIP, SENT_OFF_CHIP, arrivalCheckInUsed } from '@/lib/competition-status';
+import { ARRIVAL_PENDING_CHIP, BENCH_CHIP, SENT_OFF_CHIP, SUBBED_OFF_CHIP, arrivalCheckInUsed } from '@/lib/competition-status';
 import { jerseyText } from './player-label';
 import { participantIdentityName } from './participant-identity';
 
@@ -40,6 +40,11 @@ export interface LineupGridProps {
   /** Participants with an active red card — shown with a "퇴장" chip but still selectable,
    * since the server accepts later events and the operator may need to correct the record. */
   readonly sentOffParticipantIds?: ReadonlySet<string>;
+  /** 있으면 선발·후보를 나눈 팀에서 지금 안 뛰는 선수를 "벤치"·"교체 아웃"으로 표시해 아래로 모은다.
+   * 목록에서 빼지는 않는다 — 나가기 전에 넣은 골을 늦게 적을 수 있어야 한다. */
+  readonly onPitchParticipantIds?: ReadonlySet<string>;
+  /** 교체에 쓰인 선수(나갔거나 들어온) — 안 뛰는 선수 중 "교체 아웃"을 가른다. */
+  readonly substitutedParticipantIds?: ReadonlySet<string>;
   /** 서버의 pinned competition config에서 온 포지션 사전. 저장 코드는 그대로 두고 화면에는 약칭을 쓴다. */
   readonly lineupPositions?: readonly V1LineupConfigPosition[];
   /** `columns` 는 폰에서도 두 팀을 나란히 놓는다(탭 없음, 이름 한 줄). 기본은 팀 탭이 있는 `tabs`. */
@@ -143,6 +148,8 @@ export function LineupGrid({
   filterParticipantIds,
   restrictSideId,
   sentOffParticipantIds,
+  onPitchParticipantIds,
+  substitutedParticipantIds,
   lineupPositions,
   layout = 'tabs',
   renderSideFooter,
@@ -232,11 +239,16 @@ export function LineupGrid({
         {visibleSides.map((side) => {
           const lineup = latestLineupForDisplay(lineups, side.id);
           const sideWord = side.sideKey === 'HOME' ? '홈' : '원정';
-          const participants = rosterForSide(lineups, side.id)
+          const roster = rosterForSide(lineups, side.id);
+          // 선발·후보를 나누지 않은 팀은 전원이 뛰는 중이라 가를 것이 없다.
+          const onPitch = roster.some((participant) => !participant.started) ? onPitchParticipantIds : undefined;
+          const offPitch = (id: string) => onPitch !== undefined && !onPitch.has(id);
+          const participants = roster
             .filter(
               (participant) => filterParticipantIds === undefined || filterParticipantIds.has(participant.id),
             )
-            .filter((participant) => matchesPlayerQuery(participant, query));
+            .filter((participant) => matchesPlayerQuery(participant, query))
+            .sort((a, b) => Number(offPitch(a.id)) - Number(offPitch(b.id)));
           const isActiveOnMobile = columns || visibleSides.length <= 1 || activeMobileSideId === side.id;
           return (
             <section
@@ -290,13 +302,16 @@ export function LineupGrid({
                     const arrivalPending = checkInUsed && participant.arrivedAt === null;
                     const sentOff = sentOffParticipantIds?.has(participant.id) ?? false;
                     const name = participantIdentityName(participant);
+                    const benchChip = sentOff || !offPitch(participant.id)
+                      ? null
+                      : substitutedParticipantIds?.has(participant.id) ? SUBBED_OFF_CHIP : BENCH_CHIP;
                     return (
                       <li key={participant.id}>
                         <button
                           type="button"
                           disabled={disabled}
                           onClick={() => onSelectPlayer({ sideId: side.id, participant })}
-                          aria-label={`${name} 선수로 기록${sentOff ? `, ${SENT_OFF_CHIP.label}` : ''}${arrivalPending ? `, ${ARRIVAL_PENDING_CHIP.label}` : ''}`}
+                          aria-label={`${name} 선수로 기록${sentOff ? `, ${SENT_OFF_CHIP.label}` : ''}${benchChip ? `, ${benchChip.label}` : ''}${arrivalPending ? `, ${ARRIVAL_PENDING_CHIP.label}` : ''}`}
                           className={[
                             columns
                               ? 'flex min-h-12 w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left transition-colors'
@@ -323,16 +338,18 @@ export function LineupGrid({
                               </span>
                             ) : null}
                             {/* 좁은 칸에서는 칩을 이름 아래에 둔다 — 옆에 두면 이름 자리가 남지 않는다. */}
-                            {columns && (sentOff || arrivalPending) ? (
+                            {columns && (sentOff || benchChip || arrivalPending) ? (
                               <span className="mt-0.5 flex flex-wrap items-center gap-1">
                                 {sentOff ? <StatusChip chip={SENT_OFF_CHIP} /> : null}
+                                {benchChip ? <StatusChip chip={benchChip} /> : null}
                                 {arrivalPending ? <StatusChip chip={ARRIVAL_PENDING_CHIP} /> : null}
                               </span>
                             ) : null}
                           </span>
-                          {!columns && (sentOff || arrivalPending) ? (
+                          {!columns && (sentOff || benchChip || arrivalPending) ? (
                             <span className="flex shrink-0 items-center gap-1">
                               {sentOff ? <StatusChip chip={SENT_OFF_CHIP} /> : null}
+                              {benchChip ? <StatusChip chip={benchChip} /> : null}
                               {arrivalPending ? <StatusChip chip={ARRIVAL_PENDING_CHIP} /> : null}
                             </span>
                           ) : null}

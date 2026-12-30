@@ -905,3 +905,45 @@ describe('ActionTargetPicker — 축구 파울의 페널티킥', () => {
     if (scored) expect(inputs[1]).toMatchObject({ type: 'GOAL', sideId: 's-away', participantId: 'p-away', payload: { penaltyKick: true } });
   });
 });
+
+describe('ActionTargetPicker — 골 선수 목록의 벤치 표시', () => {
+  const lineups = [
+    subLineup(HOME, [
+      { id: 'b-bench', name: '이민호', started: false },
+      { id: 'b-out', name: '박서준', started: true },
+      { id: 'b-on', name: '정우진', started: true },
+    ]),
+  ];
+  const renderList = (actionType: 'GOAL' | 'CARD') =>
+    render(
+      <ActionTargetPicker
+        open
+        actionLabel={actionType === 'GOAL' ? '골' : '옐로카드'}
+        actionType={actionType}
+        frozen={FROZEN}
+        sides={SIDES}
+        lineups={lineups}
+        onPitchParticipantIds={new Set(['b-on'])}
+        substitutedParticipantIds={new Set(['b-out'])}
+        allowTeamOnly={false}
+        onCommit={vi.fn()}
+        onCommitSubstitutions={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+  const names = () => screen.getAllByRole('button', { name: /선수로 기록/ }).map((button) => button.getAttribute('aria-label'));
+
+  it('골 목록은 뛰는 선수를 먼저 보이고, 벤치·교체 아웃 선수를 표시해 아래로 모은다', () => {
+    renderList('GOAL');
+    const [first, second, third] = names();
+    expect(first).toMatch(/^정우진[^,]*선수로 기록$/);
+    expect(second).toMatch(/이민호.*벤치/);
+    expect(third).toMatch(/박서준.*교체 아웃/);
+  });
+
+  it('카드 목록은 벤치에서도 받을 수 있어 순서와 표시를 바꾸지 않는다', () => {
+    renderList('CARD');
+    expect(names().join(' ')).not.toMatch(/벤치|교체 아웃/);
+    expect(names()[0]).toMatch(/이민호/);
+  });
+});

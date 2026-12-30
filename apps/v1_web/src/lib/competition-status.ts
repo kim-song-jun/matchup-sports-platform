@@ -226,6 +226,9 @@ export function shouldOfferRecordClaim(input: {
 
 export const ARRIVAL_PENDING_CHIP: StatusChipModel = { label: ARRIVAL_PENDING_LABEL, tone: 'orange', icon: null };
 export const SENT_OFF_CHIP: StatusChipModel = { label: SENT_OFF_LABEL, tone: 'red', icon: 'cancel' };
+/** 골 선수 목록에서 지금 뛰지 않는 선수 — 아직 안 들어온 후보와 교체로 나간 선수를 가른다. */
+export const BENCH_CHIP: StatusChipModel = { label: '벤치', tone: 'grey', icon: null };
+export const SUBBED_OFF_CHIP: StatusChipModel = { label: '교체 아웃', tone: 'grey', icon: null };
 
 /**
  * 도착 확인을 한 명이라도 한 경기에서만 "도착 전"을 가른다 — 아무도 확인하지 않았다면

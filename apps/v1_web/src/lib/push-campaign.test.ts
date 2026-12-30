@@ -12,6 +12,8 @@ import {
   isKstQuietHour,
   nextKstNineAm,
   engagementLabel,
+  rejectedFieldMessage,
+  toAppPath,
   sendPlanText,
   sendTimingLabel,
   validateCampaignForm,
@@ -155,6 +157,35 @@ describe('form validation', () => {
     expect(validateCampaignForm(form({ isAdvertisement: true, deepLink: '/tournaments/123' }), NOON, 'send').deepLink).toBeDefined();
     expect(validateCampaignForm(form({ isAdvertisement: true, deepLink: '/events' }), NOON, 'send').deepLink).toBeUndefined();
     expect(validateCampaignForm(form({ deepLink: '/tournaments/123' }), NOON, 'send').deepLink).toBeUndefined();
+  });
+});
+
+describe('pasted links', () => {
+  it.each([
+    ['https://teameet.co.kr/tournaments/abc', '/tournaments/abc'],
+    [' https://alpha.teameet.co.kr/tournaments/abc?tab=rules#top ', '/tournaments/abc?tab=rules#top'],
+    ['//teameet.co.kr/home', '/home'],
+    ['www.teameet.co.kr', '/'],
+    ['tournaments/abc', '/tournaments/abc'],
+    ['/tournaments/abc', '/tournaments/abc'],
+    ['https://teameet.co.kr.example.com/a', 'https://teameet.co.kr.example.com/a'],
+    ['naver.com/abc', 'naver.com/abc'],
+    ['없음', '없음'],
+    ['', ''],
+  ])('%s -> %s', (typed, path) => {
+    expect(toAppPath(typed)).toBe(path);
+  });
+
+  it('writes the in-app path, and flags another site under the link field before the server does', () => {
+    expect(buildWritePayload(form({ deepLink: 'https://teameet.co.kr/tournaments/abc' })).deepLink).toBe('/tournaments/abc');
+    expect(validateCampaignForm(form({ deepLink: 'https://naver.com' }), NOON, 'save').deepLink).toMatch(/팀밋 화면 주소/);
+    expect(validateCampaignForm(form({ deepLink: 'tournaments/abc' }), NOON, 'save').deepLink).toBeUndefined();
+  });
+
+  it('names the rejected fields, and stays out of the way when it knows none', () => {
+    expect(rejectedFieldMessage([{ field: 'deepLink' }, { field: 'requestedSendAt' }])).toBe("'이동 링크', '예약 시각' 칸을 확인해 주세요.");
+    expect(rejectedFieldMessage([{ field: 'unknown' }])).toBeNull();
+    expect(rejectedFieldMessage(null)).toBeNull();
   });
 });
 

@@ -272,11 +272,48 @@ export function isAudienceReady(form: CampaignForm): boolean {
   return true;
 }
 
+const TEAMEET_ORIGIN = /^(?:https?:)?(?:\/\/)?(?:(?:www|alpha)\.)?teameet\.co\.kr(?=[/?#]|$)/i;
+// "tournaments/abc" only misses the slash; a scheme or a dotted first segment means another site.
+// Route names are ASCII, so a word like "없음" stays as typed and is flagged instead of becoming a dead link.
+const SLASHLESS_PATH = /^[A-Za-z0-9_-]+(?:[/?#]|$)/;
+
+/** Operators paste the address bar; the server only takes an in-app path. Anything else is returned as typed. */
+export function toAppPath(value: string): string {
+  const link = value.trim();
+  const rest = link.replace(TEAMEET_ORIGIN, '');
+  if (rest !== link) return rest.startsWith('/') ? rest : `/${rest}`;
+  return SLASHLESS_PATH.test(link) ? `/${link}` : link;
+}
+
+const FIELD_NAMES: Record<string, string> = {
+  title: '제목',
+  body: '내용',
+  deepLink: '이동 링크',
+  requestedSendAt: '예약 시각',
+  urgentReason: '긴급 사유',
+  targetUserId: '받는 사람',
+  competitionId: '대회·리그',
+  gender: '성별',
+  sportIds: '종목',
+  regionIds: '지역',
+  lastLoginRule: '마지막 접속',
+  lastLoginDays: '마지막 접속',
+  joinedFrom: '가입일',
+  joinedTo: '가입일',
+};
+
+/** Names the fields in a VALIDATION_ERROR `details` list (its own messages are English); null when none is known. */
+export function rejectedFieldMessage(details: unknown): string | null {
+  if (!Array.isArray(details)) return null;
+  const names = new Set(details.flatMap((item: { field?: string } | null) => FIELD_NAMES[item?.field ?? ''] ?? []));
+  return names.size > 0 ? `'${[...names].join("', '")}' 칸을 확인해 주세요.` : null;
+}
+
 export function buildWritePayload(form: CampaignForm): PushCampaignWritePayload {
   const payload: PushCampaignWritePayload = { ...buildAudiencePayload(form), title: form.title.trim() };
   const body = form.body.trim();
   if (body) payload.body = body;
-  const deepLink = form.deepLink.trim();
+  const deepLink = toAppPath(form.deepLink);
   if (deepLink) payload.deepLink = deepLink;
   // An urgent send goes out immediately; the server rejects urgent + schedule.
   if (form.urgent) {
@@ -342,7 +379,10 @@ export function validateCampaignForm(form: CampaignForm, now: Date, purpose: Cam
     else if (new Date(at).getTime() <= now.getTime()) errors.schedule = '예약 시각이 이미 지났어요.';
     else if (isKstQuietHour(new Date(at))) errors.schedule = '예약은 9시~21시(한국 시간) 사이만 고를 수 있어요.';
   }
-  if (form.isAdvertisement && form.deepLink.trim() && !isAdEventLinkShape(form.deepLink.trim())) {
+  const link = toAppPath(form.deepLink);
+  if (link && !/^\/(?!\/)[^\\]*$/.test(link)) {
+    errors.deepLink = '팀밋 화면 주소만 넣을 수 있어요. 예: /tournaments/123';
+  } else if (form.isAdvertisement && link && !isAdEventLinkShape(link)) {
     errors.deepLink = '광고 푸시는 앱 안 이벤트 페이지(/events 또는 /tournaments/campaigns/…)만 연결할 수 있어요.';
   }
   return errors;

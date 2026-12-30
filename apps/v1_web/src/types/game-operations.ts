@@ -246,6 +246,8 @@ export interface GameDetail {
   cardTeamFoulChoice?: boolean;
   /** 정규 시간 뒤에도 추가시간이 흐르고 운영자가 눌러야 끝나는가(축구). */
   stoppageTime?: boolean;
+  /** 한 팀 선발 인원. 선발·후보를 나누는 종목(축구)만 값이 있다. */
+  starterLimit?: number | null;
 }
 
 /** `result.penaltyShootout` from the game's pinned competition config, resolved

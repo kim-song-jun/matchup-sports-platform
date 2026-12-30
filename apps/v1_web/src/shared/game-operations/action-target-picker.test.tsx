@@ -83,6 +83,7 @@ describe('ActionTargetPicker — 액션 우선(액션 먼저, 대상은 나중)'
         lineups={LINEUPS}
         allowTeamOnly={false}
         onCommit={onCommit}
+        onCommitSubstitutions={vi.fn()}
         onCancel={vi.fn()}
       />,
     );
@@ -122,6 +123,7 @@ describe('ActionTargetPicker — 액션 우선(액션 먼저, 대상은 나중)'
           allowTeamOnly={false}
           sentOffParticipantIds={new Set(['p-jung'])}
           onCommit={vi.fn()}
+          onCommitSubstitutions={vi.fn()}
           onCancel={vi.fn()}
         />,
       );
@@ -145,6 +147,7 @@ describe('ActionTargetPicker — 액션 우선(액션 먼저, 대상은 나중)'
         lineups={LINEUPS}
         allowTeamOnly={false}
         onCommit={onCommit}
+        onCommitSubstitutions={vi.fn()}
         onCancel={vi.fn()}
       />,
     );
@@ -164,6 +167,7 @@ describe('ActionTargetPicker — 액션 우선(액션 먼저, 대상은 나중)'
         lineups={lineups}
         allowTeamOnly
         onCommit={onCommitGoal}
+        onCommitSubstitutions={vi.fn()}
         onCancel={vi.fn()}
       />,
     );
@@ -186,6 +190,7 @@ describe('ActionTargetPicker — 액션 우선(액션 먼저, 대상은 나중)'
         lineups={LINEUPS}
         allowTeamOnly
         onCommit={onCommit}
+        onCommitSubstitutions={vi.fn()}
         onCancel={vi.fn()}
       />,
     );
@@ -207,6 +212,7 @@ describe('ActionTargetPicker — 액션 우선(액션 먼저, 대상은 나중)'
         lineups={LINEUPS}
         allowTeamOnly
         onCommit={onCommit}
+        onCommitSubstitutions={vi.fn()}
         onCancel={vi.fn()}
       />,
     );
@@ -231,6 +237,7 @@ describe('ActionTargetPicker — 액션 우선(액션 먼저, 대상은 나중)'
         lineups={LINEUPS}
         allowTeamOnly
         onCommit={onCommit}
+        onCommitSubstitutions={vi.fn()}
         onCancel={vi.fn()}
       />,
     );
@@ -255,6 +262,7 @@ describe('ActionTargetPicker — 액션 우선(액션 먼저, 대상은 나중)'
         lineups={LINEUPS}
         allowTeamOnly={false}
         onCommit={onCommit}
+        onCommitSubstitutions={vi.fn()}
         onCancel={onCancel}
       />,
     );
@@ -315,8 +323,9 @@ const SUB_LINEUPS = [
 ];
 const SUB_ON_PITCH = new Set(['p-out', 'p-away']);
 
-describe('ActionTargetPicker — SUBSTITUTION (나갈 선수 → 들어올 선수 2단계)', () => {
-  it('1단계는 피치 위 선수만 보여준다(벤치 선수는 안 보인다)', () => {
+describe('ActionTargetPicker — SUBSTITUTION (나감 | 들어옴 한 화면)', () => {
+  function renderSub(props: Partial<ComponentProps<typeof ActionTargetPicker>> = {}) {
+    const onCommitSubstitutions = vi.fn();
     render(
       <ActionTargetPicker
         open
@@ -328,51 +337,48 @@ describe('ActionTargetPicker — SUBSTITUTION (나갈 선수 → 들어올 선�
         allowTeamOnly={false}
         onPitchParticipantIds={SUB_ON_PITCH}
         onCommit={vi.fn()}
+        onCommitSubstitutions={onCommitSubstitutions}
         onCancel={vi.fn()}
+        {...props}
       />,
     );
-    expect(screen.getByRole('button', { name: /정우진/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /이민호/ })).toBeNull();
+    return onCommitSubstitutions;
+  }
+  const outColumn = () => within(screen.getByRole('group', { name: '나감' }));
+  const inColumn = () => within(screen.getByRole('group', { name: '들어옴' }));
+
+  it('후보를 나눈 팀은 뛰는 선수만 나감에, 후보만 들어옴에 보여준다', () => {
+    renderSub();
+    expect(outColumn().getByRole('button', { name: /정우진/ })).toBeInTheDocument();
+    expect(outColumn().queryByRole('button', { name: /이민호/ })).toBeNull();
+    expect(inColumn().getByRole('button', { name: /이민호/ })).toBeInTheDocument();
+    expect(inColumn().queryByRole('button', { name: /정우진/ })).toBeNull();
   });
 
-  it('나갈 선수를 고르면 2단계로 넘어가 같은 팀 벤치만 보여주고, 고르면 OUT/IN이 실린 SUBSTITUTION으로 커밋한다', async () => {
-    const onCommit = vi.fn();
-    render(
-      <ActionTargetPicker
-        open
-        actionLabel="교체"
-        actionType="SUBSTITUTION"
-        frozen={FROZEN}
-        sides={SIDES}
-        lineups={SUB_LINEUPS}
-        allowTeamOnly={false}
-        onPitchParticipantIds={SUB_ON_PITCH}
-        onCommit={onCommit}
-        onCancel={vi.fn()}
-      />,
-    );
+  it('여러 명을 고르면 누른 순서대로 짝을 지어 한 번에 커밋한다', async () => {
+    const lineups = [
+      subLineup(HOME, [
+        { id: 'a', name: '정우진', started: true },
+        { id: 'b', name: '박서준', started: true },
+        { id: 'c', name: '이민호', started: false },
+        { id: 'd', name: '최도윤', started: false },
+      ]),
+    ];
+    const onSubmit = renderSub({ lineups, onPitchParticipantIds: new Set(['a', 'b']) });
+    await userEvent.click(outColumn().getByRole('button', { name: /정우진/ }));
+    await userEvent.click(inColumn().getByRole('button', { name: /최도윤/ }));
+    await userEvent.click(outColumn().getByRole('button', { name: /박서준/ }));
+    expect(screen.getByRole('button', { name: /같은 수로 골라/ })).toBeDisabled();
+    await userEvent.click(inColumn().getByRole('button', { name: /이민호/ }));
+    await userEvent.click(screen.getByRole('button', { name: '2명 교체 저장' }));
 
-    await userEvent.click(screen.getByRole('button', { name: /정우진/ }));
-
-    // 2단계: 상대팀(조현우)은 보이지 않고, 같은 팀 벤치(이민호)만 보인다.
-    expect(screen.queryByRole('button', { name: /조현우/ })).toBeNull();
-    const inButton = screen.getByRole('button', { name: /이민호/ });
-    await userEvent.click(inButton);
-
-    expect(onCommit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'SUBSTITUTION',
-        participantId: 'p-in',
-        sideId: 's-home',
-        payload: { outParticipantId: 'p-out' },
-        period: 1,
-        clockMs: 120_000,
-        occurredAt: '2026-08-07T00:00:00.000Z',
-      }),
-    );
+    expect(onSubmit).toHaveBeenCalledWith([
+      expect.objectContaining({ type: 'SUBSTITUTION', participantId: 'd', sideId: 's-home', payload: { outParticipantId: 'a' }, clockMs: 120_000 }),
+      expect.objectContaining({ participantId: 'c', payload: { outParticipantId: 'b' } }),
+    ]);
   });
 
-  it('전원이 뛰는 중이어도 2단계에는 교체에 안 쓴 같은 팀 선수가 보이고, 쓴 선수·퇴장 선수는 빠진다', async () => {
+  it('선발을 나누지 않은 팀은 교체에 안 쓴 팀원이 들어옴에 보이고, 쓴 선수·퇴장 선수는 빠진다', () => {
     const lineups = [
       subLineup(HOME, [
         { id: 'p-out', name: '정우진', started: true },
@@ -380,196 +386,36 @@ describe('ActionTargetPicker — SUBSTITUTION (나갈 선수 → 들어올 선�
         { id: 'p-used', name: '박서준', started: true },
         { id: 'p-red', name: '최도윤', started: true },
       ]),
-      subLineup(AWAY, [{ id: 'p-away', name: '조현우', started: true }]),
     ];
-    render(
-      <ActionTargetPicker
-        open
-        actionLabel="교체"
-        actionType="SUBSTITUTION"
-        frozen={FROZEN}
-        sides={SIDES}
-        lineups={lineups}
-        allowTeamOnly={false}
-        onPitchParticipantIds={new Set(['p-out', 'p-fresh', 'p-red', 'p-away'])}
-        substitutedParticipantIds={new Set(['p-used'])}
-        sentOffParticipantIds={new Set(['p-red'])}
-        onCommit={vi.fn()}
-        onCancel={vi.fn()}
-      />,
-    );
-    await userEvent.click(screen.getByRole('button', { name: /정우진/ }));
-    expect(screen.getByRole('button', { name: /이민호/ })).toBeInTheDocument();
-    for (const name of [/정우진/, /박서준/, /최도윤/, /조현우/]) {
-      expect(screen.queryByRole('button', { name })).toBeNull();
-    }
+    renderSub({
+      lineups,
+      onPitchParticipantIds: new Set(['p-out', 'p-fresh', 'p-red']),
+      substitutedParticipantIds: new Set(['p-used']),
+      sentOffParticipantIds: new Set(['p-red']),
+    });
+    expect(inColumn().getByRole('button', { name: /이민호/ })).toBeInTheDocument();
+    for (const name of [/박서준/, /최도윤/]) expect(inColumn().queryByRole('button', { name })).toBeNull();
   });
 
-  it('2단계에서 "뒤로"를 누르면 1단계로 돌아가고 아직 아무것도 커밋하지 않는다', async () => {
-    const onCommit = vi.fn();
-    render(
-      <ActionTargetPicker
-        open
-        actionLabel="교체"
-        actionType="SUBSTITUTION"
-        frozen={FROZEN}
-        sides={SIDES}
-        lineups={SUB_LINEUPS}
-        allowTeamOnly={false}
-        onPitchParticipantIds={SUB_ON_PITCH}
-        onCommit={onCommit}
-        onCancel={vi.fn()}
-      />,
-    );
-    await userEvent.click(screen.getByRole('button', { name: /정우진/ }));
-    await userEvent.click(screen.getByRole('button', { name: '뒤로' }));
-
-    // 1단계로 복귀 — 피치 위 선수(정우진)가 다시 보인다.
-    expect(screen.getByRole('button', { name: /정우진/ })).toBeInTheDocument();
-    expect(onCommit).not.toHaveBeenCalled();
-  });
-
-  it('substitutions === "limited"이면 남은 교체 횟수를 보여준다', async () => {
-    render(
-      <ActionTargetPicker
-        open
-        actionLabel="교체"
-        actionType="SUBSTITUTION"
-        frozen={FROZEN}
-        sides={SIDES}
-        lineups={SUB_LINEUPS}
-        allowTeamOnly={false}
-        onPitchParticipantIds={SUB_ON_PITCH}
-        substitutionPolicy={{ mode: 'limited', maxSubstitutions: 5 }}
-        substitutionUsedBySideId={{ 's-home': 2 }}
-        onCommit={vi.fn()}
-        onCancel={vi.fn()}
-      />,
-    );
-    await userEvent.click(screen.getByRole('button', { name: /정우진/ }));
-    expect(screen.getByText(/남은 교체 3회/)).toBeInTheDocument();
-    expect(screen.getByText(/2\/5 사용/)).toBeInTheDocument();
-  });
-
-  it('substitutions === "rolling"이면 남은 횟수 표시를 하지 않는다', async () => {
-    render(
-      <ActionTargetPicker
-        open
-        actionLabel="교체"
-        actionType="SUBSTITUTION"
-        frozen={FROZEN}
-        sides={SIDES}
-        lineups={SUB_LINEUPS}
-        allowTeamOnly={false}
-        onPitchParticipantIds={SUB_ON_PITCH}
-        substitutionPolicy={{ mode: 'rolling', maxSubstitutions: null }}
-        onCommit={vi.fn()}
-        onCancel={vi.fn()}
-      />,
-    );
-    await userEvent.click(screen.getByRole('button', { name: /정우진/ }));
-    expect(screen.queryByText(/남은 교체/)).toBeNull();
-  });
-  /**
-   * 교체 2단계는 1단계의 `<LineupGrid>`를 element type이 다른 `<div>`로 갈아끼우므로
-   * React가 서브트리를 언마운트한다 — 방금 누른 선수 버튼이 사라지면서
-   * `document.activeElement`가 `body`로 떨어진다. focus trap은 activeElement가
-   * first/last일 때만 되감으므로 body 상태에서는 아무 개입도 하지 않고,
-   * 그 순간 Tab이 다이얼로그 밖 배경 문서로 샌다(WCAG 2.1.2).
-   * 그래서 단계가 바뀔 때마다 다이얼로그 안 첫 focusable로 포커스를 재고정한다.
-   */
-  it('2단계로 넘어가도 포커스가 다이얼로그 안에 남는다(배경으로 새지 않는다)', async () => {
-    render(
-      <>
-        <button type="button">배경 버튼</button>
-        <ActionTargetPicker
-          open
-          actionLabel="교체"
-          actionType="SUBSTITUTION"
-          frozen={FROZEN}
-          sides={SIDES}
-          lineups={SUB_LINEUPS}
-          allowTeamOnly={false}
-          onPitchParticipantIds={SUB_ON_PITCH}
-          onCommit={vi.fn()}
-          onCancel={vi.fn()}
-        />
-      </>,
-    );
-
-    const dialog = screen.getByRole('dialog');
-    // 훅의 초기 포커스는 60ms 지연이라 먼저 소진시킨다 — 그래야 아래 단언이
-    // "단계 전환 후 재고정"을 보는 것이지 초기 포커스 타이머의 부수효과를
-    // 잘못 통과로 읽는 것이 아님이 보장된다.
-    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
-
-    await userEvent.click(screen.getByRole('button', { name: /정우진/ }));
-
-    // 2단계로 실제로 전환됐는지 먼저 확인(전환이 없으면 포커스 단언은 무의미하다).
-    expect(screen.getByRole('button', { name: /이민호/ })).toBeInTheDocument();
-    expect(document.activeElement).not.toBe(document.body);
-    expect(dialog.contains(document.activeElement)).toBe(true);
-  });
-
-  it('"뒤로"로 1단계에 돌아와도 포커스가 다이얼로그 안에 남는다', async () => {
-    render(
-      <>
-        <button type="button">배경 버튼</button>
-        <ActionTargetPicker
-          open
-          actionLabel="교체"
-          actionType="SUBSTITUTION"
-          frozen={FROZEN}
-          sides={SIDES}
-          lineups={SUB_LINEUPS}
-          allowTeamOnly={false}
-          onPitchParticipantIds={SUB_ON_PITCH}
-          onCommit={vi.fn()}
-          onCancel={vi.fn()}
-        />
-      </>,
-    );
-
-    const dialog = screen.getByRole('dialog');
-    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
-
-    await userEvent.click(screen.getByRole('button', { name: /정우진/ }));
-    await userEvent.click(screen.getByRole('button', { name: '뒤로' }));
-
-    expect(screen.getByRole('button', { name: /정우진/ })).toBeInTheDocument();
-    expect(document.activeElement).not.toBe(document.body);
-    expect(dialog.contains(document.activeElement)).toBe(true);
-  });
-});
-
-describe('ActionTargetPicker — 교체 문구의 운영진 실명', () => {
-  it.each([
-    ['운영진(실명 있음)', { realName: '김실명', phone: null }, '김실명 (정우진) 선수와 교체'],
-    ['권한 없음(identity 키 없음)', undefined, '정우진 선수와 교체'],
-  ])('%s', async (_, identity, text) => {
-    const [home, away] = SUB_LINEUPS;
+  it('남은 교체보다 많이 고르면 저장할 수 없다', async () => {
     const lineups = [
-      { ...home, participants: home.participants.map((p) => (identity === undefined || p.id !== 'p-out' ? p : { ...p, identity })) },
-      away,
+      subLineup(HOME, [
+        { id: 'a', name: '정우진', started: true },
+        { id: 'b', name: '박서준', started: true },
+        { id: 'c', name: '이민호', started: false },
+        { id: 'd', name: '최도윤', started: false },
+      ]),
     ];
-    render(
-      <ActionTargetPicker
-        open
-        actionLabel="교체"
-        actionType="SUBSTITUTION"
-        frozen={FROZEN}
-        sides={SIDES}
-        lineups={lineups}
-        allowTeamOnly={false}
-        onPitchParticipantIds={SUB_ON_PITCH}
-        onCommit={vi.fn()}
-        onCancel={vi.fn()}
-      />,
-    );
+    renderSub({ lineups, onPitchParticipantIds: new Set(['a', 'b']), substitutionPolicy: { mode: 'limited', maxSubstitutions: 1 } });
+    for (const name of [/정우진/, /박서준/]) await userEvent.click(outColumn().getByRole('button', { name }));
+    for (const name of [/이민호/, /최도윤/]) await userEvent.click(inColumn().getByRole('button', { name }));
+    expect(screen.getByRole('alert')).toHaveTextContent('남은 교체는 1회예요.');
+    expect(screen.queryByRole('button', { name: '2명 교체 저장' })).toBeNull();
+  });
 
-    await userEvent.click(screen.getByRole('button', { name: /정우진/ }));
-
-    expect(screen.getByText(text)).toBeInTheDocument();
+  it('substitutions === "limited"이면 남은 교체 횟수를 보여준다', () => {
+    renderSub({ substitutionPolicy: { mode: 'limited', maxSubstitutions: 3 } });
+    expect(screen.getByText(/남은 교체 3회/)).toBeInTheDocument();
   });
 });
 
@@ -592,6 +438,7 @@ describe('ActionTargetPicker — 퇴장한 선수는 기록 전에 한 번 더 �
         sentOffParticipantIds={SENT_OFF}
         sentOffRedCards={RED_AT}
         onCommit={onCommit}
+        onCommitSubstitutions={vi.fn()}
         onCancel={vi.fn()}
         {...props}
       />,
@@ -711,7 +558,7 @@ describe('ActionTargetPicker — 퇴장한 선수는 기록 전에 한 번 더 �
     expect(screen.queryByRole('button', { name: /선수 모름/ })).not.toBeInTheDocument();
   });
 
-  it('교체는 이 확인을 거치지 않는다 — 퇴장한 선수도 나가는 선수로 고르면 다음 단계로 간다', async () => {
+  it('교체는 이 확인을 거치지 않는다 — 퇴장한 선수도 나가는 선수로 고를 수 있다', async () => {
     renderPicker({
       actionLabel: '교체',
       actionType: 'SUBSTITUTION',
@@ -724,7 +571,7 @@ describe('ActionTargetPicker — 퇴장한 선수는 기록 전에 한 번 더 �
     await userEvent.click(screen.getByRole('button', { name: /정우진/ }));
 
     expect(screen.queryByRole('group', { name: /퇴장한 선수예요/ })).not.toBeInTheDocument();
-    expect(screen.getByText('정우진 선수와 교체')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /정우진/ })).toHaveAttribute('aria-pressed', 'true');
   });
 });
 
@@ -742,6 +589,7 @@ describe('ActionTargetPicker — 두 팀 한 시트 · 선수 모름 · 문구',
         lineups={LINEUPS}
         allowTeamOnly
         onCommit={onCommit}
+        onCommitSubstitutions={vi.fn()}
         onCancel={vi.fn()}
         {...overrides}
       />,
@@ -831,8 +679,7 @@ describe('ActionTargetPicker — 두 팀 한 시트 · 선수 모름 · 문구',
     });
     expect(screen.getByText('전반 2:00로 기록돼요')).toBeInTheDocument();
     expect(screen.queryByText(/누르면 바로 저장돼요/)).toBeNull();
-    // 교체는 기존 탭 배치 그대로다.
-    expect(screen.getByRole('tablist', { name: '팀 선택' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: '교체할 팀' })).toBeInTheDocument();
   });
 
   it('시트는 화면 높이 − 48px 를 넘지 않고 본문만 스크롤한다', () => {
@@ -860,6 +707,7 @@ describe('ActionTargetPicker — 카드의 팀 파울 질문', () => {
         allowTeamOnly={false}
         teamFoulChoice={{ foulsOf: (sideId) => (sideId === 's-away' ? 4 : 1), skipFor: () => false }}
         onCommit={onCommit}
+        onCommitSubstitutions={vi.fn()}
         onCancel={onCancel}
         {...overrides}
       />,
@@ -956,6 +804,7 @@ describe('ActionTargetPicker — 카드의 팀 파울 질문', () => {
         allowTeamOnly
         onRefreshLineups={onRefreshLineups}
         onCommit={vi.fn()}
+        onCommitSubstitutions={vi.fn()}
         onCancel={vi.fn()}
       />,
     );
@@ -977,6 +826,7 @@ describe('ActionTargetPicker — 카드의 팀 파울 질문', () => {
         allowTeamOnly
         onRefreshLineups={vi.fn()}
         onCommit={vi.fn()}
+        onCommitSubstitutions={vi.fn()}
         onCancel={vi.fn()}
       />,
     );
@@ -999,13 +849,14 @@ describe('ActionTargetPicker — 카드의 팀 파울 질문', () => {
         onPitchParticipantIds={new Set(['p-home-1', 'p-away-1'])}
         onRefreshLineups={onRefreshLineups}
         onCommit={vi.fn()}
+        onCommitSubstitutions={vi.fn()}
         onCancel={vi.fn()}
       />,
     );
 
-    // 1단계(나가는 선수)에서 김홈을 고르면 2단계(들어오는 선수)는 명단은 있지만 교체 가능한 후보가 0명이다.
-    await user.click(screen.getByRole('button', { name: /김홈/ }));
-    expect(screen.getByText('표시할 선수가 없어요.')).toBeInTheDocument();
+    // 김홈을 나감으로 고르면 들어올 수 있는 선수가 0명이다.
+    await user.click(within(screen.getByRole('group', { name: '나감' })).getByRole('button', { name: /김홈/ }));
+    expect(within(screen.getByRole('group', { name: '들어옴' })).queryByRole('button')).toBeNull();
     expect(screen.queryByRole('button', { name: '명단 다시 불러오기' })).not.toBeInTheDocument();
   });
 });

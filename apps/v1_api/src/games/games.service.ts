@@ -1339,6 +1339,8 @@ export class GamesService {
         cardTeamFoulChoice: teamMatch?.sport?.code.toLowerCase() === 'futsal',
         // 정규 시간 뒤에도 시계가 추가시간으로 흐르고 자동으로 끝나지 않는가(축구). `GameClockExpiryService` 와 같은 조건이다.
         stoppageTime: config?.sportCode === 'football',
+        // 선발·후보를 나누는 종목의 한 팀 선발 인원(`setSideStarters` 가 같은 값을 검사한다).
+        starterLimit: config?.sportCode === 'football' && typeof lineup.maxPlayers === 'number' ? lineup.maxPlayers : null,
       };
     });
   }
@@ -3332,6 +3334,60 @@ export class GamesService {
         newlyArrivedCount = updated.count;
       }
       return { sideId, participantCount: shown.length, newlyArrivedCount };
+    });
+  }
+
+  /**
+   * 축구의 선발·후보 — 지금 화면에 보이는 명단에서 `benchParticipantIds` 만 후보(`started: false`)로 둔다.
+   * 후보로 있다가 교체로 들어오지 않고 기록도 없으면 출전으로 세지 않는다(`deriveAppearedParticipantIds`).
+   * 교체를 한 번이라도 적은 뒤에는 선발을 바꾸면 교체 기록의 뜻이 뒤집히므로 막는다.
+   */
+  async setSideStarters(user: V1AuthUser, gameId: string, sideId: string, benchParticipantIds: readonly string[]) {
+    const actor = await this.resolveActor(this.prisma, gameId, user.id, 'lineup_mutate');
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM v1_games WHERE id = ${gameId} FOR UPDATE`;
+      const game = await tx.v1Game.findUniqueOrThrow({
+        where: { id: gameId },
+        select: { state: true, competitionConfig: { select: { sportCode: true, lineup: true } } },
+      });
+      if (game.competitionConfig.sportCode !== 'football') {
+        throw new UnprocessableEntityException({ code: 'STARTERS_NOT_SUPPORTED', message: '선발·후보는 축구 경기에서만 나눠요.' });
+      }
+      const substituted = await tx.v1GameEvent.count({ where: { gameId, type: 'SUBSTITUTION' } });
+      if (game.state === 'ENDED' || game.state === 'CANCELLED' || substituted > 0) {
+        throw new ConflictException({ code: 'STARTERS_LOCKED', message: '교체를 적었거나 끝난 경기는 선발을 바꿀 수 없어요.' });
+      }
+      const side = await tx.v1GameSide.findFirst({ where: { id: sideId, gameId }, select: { teamId: true } });
+      if (side === null) throw this.notFound('GAME_SIDE_NOT_FOUND');
+      if ((actor.role === 'team_manager' || actor.role === 'team_owner') && actor.teamId !== side.teamId) {
+        throw this.forbidden();
+      }
+      // 친선 경기의 기본 명단은 아직 저장 전이다 — 화면의 참가자 id 그대로 먼저 저장한다.
+      const effective = await readFriendlyEffectiveRoster(tx, gameId);
+      if (effective?.sides.some((row) => row.sideId === sideId && row.source === 'DEFAULT_PREVIEW')) {
+        await freezeFriendlyEffectiveRoster(tx, effective);
+      }
+      const [lineups, participants] = await Promise.all([
+        tx.v1GameLineup.findMany({
+          where: { gameId, sideId, invalidatedAt: null },
+          select: { id: true, sideId: true, revision: true, state: true },
+        }),
+        tx.v1GameParticipant.findMany({ where: { gameId, sideId }, select: { id: true, sideId: true, lineupId: true } }),
+      ]);
+      const shown = selectLineupParticipantsWithDraftFallback(participants, lineups);
+      const shownIds = new Set(shown.map((row) => row.id));
+      const bench = [...new Set(benchParticipantIds)];
+      if (bench.some((id) => !shownIds.has(id))) {
+        throw new ConflictException({ code: 'GAME_PARTICIPANT_SUPERSEDED', message: '명단이 방금 바뀌었어요. 새로 불러온 명단에서 다시 골라 주세요.' });
+      }
+      const starterCount = shown.length - bench.length;
+      const maxStarters = jsonObject(game.competitionConfig.lineup).maxPlayers;
+      if (starterCount === 0 || (typeof maxStarters === 'number' && starterCount > maxStarters)) {
+        throw new UnprocessableEntityException({ code: 'STARTERS_COUNT_INVALID', message: `선발은 1명 이상 ${String(maxStarters)}명 이하로 골라 주세요.` });
+      }
+      await tx.v1GameParticipant.updateMany({ where: { id: { in: [...shownIds] } }, data: { started: true } });
+      await tx.v1GameParticipant.updateMany({ where: { id: { in: bench } }, data: { started: false } });
+      return { sideId, starterCount, benchCount: bench.length };
     });
   }
 
@@ -6493,7 +6549,7 @@ export class GamesService {
     const [participants, events, config] = await Promise.all([
       tx.v1GameParticipant.findMany({
         where: { gameId: game.id },
-        select: { id: true, sideId: true, started: true, position: true, positionX: true, positionY: true },
+        select: { id: true, sideId: true, lineupId: true, started: true, position: true, positionX: true, positionY: true },
       }),
       tx.v1GameEvent.findMany({
         where: { gameId: game.id },
@@ -6629,16 +6685,22 @@ export class GamesService {
     const [participantCandidates, lineups] = await Promise.all([
       tx.v1GameParticipant.findMany({
         where: { gameId },
-        select: { id: true, sideId: true, lineupId: true, position: true },
+        select: { id: true, sideId: true, lineupId: true, position: true, started: true },
       }),
       tx.v1GameLineup.findMany({
         where: { gameId, invalidatedAt: null },
         select: { id: true, sideId: true, revision: true, state: true },
       }),
     ]);
+    // 안 뛴 후보(축구)는 빠진 행을 채우지 않는다. 교체로 들어온 후보는 출전자다.
+    const events = await tx.v1GameEvent.findMany({
+      where: { gameId },
+      select: { id: true, type: true, participantId: true, reversesEventId: true },
+    });
+    const appeared = deriveAppearedParticipantIds(participantCandidates, events);
     return mergeFriendlyTeamMatchResultParticipants(
       submitted,
-      participantCandidates,
+      participantCandidates.filter((participant) => appeared.has(participant.id)),
       lineups,
     );
   }

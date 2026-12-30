@@ -320,7 +320,7 @@ describe('validateSubstitution', () => {
         sideId: 'side-home',
         inParticipantId: 'unused-1',
         outParticipantId: 'in-1',
-        participants: [...participants, participant('unused-1', 'side-home', true)],
+        participants: [...participants, participant('unused-1', 'side-home', false)],
         priorEvents,
         substitutionMode: 'limited',
         maxSubstitutions: 1,
@@ -368,7 +368,7 @@ describe('validateSubstitution', () => {
         sideId: 'side-home',
         inParticipantId: 'unused-1',
         outParticipantId: 'in-1',
-        participants: [...participants, participant('unused-1', 'side-home', true)],
+        participants: [...participants, participant('unused-1', 'side-home', false)],
         priorEvents,
         substitutionMode: 'limited',
         maxSubstitutions: 5,
@@ -388,5 +388,22 @@ describe('validateSubstitution', () => {
         maxSubstitutions: null,
       }),
     ).not.toThrow();
+  });
+});
+
+describe('선발·후보를 나눈 경기', () => {
+  const player = (id: string, started: boolean) => ({ id, sideId: 'home', lineupId: 'l1', started, position: null, positionX: null, positionY: null });
+  const input = (participants: ReturnType<typeof player>[]) => ({
+    sideId: 'home', inParticipantId: 'b', outParticipantId: 'a', participants, priorEvents: [],
+    substitutionMode: 'limited' as const, maxSubstitutions: null,
+  });
+
+  it('지금 뛰는 선수는 다시 들어올 수 없다', () => {
+    expect(() => validateSubstitution(input([player('a', true), player('b', true), player('c', false)]))).toThrow('이미 뛰고 있는 선수예요');
+  });
+
+  it('후보는 들어올 수 있고, 후보를 나누지 않은 명단은 전처럼 받는다', () => {
+    expect(() => validateSubstitution(input([player('a', true), player('b', false)]))).not.toThrow();
+    expect(() => validateSubstitution(input([player('a', true), player('b', true)]))).not.toThrow();
   });
 });

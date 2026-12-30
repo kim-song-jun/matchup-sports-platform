@@ -65,7 +65,7 @@ describe('MD-QA #142 real worker game clock expiry', () => {
   });
 
   it('expires after accumulated completed pauses are subtracted exactly once', async () => {
-    // Given: 55 wall-clock minutes minus 8 paused minutes exceeds the 45-minute configured period.
+    // Given: 10 minutes over the configured period minus 8 paused minutes is still over it.
     const gameId = await game({
       startedAt: new Date(Date.now() - CLOCK_EXPIRY_PERIOD_MS - 10 * 60_000),
       pausedTotalMs: 8 * 60_000,
@@ -87,7 +87,7 @@ describe('MD-QA #142 real worker game clock expiry', () => {
   });
 
   it('does not count accumulated paused time as play time', async () => {
-    // Given: wall time exceeds duration, but 2 paused minutes leave 44 played minutes.
+    // Given: wall time exceeds duration, but 2 paused minutes leave the play time 1 minute short.
     const gameId = await game({
       startedAt: new Date(Date.now() - CLOCK_EXPIRY_PERIOD_MS - 60_000),
       pausedTotalMs: 2 * 60_000,

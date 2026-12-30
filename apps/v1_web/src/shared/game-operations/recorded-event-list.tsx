@@ -675,13 +675,14 @@ function assistSuffix(event: GameEventRecord, playerName: Map<string, string>): 
 export function eventTypeLabel(event: GameEventRecord): string {
   switch (event.type) {
     case 'GOAL':
-      return '골';
+      return event.payload?.penaltyKick === true ? '페널티킥 골' : '골';
     case 'OWN_GOAL':
       return '자책골';
     case 'CARD':
       return event.payload.card === 'RED' ? '레드카드' : '옐로카드';
     case 'FOUL':
-      return '파울';
+      if (event.payload?.penaltyKick !== true) return '파울';
+      return event.payload?.scored === true ? '파울 · 페널티킥 성공' : '파울 · 페널티킥 실패';
     case 'SUBSTITUTION':
       return '교체';
     case 'CORRECTION':

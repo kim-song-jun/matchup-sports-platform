@@ -11,6 +11,7 @@ import { LineupGrid, rosterForSide } from './lineup-grid';
 import { participantIdentityName } from './participant-identity';
 import { periodPrefix } from './period-label';
 import { formatPlayerLabel } from './player-label';
+import { PenaltyKickPanel } from './penalty-kick-panel';
 import { SubstitutionSheet } from './substitution-sheet';
 import { SentOffConfirmPanel } from './sent-off-confirm-panel';
 import { SendOffPanel } from './send-off-panel';
@@ -78,6 +79,8 @@ export interface ActionTargetPickerProps {
   readonly sentOffParticipantIds?: ReadonlySet<string>;
   /** 퇴장한 선수가 레드카드를 받은 시각 — 확인 문구에 "후반 8:12에 퇴장"을 보여 준다. 없으면 시각 없이 묻는다. */
   readonly sentOffRedCards?: ReadonlyMap<string, SentOffRedCard>;
+  /** 파울 전용(축구) — 있으면 파울한 선수를 고른 뒤 페널티킥인지 묻는다. */
+  readonly onCommitPenalty?: (inputs: readonly EventCaptureCommitInput[]) => void;
   /** 카드 전용 — 있으면 선수를 고른 뒤 팀 파울에 넣을지 묻고, 답을 `payload.teamFoul` 로 함께 저장한다(풋살). */
   readonly teamFoulChoice?: {
     /** 이 팀의 지금 팀 파울 개수. */
@@ -149,6 +152,7 @@ export function ActionTargetPicker({
   refreshingLineups = false,
   onCommit,
   onCommitSubstitutions,
+  onCommitPenalty,
   onCancel,
 }: ActionTargetPickerProps) {
   // 퇴장한 선수를 골랐을 때 "그래도 기록할까요?"를 기다리는 선택. 이 동안 목록 자리에 확인 패널이 뜬다.
@@ -162,6 +166,9 @@ export function ActionTargetPicker({
     readonly sideId: string;
     readonly participant: GameLineupParticipant;
   } | null>(null);
+
+  // 파울한 쪽을 고른 뒤 프리킥/페널티킥의 답을 기다리는 선택. 선수를 모르면 participantId 가 없다.
+  const [penaltyPending, setPenaltyPending] = useState<{ readonly sideId: string; readonly participantId?: string } | null>(null);
 
   // 이 옐로로 퇴장인 선택. `held` 는 이미 받은 옐로 장수다.
   const [sendOffPending, setSendOffPending] = useState<{
@@ -179,6 +186,7 @@ export function ActionTargetPicker({
     setSentOffPending(null);
     setTeamFoulPending(null);
     setSendOffPending(null);
+    setPenaltyPending(null);
   }, [actionType, frozen.occurredAt]);
 
   // focus 저장/복원 · ESC 닫기 · Tab focus trap · 스크롤 잠금 · backdrop 클릭 닫기를
@@ -193,12 +201,12 @@ export function ActionTargetPicker({
   // (WCAG 2.1.2). 훅의 초기 포커스는 [open] 때만이라 여기서 다이얼로그 첫 focusable 로 다시 잡는다.
   const lastFocusKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    const currentKey = sendOffPending?.participant.id ?? teamFoulPending?.participant.id ?? sentOffPending?.participant.id ?? null;
+    const currentKey = sendOffPending?.participant.id ?? teamFoulPending?.participant.id ?? sentOffPending?.participant.id ?? penaltyPending?.sideId ?? null;
     if (lastFocusKeyRef.current === currentKey) return;
     lastFocusKeyRef.current = currentKey;
-    if (!open || sentOffPending !== null || teamFoulPending !== null || sendOffPending !== null) return;
+    if (!open || sentOffPending !== null || teamFoulPending !== null || sendOffPending !== null || penaltyPending !== null) return;
     dialogRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus();
-  }, [open, sentOffPending, teamFoulPending, sendOffPending, dialogRef]);
+  }, [open, sentOffPending, teamFoulPending, sendOffPending, penaltyPending, dialogRef]);
 
   if (!open) return null;
 
@@ -234,6 +242,10 @@ export function ActionTargetPicker({
       setTeamFoulPending(input);
       return;
     }
+    if (actionType === 'FOUL' && onCommitPenalty !== undefined) {
+      setPenaltyPending({ sideId: input.sideId, participantId: input.participant.id });
+      return;
+    }
     commitPlayer(input);
   };
 
@@ -247,7 +259,21 @@ export function ActionTargetPicker({
     askOrCommit(input);
   };
 
+  const foulInput = (foul: { sideId: string; participantId?: string }, extra: Record<string, unknown> = {}): EventCaptureCommitInput => ({
+    type: 'FOUL',
+    ...(foul.participantId === undefined ? {} : { participantId: foul.participantId }),
+    sideId: foul.sideId,
+    period: frozen.period,
+    clockMs: frozen.clockMs,
+    occurredAt: frozen.occurredAt,
+    payload: extra,
+  });
+
   const commitTeamOnly = (targetSideId: string) => {
+    if (actionType === 'FOUL' && onCommitPenalty !== undefined) {
+      setPenaltyPending({ sideId: targetSideId });
+      return;
+    }
     onCommit({
       type: actionType,
       sideId: creditedSideIdForTarget(targetSideId),
@@ -284,9 +310,11 @@ export function ActionTargetPicker({
   let titleText = `${actionLabel} · ${TARGET_QUESTION[actionType] ?? '누구인가요?'}`;
   if (isSubstitution) titleText = actionLabel;
   if (teamFoulPending !== null) titleText = '팀 파울에도 넣을까요?';
+  if (penaltyPending !== null) titleText = '프리킥인가요, 페널티킥인가요?';
   // 이 단계에서 선수를 누르면 곧바로 저장되는가 — 교체와 퇴장 확인 중, 팀 파울 질문이 남은 카드는 아니다.
   const asksTeamFoulNext = actionType === 'CARD' && teamFoulChoice !== undefined && teamFoulPending === null && sendOffPending === null;
-  const tapSaves = sentOffPending === null && !asksTeamFoulNext && !isSubstitution;
+  const tapSaves =
+    sentOffPending === null && !asksTeamFoulNext && !isSubstitution && !(actionType === 'FOUL' && onCommitPenalty !== undefined);
 
   const sendOffTitle =
     sendOffPending === null
@@ -397,6 +425,26 @@ export function ActionTargetPicker({
               otherFouls={teamFoulChoice.foulsOf(teamFoulPending.sideId)}
               onBack={() => setTeamFoulPending(null)}
               onSelect={(teamFoul) => commitPlayer(teamFoulPending, { teamFoul })}
+            />
+          ) : penaltyPending !== null && onCommitPenalty !== undefined ? (
+            <PenaltyKickPanel
+              key={penaltyPending.participantId ?? penaltyPending.sideId}
+              kickingSideId={sides.find((side) => side.id !== penaltyPending.sideId)?.id}
+              sides={sides}
+              lineups={lineups}
+              onPitchParticipantIds={onPitchParticipantIds}
+              sentOffParticipantIds={sentOffParticipantIds}
+              onBack={() => setPenaltyPending(null)}
+              onFreeKick={() => onCommit(foulInput(penaltyPending))}
+              onPenalty={(kickerParticipantId, scored) => {
+                const kickingSideId = sides.find((side) => side.id !== penaltyPending.sideId)!.id;
+                const foul = foulInput(penaltyPending, { penaltyKick: true, kickerParticipantId, scored });
+                onCommitPenalty(
+                  scored
+                    ? [foul, { ...foul, type: 'GOAL', sideId: kickingSideId, participantId: kickerParticipantId, payload: { penaltyKick: true } }]
+                    : [foul],
+                );
+              }}
             />
           ) : sentOffPending !== null ? (
             <SentOffConfirmPanel

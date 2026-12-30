@@ -6432,6 +6432,19 @@ export class GamesService {
         });
       }
     }
+    // 페널티킥을 찬 선수는 파울한 팀의 상대 팀이어야 한다.
+    const kickerId = dto.type === V1GameEventType.FOUL && dto.payload.penaltyKick === true ? dto.payload.kickerParticipantId : undefined;
+    if (kickerId !== undefined) {
+      const kicker = typeof kickerId === 'string'
+        ? await tx.v1GameParticipant.findFirst({ where: { gameId: game.id, id: kickerId }, select: { sideId: true } })
+        : null;
+      if (kicker === null || kicker.sideId === dto.sideId) {
+        throw new UnprocessableEntityException({
+          code: 'PARTICIPANT_SIDE_MISMATCH',
+          message: '페널티킥은 파울한 팀의 상대 팀 선수를 골라 주세요.',
+        });
+      }
+    }
     if (dto.assistParticipantId !== undefined && dto.assistParticipantId !== null) {
       if (dto.type !== V1GameEventType.GOAL) {
         throw new UnprocessableEntityException({

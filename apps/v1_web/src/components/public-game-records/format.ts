@@ -145,7 +145,10 @@ export function formatGoalMinute(clockMs: number | null): string {
 export function eventPresentation(event: {
   type: string;
   cardColor: 'YELLOW' | 'RED' | null;
+  penaltyKick?: boolean;
 }): { icon: string; label: string; badge?: string; overlap?: true } {
+  if (event.type === 'GOAL' && event.penaltyKick) return { icon: '⚽', label: '페널티킥 골', badge: 'PK' };
+  if (event.type === 'SUBSTITUTION') return { icon: '⇄', label: '교체' };
   if (event.type === 'GOAL') return { icon: '⚽', label: '골' };
   if (event.type === 'OWN_GOAL') return { icon: '⚽', label: '자책골', badge: 'OG' };
   if (event.type === 'CARD' && event.cardColor === 'RED') return { icon: '🟥', label: '레드카드' };

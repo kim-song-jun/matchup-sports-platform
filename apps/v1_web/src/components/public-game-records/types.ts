@@ -284,6 +284,12 @@ export interface PublicLineup {
  */
 export interface PublicMatchEvent {
   readonly type: string;
+  /** SUBSTITUTION 전용 — 나간 선수. 이 사건의 `participant*` 는 들어온 선수다. */
+  readonly out?: PublicMatchEventAssist | null;
+  /** 페널티킥으로 넣은 골. */
+  readonly penaltyKick?: boolean;
+  /** PENALTY_KICK 전용 — 성공 여부. `participant*` 는 찬 선수, `side` 는 찬 팀이다. */
+  readonly scored?: boolean;
   /** CARD 이벤트의 저장된 색상. CARD가 아니거나 알 수 없는 과거 payload면 null. */
   readonly cardColor: 'YELLOW' | 'RED' | null;
   readonly sideId: string;

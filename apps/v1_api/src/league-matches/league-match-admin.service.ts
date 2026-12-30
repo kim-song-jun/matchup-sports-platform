@@ -20,6 +20,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import { NotificationsService } from '../notifications/notifications.service';
 import { leagueCompetitionConfig } from './league-competition-config';
+import { normalizeCompetitionSportCode } from '../tournaments/competition-config/competition-config';
+import { LineupSizeConfigResolver } from '../tournaments/competition-config/lineup-size-config-resolver';
 import {
   cascadeCancelTeamMatchSchedulesBatchInTx,
   cascadeCancelTeamMatchSchedulesInTx,
@@ -244,6 +246,14 @@ export class LeagueMatchAdminService {
       });
     }
 
+    // 출전 인원을 고른 경우에만 그 인원의 설정 버전을 고정한다 — 생략하면 종목 기본값(거울) 그대로다.
+    let lineupConfigVersionId: string | undefined;
+    if (dto.lineupMaxPlayers !== undefined) {
+      const { code } = await this.prisma.v1Sport.findUniqueOrThrow({ where: { id: dto.sportId }, select: { code: true } });
+      lineupConfigVersionId = (await new LineupSizeConfigResolver(this.prisma, this.adminContext)
+        .resolveVersionForLineupConfig(user, normalizeCompetitionSportCode(code), { maxPlayers: dto.lineupMaxPlayers })).id;
+    }
+
     const league = await this.prisma.$transaction(async (tx) => {
       // 다음 시즌 잇기 — 지난 리그를 먼저 잠그고 판정한다(리그 체계 전환과 둘 중 하나만, `league-season-link.ts`).
       if (dto.previousLeagueId !== undefined) {
@@ -283,6 +293,7 @@ export class LeagueMatchAdminService {
           ...(dto.minPlayers !== undefined ? { minPlayers: dto.minPlayers } : {}),
           ...(dto.maxPlayers !== undefined ? { maxPlayers: dto.maxPlayers } : {}),
           ...(dto.maxTeams !== undefined ? { maxTeams: dto.maxTeams } : {}),
+          ...(lineupConfigVersionId !== undefined ? { competitionConfigVersionId: lineupConfigVersionId } : {}),
           ...(dto.plannedFixtureCount !== undefined ? { plannedFixtureCount: dto.plannedFixtureCount } : {}),
           ...(dto.genderCategory !== undefined ? { genderCategory: dto.genderCategory } : {}),
           // 팀 파울 경고 기준 — 생략·null 이면 컬럼을 비워 둔다(= 기본값 5개).

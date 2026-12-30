@@ -9,7 +9,7 @@ import { AdminContextService } from '../../common/admin-context.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { normalizeCompetitionSportCode } from './competition-config';
 import { ChangeTournamentCompetitionConfigDto } from './competition-config.dto';
-import { ALL_COMPETITION_KINDS, findTournamentOnSurface, findTournamentOnSurfaceOrThrow, TOURNAMENT_KINDS } from '../tournament-surface-lookup';
+import { LEAGUE_KINDS, ALL_COMPETITION_KINDS, findTournamentOnSurface, findTournamentOnSurfaceOrThrow, TOURNAMENT_KINDS } from '../tournament-surface-lookup';
 import { computePeriodCount } from '../../games/games.service';
 import { materializePeriodConfigVersion } from './materialize-period-config-version';
 import type { StoredStagePlan } from '../stages/stage-view';
@@ -213,6 +213,16 @@ export class TournamentCompetitionConfig {
     dto: ChangeTournamentCompetitionConfigDto,
   ) {
     return this.changeWithKinds(user, tournamentId, dto, TOURNAMENT_KINDS, transaction);
+  }
+
+  /** 리그 설정 화면의 출전 인원 변경. 공개 대회 PATCH 와 분리해 리그만 허용한다. */
+  async changeForLeague(
+    transaction: Prisma.TransactionClient,
+    user: V1AuthUser,
+    leagueId: string,
+    dto: ChangeTournamentCompetitionConfigDto,
+  ) {
+    return this.changeWithKinds(user, leagueId, dto, LEAGUE_KINDS, transaction);
   }
 
   /**

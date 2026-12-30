@@ -82,6 +82,13 @@ export class CreateLeagueMatchDto {
   @Max(50)
   maxPlayers?: number | null;
 
+  /** 한 경기 출전 인원(골키퍼 포함). 생략하면 종목 기본값(축구 11명) 또는 지금 값을 유지한다. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(11)
+  lineupMaxPlayers?: number;
+
   /** 참가팀 정원. null·생략은 무제한이며 팀당 선수 정원(maxPlayers)과 독립이다. */
   @Transform(({ obj }) => obj.maxTeams, { toClassOnly: true })
   @IsOptional()

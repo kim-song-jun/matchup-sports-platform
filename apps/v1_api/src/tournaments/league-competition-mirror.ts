@@ -90,6 +90,8 @@ export interface LeagueMirrorSource {
     maxTeams?: number | null;
     /** 성별 카테고리. 이전 계약 입력은 생략할 수 있고 미지정(null)으로 둔다. */
     genderCategory?: V1TournamentGenderCategory | null;
+    /** 출전 인원을 포함한 경기 설정 버전. 생략·null 이면 종목 기본값. */
+    competitionConfigVersionId?: string | null;
   };
 }
 
@@ -136,6 +138,10 @@ export function leagueMirrorCreateData(
           maxPlayers: league.inherited.maxPlayers,
           maxTeams: league.inherited.maxTeams ?? null,
           genderCategory: league.inherited.genderCategory ?? null,
+          // 출전 인원 등 경기 규칙도 잇는다(8인제 리그의 다음 시즌이 11인제로 돌아가지 않게).
+          ...(league.inherited.competitionConfigVersionId
+            ? { competitionConfigVersionId: league.inherited.competitionConfigVersionId }
+            : {}),
         }),
   };
 }

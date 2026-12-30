@@ -108,7 +108,11 @@ function makeWorld(teamCount = 4) {
       create: jest.fn(async ({ data }: never) => { teamMatches.push(data as never); return { id: (data as { id: string }).id }; }),
       findUnique: jest.fn().mockResolvedValue(null),
     },
-    v1TournamentMatchDetails: { create: jest.fn(async ({ data }: never) => data) },
+    v1TournamentMatchDetails: {
+      create: jest.fn(async ({ data }: never) => data),
+      findMany: jest.fn(async ({ where }: { where: { teamMatchId: { in: string[] } } }) => where.teamMatchId.in.map((teamMatchId) => ({ teamMatchId, group: null }))),
+    },
+    v1TournamentMatchAdvancementEdge: { create: jest.fn(async ({ data }: never) => ({ id: 'edge', ...(data as object) })) },
     // 단계별 경기 시간 재정의 — 시드 대회에는 없으므로 기본 설정을 쓴다.
     v1TournamentStagePeriodSetting: { findUnique: jest.fn(async () => null) },
     v1IdempotencyRecord: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn() },
@@ -548,7 +552,8 @@ describe('MockTournamentSeedService', () => {
 
     const result = await service.createTournament(user, { format: 'knockout', teamCount: 4 });
 
-    expect(result.fixtureCount).toBe(2);
+    // 4강 2 + 결승 1 + 3·4위전 1
+    expect(result.fixtureCount).toBe(4);
   });
 
   it('8팀 knockout 결과는 canonical 이벤트 기준 regulation 동점을 만들지 않는다', async () => {
@@ -562,14 +567,15 @@ describe('MockTournamentSeedService', () => {
       bySide.set(event.sideId, (bySide.get(event.sideId) ?? 0) + 1);
       eventsByGame.set(event.gameId, bySide);
     }
-    expect(gamesService.requestTakeover).toHaveBeenCalledTimes(4);
+    // 8강 4 + 4강 2 + 결승 · 3·4위전 — 결과를 결승까지 채운다
+    expect(gamesService.requestTakeover).toHaveBeenCalledTimes(8);
     expect(operationHeaders).not.toHaveLength(0);
     expect(operationHeaders.every(({ headerIdempotencyKey, bodyIdempotencyKey }) =>
       typeof headerIdempotencyKey === 'string' &&
       headerIdempotencyKey.length > 0 &&
       headerIdempotencyKey === bodyIdempotencyKey,
     )).toBe(true);
-    expect(eventsByGame.size).toBe(4);
+    expect(eventsByGame.size).toBe(8);
     for (const [gameId, bySide] of eventsByGame.entries()) {
       expect(new Set([
         bySide.get(`side-home-${gameId}`) ?? 0,
@@ -578,12 +584,16 @@ describe('MockTournamentSeedService', () => {
     }
   });
 
-  it('조별리그+토너먼트는 조별 라운드로빈에 4강을 더한다 (4팀 → 6+2)', async () => {
-    const { service } = makeWorld(4);
+  it('조별리그+토너먼트는 4강에 이어 결승·3·4위전까지 만들고 4강 승패를 연결한다 (4팀 → 6+4)', async () => {
+    const { service, tx } = makeWorld(4);
 
     const result = await service.createTournament(user, { format: 'group_knockout', teamCount: 4 });
 
-    expect(result.fixtureCount).toBe(8);
+    expect(result.fixtureCount).toBe(10);
+    const edges = tx.v1TournamentMatchAdvancementEdge.create.mock.calls.map(([args]) => (args as { data: { sourceOutcome: string; targetSide: string } }).data);
+    expect(edges.map((edge) => `${edge.sourceOutcome}:${edge.targetSide}`)).toEqual(['WINNER:HOME', 'WINNER:AWAY', 'LOSER:HOME', 'LOSER:AWAY']);
+    const rounds = tx.v1TournamentMatchDetails.create.mock.calls.map(([args]) => (args as unknown as { data: { round: string; homeRegistrationId: string | null } }).data);
+    expect(rounds.slice(-2).map((row) => [row.round, row.homeRegistrationId])).toEqual([['결승', null], ['3·4위전', null]]);
   });
 
   // 후기 대상은 "공식 결과가 있는 완료 경기"에서만 열린다 — 결과 없이 종료시키면 쓸 게 없다.

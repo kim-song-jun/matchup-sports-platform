@@ -6,7 +6,8 @@ import { AdminContextService } from '../../common/admin-context.service';
 import { V1AuthUser } from '../../auth/v1-auth-user';
 import { canonicalGameCommandPayloadHash, GamesService } from '../../games/games.service';
 import type { GameCreationResult } from '../../games/games.types';
-import { createTournamentMatchInTx } from '../tournament-match-creation';
+import { createTournamentMatchAdvancementEdgeInTx, createTournamentMatchInTx } from '../tournament-match-creation';
+import { planKnockout } from '../templates/bracket-template-plan';
 import { recalculateStandingsInTx } from '../tournament-bracket-tx';
 import { TournamentResultReviewService } from '../../tournament-operations/results/tournament-result-review.service';
 import { syncGameSideRoster } from '../../games/roster/game-roster-sync';
@@ -48,7 +49,8 @@ type SeedRegistration = {
   sortOrder: number;
   participants: Array<{ sourceParticipantId: string; userId: string; displayNameSnapshot: string; sideKey: V1GameSideKey }>;
 };
-type SeedFixture = { teamMatchId: string; game: GameCreationResult; homeScore: number; awayScore: number };
+/** stage 는 결과를 채우는 순서다 — 앞 단계가 확정돼야 승자가 다음 경기에 들어간다. */
+type SeedFixture = { teamMatchId: string; game: GameCreationResult; homeScore: number; awayScore: number; stage: number };
 type SeedResult = { gameId: string; homeScore: number; awayScore: number };
 
 function readLineupMaxPlayers(lineup: unknown): number | null {
@@ -301,9 +303,8 @@ export class MockTournamentSeedService {
       ));
     } else {
       lineupsSubmitted = withLineups ? await this.submitLineups(created.tournament.id, minPlayers) : 0;
-      gamesCreated = withResults
-        ? await this.materializeResults(user, created.fixtures.map((fixture) => ({ gameId: fixture.game.gameId, homeScore: fixture.homeScore, awayScore: fixture.awayScore })))
-        : created.fixtures.length;
+      if (withResults) await this.materializeByStage(user, created.tournament.id, created.fixtures);
+      gamesCreated = created.fixtures.length;
     }
 
     await this.adminContext.logAdminAction(admin, {
@@ -818,6 +819,17 @@ export class MockTournamentSeedService {
     return usable;
   }
 
+  /** 결선은 한 단계씩 확정해야 다음 경기에 팀이 정해진다. */
+  private async materializeByStage(user: V1AuthUser, tournamentId: string, fixtures: readonly SeedFixture[]): Promise<void> {
+    const stages = [...new Set(fixtures.map((fixture) => fixture.stage))].sort((left, right) => left - right);
+    for (const stage of stages) {
+      if (stage > 0) await this.syncSeatedRosters(tournamentId);
+      await this.materializeResults(user, fixtures
+        .filter((fixture) => fixture.stage === stage)
+        .map((fixture) => ({ gameId: fixture.game.gameId, homeScore: fixture.homeScore, awayScore: fixture.awayScore })));
+    }
+  }
+
   /** 형식별 대진 생성. 리그·조별리그는 라운드로빈, 토너먼트는 단판 브래킷. */
   private async buildFixtures(
     tx: Parameters<Parameters<PrismaService['$transaction']>[0]>[0],
@@ -830,13 +842,21 @@ export class MockTournamentSeedService {
     createdByUserId: string,
     venue = '목업 테스트 경기장',
   ): Promise<SeedFixture[]> {
-    const pairs: Array<{ home: string; away: string; round: string; groupId: string | null }> = [];
+    type Pair = { home: string | null; away: string | null; round: string; groupId: string | null; stage: number; key?: string };
+    const pairs: Pair[] = [];
+    // 4강 이상 결선은 대진 템플릿과 같은 틀(결승·3·4위전 + 승자 연결)로 만든다.
+    const bracketSize = format === 'group_knockout' && registrations.length >= 4 ? 4
+      : format === 'knockout' && [4, 8, 16].includes(registrations.length) ? registrations.length
+        : null;
+    const plan = bracketSize === null ? null : planKnockout({ kind: 'knockout', size: bracketSize, thirdPlace: true }, 0);
 
     if (format === 'knockout') {
-      const width = 2 ** Math.ceil(Math.log2(registrations.length));
-      const round = width === 2 ? '결승' : `${width}강`;
-      for (let i = 0; i + 1 < registrations.length; i += 2) {
-        pairs.push({ home: registrations[i].id, away: registrations[i + 1].id, round, groupId: null });
+      if (plan === null) {
+        const width = 2 ** Math.ceil(Math.log2(registrations.length));
+        const round = width === 2 ? '결승' : `${width}강`;
+        for (let i = 0; i + 1 < registrations.length; i += 2) {
+          pairs.push({ home: registrations[i].id, away: registrations[i + 1].id, round, groupId: null, stage: 0 });
+        }
       }
     } else {
       // league / group_knockout — 한 조에 몰아넣고 라운드로빈. 조별리그+토너먼트도 조별 라운드는 같다.
@@ -852,26 +872,47 @@ export class MockTournamentSeedService {
       });
       for (let i = 0; i < registrations.length; i += 1) {
         for (let j = i + 1; j < registrations.length; j += 1) {
-          pairs.push({ home: registrations[i].id, away: registrations[j].id, round: '조별 리그', groupId: group.id });
+          pairs.push({ home: registrations[i].id, away: registrations[j].id, round: '조별 리그', groupId: group.id, stage: 0 });
         }
       }
-      if (format === 'group_knockout' && registrations.length >= 4) {
-        pairs.push({ home: registrations[0].id, away: registrations[1].id, round: '4강', groupId: null });
-        pairs.push({ home: registrations[2].id, away: registrations[3].id, round: '4강', groupId: null });
+    }
+
+    if (plan !== null) {
+      const groupIds = new Map<string, string>();
+      for (const planned of plan.groups) {
+        const created = await tx.v1TournamentGroup.create({
+          data: { tournamentId, name: planned.name, phase: planned.phase, sortOrder: planned.sortOrder + 1 },
+        });
+        groupIds.set(planned.key, created.id);
+      }
+      const phases = plan.groups.map((planned) => planned.key);
+      let seat = 0;
+      for (const fixture of plan.fixtures) {
+        const seated = fixture.homeSlotKey !== null;
+        pairs.push({
+          home: seated ? registrations[seat++].id : null,
+          away: seated ? registrations[seat++].id : null,
+          round: fixture.round,
+          groupId: groupIds.get(fixture.groupKey)!,
+          // 3·4위전은 결승과 같은 단계다(둘 다 4강 결과를 받는다).
+          stage: Math.min(phases.indexOf(fixture.groupKey), phases.indexOf('final')),
+          key: fixture.key,
+        });
       }
     }
 
     const fixtures: SeedFixture[] = [];
+    const matchIds = new Map<string, string>();
     for (const [index, pair] of pairs.entries()) {
-      const home = registrations.find((registration) => registration.id === pair.home);
-      const away = registrations.find((registration) => registration.id === pair.away);
-      if (home === undefined || away === undefined) {
+      const home = registrations.find((registration) => registration.id === pair.home) ?? null;
+      const away = registrations.find((registration) => registration.id === pair.away) ?? null;
+      if ((pair.home !== null && home === null) || (pair.away !== null && away === null)) {
         throw new ConflictException({ code: 'MOCK_REGISTRATION_NOT_FOUND', message: '목업 대진 등록을 찾을 수 없어요.' });
       }
-      const homeParticipants = home.participants.map((participant) => ({ ...participant, sideKey: V1GameSideKey.HOME }));
-      const awayParticipants = away.participants.map((participant) => ({ ...participant, sideKey: V1GameSideKey.AWAY }));
+      const homeParticipants = home?.participants.map((participant) => ({ ...participant, sideKey: V1GameSideKey.HOME }));
+      const awayParticipants = away?.participants.map((participant) => ({ ...participant, sideKey: V1GameSideKey.AWAY }));
       const durableCommandId = randomUUID();
-      const payload = { tournamentId, groupId: pair.groupId, round: pair.round, fixtureNumber: index + 1, home: home.id, away: away.id };
+      const payload = { tournamentId, groupId: pair.groupId, round: pair.round, fixtureNumber: index + 1, home: pair.home, away: pair.away };
       const creation = await createTournamentMatchInTx(tx, this.games, {
         id: randomUUID(),
         tournamentId,
@@ -880,19 +921,19 @@ export class MockTournamentSeedService {
         fixtureNumber: index + 1,
         legNumber: 1,
         parentTeamMatchId: null,
-        homeRegistrationId: home.id,
-        awayRegistrationId: away.id,
+        homeRegistrationId: pair.home,
+        awayRegistrationId: pair.away,
         sportId,
         regionId: null,
-        title: `${home.teamName} vs ${away.teamName}`,
+        title: home && away ? `${home.teamName} vs ${away.teamName}` : pair.round,
         place: { name: venue, address: null, latitude: null, longitude: null, provider: null, providerPlaceId: null },
         startAt: now,
         endAt: now,
         fieldId: null,
         createdByUserId,
         competitionConfigVersionId,
-        home: { id: home.teamId, name: home.teamName, participants: homeParticipants },
-        away: { id: away.teamId, name: away.teamName, participants: awayParticipants },
+        home: home ? { id: home.teamId, name: home.teamName, participants: homeParticipants } : { id: null, name: '홈 팀 미정' },
+        away: away ? { id: away.teamId, name: away.teamName, participants: awayParticipants } : { id: null, name: '어웨이 팀 미정' },
         actor: {
           actorType: 'USER',
           actorUserId: createdByUserId,
@@ -904,7 +945,7 @@ export class MockTournamentSeedService {
       });
       const homeScore = (index % 3) + 1;
       const regulationAwayScore = index % 2;
-      const isEliminationRound = pair.groupId === null;
+      const isEliminationRound = pair.round !== '조별 리그';
       const awayScore = isEliminationRound && homeScore === regulationAwayScore
         ? regulationAwayScore + 1
         : regulationAwayScore;
@@ -913,6 +954,18 @@ export class MockTournamentSeedService {
         game: creation.game,
         homeScore,
         awayScore,
+        stage: pair.stage,
+      });
+      if (pair.key !== undefined) matchIds.set(pair.key, creation.teamMatchId);
+    }
+    for (const edge of plan?.edges ?? []) {
+      await createTournamentMatchAdvancementEdgeInTx(tx, {
+        tournamentId,
+        sourceTeamMatchId: matchIds.get(edge.sourceFixtureKey)!,
+        sourceOutcome: edge.outcome,
+        targetTeamMatchId: matchIds.get(edge.targetFixtureKey)!,
+        targetSide: edge.targetSide,
+        createdAt: now,
       });
     }
     return fixtures;

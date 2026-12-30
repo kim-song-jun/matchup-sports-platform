@@ -114,4 +114,21 @@ describe('목업 대회 — 정규리그+N개 토너먼트 (실제 DB)', () => {
     });
     expect(updated.config?.stages[0].name).toBe('예선 리그');
   }, 120_000);
+
+  it('조별리그+토너먼트 목업은 4강 승자를 결승에, 패자를 3·4위전에 올려 결과까지 채운다', async () => {
+    const result = await service.createTournament(user, { format: 'group_knockout', teamCount: 4, status: 'completed' });
+    expect(result).toMatchObject({ fixtureCount: 10, gamesCreated: 10, status: 'completed' });
+    const fixtures = await prisma.v1TournamentMatchDetails.findMany({
+      where: { tournamentId: result.tournamentId, teamMatch: { deletedAt: null } },
+      select: { round: true, homeRegistrationId: true, awayRegistrationId: true, teamMatch: { select: { game: { select: { currentOfficialRevisionId: true } } } } },
+      orderBy: { fixtureNumber: 'asc' },
+    });
+    expect(fixtures.every((fixture) => fixture.teamMatch.game?.currentOfficialRevisionId)).toBe(true);
+    const semis = fixtures.filter((fixture) => fixture.round === '4강');
+    for (const round of ['결승', '3·4위전']) {
+      const fixture = fixtures.find((row) => row.round === round)!;
+      expect(semis[0] && [semis[0].homeRegistrationId, semis[0].awayRegistrationId]).toContain(fixture.homeRegistrationId);
+      expect(semis[1] && [semis[1].homeRegistrationId, semis[1].awayRegistrationId]).toContain(fixture.awayRegistrationId);
+    }
+  }, 120_000);
 });

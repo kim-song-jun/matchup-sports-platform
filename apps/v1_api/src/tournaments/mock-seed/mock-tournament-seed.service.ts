@@ -13,12 +13,14 @@ import { syncGameSideRoster } from '../../games/roster/game-roster-sync';
 import { MultiFinalsService } from '../multi-finals/multi-finals.service';
 import type { NamedFinalDto } from '../multi-finals/multi-finals.dto';
 import { isMockSeedEnabled } from './mock-seed.config';
-import { CreateMockTournamentDto, MOCK_SEED_MAX_TEAMS, MOCK_SEED_MAX_TEAMS_WITH_RESULTS, type MockSeedStatus } from './mock-tournament-seed.dto';
+import { CreateMockTournamentDto, MOCK_SEED_MAX_TEAMS, MOCK_SEED_MAX_TEAMS_WITH_RESULTS, type MockSeedSport, type MockSeedStatus } from './mock-tournament-seed.dto';
 import { participantDisplayName } from '../participant-display-name';
 import { StagePlanService } from '../stages/stage-plan.service';
 import { mockRankedLeaguePlan } from './mock-ranked-leagues';
 import { mockStagePlan } from './mock-stage-plan';
 import { LineupSizeConfigResolver } from '../competition-config/lineup-size-config-resolver';
+import { normalizeCompetitionSportCode } from '../competition-config/competition-config';
+import { resolveTeamMatchCompetitionConfig } from '../../team-matches/resolve-team-match-competition-config';
 
 /**
  * 시드 계정 전용 도메인. 목업 대회에는 이 도메인만으로 이뤄진 팀만 넣는다 —
@@ -48,6 +50,11 @@ type SeedRegistration = {
 };
 type SeedFixture = { teamMatchId: string; game: GameCreationResult; homeScore: number; awayScore: number };
 type SeedResult = { gameId: string; homeScore: number; awayScore: number };
+
+function readLineupMaxPlayers(lineup: unknown): number | null {
+  const value = (lineup as { maxPlayers?: unknown } | null)?.maxPlayers;
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.trunc(value) : null;
+}
 
 /** 조를 4팀 안팎으로 고르게 나눈 각 조의 팀 수. 32팀 → 4팀 × 8조, 6팀 → 3팀 × 2조. */
 export function mockGroupCapacities(teamCount: number): number[] {
@@ -136,17 +143,16 @@ export class MockTournamentSeedService {
       });
     }
 
-    const sport = await this.pickSport();
+    if (ranked && dto.sport === 'soccer') {
+      throw new BadRequestException({ code: 'MOCK_SEED_SPORT_UNSUPPORTED', message: '순위별 결선 리그 목업은 풋살만 만들 수 있어요.' });
+    }
+
+    const sport = await this.pickSport(dto.sport);
     if (!sport) throw new BadRequestException({ code: 'NO_SPORT', message: '종목 데이터가 없어요.' });
 
     // canonical TeamMatch/Game 을 만들 때 config pin 을 바로 박는다.
-    // 종목마다 config 가 따로 있고 라인업 하한도 다르다(alpha 실측: 풋살 3명 · 축구 7명).
-    // 종목을 안 맞추고 최신 ACTIVE 를 집으면 대회 종목과 어긋난 규칙이 박힌다.
-    let competitionConfig = await this.prisma.v1CompetitionConfigVersion.findFirst({
-      where: { status: 'ACTIVE', sportCode: sport.code },
-      orderBy: { createdAt: 'desc' },
-      select: { id: true, lineup: true },
-    });
+    // 종목 기본 규칙을 쓴다 — 최신 ACTIVE 를 집으면 다른 대회가 바꿔 둔 인원·시간이 섞여 들어온다.
+    let competitionConfig = await this.baseConfig(sport.id);
     if (!competitionConfig) {
       throw new BadRequestException({
         code: 'NO_COMPETITION_CONFIG',
@@ -157,15 +163,22 @@ export class MockTournamentSeedService {
     // 라인업 제출 최소 인원 — 이 인원을 못 채우는 팀을 넣으면 "포지션 자리가 비어 있어요"로
     // 제출 자체가 막혀 라인업 테스트가 불가능하다(alpha 실측: 멤버 4명 팀이 뽑혀 제출 불가).
     const minPlayers = ranked ? 7 : readLineupMinPlayers(competitionConfig.lineup);
+    const defaultSize = readLineupMaxPlayers(competitionConfig.lineup);
+    const lineupSize = ranked ? 6 : (dto.lineupMaxPlayers ?? defaultSize ?? minPlayers);
 
-    const teams = await this.pickTeams(teamCount, minPlayers, dto.teamIds);
-    if (ranked) {
-      const config = await new LineupSizeConfigResolver(this.prisma, this.adminContext).resolveVersionForLineupConfig(user, sport.code, { maxPlayers: 6, substitutionMode: 'rolling' });
+    const teams = await this.pickTeams(sport.id, teamCount, minPlayers, dto.teamIds);
+    if (ranked || (dto.lineupMaxPlayers !== undefined && dto.lineupMaxPlayers !== defaultSize)) {
+      const config = await new LineupSizeConfigResolver(this.prisma, this.adminContext).resolveVersionForLineupConfig(
+        user,
+        normalizeCompetitionSportCode(sport.code),
+        { maxPlayers: lineupSize, ...(ranked ? { substitutionMode: 'rolling' as const } : {}) },
+      );
       competitionConfig = { ...competitionConfig, id: config.id };
     }
     const competitionConfigId = competitionConfig.id;
     const now = new Date();
-    const label = dto.titleSuffix?.trim() || this.autoLabel(format, teamCount, status, reviewReady);
+    const label = dto.titleSuffix?.trim()
+      || `${dto.sport === 'soccer' ? `축구 ${lineupSize}인 ` : ''}${this.autoLabel(format, teamCount, status, reviewReady)}`;
     const title = dto.exactTitle?.trim() || `(목업) ${this.stamp(now)} ${label}`;
     const venue = dto.venue?.trim() || '목업 테스트 경기장';
 
@@ -182,7 +195,7 @@ export class MockTournamentSeedService {
           // 대회 참가 명단 하한도 라인업 하한과 맞춘다 — 어긋나면 명단은 통과했는데
           // 라인업 제출이 막히는 상태가 만들어진다.
           minPlayers,
-          maxPlayers: ranked ? 7 : Math.max(minPlayers + 5, 12),
+          maxPlayers: ranked ? 7 : Math.max(minPlayers + 5, 12, lineupSize + 5),
           venue,
           scheduledAt: now,
           scheduledEndAt: now,
@@ -218,7 +231,7 @@ export class MockTournamentSeedService {
         });
         // 명단은 항상 채운다. 실제 userId 를 넣어야 후기 대상(상대 선수)이 생긴다.
         await tx.v1TournamentPlayer.createMany({
-          data: team.memberUserIds.slice(0, ranked ? 7 : Math.max(minPlayers + 2, 8)).map((userId, playerIndex) => ({
+          data: team.memberUserIds.slice(0, ranked ? 7 : Math.max(minPlayers + 2, 8, lineupSize)).map((userId, playerIndex) => ({
             registrationId: registration.id,
             userId,
             realName: `${team.name} 선수${playerIndex + 1}`,
@@ -298,7 +311,7 @@ export class MockTournamentSeedService {
       targetType: 'tournament',
       targetId: created.tournament.id,
       reason: `목업 대회 생성 (${format}/${teamCount}팀/${status}${reviewReady ? '/후기가능' : ''})`,
-      afterJson: { title, format, teamCount, status, withResults, reviewReady, withLineups },
+      afterJson: { title, sport: sport.code, lineupSize, format, teamCount, status, withResults, reviewReady, withLineups },
     });
 
     return {
@@ -317,7 +330,7 @@ export class MockTournamentSeedService {
       teams: teams.map((team) => ({
         teamId: team.teamId,
         teamName: team.name,
-        accounts: team.accounts.slice(0, ranked ? 7 : 8).map((account) => ({
+        accounts: team.accounts.slice(0, ranked ? 7 : Math.max(8, lineupSize)).map((account) => ({
           email: account.email,
           nickname: account.nickname,
           role: account.role,
@@ -327,40 +340,40 @@ export class MockTournamentSeedService {
   }
 
   /** 목업 대회의 종목. availability 와 생성이 같은 종목을 봐야 라인업 하한 안내가 실제와 맞는다. */
-  private async pickSport() {
-    return (
-      (await this.prisma.v1Sport.findFirst({ where: { code: 'futsal' }, select: { id: true, code: true } })) ??
-      (await this.prisma.v1Sport.findFirst({ select: { id: true, code: true } }))
-    );
+  private async pickSport(code: MockSeedSport = 'futsal') {
+    const sport = await this.prisma.v1Sport.findFirst({ where: { code }, select: { id: true, code: true } });
+    // 풋살만 다른 종목으로 넘어간다 — 축구를 골랐는데 다른 종목 대회가 만들어지면 안 된다.
+    if (sport || code !== 'futsal') return sport;
+    return this.prisma.v1Sport.findFirst({ select: { id: true, code: true } });
+  }
+
+  private async baseConfig(sportId: string) {
+    const pin = await resolveTeamMatchCompetitionConfig(this.prisma, sportId);
+    if (!pin) return null;
+    return this.prisma.v1CompetitionConfigVersion.findUnique({ where: { id: pin.id }, select: { id: true, lineup: true } });
   }
 
   /**
    * 지금 쓸 수 있는 테스트 팀 수 — 화면이 "몇 팀까지 되는지"를 미리 알려주려면 필요하다.
    * 눌러 보고 나서야 400 으로 알게 되면 사용자가 조건을 스스로 좁힐 수 없다.
    */
-  async availability() {
+  async availability(sportCode?: MockSeedSport) {
     if (!isMockSeedEnabled()) {
       return { enabled: false, usableTeamCount: 0, maxTeamCount: 0, minPlayersPerTeam: 0 };
     }
-    const sport = await this.pickSport();
-    const config = sport
-      ? await this.prisma.v1CompetitionConfigVersion.findFirst({
-          where: { status: 'ACTIVE', sportCode: sport.code },
-          orderBy: { createdAt: 'desc' },
-          select: { lineup: true },
-        })
-      : null;
+    const sport = await this.pickSport(sportCode);
+    const config = sport ? await this.baseConfig(sport.id) : null;
     // 종목이나 그 종목의 ACTIVE config 가 없으면 createTournament 는 NO_SPORT/NO_COMPETITION_CONFIG
     // 로 막힌다. 그 상태에서 하한을 기본값(3)으로 지어내 안내하면 화면만 정상처럼 보이고 결국
     // 눌러 보고 나서야 400 을 만난다 — 만들 수 있는 팀 수를 0 으로 닫아 버튼까지 잠근다.
     // enabled 는 그대로 true 다: 이 값은 "이 환경에 기능이 있는가"(V1_ENABLE_MOCK_SEED)를 뜻하고,
     // false 로 내리면 패널이 통째로 사라져 운영자가 플래그가 꺼진 것으로 오해한다.
-    if (!config) {
+    if (!sport || !config) {
       return { enabled: true, usableTeamCount: 0, maxTeamCount: 0, minPlayersPerTeam: 0 };
     }
     const minPlayers = readLineupMinPlayers(config.lineup);
-    const usable = await this.findUsableTeams(minPlayers);
-    const rankedUsable = minPlayers === 7 ? usable : await this.findUsableTeams(7);
+    const usable = await this.findUsableTeams(sport.id, minPlayers);
+    const rankedUsable = minPlayers === 7 ? usable : await this.findUsableTeams(sport.id, 7);
     return {
       enabled: true,
       usableTeamCount: usable.length,
@@ -728,8 +741,8 @@ export class MockTournamentSeedService {
    * 명단을 채울 수 있는 팀만 고른다 — active 멤버가 최소 3명 있어야 선수 후기 대상이 생긴다.
    * 팀이 모자라면 조용히 적게 만들지 않고 실패시킨다(반쪽짜리 대회는 검증에 쓸모가 없다).
    */
-  private async pickTeams(teamCount: number, minPlayers: number, teamIds?: readonly string[]): Promise<SeedTeam[]> {
-    const usable = await this.findUsableTeams(minPlayers, teamIds);
+  private async pickTeams(sportId: string, teamCount: number, minPlayers: number, teamIds?: readonly string[]): Promise<SeedTeam[]> {
+    const usable = await this.findUsableTeams(sportId, minPlayers, teamIds);
     if (teamIds !== undefined) {
       // 지정한 팀은 순서를 지키고, 하나라도 못 쓰면 조용히 다른 팀으로 채우지 않고 실패시킨다.
       const byId = new Map(usable.map((team) => [team.teamId, team] as const));
@@ -748,12 +761,14 @@ export class MockTournamentSeedService {
     return usable.slice(0, teamCount);
   }
 
-  private async findUsableTeams(minPlayers: number, teamIds?: readonly string[]): Promise<SeedTeam[]> {
+  private async findUsableTeams(sportId: string, minPlayers: number, teamIds?: readonly string[]): Promise<SeedTeam[]> {
     const candidates = await this.prisma.v1Team.findMany({
       where: {
         ...(teamIds === undefined ? {} : { id: { in: [...teamIds] } }),
         status: 'active',
         deletedAt: null,
+        // 다른 종목 팀이 섞이면 그 팀 화면에 엉뚱한 종목 대회가 뜬다.
+        sportId,
         // 라인업을 제출하려면 선발 최소 인원을 채워야 한다 — 그 아래 팀은 애초에 후보가 아니다.
         memberCount: { gte: minPlayers },
         memberships: {

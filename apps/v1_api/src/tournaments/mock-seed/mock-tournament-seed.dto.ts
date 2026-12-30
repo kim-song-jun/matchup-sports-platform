@@ -14,6 +14,15 @@ export const MOCK_SEED_MAX_TEAMS = 32;
  */
 export const MOCK_SEED_MAX_TEAMS_WITH_RESULTS = 16;
 
+export const MOCK_SEED_SPORTS = ['futsal', 'soccer'] as const;
+export type MockSeedSport = (typeof MOCK_SEED_SPORTS)[number];
+
+export class MockSeedAvailabilityQueryDto {
+  @IsOptional()
+  @IsIn(MOCK_SEED_SPORTS)
+  sport?: MockSeedSport;
+}
+
 /**
  * 목업 대회 생성 조건.
  *
@@ -22,6 +31,19 @@ export const MOCK_SEED_MAX_TEAMS_WITH_RESULTS = 16;
  * 손으로 라인업을 넣는 게 방해가 되므로 withLineups 로 제출된 상태를 고를 수 있다.
  */
 export class CreateMockTournamentDto {
+  /** 종목. 생략하면 풋살. */
+  @IsOptional()
+  @IsIn(MOCK_SEED_SPORTS)
+  sport?: MockSeedSport;
+
+  /** 출전 인원(GK 포함). 생략하면 종목 기본값(풋살 6 · 축구 11). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(11)
+  lineupMaxPlayers?: number;
+
   @IsOptional()
   @IsIn(MOCK_SEED_FORMATS)
   format?: MockSeedFormat;

@@ -261,20 +261,26 @@ export function useV1AdminTournaments(params?: AdminTournamentListFilters, optio
  * 목업 대회 생성 — alpha 전용. 서버가 V1_ENABLE_MOCK_SEED 로 잠그고, 꺼져 있으면 이 조회가
  * enabled:false 를 돌려주므로 화면이 버튼째 숨긴다.
  */
-export function useV1MockSeedAvailability() {
+export type MockSeedSport = 'futsal' | 'soccer';
+
+export function useV1MockSeedAvailability(sport: MockSeedSport) {
   return useQuery({
-    queryKey: ['admin-mock-seed-availability'],
+    queryKey: ['admin-mock-seed-availability', sport],
     // 쓸 수 있는 팀 수가 곧 만들 수 있는 대회 규모의 상한이다. 눌러 보고 400 으로 알게 되면
     // 사용자가 조건을 스스로 좁힐 수 없어서, 화면이 미리 알 수 있게 함께 받아 온다.
     queryFn: () =>
       v1Get<{ enabled: boolean; usableTeamCount: number; maxTeamCount: number; minPlayersPerTeam: number; rankedLeagueUsableTeamCount?: number; rankedLeagueMaxTeamCount?: number }>(
-        '/admin/mock-seed/availability',
+        `/admin/mock-seed/availability?sport=${sport}`,
       ),
+    // 종목을 바꾸는 동안 패널이 통째로 사라지지 않게 직전 값을 잠깐 보여준다.
+    placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
 }
 
 export type CreateMockTournamentInput = {
+  sport?: MockSeedSport;
+  lineupMaxPlayers?: number;
   format?: 'league' | 'knockout' | 'group_knockout' | 'league_knockouts' | 'ranked_leagues' | 'staged';
   teamCount?: number;
   status?: 'open' | 'in_progress' | 'completed';

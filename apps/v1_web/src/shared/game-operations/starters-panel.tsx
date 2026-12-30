@@ -1,11 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/v1-ui/button';
 import { v1Api } from '@/lib/api-client';
 import { extractErrorMessage } from '@/lib/error-message';
-import { v1Keys } from '@/lib/query-keys';
 import type { GameLineup, GameLineupParticipant, GameSide } from '@/types/game-operations';
 import { rosterForSide } from './lineup-grid';
 import { TwoColumnPicker } from './two-column-picker';
@@ -17,30 +15,32 @@ export interface StartersPanelProps {
   /** 한 팀 선발의 최대 인원(8 또는 11). */
   readonly starterLimit: number;
   readonly onError: (message: string) => void;
+  /** 저장 뒤 콘솔이 쓰는 명단을 다시 받는다 — 대회·친선 콘솔이 서로 다른 조회를 쓴다. */
+  readonly onSaved: () => Promise<unknown>;
 }
 
 /** 축구의 선발·후보 — 팀별로 선수를 눌러 옮기고 저장한다. 후보로 끝난 선수는 출전으로 세지 않는다. */
-export function StartersPanel({ gameId, sides, lineups, starterLimit, onError }: StartersPanelProps) {
+export function StartersPanel({ gameId, sides, lineups, starterLimit, onError, onSaved }: StartersPanelProps) {
   return (
     <section className="flex flex-col gap-3" aria-label="선발·후보">
       {sides.map((side) => {
         const roster = rosterForSide(lineups, side.id);
         return roster.length === 0 ? null : (
-          <SideStarters key={side.id} gameId={gameId} side={side} roster={roster} starterLimit={starterLimit} onError={onError} />
+          <SideStarters key={side.id} gameId={gameId} side={side} roster={roster} starterLimit={starterLimit} onError={onError} onSaved={onSaved} />
         );
       })}
     </section>
   );
 }
 
-function SideStarters({ gameId, side, roster, starterLimit, onError }: {
+function SideStarters({ gameId, side, roster, starterLimit, onError, onSaved }: {
   readonly gameId: string;
   readonly side: GameSide;
   readonly roster: readonly GameLineupParticipant[];
   readonly starterLimit: number;
   readonly onError: (message: string) => void;
+  readonly onSaved: () => Promise<unknown>;
 }) {
-  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [draftBench, setDraftBench] = useState<ReadonlySet<string> | null>(null);
@@ -63,7 +63,7 @@ function SideStarters({ gameId, side, roster, starterLimit, onError }: {
         method: 'PUT',
         body: JSON.stringify({ benchParticipantIds: [...bench] }),
       });
-      await queryClient.invalidateQueries({ queryKey: v1Keys.game(gameId) });
+      await onSaved();
       setDraftBench(null);
       setOpen(false);
     } catch (err) {

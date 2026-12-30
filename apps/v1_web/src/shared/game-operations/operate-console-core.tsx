@@ -2861,7 +2861,7 @@ export function OperateConsoleCore({
         {/* 출전 명단 편집은 킥오프 전에만 띄운다 — 경기가 시작되면 이 자리는 기록이 차지한다. */}
         {canOperate && !sampleMode && starterLimit !== null && (gameState === 'SCHEDULED' || matchInPlay) &&
         !ops.liveEvents.some((event) => event.type === 'SUBSTITUTION') ? (
-          <StartersPanel gameId={gameId!} sides={sides} lineups={lineups} starterLimit={starterLimit} onError={showToast} />
+          <StartersPanel gameId={gameId!} sides={sides} lineups={lineups} starterLimit={starterLimit} onError={showToast} onSaved={() => lineupsRefetchRef.current()} />
         ) : null}
         {leaseRequired && gameState === 'SCHEDULED' && renderKickoffChecklist?.({
           gameId: gameId ?? '',

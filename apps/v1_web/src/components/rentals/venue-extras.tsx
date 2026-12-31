@@ -82,6 +82,8 @@ export function VenueWeatherLine({ venueId, date, today }: { venueId: string; da
     <div className={`${extra.weather}${rainy ? ` ${extra.rain}` : ''}`}>
       <b>{date === today ? '오늘' : dayLabel(date)} {weather.label} {weather.temperatureC}°</b>
       <span>{rainy ? `비 예상 ${weather.rainMm}mm · 이용할 수 있는지 구장에 확인해 주세요` : '비 소식은 없어요'}</span>
+      {/* MET Norway 이용 조건: 출처를 화면에 밝힌다. */}
+      <small className={extra.credit}>날씨 정보 MET Norway</small>
     </div>
   );
 }

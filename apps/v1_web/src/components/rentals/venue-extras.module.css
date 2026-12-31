@@ -1,6 +1,7 @@
 /* 구장 상세에 덧붙는 줄: 날씨, 후기, 홈구장, 상대 구하는 팀, 광고 표시. 대관 기본 스타일은 rentals.module.css 를 그대로 쓴다. */
 .weather { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; padding: 12px 16px; border-radius: var(--radius-control); background: var(--grey50); color: var(--text); font-size: var(--font-size-body-sm); }
 .weather b { color: var(--text-strong); font-size: var(--font-size-body); }
+.credit { flex-basis: 100%; color: var(--text-muted); font-size: var(--font-size-caption); }
 .rain { background: var(--yellow50); }
 
 .homeButton { flex: none; min-height: 44px; padding: 0 16px; border-radius: var(--radius-control); background: var(--grey100); color: var(--text-strong); font-weight: 700; font-size: var(--font-size-body-sm); }

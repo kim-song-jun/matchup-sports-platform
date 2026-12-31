@@ -57,7 +57,7 @@ export const TOURNAMENT_DETAIL_INCLUDE = {
   // MD-QA #186: 단계별 동점 순서 — 공개 순위표 안내가 단계마다 해석된 순서를 쓴다.
   stageTieBreakSettings: { select: { stageKey: true, order: true } },
   groups: {
-    orderBy: [{ phase: 'asc' }, { sortOrder: 'asc' }, { bracketTrack: 'asc' }],
+    orderBy: [{ phase: 'asc' }, { sortOrder: 'asc' }, { bracketTrack: 'asc' }, { name: 'asc' }],
     include: {
       byeSlots: true,
       slots: { where: { byeSortOrder: { not: null } }, select: { id: true, kind: true, byeSortOrder: true, displayLabel: true } },

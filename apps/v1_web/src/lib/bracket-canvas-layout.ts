@@ -79,7 +79,7 @@ function compareFixtures(a: V1AdminBracketFixture, b: V1AdminBracketFixture): nu
 
 function bracketColumns(groups: readonly V1AdminBracketGroup[], fixtures: readonly V1AdminBracketFixture[]): ColumnSeed[] {
   const seeds: ColumnSeed[] = [...groups]
-    .sort((a, b) => (PHASE_ORDER[a.phase] ?? 99) - (PHASE_ORDER[b.phase] ?? 99) || a.sortOrder - b.sortOrder || a.id.localeCompare(b.id))
+    .sort((a, b) => (PHASE_ORDER[a.phase] ?? 99) - (PHASE_ORDER[b.phase] ?? 99) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'ko', { numeric: true }) || a.id.localeCompare(b.id))
     .map((group) => ({
       key: group.id,
       groupId: group.id,

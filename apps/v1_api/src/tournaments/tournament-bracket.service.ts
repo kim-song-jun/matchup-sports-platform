@@ -1730,7 +1730,8 @@ export class TournamentBracketService {
             },
           },
         },
-        orderBy: [{ phase: 'asc' }, { sortOrder: 'asc' }],
+        // 순서 번호를 안 매긴 조(모두 0)는 이름순 — A조가 먼저 온다.
+        orderBy: [{ phase: 'asc' }, { sortOrder: 'asc' }, { name: 'asc' }],
       }),
       this.prisma.v1TournamentStanding.findMany({
         where: { group: { tournamentId } },

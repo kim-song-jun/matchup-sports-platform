@@ -487,3 +487,12 @@ describe('buildCanvasLayout 열 제목', () => {
     expect(layout.columns.map((column) => column.label)).toEqual(['프리미어 · 12강', '상위 결선 · 상위 8강']);
   });
 });
+
+describe('buildCanvasLayout — 조 순서', () => {
+  it('순서 번호가 모두 같으면 이름순으로 열을 세운다', () => {
+    const groups = [['z', 'C조'], ['a', 'B조'], ['m', 'A조']].map(([id, name]) => makeGroup({ id, name, phase: 'group', sortOrder: 0 }));
+    const fixtures = groups.map((group, i) => makeFixture({ id: `g${i}`, groupId: group.id, fixtureNumber: i + 1, round: group.name }));
+    const layout = buildCanvasLayout({ groups, fixtures, slots: [] });
+    expect(layout.columns.map((column) => column.label)).toEqual(['A조', 'B조', 'C조']);
+  });
+});

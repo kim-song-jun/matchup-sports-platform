@@ -937,7 +937,7 @@ export class PublicTournamentRecordsService {
 
     const standingsPromise = this.prisma.v1TournamentStanding.findMany({
       where: { group: { tournamentId } },
-      orderBy: [{ groupId: 'asc' }, { position: 'asc' }],
+      orderBy: [{ group: { sortOrder: 'asc' } }, { group: { name: 'asc' } }, { groupId: 'asc' }, { position: 'asc' }],
       select: {
         groupId: true,
         // 팀명·로고가 hideIdentity로 가려질 때도 행마다 고유한 키가 남아야 한다
@@ -967,7 +967,7 @@ export class PublicTournamentRecordsService {
     // (재계산은 항상 그 조의 전 팀을 한꺼번에 upsert 하므로 "일부만 집계된" 중간 상태가 없다).
     const baselineGroupsPromise = this.prisma.v1TournamentGroup.findMany({
       where: { tournamentId, phase: 'group', standings: { none: {} } },
-      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
       select: {
         id: true,
         name: true,

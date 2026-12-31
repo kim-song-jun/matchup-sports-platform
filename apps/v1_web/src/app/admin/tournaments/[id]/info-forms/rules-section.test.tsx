@@ -330,7 +330,7 @@ describe('경기 규칙 섹션 시트 — 출전 인원·교체', () => {
   });
 
   it('축구 대회에는 팀 파울 칸이 없고 풋살 대회에는 있다', async () => {
-    const soccer = renderInfoSheet(rulesSection, start({ sportCode: 'football' }));
+    const soccer = renderInfoSheet(rulesSection, start({ sportCode: 'soccer' }));
     await soccer.inSheet().findByLabelText('전반');
     expect(soccer.inSheet().queryByLabelText('팀 파울 기준')).toBeNull();
     expect(soccer.inSheet().queryByRole('switch', { name: /팀 파울/ })).toBeNull();

@@ -1,5 +1,6 @@
 'use client';
 
+import { isSoccerSportCode } from '@/lib/sport-code';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -143,7 +144,7 @@ export function LeagueCreateWizard({
   // 다음 시즌은 지난 시즌과 같은 종목이어야 한다(서버도 막는다) — 처음부터 잠근다.
   const isSportLocked = prefill !== undefined || (selectedTeams.length > 0 && sportId !== '');
   const selectedSport = sports?.find((s) => s.id === sportId);
-  const tracksTeamFouls = selectedSport?.code !== 'football';
+  const tracksTeamFouls = !isSoccerSportCode(selectedSport?.code);
   const teamItems: EntityPickerItem[] = (teamsQuery.data?.items ?? [])
     .filter((team) => !selectedTeams.some((selected) => selected.id === team.id))
     .map((team) => {

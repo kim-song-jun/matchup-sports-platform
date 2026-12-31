@@ -1,5 +1,6 @@
 'use client';
 
+import { isSoccerSportCode } from '@/lib/sport-code';
 import { AdminToasts } from '@/components/admin';
 import { TournamentPeriodSettingsEditor } from '@/components/admin/tournament-period-settings-editor';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
@@ -25,7 +26,7 @@ export default function LeagueRulesSection({ leagueId }: { leagueId: string }) {
       <LeagueLineupSettings league={series} canWrite={canWrite} showToast={showToast} />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 items-start [&>section]:mb-0">
         <LeagueDisciplineSettings league={series} canWrite={canWrite} showToast={showToast} />
-        {series.sportCode === 'football' ? null : <LeagueTeamFoulThresholdSettings league={series} canWrite={canWrite} showToast={showToast} />}
+        {isSoccerSportCode(series.sportCode) ? null : <LeagueTeamFoulThresholdSettings league={series} canWrite={canWrite} showToast={showToast} />}
       </div>
       {!hasShellToast && <AdminToasts toasts={toasts} />}
     </div>

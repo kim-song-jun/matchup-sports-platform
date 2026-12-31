@@ -116,4 +116,16 @@ describe('LeagueRulesSection', () => {
 
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('축구 리그에는 팀 파울 설정을 두지 않고 풋살 리그에는 둔다', () => {
+    const base = leagueQuery.value as { data: Record<string, unknown> };
+    leagueQuery.value = { data: { ...base.data, sportCode: 'soccer' } };
+    const { unmount } = render(<LeagueRulesSection leagueId="league-1" />);
+    expect(screen.queryByRole('region', { name: '팀 파울 기준' })).not.toBeInTheDocument();
+    unmount();
+
+    leagueQuery.value = { data: { ...base.data, sportCode: 'futsal' } };
+    render(<LeagueRulesSection leagueId="league-1" />);
+    expect(screen.getByRole('region', { name: '팀 파울 기준' })).toBeInTheDocument();
+  });
 });

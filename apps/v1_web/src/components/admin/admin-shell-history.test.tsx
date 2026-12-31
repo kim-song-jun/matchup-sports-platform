@@ -64,6 +64,7 @@ vi.mock('next/link', () => ({
 vi.mock('@/hooks/use-v1-api', () => ({}));
 vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminGlobalSearch: () => ({ data: undefined, isFetching: false }),
+  useV1AdminHubInbox: () => ({ data: undefined }),
 }));
 vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
   useV1AdminInquiriesPendingCount: () => ({ data: { count: 0 } }),

@@ -41,6 +41,7 @@ import type {
   V1UpdatePlayerEligibilityPayload,
   V1AdminConfirmPaymentPayload,
   V1AdminConfirmRegistrationPayload,
+  V1AdminGlobalRegistrationListResponse,
   V1AdminCancelRegistrationPayload,
   V1AdminRosterLockPayload,
   V1CreateGroupPayload,
@@ -499,6 +500,34 @@ export function useV1AdminTournamentRegistrations(tournamentId: string) {
   });
 }
 
+/**
+ * 전체 대회·정규 리그 통합 신청·입금·명단 심사함 목록 조회 (`GET /admin/registrations`).
+ */
+export function useV1AdminGlobalRegistrations(filters: {
+  scope?: 'actionable' | 'all';
+  status?: string;
+  kind?: 'tournament' | 'league' | '';
+  tournamentId?: string;
+  q?: string;
+  cursor?: string;
+  limit?: number;
+}) {
+  const { v1Get } = useV1DataSource();
+  const params = {
+    scope: filters.status ? undefined : (filters.scope ?? 'actionable'),
+    status: filters.status || undefined,
+    kind: filters.kind || undefined,
+    tournamentId: filters.tournamentId || undefined,
+    q: filters.q?.trim() || undefined,
+    cursor: filters.cursor || undefined,
+    limit: filters.limit ?? 30,
+  };
+  return useQuery({
+    queryKey: v1Keys.adminGlobalRegistrations(params),
+    queryFn: () => v1Get<V1AdminGlobalRegistrationListResponse>('/admin/registrations', params),
+  });
+}
+
 export function useV1AddTournamentTeams(tournamentId: string) {
   const { v1Post } = useV1DataSource();
   const queryClient = useQueryClient();
@@ -507,6 +536,8 @@ export function useV1AddTournamentTeams(tournamentId: string) {
       v1Post<V1AdminAddTeamsResult>(`/admin/tournaments/${tournamentId}/registrations`, body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentRegistrations(tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminGlobalRegistrationsAll() });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminHubInbox() });
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(tournamentId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentBracket(tournamentId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTournaments() });
@@ -529,6 +560,8 @@ export function useV1ConfirmPayment() {
       ),
     onSuccess: (_data) => {
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentRegistrations(_data.tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminGlobalRegistrationsAll() });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminHubInbox() });
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(_data.tournamentId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.tournament(_data.tournamentId) });
     },
@@ -549,6 +582,8 @@ export function useV1ConfirmRegistration() {
       ),
     onSuccess: (_data) => {
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentRegistrations(_data.tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminGlobalRegistrationsAll() });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminHubInbox() });
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(_data.tournamentId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentBracket(_data.tournamentId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTournaments() });
@@ -573,6 +608,8 @@ export function useV1CancelRegistrationAdmin() {
       ),
     onSuccess: (_data) => {
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentRegistrations(_data.tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminGlobalRegistrationsAll() });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminHubInbox() });
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(_data.tournamentId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentBracket(_data.tournamentId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTournaments() });
@@ -594,6 +631,8 @@ export function useV1RejectCancelRequest() {
       ),
     onSuccess: (_data) => {
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentRegistrations(_data.tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminGlobalRegistrationsAll() });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminHubInbox() });
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(_data.tournamentId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.tournament(_data.tournamentId) });
     },
@@ -614,6 +653,8 @@ export function useV1RosterLock() {
       ),
     onSuccess: (_data) => {
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentRegistrations(_data.tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminGlobalRegistrationsAll() });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminHubInbox() });
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(_data.tournamentId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.tournament(_data.tournamentId) });
     },

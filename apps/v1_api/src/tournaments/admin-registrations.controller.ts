@@ -7,6 +7,7 @@ import {
   AdminCancelRegistrationDto,
   AdminConfirmPaymentDto,
   AdminConfirmRegistrationDto,
+  AdminGlobalRegistrationListQueryDto,
   AdminRegistrationListQueryDto,
   AdminRosterLockDto,
 } from './dto/admin-registration.dto';
@@ -29,6 +30,18 @@ import { AdminRegistrationsService } from './admin-registrations.service';
 @UseGuards(V1AuthGuard)
 export class AdminRegistrationsController {
   constructor(private readonly adminRegistrationsService: AdminRegistrationsService) {}
+
+  /**
+   * GET /admin/registrations
+   * 전체 대회·정규 리그 통합 신청·입금·명단 심사함 목록.
+   */
+  @Get('admin/registrations')
+  listGlobal(
+    @CurrentUser() user: V1AuthUser,
+    @Query() query: AdminGlobalRegistrationListQueryDto,
+  ) {
+    return this.adminRegistrationsService.listGlobal(user, query);
+  }
 
   /**
    * GET /admin/tournaments/:tournamentId/registrations

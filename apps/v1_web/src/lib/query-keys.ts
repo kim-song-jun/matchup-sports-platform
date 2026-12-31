@@ -119,6 +119,9 @@ export const v1Keys = {
   settings: () => [...v1Keys.all, 'me', 'settings'] as const,
   adminOverview: () => [...v1Keys.all, 'admin', 'overview'] as const,
   adminHubInbox: () => [...v1Keys.all, 'admin', 'hub', 'inbox'] as const,
+  adminGlobalRegistrationsAll: () => [...v1Keys.all, 'admin', 'registrations'] as const,
+  adminGlobalRegistrations: (filters?: Record<string, unknown>) =>
+    [...v1Keys.adminGlobalRegistrationsAll(), filters ?? {}] as const,
   adminGlobalSearch: (q: string) => [...v1Keys.all, 'admin', 'search', q] as const,
   adminActionLogs: () => [...v1Keys.all, 'admin', 'action-logs'] as const,
   adminMe: () => [...v1Keys.all, 'admin', 'me'] as const,

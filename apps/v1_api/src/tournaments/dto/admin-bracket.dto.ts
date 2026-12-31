@@ -1,6 +1,7 @@
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsDateString,
@@ -194,6 +195,27 @@ export class CreateFixtureDto {
 
   @IsPlaceProviderId()
   venueProviderId?: string | null;
+}
+
+export class LabelTeamDto {
+  /** 경기에 적힌 임시 이름(홈·원정 표시 이름). */
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  label!: string;
+
+  @IsUUID()
+  registrationId!: string;
+}
+
+export class AssignFixtureLabelsDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(64)
+  @ValidateNested({ each: true })
+  @Type(() => LabelTeamDto)
+  assignments!: LabelTeamDto[];
 }
 
 export class UpdateFixtureDto {

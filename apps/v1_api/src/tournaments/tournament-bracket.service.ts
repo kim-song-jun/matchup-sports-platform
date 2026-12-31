@@ -21,6 +21,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import {
+  AssignFixtureLabelsDto,
   GroupTeamSwapDto,
   CreateFixtureDto,
   CreateGroupDto,
@@ -1491,6 +1492,101 @@ export class TournamentBracketService {
       return { ...this.serializeCanonicalFixture(updated, updated.place), startedTeamChange };
     }
     throw new NotFoundException({ code: 'FIXTURE_NOT_FOUND', message: '경기를 찾을 수 없어요.' });
+  }
+
+  /**
+   * 조별·리그 경기에서 임시 이름만 적힌 빈 칸에, 이름별로 고른 팀을 한 번에 넣는다. 한 칸이라도 막히면 전부 되돌린다.
+   * 이미 팀이 있거나 자리에 연결된 칸, 시작한 경기, 결선 경기는 건드리지 않는다.
+   */
+  async assignTeamsByLabel(user: V1AuthUser, tournamentId: string, dto: AssignFixtureLabelsDto) {
+    const admin = await this.adminContext.getTournamentMutationAdmin(user.id, { tournamentId });
+    const tournament = await this.loadTournament(tournamentId);
+    if (tournament.sixTeamBracket != null) this.assertStandardBracket(tournament);
+    const registrationByLabel = new Map(dto.assignments.map((assignment) => [assignment.label, assignment.registrationId]));
+    if (registrationByLabel.size !== dto.assignments.length) {
+      throw new BadRequestException({ code: 'LABEL_DUPLICATED', message: '같은 이름을 두 번 넣을 수 없어요.' });
+    }
+
+    // shortcut: 경기를 하나씩 저장한다(경기 수백 개까지 45초 안). 더 늘면 한 번의 쿼리로 묶는다.
+    const { result, scheduleBefore, scheduleAfter } = await this.prisma.$transaction(async (tx) => {
+      await lockCompetitionForBracketMutationInTx(tx, tournament);
+      const registrationIds = [...new Set(registrationByLabel.values())];
+      const confirmed = await tx.v1TournamentRegistration.findMany({
+        where: { id: { in: registrationIds }, tournamentId, status: 'confirmed' },
+        select: { id: true, teamId: true },
+      });
+      if (confirmed.length !== registrationIds.length) {
+        throw new BadRequestException({ code: 'LABEL_REGISTRATION_INVALID', message: '이 대회에서 확정된 팀만 넣을 수 있어요.' });
+      }
+      const fixtures = await tx.v1TournamentMatchDetails.findMany({
+        where: {
+          tournamentId,
+          group: { is: { phase: 'group' } },
+          teamMatch: { deletedAt: null, game: { is: { state: 'SCHEDULED', currentOfficialRevisionId: null } } },
+        },
+        select: {
+          teamMatchId: true, groupId: true, fixtureNumber: true,
+          homeRegistrationId: true, awayRegistrationId: true,
+          homeRegistration: { select: { teamId: true } }, awayRegistration: { select: { teamId: true } },
+          homeDisplayLabel: true, awayDisplayLabel: true,
+          teamMatch: { select: { homeSlotId: true, awaySlotId: true, game: { select: { id: true } } } },
+        },
+        orderBy: { teamMatchId: 'asc' },
+      });
+      const targets = fixtures.flatMap((fixture) => {
+        const pick = (registrationId: string | null, slotId: string | null, label: string | null) =>
+          registrationId === null && slotId === null && label !== null ? registrationByLabel.get(label) : undefined;
+        const home = pick(fixture.homeRegistrationId, fixture.teamMatch.homeSlotId, fixture.homeDisplayLabel);
+        const away = pick(fixture.awayRegistrationId, fixture.teamMatch.awaySlotId, fixture.awayDisplayLabel);
+        return home === undefined && away === undefined ? [] : [{ fixture, home, away }];
+      });
+      if (targets.length === 0) {
+        throw new ConflictException({ code: 'LABEL_NOTHING_TO_FILL', message: '넣을 수 있는 빈 칸이 없어요. 새로고침해 주세요.' });
+      }
+      const teamIds = new Map(confirmed.map((registration) => [registration.id, registration.teamId]));
+      for (const { fixture, home, away } of targets) {
+        const homeTeam = home === undefined ? fixture.homeRegistration?.teamId : teamIds.get(home);
+        const awayTeam = away === undefined ? fixture.awayRegistration?.teamId : teamIds.get(away);
+        if (homeTeam !== undefined && homeTeam === awayTeam) {
+          throw new BadRequestException({ code: 'FIXTURE_SAME_TEAM', message: `${fixture.fixtureNumber}번 경기에서 같은 팀끼리 만나요. 팀을 다시 골라 주세요.` });
+        }
+      }
+
+      await lockGameRows(tx, targets.flatMap(({ fixture }) => (fixture.teamMatch.game === null ? [] : [fixture.teamMatch.game.id])));
+      const fixtureIds = targets.map(({ fixture }) => fixture.teamMatchId);
+      const before = await captureFixtureScheduleBefore(tx, fixtureIds);
+      const deferredStandingsGroupIds = new Set<string>();
+      for (const { fixture, home, away } of targets) {
+        await updateTournamentFixtureInTx(tx, admin, {
+          fixtureId: fixture.teamMatchId,
+          tournamentId,
+          groupId: fixture.groupId,
+          homeRegistrationId: home,
+          awayRegistrationId: away,
+          deferStandings: true,
+          deferredStandingsGroupIds,
+        });
+      }
+      if (deferredStandingsGroupIds.size > 0) {
+        const recalculated = await recalculateStandingsInTx(tx, tournamentId);
+        await this.adminContext.logAdminAction(admin, {
+          action: 'tournament.bracket.standings.recalculate_auto',
+          targetType: 'tournament',
+          targetId: tournamentId,
+          afterJson: { trigger: 'fixture_group_team_enroll', groupIds: [...deferredStandingsGroupIds], ...recalculated.audit },
+        }, tx);
+      }
+      return {
+        result: {
+          fixtureCount: targets.length,
+          sideCount: targets.reduce((sum, { home, away }) => sum + (home === undefined ? 0 : 1) + (away === undefined ? 0 : 1), 0),
+        },
+        scheduleBefore: before,
+        scheduleAfter: await captureFixtureScheduleAfter(tx, fixtureIds),
+      };
+    }, { timeout: 45_000, maxWait: 5_000 });
+    this.announceFixtureSchedule(tournamentId, scheduleAfter, scheduleBefore);
+    return result;
   }
 
   /** Hide an unstarted fixture while retaining its Game and append-only history. */

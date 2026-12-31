@@ -2,7 +2,7 @@ import type { V1TournamentFormat } from '@/types/api';
 
 export type BracketToolKey =
   | 'random-fill' | 'standings-fill' | 'finalists' | 'team-tray' | 'stage-teams' | 'stage-ranks' | 'multi-finals-assign' | 'multi-finals-rules'
-  | 'add-fixture' | 'link-fixtures' | 'template' | 'multi-finals-create' | 'reset'
+  | 'name-teams' | 'add-fixture' | 'link-fixtures' | 'template' | 'multi-finals-create' | 'reset'
   | 'time-assign' | 'court-assign' | 'unscheduled-only';
 
 export interface BracketToolItem {
@@ -25,6 +25,8 @@ export interface BracketToolContext {
   randomFillBlockedReason: string | null;
   formatUnknownReason: string | null;
   unplacedTeamCount: number;
+  /** 임시 이름만 적힌 빈 칸 수. 0이면 「임시 이름에 팀 넣기」를 내지 않는다. */
+  nameSlotCount: number;
   unscheduledCount: number;
   unscheduledOnly: boolean;
   /** 그림 보기인지. 참가팀 트레이는 그림 보기에만 있어 목록 보기에서는 「참가팀 목록 열기」를 내지 않는다. */
@@ -88,6 +90,10 @@ export function buildBracketToolMenus(ctx: BracketToolContext): BracketToolMenus
     if (ctx.canvasView) {
       teamFill.push({ key: 'team-tray', label: '참가팀 목록 열기', description: `팀을 골라 자리에 넣어요 · 자리 없는 팀 ${ctx.unplacedTeamCount}` });
     }
+  }
+
+  if (!ctx.hasStagePlan && ctx.nameSlotCount > 0) {
+    teamFill.push({ key: 'name-teams', label: '임시 이름에 팀 넣기', description: `이름만 적힌 칸에 팀을 한 번에 넣어요 · ${ctx.nameSlotCount}곳` });
   }
 
   const match: BracketToolItem[] = [];

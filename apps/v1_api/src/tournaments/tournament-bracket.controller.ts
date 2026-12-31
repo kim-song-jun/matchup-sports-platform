@@ -19,6 +19,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { V1AuthGuard } from '../auth/v1-auth.guard';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import {
+  AssignFixtureLabelsDto,
   GroupTeamSwapDto,
   CreateFixtureDto,
   CreateGroupDto,
@@ -158,6 +159,13 @@ export class TournamentBracketController {
     @Body() dto: CreateFixtureDto,
   ) {
     return this.bracketService.createFixture(user, tournamentId, dto);
+  }
+
+  /** 임시 이름만 적힌 빈 칸에 팀을 한 번에 넣는다. */
+  @Post('admin/tournaments/:tournamentId/fixtures/assign-labels')
+  @HttpCode(200)
+  assignTeamsByLabel(@CurrentUser() user: V1AuthUser, @Param('tournamentId') tournamentId: string, @Body() dto: AssignFixtureLabelsDto) {
+    return this.bracketService.assignTeamsByLabel(user, tournamentId, dto);
   }
 
   /**

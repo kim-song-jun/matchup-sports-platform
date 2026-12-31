@@ -124,6 +124,15 @@ League compatibility (2026-10-19): public `status=draft` with `kind=league` or `
   공개 그림은 저장된 첫 라운드 순서를 유지한다. 연결된 부전승의 임의 숫자 이동/삭제는 계속 거절하고 어드민 그림·목록의 홈·어웨이 선택기를 사용한다.
 - 검증: API `slots/bye-side.spec.ts`, `test/tournaments/tournament-slots.integration-spec.ts`, 웹 `bye-side-control.test.tsx`와 `tournament-bracket-graph.test.ts`.
 
+## 임시 이름에 팀 한 번에 넣기 (2026-12-31)
+
+`POST /api/v1/admin/tournaments/:tournamentId/fixtures/assign-labels` — 인증 + mutation admin. 받은 일정표를 임시 이름(홈·원정 표시 이름)으로 올린 대진에 팀을 연결한다.
+
+- 요청: `{ "assignments": [{ "label": "대전", "registrationId": "<확정 신청 UUID>" }] }` (1~64개, 이름 중복 불가)
+- 대상: 조별·리그 단계의 시작 전 경기에서 팀도 자리(slot)도 없이 그 이름만 적힌 칸. 이미 팀이 있는 칸, 자리 연결 칸, 결선 경기는 바꾸지 않는다.
+- 응답: `{ "fixtureCount": 4, "sideCount": 4 }`. 한 트랜잭션이라 한 칸이라도 막히면 전부 저장하지 않는다.
+- 오류: `400 LABEL_DUPLICATED` · `400 LABEL_REGISTRATION_INVALID` · `400 FIXTURE_SAME_TEAM` · `409 LABEL_NOTHING_TO_FILL` · `409 STAGE_MANAGEMENT_REQUIRED`(단계형 대회)
+
 ## Read Endpoints
 
 Regular-league list cards expose the effective list image as `coverImageUrl` (`listImageUrl ?? coverImageUrl` in storage). Detail exposes the effective detail image as `coverImageUrl` and the stored `listImageUrl`; a missing detail image uses the list image. Regular-tournament images are unchanged. See [league image mutations](./league-matches.md#cover-image-목록상세-이미지).

@@ -4,7 +4,7 @@ import { bracketCreateAction, buildBracketToolMenus, hasGroupRankSlots, type Bra
 const base: BracketToolContext = {
   format: 'knockout', hasStagePlan: false, isEmpty: false, canWrite: true, leagueGrid: false,
   hasGroupPhase: false, hasGroupRankSlots: false, randomFillBlockedReason: null, formatUnknownReason: null,
-  unplacedTeamCount: 3, unscheduledCount: 4, unscheduledOnly: false, canvasView: true,
+  unplacedTeamCount: 3, nameSlotCount: 0, unscheduledCount: 4, unscheduledOnly: false, canvasView: true,
   randomFillPending: false, resetBusy: false,
 };
 const keys = (items: { key: string }[]) => items.map(item => item.key);
@@ -26,6 +26,11 @@ describe('buildBracketToolMenus — 형식별 항목', () => {
   it('group_knockout 이라도 순위 자리가 없으면 순위대로 채우기가 없고, 조가 없으면 결선 진출팀 항목도 없다', () => {
     expect(keys(menus({ format: 'group_knockout', hasGroupPhase: true }).teamFill)).toEqual(['random-fill', 'finalists', 'team-tray']);
     expect(keys(menus({ format: 'group_knockout', hasGroupPhase: false }).teamFill)).toEqual(['random-fill', 'team-tray']);
+  });
+
+  it('임시 이름만 적힌 칸이 있을 때만 「임시 이름에 팀 넣기」가 더해지고, 단계형 대회에는 없다', () => {
+    expect(keys(menus({ nameSlotCount: 4 }).teamFill)).toEqual(['random-fill', 'team-tray', 'name-teams']);
+    expect(keys(menus({ nameSlotCount: 4, format: 'league_knockouts', hasStagePlan: true }).teamFill)).not.toContain('name-teams');
   });
 
   it('knockout 은 조 순위가 있어도 결선 진출팀 항목이 없다(대조군)', () => {

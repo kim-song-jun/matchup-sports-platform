@@ -41,8 +41,11 @@
 }
 
 .tm-admin-shell {
-  --admin-topbar-h: 48px;
+  --admin-topbar-h: 52px;
   --admin-tab-nav-h: 45px;
+  /* #f4f6f8 라이트 캔버스에서도 보조 텍스트가 WCAG AA(4.5:1)를 넘기도록 --grey700 사용(다크 --grey700 = #9aa4b2 동일). */
+  --text-muted: var(--grey700);
+  --text-caption: var(--grey700);
 }
 
 /* Grows the pointer target of a short control to 44px without changing its layout box. */

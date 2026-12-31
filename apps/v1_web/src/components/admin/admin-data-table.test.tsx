@@ -198,3 +198,80 @@ describe('AdminDataTable 기본 밀도', () => {
     expect(cell).toHaveClass('px-[var(--admin-cell-px,0.875rem)]', 'py-[var(--admin-cell-py,0.875rem)]');
   });
 });
+
+describe('AdminDataTable 정렬 및 일괄 선택', () => {
+  const twoRows: Row[] = [
+    { id: 'r1', title: '가나다' },
+    { id: 'r2', title: '마바사' },
+  ];
+
+  it('sortable 컬럼은 aria-sort 를 노출하고 클릭 시 asc/desc 방향을 토글한다', () => {
+    const onSortChange = vi.fn();
+    const { rerender } = render(
+      <AdminDataTable<Row>
+        columns={[{ key: 'title', header: '제목', sortable: true, render: (row) => row.title }]}
+        rows={twoRows}
+        keyExtractor={(row) => row.id}
+        sortKey="title"
+        sortDirection="asc"
+        onSortChange={onSortChange}
+      />,
+    );
+
+    const header = within(screen.getByRole('table')).getByRole('columnheader', { name: '제목' });
+    expect(header).toHaveAttribute('aria-sort', 'ascending');
+    fireEvent.click(within(header).getByRole('button', { name: '제목' }));
+    expect(onSortChange).toHaveBeenCalledWith('title', 'desc');
+
+    rerender(
+      <AdminDataTable<Row>
+        columns={[{ key: 'title', header: '제목', sortable: true, render: (row) => row.title }]}
+        rows={twoRows}
+        keyExtractor={(row) => row.id}
+        sortKey="title"
+        sortDirection="desc"
+        onSortChange={onSortChange}
+      />,
+    );
+    expect(within(screen.getByRole('table')).getByRole('columnheader', { name: '제목' })).toHaveAttribute('aria-sort', 'descending');
+  });
+
+  it('일괄 선택 시 상단 툴바와 전체 선택이 동작하고 체크박스 클릭은 onRowClick 으로 전파되지 않는다', () => {
+    const onSelectionChange = vi.fn();
+    const onRowClick = vi.fn();
+    render(
+      <AdminDataTable<Row>
+        columns={columns}
+        rows={twoRows}
+        keyExtractor={(row) => row.id}
+        selectable
+        selectedKeys={['r1']}
+        onSelectionChange={onSelectionChange}
+        onRowClick={onRowClick}
+        rowClickLabel={(row) => row.title}
+        bulkActions={<button type="button">일괄 승인</button>}
+      />,
+    );
+
+    const region = screen.getByRole('region', { name: '선택된 항목 작업' });
+    expect(within(region).getByText('1건 선택됨')).toBeInTheDocument();
+    expect(within(region).getByRole('button', { name: '일괄 승인' })).toBeInTheDocument();
+
+    const table = screen.getByRole('table');
+    fireEvent.click(within(table).getByRole('checkbox', { name: '마바사 선택' }));
+    expect(onSelectionChange).toHaveBeenCalledWith(['r1', 'r2']);
+    expect(onRowClick).not.toHaveBeenCalled();
+
+    fireEvent.click(within(table).getByRole('checkbox', { name: '현재 목록 전체 선택' }));
+    expect(onSelectionChange).toHaveBeenCalledWith(['r1', 'r2']);
+
+    // 모바일 영역에도 44px 터치 타깃의 전체 선택 및 개별 선택 라벨이 존재한다
+    const allSelectAlls = screen.getAllByRole('checkbox', { name: '현재 목록 전체 선택' });
+    expect(allSelectAlls.length).toBeGreaterThanOrEqual(2);
+    const mobileList = screen.getByRole('list');
+    expect(within(mobileList).getByRole('checkbox', { name: '마바사 선택' }).closest('label')).toHaveClass('min-h-[44px]');
+
+    fireEvent.click(within(region).getByRole('button', { name: '선택 해제' }));
+    expect(onSelectionChange).toHaveBeenCalledWith([]);
+  });
+});

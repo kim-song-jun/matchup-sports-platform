@@ -3239,12 +3239,45 @@ export type V1AdminGlobalSearchMatchHit = {
   status: string;
 };
 
+export type V1AdminGlobalSearchTeamMatchHit = {
+  teamMatchId: string;
+  label: string;
+  sublabel: string | null;
+  status: string;
+};
+
+export type V1AdminGlobalSearchVenueHit = {
+  venueId: string;
+  label: string;
+  sublabel: string | null;
+  status: string;
+};
+
+export type V1AdminGlobalSearchRentalBookingHit = {
+  bookingId: string;
+  bookingNo: string;
+  label: string;
+  sublabel: string | null;
+  status: string;
+};
+
+export type V1AdminGlobalSearchInquiryHit = {
+  inquiryId: string;
+  label: string;
+  sublabel: string | null;
+  status: string;
+};
+
 export type V1AdminGlobalSearchResult = {
   users: V1AdminGlobalSearchUserHit[];
   teams: V1AdminGlobalSearchTeamHit[];
   tournaments: V1AdminGlobalSearchTournamentHit[];
   leagues: V1AdminGlobalSearchLeagueHit[];
   matches: V1AdminGlobalSearchMatchHit[];
+  teamMatches?: V1AdminGlobalSearchTeamMatchHit[];
+  venues?: V1AdminGlobalSearchVenueHit[];
+  rentalBookings?: V1AdminGlobalSearchRentalBookingHit[];
+  inquiries?: V1AdminGlobalSearchInquiryHit[];
 };
 
 /** GET /admin/hub/inbox — 할 일 인박스 (운영자 액션 대기 요약, M3) */
@@ -3303,6 +3336,8 @@ export type V1AdminMe = {
   status: 'active';
   capabilities: string[];
   lastActiveAt: string | null;
+  displayName?: string | null;
+  email?: string | null;
 };
 
 export type V1AdminNoticeStatus = 'draft' | 'published' | 'archived';

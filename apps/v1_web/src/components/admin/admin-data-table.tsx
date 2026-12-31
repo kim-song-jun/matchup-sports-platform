@@ -1,10 +1,13 @@
 'use client';
 
-import type { KeyboardEvent, ReactNode } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { AdminButton } from './admin-button';
 import { AdminEmpty } from './admin-empty';
 import { PaginationBar, type PaginationBarProps } from '../v1-ui/pagination-bar';
 import { AdminListSkeleton } from './admin-skeleton';
+
+export type AdminTableSortDirection = 'asc' | 'desc';
 
 // ── Column definition ─────────────────────────────────────────────────────
 export interface AdminTableColumn<T> {
@@ -21,6 +24,8 @@ export interface AdminTableColumn<T> {
    * viewports when the table is w-full.
    */
   width?: string;
+  /** true 이면 헤더 클릭으로 정렬할 수 있다(`onSortChange`와 함께 사용). */
+  sortable?: boolean;
 }
 
 // ── Props ─────────────────────────────────────────────────────────────────
@@ -49,8 +54,7 @@ interface AdminDataTableProps<T> {
   /**
    * Tailwind max-width class for the desktop table wrapper so stat-heavy
    * tables don't stretch across wide (1920+) viewports.
-   * 기본값(미전달): 'max-w-[900px]' 캡 적용(#6). 캡 해제는 'max-w-none',
-   * 다른 폭은 예: 'max-w-3xl' 전달.
+   * 기본값(미전달): 'max-w-none'
    */
   tableMaxWidth?: string;
   /**
@@ -83,6 +87,20 @@ interface AdminDataTableProps<T> {
   pagination?: AdminTablePagination;
   /** 모바일(<md) 3-line 컴팩트 카드 렌더러. 지정하지 않으면 기본 <dl> 스택으로 렌더한다. */
   renderMobileCard?: (row: T) => ReactNode;
+  /** 현재 정렬 중인 컬럼 키(`col.sortable`과 함께 사용). */
+  sortKey?: string;
+  /** 현재 정렬 방향. */
+  sortDirection?: AdminTableSortDirection;
+  /** 컬럼 헤더 정렬 버튼 클릭 콜백. */
+  onSortChange?: (key: string, direction: AdminTableSortDirection) => void;
+  /** 행 일괄 선택 활성화. `selectedKeys`·`onSelectionChange`와 함께 쓴다. */
+  selectable?: boolean;
+  /** 선택된 행 키 목록. */
+  selectedKeys?: ReadonlyArray<string>;
+  /** 선택 변경 콜백. */
+  onSelectionChange?: (keys: string[]) => void;
+  /** 1건 이상 선택되었을 때 표 상단에 표시할 일괄 작업 버튼 슬롯. */
+  bulkActions?: ReactNode;
 }
 
 /** 표 하단 페이지네이션 props — 공용 `PaginationBar` 와 같은 계약을 쓴다. */
@@ -93,6 +111,31 @@ function alignClass(align: AdminTableColumn<unknown>['align']): string {
   if (align === 'center') return 'text-center';
   if (align === 'right') return 'text-right';
   return 'text-left';
+}
+
+function SelectAllCheckbox({
+  allSelected,
+  someSelected,
+  onToggle,
+}: {
+  allSelected: boolean;
+  someSelected: boolean;
+  onToggle: () => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = someSelected && !allSelected;
+  }, [allSelected, someSelected]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      checked={allSelected}
+      onChange={onToggle}
+      aria-label="현재 목록 전체 선택"
+      className="h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--blue500)] cursor-pointer"
+    />
+  );
 }
 
 // ── Component ─────────────────────────────────────────────────────────────
@@ -122,11 +165,18 @@ export function AdminDataTable<T>({
   rowClickLabel,
   pagination,
   renderMobileCard,
+  sortKey,
+  sortDirection = 'asc',
+  onSortChange,
+  selectable = false,
+  selectedKeys,
+  onSelectionChange,
+  bulkActions,
 }: AdminDataTableProps<T>) {
   // Error state
   if (error) {
     return (
-      <div className="bg-[var(--card-surface)] border-y border-[var(--border)] py-10 px-4 flex flex-col items-center gap-3 text-center">
+      <div className="bg-[var(--card-surface)] rounded-xl border-y border-x border-[var(--border)] py-10 px-4 flex flex-col items-center gap-3 text-center">
         <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] font-medium">{error}</p>
         {onRetry && (
           <AdminButton size="sm" variant="secondary" onClick={onRetry}>
@@ -140,7 +190,7 @@ export function AdminDataTable<T>({
   // Loading state
   if (loading) {
     return (
-      <div className="bg-[var(--card-surface)] border-y border-[var(--list-row-border)] overflow-hidden">
+      <div className="bg-[var(--card-surface)] rounded-xl border border-[var(--border)] overflow-hidden">
         <AdminListSkeleton rows={skeletonRows} />
       </div>
     );
@@ -149,13 +199,46 @@ export function AdminDataTable<T>({
   // Empty state
   if (rows.length === 0) {
     return (
-      <div className="bg-[var(--card-surface)] border-y border-[var(--list-row-border)] overflow-hidden">
+      <div className="bg-[var(--card-surface)] rounded-xl border border-[var(--border)] overflow-hidden">
         {empty ?? <AdminEmpty title="항목이 없어요" description="다른 조건으로 검색해 보세요." />}
       </div>
     );
   }
 
   const hasActions = !!renderActions;
+  const selectionEnabled = Boolean(selectable && selectedKeys && onSelectionChange);
+  const selectedSet = new Set(selectedKeys ?? []);
+  const rowKeys = rows.map(keyExtractor);
+  const selectedInPageCount = rowKeys.filter((k) => selectedSet.has(k)).length;
+  const allSelected = rowKeys.length > 0 && selectedInPageCount === rowKeys.length;
+  const someSelected = selectedInPageCount > 0 && !allSelected;
+
+  const toggleAll = () => {
+    if (!onSelectionChange) return;
+    if (allSelected) {
+      const pageKeySet = new Set(rowKeys);
+      onSelectionChange((selectedKeys ?? []).filter((k) => !pageKeySet.has(k)));
+    } else {
+      const merged = new Set(selectedKeys ?? []);
+      for (const key of rowKeys) merged.add(key);
+      onSelectionChange(Array.from(merged));
+    }
+  };
+
+  const toggleRow = (key: string) => {
+    if (!onSelectionChange) return;
+    if (selectedSet.has(key)) {
+      onSelectionChange((selectedKeys ?? []).filter((k) => k !== key));
+    } else {
+      onSelectionChange([...(selectedKeys ?? []), key]);
+    }
+  };
+
+  const handleSortClick = (key: string) => {
+    if (!onSortChange) return;
+    const nextDirection: AdminTableSortDirection = sortKey === key && sortDirection === 'asc' ? 'desc' : 'asc';
+    onSortChange(key, nextDirection);
+  };
 
   // ── Shared table renderer (desktop + compact mobile scroll variant) ─────
   // compact=true is used for the <lg scrollOnMobile table: no forced
@@ -165,7 +248,7 @@ export function AdminDataTable<T>({
     // Admin scope sets the compact values; outside it (organizer pages reuse this table) the fallbacks keep the old padding.
     const headerPad = compact ? 'px-3 py-2.5' : 'px-[var(--admin-cell-px,0.875rem)] py-[var(--admin-head-py,0.75rem)]';
     const cellPad = compact ? 'px-3 py-2.5' : 'px-[var(--admin-cell-px,0.875rem)] py-[var(--admin-cell-py,0.875rem)]';
-    // tableMaxWidth는 데스크톱 래퍼(아래 hidden lg:block div)에만 적용한다 —
+    // tableMaxWidth는 데스크톱 래퍼(아래 hidden md:block div)에만 적용한다 —
     // 여기 <table> 자체에 같이 걸면 w-max로 콘텐츠 폭까지 자라야 할 테이블이
     // 그 cap에 눌려 overflow-x-auto 스크롤 대신 다시 컬럼 압축이 재발한다.
     const tableClassName = compact
@@ -176,21 +259,60 @@ export function AdminDataTable<T>({
       <table className={tableClassName}>
         <thead className="sticky top-0 bg-[var(--card-surface)] border-b border-[var(--list-row-border)] z-10">
           <tr>
-            {columns.map((col) => (
-              <th
-                key={col.key}
-                scope="col"
-                className={[
-                  headerPad,
-                  'font-semibold text-[var(--text-muted)] text-[length:var(--font-size-caption)] tracking-normal whitespace-nowrap select-none',
-                  alignClass(col.align),
-                  col.width ?? '',
-                  col.className ?? '',
-                ].join(' ')}
-              >
-                {col.header}
+            {selectionEnabled && (
+              <th scope="col" className={`${headerPad} w-[44px] text-center align-middle`}>
+                <SelectAllCheckbox allSelected={allSelected} someSelected={someSelected} onToggle={toggleAll} />
               </th>
-            ))}
+            )}
+            {columns.map((col) => {
+              const isSorted = sortKey === col.key;
+              const ariaSort = col.sortable && onSortChange
+                ? isSorted
+                  ? sortDirection === 'asc'
+                    ? 'ascending'
+                    : 'descending'
+                  : 'none'
+                : undefined;
+              return (
+                <th
+                  key={col.key}
+                  scope="col"
+                  aria-sort={ariaSort}
+                  className={[
+                    headerPad,
+                    'font-semibold text-[var(--text-muted)] text-[length:var(--font-size-caption)] tracking-normal whitespace-nowrap select-none',
+                    alignClass(col.align),
+                    col.width ?? '',
+                    col.className ?? '',
+                  ].join(' ')}
+                >
+                  {col.sortable && onSortChange ? (
+                    <button
+                      type="button"
+                      onClick={() => handleSortClick(col.key)}
+                      className={[
+                        'inline-flex items-center gap-1 font-semibold transition-colors hover:text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 rounded',
+                        isSorted ? 'text-[var(--text-strong)]' : 'text-[var(--text-muted)]',
+                        col.align === 'right' ? 'flex-row-reverse' : '',
+                      ].filter(Boolean).join(' ')}
+                    >
+                      <span>{col.header}</span>
+                      {isSorted ? (
+                        sortDirection === 'asc' ? (
+                          <ArrowUp size={13} aria-hidden="true" />
+                        ) : (
+                          <ArrowDown size={13} aria-hidden="true" />
+                        )
+                      ) : (
+                        <ArrowUpDown size={12} className="opacity-50" aria-hidden="true" />
+                      )}
+                    </button>
+                  ) : (
+                    col.header
+                  )}
+                </th>
+              );
+            })}
             {hasActions && (
               <th
                 scope="col"
@@ -207,10 +329,12 @@ export function AdminDataTable<T>({
         </thead>
         <tbody className="divide-y divide-[var(--list-row-border)]">
           {rows.map((row) => {
+            const rowKey = keyExtractor(row);
+            const isSelected = selectionEnabled && selectedSet.has(rowKey);
             const tone = rowTone?.(row);
             return (
               <tr
-                key={keyExtractor(row)}
+                key={rowKey}
                 // hover 강조는 클릭 핸들러가 있을 때만 붙인다. 눌러도 아무 일이 없는 행에
                 // 배경 반응만 주면 "여기 눌러도 된다"는 잘못된 신호가 된다.
                 {...(onRowClick
@@ -218,7 +342,7 @@ export function AdminDataTable<T>({
                       onClick: () => onRowClick(row),
                       onKeyDown: (event: KeyboardEvent<HTMLTableRowElement>) => {
                         if (event.key !== 'Enter' && event.key !== ' ') return;
-                        // 셀 안의 버튼·링크에서 올라온 키 입력까지 행 클릭으로 삼키지 않는다.
+                        // 셀 안의 버튼·링크·체크박스에서 올라온 키 입력까지 행 클릭으로 삼키지 않는다.
                         if (event.target !== event.currentTarget) return;
                         event.preventDefault();
                         onRowClick(row);
@@ -231,12 +355,27 @@ export function AdminDataTable<T>({
                 className={[
                   'group transition-colors',
                   onRowClick ? 'cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:-outline-offset-2' : '',
+                  isSelected ? 'bg-[var(--blue50)]/40' : '',
                   tone ? 'tm-on-tint ' + ROW_TONE_TR[tone] : '',
                   tone === 'active'
                     ? 'hover:bg-[var(--blue50)]/60'
                     : 'hover:bg-[var(--card-surface-muted)]',
                 ].filter(Boolean).join(' ')}
               >
+                {selectionEnabled && (
+                  <td
+                    className={`${cellPad} w-[44px] text-center align-middle`}
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleRow(rowKey)}
+                      aria-label={`${rowClickLabel?.(row) ?? rowKey} 선택`}
+                      className="h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--blue500)] cursor-pointer"
+                    />
+                  </td>
+                )}
                 {columns.map((col) => (
                   <td
                     key={col.key}
@@ -281,8 +420,30 @@ export function AdminDataTable<T>({
 
   return (
     <>
-      {/* ── Tablet / Desktop table (md+) ────────────────────────────────── */}
-      <div className={['hidden md:block bg-[var(--card-surface)] border-y border-[var(--list-row-border)] overflow-hidden', tableMaxWidth ?? 'max-w-none'].join(' ')}>
+      {selectionEnabled && (selectedKeys?.length ?? 0) > 0 && (
+        <div
+          role="region"
+          aria-label="선택된 항목 작업"
+          className="tm-on-tint mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--tint-blue-border)] bg-[var(--blue50)]/70 px-3.5 py-2"
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="text-[length:var(--font-size-body-sm)] font-bold text-[var(--blue700)] tabular-nums">
+              {selectedKeys!.length}건 선택됨
+            </span>
+            <button
+              type="button"
+              onClick={() => onSelectionChange!([])}
+              className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)] hover:text-[var(--text-strong)] underline underline-offset-2"
+            >
+              선택 해제
+            </button>
+          </div>
+          {bulkActions ? <div className="flex flex-wrap items-center gap-1.5">{bulkActions}</div> : null}
+        </div>
+      )}
+
+      {/* ── Tablet / Desktop table (md+) — Quiet Grid white container on Level 2 canvas ── */}
+      <div className={['hidden md:block bg-[var(--card-surface)] rounded-xl border border-[var(--border)] overflow-hidden', tableMaxWidth ?? 'max-w-none'].join(' ')}>
         <div className={rows.length > 8 ? 'overflow-x-auto max-h-[min(72dvh,720px)] overflow-y-auto' : 'overflow-x-auto'}>
           {renderTable(false)}
         </div>
@@ -298,12 +459,23 @@ export function AdminDataTable<T>({
           </div>
         </div>
       ) : (
-        <ul className="md:hidden flex flex-col gap-2" role="list">
+        <>
+          {selectionEnabled && (
+            <div className="md:hidden mb-2 flex items-center justify-between px-1">
+              <label className="inline-flex min-h-[44px] items-center gap-2 cursor-pointer text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">
+                <SelectAllCheckbox allSelected={allSelected} someSelected={someSelected} onToggle={toggleAll} />
+                <span>현재 목록 전체 선택</span>
+              </label>
+            </div>
+          )}
+          <ul className="md:hidden flex flex-col gap-2" role="list">
           {rows.map((row) => {
+            const rowKey = keyExtractor(row);
+            const isSelected = selectionEnabled && selectedSet.has(rowKey);
             const tone = rowTone?.(row);
             return (
             <li
-              key={keyExtractor(row)}
+              key={rowKey}
               // 데스크톱 <tr>과 같은 행 진입 계약 — 모바일이 본무대인데 카드 스택에만
               // 클릭 배선이 없어 목록→상세 진입이 데스크톱 전용이었다.
               {...(onRowClick
@@ -326,9 +498,27 @@ export function AdminDataTable<T>({
                 onRowClick
                   ? 'cursor-pointer transition-colors hover:bg-[var(--surface-soft)]/60 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:-outline-offset-2'
                   : '',
-                tone ? 'tm-on-tint ' + ROW_TONE_TR[tone] : 'bg-[var(--card-surface)]',
+                isSelected ? 'border-[var(--tint-blue-border)] bg-[var(--blue50)]/30' : '',
+                tone ? 'tm-on-tint ' + ROW_TONE_TR[tone] : !isSelected ? 'bg-[var(--card-surface)]' : '',
               ].filter(Boolean).join(' ')}
             >
+              {selectionEnabled && (
+                <div
+                  className="mb-2 border-b border-[var(--list-row-border)]"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <label className="inline-flex min-h-[44px] items-center gap-2 cursor-pointer text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleRow(rowKey)}
+                      aria-label={`${rowClickLabel?.(row) ?? rowKey} 선택`}
+                      className="h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--blue500)] cursor-pointer"
+                    />
+                    <span>선택</span>
+                  </label>
+                </div>
+              )}
               {renderMobileCard ? (
                 renderMobileCard(row)
               ) : (
@@ -356,7 +546,8 @@ export function AdminDataTable<T>({
             </li>
             );
           })}
-        </ul>
+          </ul>
+        </>
       )}
 
       {pagination && pagination.totalPages > 1 && (

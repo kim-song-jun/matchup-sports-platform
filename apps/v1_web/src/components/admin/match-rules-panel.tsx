@@ -52,8 +52,8 @@ export function useMatchRules(options: V1LineupSizeOptions | undefined, sportId:
 export const substitutionText = (mode: V1SubstitutionMode, maxSubs: string) =>
   mode === 'rolling' ? '자유 교체' : `교체 ${maxSubs || '-'}회`;
 
-const chipCls = 'min-h-[44px] rounded-xl border border-[var(--border-strong)] px-4 tm-text-body-sm font-medium text-[var(--text-strong)] aria-pressed:border-blue-500 aria-pressed:bg-[var(--tint-blue)] aria-pressed:text-[var(--blue700)] disabled:opacity-60';
-const inputCls = 'min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] text-[var(--text-strong)] disabled:opacity-60';
+const chipCls = 'relative tm-admin-hit min-h-[var(--admin-control-h,44px)] rounded-xl border border-[var(--border-strong)] px-3.5 tm-text-body-sm font-medium text-[var(--text-strong)] aria-pressed:border-blue-500 aria-pressed:bg-[var(--tint-blue)] aria-pressed:text-[var(--blue700)] disabled:opacity-60';
+const inputCls = 'min-h-[var(--admin-field-h,44px)] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] text-[var(--text-strong)] disabled:opacity-60';
 const legendCls = 'mb-1 block tm-text-body-sm font-medium text-[var(--text-strong)]';
 
 function Chips<T extends string | number>({ legend, options, value, onChange, disabled, children }: {
@@ -128,7 +128,7 @@ export function LineupRuleFields({ options, rules, idPrefix, disabled, windowRul
                   className={inputCls}
                 />
                 {rules.windows ? (
-                  <label className="flex min-h-[44px] items-center gap-2 tm-text-body-sm text-[var(--text-strong)]">
+                  <label className="flex min-h-[var(--admin-control-h,44px)] items-center gap-2 tm-text-body-sm text-[var(--text-strong)]">
                     <input type="checkbox" className="h-5 w-5" checked={rules.halftimeFree ?? false} disabled={disabled} onChange={(event) => rules.set({ halftimeFree: event.target.checked })} />
                     쉬는 시간 교체는 기회에서 빼요
                   </label>
@@ -171,7 +171,7 @@ export function MatchRulesPanel({ options, rules, periodMinutes, onPeriodsChange
         aria-expanded={open}
         aria-controls={panelId}
         onClick={onToggle}
-        className="flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-4 py-3 text-left transition-colors hover:bg-[var(--grey100)] focus-visible:outline-2 focus-visible:outline-[var(--blue500)]"
+        className="relative tm-admin-hit flex min-h-[var(--admin-control-h,44px)] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-4 py-2.5 text-left transition-colors hover:bg-[var(--grey100)] focus-visible:outline-2 focus-visible:outline-[var(--blue500)]"
       >
         <span className="min-w-0">
           <span className="block text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">경기 규칙 (선택)</span>

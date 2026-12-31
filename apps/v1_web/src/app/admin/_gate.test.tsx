@@ -26,8 +26,16 @@ vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   },
 }));
 vi.mock('@/components/admin/admin-shell', () => ({
-  AdminShell: ({ children, canViewMetrics }: { children: React.ReactNode; canViewMetrics?: boolean }) => (
-    <div data-testid="admin-shell" data-can-view-metrics={String(canViewMetrics)}>
+  AdminShell: ({
+    children,
+    canViewMetrics,
+    adminName,
+  }: {
+    children: React.ReactNode;
+    canViewMetrics?: boolean;
+    adminName?: string;
+  }) => (
+    <div data-testid="admin-shell" data-can-view-metrics={String(canViewMetrics)} data-admin-name={adminName ?? ''}>
       {children}
     </div>
   ),
@@ -87,9 +95,14 @@ describe('AdminGate', () => {
     expect(screen.queryByTestId('admin-shell')).not.toBeInTheDocument();
   });
 
-  it('관리자는 일반 어드민 화면을 셸과 함께 본다', () => {
-    renderGate('/admin/users', ADMIN);
-    expect(screen.getByTestId('admin-shell')).toBeInTheDocument();
+  it('관리자는 일반 어드민 화면을 셸과 함께 보고 실명(displayName)을 전달한다', () => {
+    renderGate('/admin/users', {
+      ...ADMIN,
+      data: { ...ADMIN.data, displayName: '박성준', email: 'ops@teameet.co.kr' },
+    });
+    const shell = screen.getByTestId('admin-shell');
+    expect(shell).toBeInTheDocument();
+    expect(shell).toHaveAttribute('data-admin-name', '박성준 · 운영');
     expect(screen.getByTestId('page')).toBeInTheDocument();
   });
 

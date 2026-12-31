@@ -1,7 +1,7 @@
 'use client';
 
 export const segmentCls = (selected: boolean) =>
-  `inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-4 text-[length:var(--font-size-body-sm)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:opacity-50 ${
+  `relative tm-admin-hit inline-flex min-h-[var(--admin-control-h,44px)] flex-1 items-center justify-center rounded-xl border px-3.5 text-[length:var(--font-size-body-sm)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:opacity-50 ${
     selected
       ? 'border-blue-500 bg-[var(--blue50)] text-[var(--blue700)]'
       : 'border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)]'

@@ -11,13 +11,14 @@ import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { SportIllustration } from '@/components/v1-ui/sport-illustration';
 import { useV1MasterRegions } from '@/hooks/use-v1-api';
 import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
-import { useOwnerVenues, useRentalFreeSlots } from '@/hooks/use-v1-rental';
+import { useMyHomeVenues, useOwnerVenues, useRentalFreeSlots } from '@/hooks/use-v1-rental';
 import { retryTransientFailure } from '@/lib/api-client';
 import { optimizedCssUrl } from '@/lib/assets';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { clock, won } from './rental-format';
 import { EVENING_HOUR, venueCards } from './rental-list-model';
 import { RentalMap } from './rental-map';
+import { VenueBadges } from './venue-extras';
 import styles from './rentals.module.css';
 
 export function RentalListClient() {
@@ -39,9 +40,11 @@ export function RentalListClient() {
   const signedIn = Boolean(me.data?.user?.id) && !me.isError;
   const owned = useOwnerVenues(signedIn);
   const slots = useRentalFreeSlots(date);
+  const homes = useMyHomeVenues(signedIn);
+  const homeVenueIds = new Set((homes.data?.items ?? []).flatMap((item) => (item.homeVenueId ? [item.homeVenueId] : [])));
   // 내 지역을 읽기 전에 전체 목록이 먼저 번쩍이지 않게 기다린다.
   const loading = slots.isPending || (chosenRegion === null && myRegion.pending);
-  const cards = venueCards(slots.data?.items ?? [], { region: regionName, fromHour, discountOnly, query });
+  const cards = venueCards(slots.data?.items ?? [], { region: regionName, fromHour, discountOnly, query }, homeVenueIds);
   const venueHref = (venueId: string) => `/rentals/${venueId}?date=${date}`;
 
   const chip = (label: string, active: boolean, onClick: () => void, className = '') => (
@@ -115,7 +118,7 @@ export function RentalListClient() {
                     {card.venue.photoUrl ? null : <SportIllustration sport="풋살" sizes="160px" />}
                   </Link>
                   <div className={styles.venInfo}>
-                    <h2><Link href={venueHref(card.venue.id)}>{card.venue.name}</Link></h2>
+                    <h2><VenueBadges isAd={card.isAd} isHome={card.isHome} /><Link href={venueHref(card.venue.id)}>{card.venue.name}</Link></h2>
                     <p className={styles.note}>{[...card.formats, ...card.traits].join(' · ')}</p>
                     <p className={styles.note}>{card.venue.address.split(' ').slice(0, 3).join(' ')}</p>
                     <div className={styles.slots}>

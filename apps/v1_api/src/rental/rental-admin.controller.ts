@@ -16,6 +16,7 @@ import {
   UpdateVenueDto,
   VenueListQueryDto,
 } from './dto/rental.dto';
+import { AdActionDto, NearbyQueryDto } from './dto/rental-extras.dto';
 import { RentalAdminService } from './rental-admin.service';
 
 /**
@@ -31,6 +32,8 @@ export class RentalAdminController {
   @Get('venues/:id') getVenue(@CurrentUser() u: V1AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.rental.getVenue(u, id); }
   @Post('venues') createVenue(@CurrentUser() u: V1AuthUser, @Body() dto: CreateVenueDto) { return this.rental.createVenue(u, dto); }
   @Patch('venues/:id') updateVenue(@CurrentUser() u: V1AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateVenueDto) { return this.rental.updateVenue(u, id, dto); }
+  @Get('nearby') nearby(@CurrentUser() u: V1AuthUser, @Query() q: NearbyQueryDto) { return this.rental.nearby(u, q.lat, q.lng); }
+  @Post('venues/:id/ad') @HttpCode(200) ad(@CurrentUser() u: V1AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: AdActionDto) { return this.rental.adAction(u, id, dto); }
   @Delete('venues/:id') @HttpCode(200) deleteVenue(@CurrentUser() u: V1AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.rental.deleteVenue(u, id); }
 
   @Post('venues/:id/courts') createCourt(@CurrentUser() u: V1AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CourtInputDto) { return this.rental.createCourt(u, id, dto); }

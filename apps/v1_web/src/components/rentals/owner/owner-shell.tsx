@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { CalendarIcon, ClockIcon, PercentIcon } from 'lucide-react';
+import { CalendarIcon, ClockIcon, MegaphoneIcon, PercentIcon } from 'lucide-react';
 import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { useOwnerVenues } from '@/hooks/use-v1-rental';
@@ -16,6 +16,7 @@ const TABS = [
   { href: '/rentals/owner', label: '예약 현황', short: '예약', Icon: CalendarIcon },
   { href: '/rentals/owner/times', label: '시간표·가격', short: '시간표', Icon: ClockIcon },
   { href: '/rentals/owner/discount', label: '빈 시간 할인', short: '할인', Icon: PercentIcon },
+  { href: '/rentals/owner/ad', label: '광고', short: '광고', Icon: MegaphoneIcon },
 ] as const;
 
 /** 「2026.12.31 (목)」 */

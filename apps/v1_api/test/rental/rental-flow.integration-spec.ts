@@ -4,6 +4,7 @@ import { kstCalendarDate, kstDayStart } from '../../src/common/kst-datetime';
 import { NotificationsService } from '../../src/notifications/notifications.service';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { MAX_PENDING_BOOKINGS, RentalBookingService } from '../../src/rental/rental-booking.service';
+import { RentalExtrasService } from '../../src/rental/rental-extras.service';
 import { RentalOwnerService } from '../../src/rental/rental-owner.service';
 import { lockCourt } from '../../src/rental/rental-shared';
 
@@ -16,6 +17,7 @@ describe('rental booking flows against PostgreSQL', () => {
   const notifications = new NotificationsService(prisma, realtime as never, webPush as never, logger as never);
   const booking = new RentalBookingService(prisma, notifications);
   const owner = new RentalOwnerService(prisma, booking);
+  const extras = new RentalExtrasService(prisma, { forDate: jest.fn().mockResolvedValue(null) } as never);
 
   const asActor = (id: string): V1AuthUser => ({ id, email: null, accountStatus: 'active', onboardingStatus: 'completed' });
   let boss: V1AuthUser;
@@ -215,5 +217,63 @@ describe('rental booking flows against PostgreSQL', () => {
     for (const courtId of [instantCourt, approvalCourt]) {
       expect(await prisma.v1VenueOpenTime.count({ where: { courtId, kind: 'weekly', weekday: 2, startMinute: 600, deletedAt: null } })).toBe(1);
     }
+  });
+
+  it('후기: 이용을 마친 내 확정 예약에만, 한 번, 말머리 최대 3개까지 남길 수 있고 구장 상세에 합쳐 보인다', async () => {
+    const mine = (await booking.create(kim, { courtId: instantCourt, startsAt: at(6, 18) })).booking;
+    await booking.pay(kim, mine.id);
+    const tags = ['잔디 상태가 좋아요', '조명이 밝아요'];
+    await expect(extras.review(kim, mine.id, tags)).rejects.toMatchObject({ response: { code: 'REVIEW_NOT_ALLOWED' } });
+    // 이용이 끝난 것으로 만든다.
+    const ended = new Date(Date.now() - 86_400_000);
+    await prisma.v1VenueBooking.update({ where: { id: mine.id }, data: { startsAt: new Date(ended.getTime() - 7_200_000), endsAt: ended } });
+    await expect(extras.review(lee, mine.id, tags)).rejects.toMatchObject({ response: { code: 'BOOKING_NOT_FOUND' } });
+    await expect(extras.review(kim, mine.id, [])).rejects.toMatchObject({ response: { code: 'REVIEW_TAGS_REQUIRED' } });
+    expect((await booking.get(kim, mine.id)).booking).toMatchObject({ canReview: true, review: null });
+    await extras.review(kim, mine.id, tags);
+    await expect(extras.review(kim, mine.id, tags)).rejects.toMatchObject({ response: { code: 'REVIEW_EXISTS' } });
+    expect((await booking.get(kim, mine.id)).booking).toMatchObject({ canReview: false, review: { tags } });
+    const { venue } = await booking.venue(venueId);
+    expect(venue.reviews).toEqual({ count: 1, tags: [{ tag: '잔디 상태가 좋아요', count: 1 }, { tag: '조명이 밝아요', count: 1 }] });
+  });
+
+  it('홈구장: 팀장·매니저만 정하고, 공개한 구장만 되고, 비우면 내 팀 목록에서 빠진다', async () => {
+    const tag = randomUUID().slice(0, 8);
+    const [sport, region] = [await prisma.v1Sport.create({ data: { code: `rental-home-${tag}`, name: '홈구장 테스트 종목' } }), await prisma.v1Region.create({ data: { code: `RENTAL_HOME_${tag}`, name: '홈구장 테스트 지역', level: 2 } })];
+    const team = await prisma.v1Team.create({
+      data: {
+        name: `홈구장-${randomUUID().slice(0, 6)}`, sportId: sport.id, regionId: region.id, ownerUserId: kim.id, memberCount: 2,
+        memberships: { create: [{ userId: kim.id, role: 'owner' }, { userId: lee.id, role: 'member' }] },
+      },
+    });
+    await expect(extras.setHomeVenue(lee, team.id, venueId)).rejects.toMatchObject({ response: { code: 'TEAM_HOME_NOT_ALLOWED' } });
+    await extras.setHomeVenue(kim, team.id, venueId);
+    expect((await extras.myHomeVenues(lee)).items).toEqual([{ teamId: team.id, homeVenueId: venueId }]);
+    await extras.setHomeVenue(kim, team.id, null);
+    expect((await extras.myHomeVenues(kim)).items).toEqual([{ teamId: team.id, homeVenueId: null }]);
+    await prisma.v1TeamMembership.deleteMany({ where: { teamId: team.id } });
+    await prisma.v1Team.delete({ where: { id: team.id } });
+    await prisma.v1Sport.delete({ where: { id: sport.id } });
+    await prisma.v1Region.delete({ where: { id: region.id } });
+  });
+
+  it('광고 신청: 구장주만, 공개한 구장만, 한 번에 하나씩, 신청이나 광고를 거둘 수 있다', async () => {
+    await expect(owner.requestAd(kim, venueId, 7)).rejects.toMatchObject({ response: { code: 'VENUE_NOT_FOUND' } });
+    const asked = await owner.requestAd(boss, venueId, 30);
+    expect(asked.venue.ad).toMatchObject({ state: 'requested', requestedDays: 30 });
+    await expect(owner.requestAd(boss, venueId, 7)).rejects.toMatchObject({ response: { code: 'AD_ALREADY' } });
+    expect((await owner.stopAd(boss, venueId)).venue.ad.state).toBe('none');
+  });
+
+  it('구장주: 가격 한 번에 넣기는 고른 시간 안에서 시작하는 칸에만 가격을 넣고 열린 칸을 없애지 않는다', async () => {
+    const target = dateText(10);
+    const weekday = new Date(`${target}T12:00:00+09:00`).getUTCDay();
+    const evening = async () => (await booking.venueSlots(venueId, target)).courts.find((c) => c.courtId === instantCourt)!.slots.filter((slot) => Date.parse(slot.startsAt) >= Date.parse(at(10, 18)));
+    const before = await evening();
+    expect(before.map((slot) => slot.amountWon)).toEqual([100_000, 100_000, 100_000]);
+    await owner.openRange(boss, instantCourt, { weekdays: [weekday], startMinute: 1140, endMinute: 1320, priceWon: 50_000, allCourts: false });
+    const after = await evening();
+    expect(after.map((slot) => slot.startsAt)).toEqual(before.map((slot) => slot.startsAt));
+    expect(after.map((slot) => slot.amountWon)).toEqual([100_000, 50_000, 100_000]);
   });
 });

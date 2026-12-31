@@ -100,7 +100,10 @@ export default function VenuesPage() {
             header: '상태',
             width: 'w-[96px]',
             render: (v) => (
-              <AdminStatusPill status={v.status} label={v.status === 'published' ? '공개 중' : '준비 중'} />
+              <>
+                <AdminStatusPill status={v.status} label={v.status === 'published' ? '공개 중' : '준비 중'} />
+                {v.ad.state === 'requested' ? <small className="block text-[var(--orange700)]">광고 신청</small> : v.ad.state === 'active' ? <small className="block text-[var(--text-muted)]">광고 중</small> : null}
+              </>
             ),
           },
         ]}

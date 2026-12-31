@@ -12,6 +12,7 @@ import { useCancelRental, useMyRentalBooking, usePayRental } from '@/hooks/use-v
 import { optimizedCssUrl } from '@/lib/assets';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { RentalUserBooking } from '@/types/rental';
+import { BookingReview } from './booking-review';
 import { clock, dayLabel, slotRange, useCountdown, won } from './rental-format';
 import { RentalLocation } from './rental-location';
 import styles from './rentals.module.css';
@@ -172,6 +173,7 @@ export function BookingView({ booking }: { booking: RentalUserBooking }) {
               <div>{cancelButton('예약 취소')}</div>
             </>
           )}
+          <BookingReview booking={booking} />
         </>
       );
     }

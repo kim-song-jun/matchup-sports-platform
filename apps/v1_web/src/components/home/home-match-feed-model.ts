@@ -5,7 +5,7 @@ import type { MatchCardModel } from '@/components/matches/matches.types';
 import type { V1Match, V1TeamMatch } from '@/types/api';
 
 export type HomeFeedRow = {
-  kind: 'team' | 'personal';
+  kind: 'team' | 'personal' | 'rental';
   href: string;
   startsAt: string;
   title: string;
@@ -16,6 +16,9 @@ export type HomeFeedRow = {
   count: string | null;
   genderOnly: '남' | '여' | null;
   venueFixed: boolean;
+  /** 대관 줄만: 할인 전 가격과 할인율. */
+  listPrice?: string | null;
+  discountPercent?: number | null;
 };
 
 /** 두 목록을 시작 시각순으로 섞는다. `fromHour` 는 KST 시(時) 기준. */

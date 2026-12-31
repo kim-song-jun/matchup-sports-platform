@@ -5,6 +5,7 @@ import { NotificationsService } from '../../src/notifications/notifications.serv
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { RentalAdminService } from '../../src/rental/rental-admin.service';
 import { RentalBookingService } from '../../src/rental/rental-booking.service';
+import type { RentalNearbyService } from '../../src/rental/rental-nearby';
 
 // 시간은 2026-12-15(화) 12:00 KST 로 고정한다. 12-17(목) 저녁 예약은 24시간을 넘게 남아 정가다.
 const NOW = new Date('2026-12-15T03:00:00.000Z');
@@ -14,7 +15,7 @@ describe('구장 대관 (PostgreSQL)', () => {
   const prisma = new PrismaService();
   const logger = { warn: jest.fn(), info: jest.fn(), error: jest.fn() };
   const notifications = new NotificationsService(prisma, { emitToUser: jest.fn() } as never, { sendToUser: jest.fn().mockResolvedValue(undefined) } as never, logger as never);
-  const service = new RentalAdminService(prisma, new AdminContextService(prisma), new RentalBookingService(prisma, notifications));
+  const service = new RentalAdminService(prisma, new AdminContextService(prisma), new RentalBookingService(prisma, notifications), { around: jest.fn().mockResolvedValue({ station: null, parking: null }) } as unknown as RentalNearbyService);
   const actor = (id: string): V1AuthUser => ({ id, email: null, accountStatus: 'active', onboardingStatus: 'completed' });
   const prefix = `rental-${randomUUID().slice(0, 8)}`;
   const userIds: string[] = [];
@@ -234,5 +235,26 @@ describe('구장 대관 (PostgreSQL)', () => {
     expect(actions.map((a) => a.action)).toEqual(['rental.booking.create', 'rental.booking.update']);
     const statuses = await prisma.v1StatusChangeLog.findMany({ where: { targetId: booking.id }, orderBy: { createdAt: 'asc' }, select: { fromStatus: true, toStatus: true } });
     expect(statuses).toEqual([{ fromStatus: null, toStatus: 'requested' }, { fromStatus: 'requested', toStatus: 'awaiting_payment' }]);
+  });
+
+  it('광고: 어드민이 승인하면 기간 동안만 켜지고, 반려·멈추기는 신청을 닫고, 준비 중 구장은 승인할 수 없다', async () => {
+    const state = async () => (await service.getVenue(ops, venueId)).venue.ad;
+    expect((await state()).state).toBe('none');
+    // 구장주 신청을 대신해 직접 신청 상태로 둔다.
+    await prisma.v1Venue.update({ where: { id: venueId }, data: { adRequestedDays: 7, adRequestedAt: new Date() } });
+    expect((await state()).state).toBe('requested');
+    await service.adAction(ops, venueId, { action: 'reject' } as never);
+    expect(await state()).toMatchObject({ state: 'none', requestedDays: null });
+
+    await prisma.v1Venue.update({ where: { id: venueId }, data: { adRequestedDays: 7, adRequestedAt: new Date() } });
+    const { venue } = await service.adAction(ops, venueId, { action: 'approve' } as never);
+    expect(venue.ad.state).toBe('active');
+    expect(Date.parse(venue.ad.endsAt!) - Date.parse(venue.ad.startsAt!)).toBe(7 * 86_400_000);
+
+    await service.adAction(ops, venueId, { action: 'stop' } as never);
+    expect((await state()).state).toBe('none');
+
+    await service.updateVenue(ops, venueId, { status: 'draft' } as never);
+    await expect(service.adAction(ops, venueId, { action: 'approve', days: 7 } as never)).rejects.toMatchObject({ response: { code: 'VENUE_NOT_PUBLISHED' } });
   });
 });

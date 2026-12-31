@@ -184,6 +184,8 @@ export interface ValidateSubstitutionInput {
    * `'rolling'` — Task 166 이후 롤링은 교체 기록 자체를 거부하므로 이 값이 읽히는
    * 지점에 도달하지 않는다. */
   readonly maxSubstitutions: number | null;
+  /** 선발·후보를 나누는 경기(축구)의 한 팀 선발 상한. 나누지 않는 경기는 `null`. */
+  readonly starterLimit?: number | null;
 }
 
 /** Throws `GameContractError` on the first violated invariant; returns the
@@ -250,12 +252,17 @@ export function validateSubstitution(input: ValidateSubstitutionInput): {
       '이미 교체에 쓴 선수는 다시 들어올 수 없어요',
     );
   }
-  // 선발·후보를 나눈 경기(축구)는 지금 뛰는 선수가 다시 들어올 수 없다. 나누지 않은 경기는 명단 전원이
-  // 피치 위로 파생되므로 이 검사를 하지 않는다.
-  const hasBench = input.participants.some(
-    (p) => p.sideId === input.sideId && p.lineupId === inParticipant.lineupId && !p.started,
+  // 지금 뛰는 선수는 다시 들어올 수 없다. 선발·후보를 나누는 경기(축구)는 언제나 검사한다 — 후보가 없는데 받으면
+  // 나간 선수만 빠져 한 명이 줄어든다. 나누지 않는 경기는 명단 전원이 피치 위로 파생되므로 후보가 있을 때만 본다.
+  const starterLimit = input.starterLimit ?? null;
+  const roster = input.participants.filter(
+    (p) => p.sideId === input.sideId && p.lineupId === inParticipant.lineupId,
   );
-  if (hasBench && onPitch.has(input.inParticipantId)) {
+  const hasBench = roster.some((p) => !p.started);
+  if ((starterLimit !== null || hasBench) && onPitch.has(input.inParticipantId)) {
+    if (starterLimit !== null && !hasBench && roster.length > starterLimit) {
+      throw new GameContractError('SUBSTITUTION_STARTERS_REQUIRED', '선발을 먼저 정해야 교체할 수 있어요');
+    }
     throw new GameContractError('SUBSTITUTION_IN_ALREADY_ON_PITCH', '이미 뛰고 있는 선수예요');
   }
   if (isSentOff(input.inParticipantId, input.priorEvents)) {

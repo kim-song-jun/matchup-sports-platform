@@ -471,6 +471,7 @@ export function toGameHttpException(error: GameContractError): HttpException {
     error.code === 'SUBSTITUTION_OUT_NOT_ON_PITCH' ||
     error.code === 'SUBSTITUTION_IN_ALREADY_ON_PITCH' ||
     error.code === 'SUBSTITUTION_LIMIT_REACHED' ||
+    error.code === 'SUBSTITUTION_STARTERS_REQUIRED' ||
     // Task 166 BE-3: 롤링 종목의 교체 기록 거부. 뜻은 위 넷과 조금 다르지만
     // ("이 요청 내용이 틀렸다" 가 아니라 "이 경기엔 그 명령이 없다") **같은 422 로
     // 맞춘다** — 교체 실패 하나만 상태 코드가 갈리면 클라이언트가 두 매핑을 갖게
@@ -3353,9 +3354,13 @@ export class GamesService {
       if (game.competitionConfig.sportCode !== 'football') {
         throw new UnprocessableEntityException({ code: 'STARTERS_NOT_SUPPORTED', message: '선발·후보는 축구 경기에서만 나눠요.' });
       }
-      const substituted = await tx.v1GameEvent.count({ where: { gameId, type: 'SUBSTITUTION' } });
-      if (game.state === 'ENDED' || game.state === 'CANCELLED' || substituted > 0) {
-        throw new ConflictException({ code: 'STARTERS_LOCKED', message: '교체를 적었거나 끝난 경기는 선발을 바꿀 수 없어요.' });
+      // 취소한 교체는 세지 않는다 — 선발을 잘못 골랐으면 교체를 취소하고 고칠 수 있어야 한다.
+      const substitutions = await tx.v1GameEvent.findMany({ where: { gameId, sideId, type: 'SUBSTITUTION' }, select: { id: true } });
+      const reversedSubstitutions = substitutions.length === 0 ? 0 : await tx.v1GameEvent.count({
+        where: { gameId, reversesEventId: { in: substitutions.map((event) => event.id) } },
+      });
+      if (game.state === 'ENDED' || game.state === 'CANCELLED' || substitutions.length > reversedSubstitutions) {
+        throw new ConflictException({ code: 'STARTERS_LOCKED', message: '교체를 적은 팀이나 끝난 경기는 선발을 바꿀 수 없어요.' });
       }
       const side = await tx.v1GameSide.findFirst({ where: { id: sideId, gameId }, select: { teamId: true } });
       if (side === null) throw this.notFound('GAME_SIDE_NOT_FOUND');
@@ -6570,10 +6575,11 @@ export class GamesService {
       }),
       tx.v1CompetitionConfigVersion.findUnique({
         where: { id: game.competitionConfigVersionId },
-        select: { lineup: true },
+        select: { lineup: true, sportCode: true },
       }),
     ]);
     const lineup = config === null ? {} : jsonObject(config.lineup);
+    const starterLimit = config?.sportCode === 'football' && typeof lineup.maxPlayers === 'number' ? lineup.maxPlayers : null;
     // Fail closed on an unrecognized/missing mode: cap enforcement, not
     // unlimited substitutions, is the safe default for a malformed config.
     const substitutionMode: 'limited' | 'rolling' = lineup.substitutions === 'rolling' ? 'rolling' : 'limited';
@@ -6595,6 +6601,7 @@ export class GamesService {
         })),
         substitutionMode,
         maxSubstitutions,
+        starterLimit,
       });
     } catch (error) {
       if (error instanceof GameContractError) {

@@ -423,6 +423,10 @@ describe('POST /games/:gameId/events — SUBSTITUTION (live-substitution)', () =
       reason: 'test rollback',
     });
 
+    // 취소한 교체는 선발 잠금에 넣지 않는다.
+    await expect(service.setSideStarters(authUser(ids.operator), gameId, homeSideId, [homeBench1Id, homeBench2Id]))
+      .resolves.toEqual({ sideId: homeSideId, starterCount: 2, benchCount: 2 });
+
     const retryToken = await freshToken('sub-valid-again');
     const appended = await service.appendEvent(authUser(ids.operator), gameId, 'sub-valid-again', {
       expectedVersion: 3,
@@ -466,6 +470,9 @@ describe('POST /games/:gameId/events — SUBSTITUTION (live-substitution)', () =
   it('교체를 적은 뒤에는 선발을 바꿀 수 없고, 풋살은 선발·후보를 나누지 않는다', async () => {
     const locked = await captureFailure(() => service.setSideStarters(authUser(ids.operator), gameId, homeSideId, []));
     expectHttpCode(locked, 409, 'STARTERS_LOCKED');
+    // 잠금은 팀별이다 — 상대 팀이 먼저 교체해도 이 팀은 선발을 정할 수 있어야 한다.
+    await expect(service.setSideStarters(authUser(ids.operator), gameId, awaySideId, []))
+      .resolves.toEqual({ sideId: awaySideId, starterCount: 1, benchCount: 0 });
     const unsupported = await captureFailure(() => service.setSideStarters(authUser(ids.operator), rollingGameId, rollingHomeSideId, []));
     expectHttpCode(unsupported, 422, 'STARTERS_NOT_SUPPORTED');
   });

@@ -38,6 +38,7 @@ import { activeCardsOf, cardsCancelledTogether, hasTwoYellows, hasRedCard, isAcc
 import { rosterForSide } from './lineup-grid';
 import { ElapsedMatchClock } from './elapsed-match-clock';
 import { StartersPanel } from './starters-panel';
+import { StartersWarningSheet, startersUndecided, type UndecidedTeam } from './starters-decision';
 import { deriveConsoleStatus } from './console-status';
 import { ConsoleStatusPanel, type RosterRow } from './console-status-panel';
 import { ConsoleScoreCard } from './console-score-card';
@@ -578,6 +579,11 @@ export function OperateConsoleCore({
   }, [leaseRequired, realtimeConnected, commandPathOpen, takeoverEnabled, ops.takeover]);
   // 몰수·중단 종료 다이얼로그. 사유 자유 텍스트를 받아야 해서 useConfirm(boolean)으로는 안 된다.
   const [abnormalEndOpen, setAbnormalEndOpen] = useState(false);
+  const [startersWarning, setStartersWarning] = useState<{ readonly teams: readonly UndecidedTeam[]; readonly scope: ReturnType<typeof captureCommandScope> } | null>(null);
+  const [startersRequest, setStartersRequest] = useState<{ readonly sideId: string; readonly seq: number } | null>(null);
+  const chooseStarters = useCallback((sideId: string) => {
+    setStartersRequest((previous) => ({ sideId, seq: (previous?.seq ?? 0) + 1 }));
+  }, []);
   const [moreOpen, setMoreOpen] = useState(false);
   const [allRecordsOpen, setAllRecordsOpen] = useState(false);
   const [restSheetOpen, setRestSheetOpen] = useState(false);
@@ -1072,6 +1078,13 @@ export function OperateConsoleCore({
     [ops.liveEvents, ops.queue.items],
   );
   const sentOffParticipantIds = useMemo(() => new Set(sentOffRedCards.keys()), [sentOffRedCards]);
+  // 교체를 적은 팀(취소한 것은 빼고)은 선발이 잠긴다 — 서버도 팀별로 막는다.
+  const substitutionLockedSideIds = useMemo(() => {
+    const reversed = new Set(ops.liveEvents.map((event) => event.reversesEventId));
+    return new Set(ops.liveEvents.flatMap((event) =>
+      event.type === 'SUBSTITUTION' && !reversed.has(event.id) && event.sideId ? [event.sideId] : []));
+  }, [ops.liveEvents]);
+
   const substitutionUsedBySideId = useMemo(() => {
     const bySide: Record<string, number> = {};
     for (const side of gameDetail.data?.sides ?? []) {
@@ -2126,10 +2139,19 @@ export function OperateConsoleCore({
         penaltyShootoutPossible: penaltyShootoutTied,
         substitutionTracked,
       });
+      const limit = command === 'start' ? gameDetail.data?.starterLimit ?? null : null;
+      const undecidedTeams = limit === null ? [] : (gameDetail.data?.sides ?? []).flatMap((side) => {
+        const roster = rosterForSide(lineupsQuery.data ?? [], side.id);
+        return startersUndecided(roster, limit) ? [{ sideId: side.id, name: side.displayNameSnapshot, playerCount: roster.length }] : [];
+      });
+      if (undecidedTeams.length > 0) {
+        setStartersWarning({ teams: undecidedTeams, scope: confirmedScope });
+        return;
+      }
       if (!(await confirm(copy))) return;
       await handleRunCommand(command, {}, undefined, confirmedScope);
     },
-    [ops.liveEvents, commandBlocked, confirm, currentPeriod, halftimePeriod, nextPeriodNumber, entersExtraTime, singleExtra, hasNextPeriod, periodCount, gameDetail.data?.sides, scoreBySideId, penaltyShootoutTied, substitutionTracked, handleRunCommand, captureCommandScope, isCommandScopeCurrent],
+    [ops.liveEvents, commandBlocked, confirm, currentPeriod, halftimePeriod, nextPeriodNumber, entersExtraTime, singleExtra, hasNextPeriod, periodCount, gameDetail.data?.sides, gameDetail.data?.starterLimit, lineupsQuery.data, scoreBySideId, penaltyShootoutTied, substitutionTracked, handleRunCommand, captureCommandScope, isCommandScopeCurrent],
   );
 
   // 승부차기 시작 — 서버에는 아무것도 보내지 않지만(패널을 여는 로컬 상태 전환) 진행 단계를 바꾸므로 확인을 거친다.
@@ -2859,9 +2881,9 @@ export function OperateConsoleCore({
         )}
 
         {/* 출전 명단 편집은 킥오프 전에만 띄운다 — 경기가 시작되면 이 자리는 기록이 차지한다. */}
-        {canOperate && !sampleMode && starterLimit !== null && (gameState === 'SCHEDULED' || matchInPlay) &&
-        !ops.liveEvents.some((event) => event.type === 'SUBSTITUTION') ? (
-          <StartersPanel gameId={gameId!} sides={sides} lineups={lineups} starterLimit={starterLimit} onError={showToast} onSaved={() => lineupsRefetchRef.current()} />
+        {canOperate && !sampleMode && starterLimit !== null && (gameState === 'SCHEDULED' || matchInPlay) ? (
+          <StartersPanel gameId={gameId!} sides={sides} lineups={lineups} starterLimit={starterLimit} onError={showToast} onSaved={() => lineupsRefetchRef.current()}
+            lockedSideIds={substitutionLockedSideIds} openRequest={startersRequest} />
         ) : null}
         {leaseRequired && gameState === 'SCHEDULED' && renderKickoffChecklist?.({
           gameId: gameId ?? '',
@@ -2888,6 +2910,15 @@ export function OperateConsoleCore({
         <BottomSheet open title="기록 전체" onClose={() => setAllRecordsOpen(false)}>
           <div className="pb-2">{renderEventList({ fromSheet: true })}</div>
         </BottomSheet>
+      ) : null}
+      {startersWarning !== null ? (
+        <StartersWarningSheet
+          teams={startersWarning.teams}
+          disabled={commandBlocked}
+          onClose={() => setStartersWarning(null)}
+          onChoose={() => { setStartersWarning(null); chooseStarters(startersWarning.teams[0]!.sideId); }}
+          onStart={() => { setStartersWarning(null); void handleRunCommand('start', {}, undefined, startersWarning.scope); }}
+        />
       ) : null}
       {renderAbnormalEndDialog({
         open: abnormalEndOpen,
@@ -2955,6 +2986,8 @@ export function OperateConsoleCore({
           onCommit={handleCommit}
           onCommitSubstitutions={(inputs) => void submitBatch(inputs, `${inputs.length}명 교체`)}
           onCommitPenalty={gameDetail.data?.stoppageTime === true ? (inputs) => void submitBatch(inputs, '페널티킥') : undefined}
+          starterLimit={starterLimit}
+          onChooseStarters={sampleMode ? undefined : (sideId) => { setPendingAction(null); chooseStarters(sideId); }}
           onCancel={() => setPendingAction(null)}
         />
       )}

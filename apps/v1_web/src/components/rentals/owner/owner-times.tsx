@@ -157,8 +157,8 @@ function CourtTimes({ venue, court }: { venue: RentalOwnerVenue; court: RentalOw
               <table className={styles.week}>
                 <thead>
                   <tr>
-                    <td style={{ width: 52 }} />
-                    {data.days.map((d) => <th key={d.date} scope="col" className={d.weekday === 6 ? styles.sat : d.weekday === 0 ? styles.sun : undefined}>{WEEKDAYS[d.weekday]}<br />{Number(d.date.slice(8))}</th>)}
+                    <td style={{ width: 56 }} />
+                    {data.days.map((d) => <th key={d.date} scope="col" className={d.weekday === 6 ? styles.sat : d.weekday === 0 ? styles.sun : undefined}>{WEEKDAYS[d.weekday]}<b>{Number(d.date.slice(8))}</b></th>)}
                   </tr>
                 </thead>
                 <tbody>

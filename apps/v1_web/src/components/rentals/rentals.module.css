@@ -73,8 +73,10 @@
 .facts dt { color: var(--text-muted); font-size: var(--font-size-label); }
 .facts dd { margin: 0; color: var(--text-strong); font-weight: 700; }
 /* 글자 사이 20px: 각 탭 좌우 8px + 틈 4px. 첫 탭 글자는 본문과 줄을 맞춘다. */
-.anchors { position: sticky; top: 0; z-index: 3; display: flex; gap: 4px; margin: 0 -8px; overflow-x: auto; scrollbar-width: none; background: var(--bg); border-bottom: 1px solid var(--border); }
+.anchors { position: sticky; top: 0; z-index: 3; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; background: var(--bg); border-bottom: 1px solid var(--border); }
 .anchors a { flex: none; min-width: 44px; min-height: 48px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; font-weight: 600; color: var(--text); }
+/* 첫 탭 글자와 밑줄이 본문 왼쪽 끝에 맞는다. */
+.anchors a:first-child { padding-left: 0; justify-content: flex-start; }
 .anchors a[aria-current='true'] { color: var(--text-strong); font-weight: 800; }
 .page section { scroll-margin-top: 80px; }
 .court { margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; font-size: var(--font-size-input); font-weight: 700; color: var(--text-strong); }
@@ -131,6 +133,8 @@
 .place small { font-size: var(--font-size-body-sm); color: var(--text-muted); }
 .thumbSmall { flex: 0 0 84px; width: 84px; height: 84px; border-radius: var(--radius-field); background: var(--grey100) center / cover; display: grid; place-items: center; }
 .matchCard { display: grid; gap: 4px; align-content: start; margin-top: 8px; padding: 24px 20px; border-radius: var(--radius-container); background: var(--blue50); }
+.matchCard .heading { font-size: var(--font-size-subhead); font-weight: 700; }
+.bookedMain .line .heading { font-size: var(--font-size-input); font-weight: 700; }
 .matchCard p { margin: 0 0 12px; color: var(--text); font-size: var(--font-size-body-sm); }
 
 /* ── 내 예약 ── */
@@ -175,6 +179,7 @@
 :global(:root.dark) .erp { --erp-bg: var(--grey50); --erp-head: var(--grey200); --erp-line: var(--border); --erp-edge: var(--border); }
 :global(:root.dark) .erp th:not(.sat, .sun) { color: var(--text-strong); }
 .ownerHead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 4px; border-bottom: 2px solid var(--erp-navy); padding: 4px 0 8px; }
+.ownerHead span { color: var(--text-muted); }
 .tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--border); }
 .tabs a, .tabs button { padding: 12px 16px; min-height: 44px; white-space: nowrap; color: var(--text-muted); font-weight: 700; border-bottom: 2px solid transparent; }
 .tabs a[aria-current='page'], .tabs button[aria-pressed='true'] { color: var(--text-strong); border-bottom-color: var(--text-strong); }
@@ -189,6 +194,7 @@
 .kpis > div { background: var(--bg); padding: 12px; display: grid; gap: 2px; align-content: start; }
 .kpis > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .kpis small { color: var(--text); font-size: var(--font-size-caption); font-weight: 700; }
+:global(:root:not(.dark)) .kpis small { color: color-mix(in srgb, var(--erp-navy) 80%, var(--bg)); }
 .kpis i { color: var(--text-muted); font-size: var(--font-size-caption); font-style: normal; }
 .kpis b { font-size: var(--font-size-subhead); color: var(--text-strong); font-variant-numeric: tabular-nums; }
 .panel { border: 1px solid var(--erp-edge); background: var(--bg); min-width: 0; }
@@ -200,17 +206,16 @@
 .boxTitle { font-size: var(--font-size-input); font-weight: 700; color: var(--text-strong); }
 .scroll { overflow-x: auto; }
 .table { width: 100%; border-collapse: collapse; font-size: var(--font-size-label); word-break: keep-all; font-variant-numeric: tabular-nums; }
-.table th { text-align: left; background: var(--erp-head); color: var(--erp-navy); font-weight: 700; font-size: var(--font-size-caption); padding: 8px; border: 1px solid var(--erp-line); white-space: nowrap; }
+.table th { text-align: left; background: var(--erp-head); color: var(--erp-navy); font-weight: 700; font-size: var(--font-size-label); padding: 8px; border: 1px solid var(--erp-line); white-space: nowrap; }
 .table td { padding: 8px; border: 1px solid var(--erp-line); vertical-align: middle; }
-.table tbody tr:nth-child(even) td { background: var(--erp-bg); }
+.table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--erp-bg) 50%, var(--bg)); }
 .table .num { text-align: right; }
 .table td small { display: block; color: var(--text-muted); font-size: var(--font-size-caption); }
 .form th { width: 96px; text-align: center; vertical-align: middle; }
-.form td { font-size: var(--font-size-body-sm); }
 .form .stepper b { font-size: var(--font-size-subhead); }
 .form :global(.tm-input) { border-radius: var(--radius-tight); }
 .form tbody tr:nth-child(even) td { background: var(--bg); }
-.table td .deadline { display: block; font-size: var(--font-size-body); color: var(--text-strong); }
+.table td .deadline { display: block; font-size: var(--font-size-label); color: var(--text-strong); }
 .wide { display: none; }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: end; text-align: center; padding: 16px 12px; font-size: var(--font-size-caption); }
@@ -218,10 +223,12 @@
 .bars i { display: block; width: 100%; min-height: 2px; background: var(--blue500); }
 .week { width: 100%; border-collapse: collapse; table-layout: fixed; background: var(--bg); }
 .week th, .week td { border: 1px solid var(--erp-line); padding: 2px; }
-.week .sat { color: var(--blue500); }
-.week .sun { color: var(--red500); }
-.week th { font-size: var(--font-size-caption); color: var(--erp-navy); font-weight: 600; }
-.week thead th { background: var(--erp-head); }
+.week th { font-size: var(--font-size-body-sm); color: var(--text); font-weight: 600; }
+.week thead th { background: var(--erp-head); padding: 4px 0; }
+.week thead th b { display: block; font-size: var(--font-size-body-lg); color: var(--text-strong); }
+.week tbody th { text-align: left; padding-left: 8px; }
+.week .sat, .week .sat b { color: var(--blue700); }
+.week .sun, .week .sun b { color: var(--rental-sale, var(--red500)); }
 .cell { width: 100%; min-height: 44px; border-radius: var(--radius-tight); background: var(--grey100); color: var(--text-muted); font-size: var(--font-size-caption); font-weight: 700; display: grid; place-content: center; justify-items: center; }
 .cellOpen { background: var(--blue50); color: var(--blue700); }
 .cellBooked { background: var(--blue500); color: #fff; }
@@ -233,7 +240,7 @@
 .hourRow { display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 12px; align-items: center; min-height: 60px; border-bottom: 1px solid var(--border); color: var(--text-strong); font-variant-numeric: tabular-nums; }
 .hourRow b { font-size: var(--font-size-input); }
 .hourRow .cell { font-size: var(--font-size-body-sm); }
-.hourRow .cell small { font-size: var(--font-size-label); }
+.hourRow .cell small { font-size: var(--font-size-caption); }
 .modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .modes .choice { font-size: var(--font-size-body); }
 .field { display: grid; gap: 4px; color: var(--text); font-size: var(--font-size-body-sm); font-weight: 600; }
@@ -241,6 +248,7 @@
 /* 가격 한 줄: 위에 이름, 아래에 − 값 + */
 .priceRow { display: grid; gap: 4px; padding: 4px 0 8px; border-bottom: 1px solid var(--erp-line); color: var(--text-strong); }
 .priceRow .stepper { justify-content: space-between; }
+.priceRow .line :global(.tm-btn) { font-size: var(--font-size-body-sm); font-weight: 600; }
 .stepper { display: flex; align-items: center; gap: 12px; }
 /* 보이는 크기는 시안의 32px, 누르는 영역은 44px. */
 .stepper button { position: relative; width: 32px; height: 32px; flex: none; border-radius: var(--radius-chip); background: var(--grey100); color: var(--text-strong); font-size: var(--font-size-subhead); }
@@ -269,6 +277,9 @@
   .columns { grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
   .table .wide { display: table-cell; }
   .table .compactOnly { display: none; }
+  .modes { width: 520px; max-width: 100%; }
+  .erp .courtTabs { gap: 28px; }
+  .erp .courtTabs button { font-size: var(--font-size-heading); }
   .form th { width: 150px; }
 }
 
@@ -286,7 +297,7 @@
 :global(:root:not(.dark)) .page :global(.tm-btn-primary:not(:disabled)) { background-color: var(--blue700); }
 /* 구장주 표 안의 작은 버튼·칩: 보이는 크기는 시안대로 작게, 누르는 영역은 위아래로 넓힌다. */
 .erp :global(.tm-btn-sm) { position: relative; min-height: 32px; padding: 0 12px; border-radius: var(--radius-chip); font-size: var(--font-size-label); white-space: nowrap; }
-.erp :global(.tm-chip) { position: relative; min-height: 38px; padding: 0 12px; border: 0; border-radius: var(--radius-tight); font-size: var(--font-size-label); background: var(--grey100); }
+.erp :global(.tm-chip) { position: relative; min-height: 38px; padding: 0 12px; border: 0; border-radius: var(--radius-tight); font-size: var(--font-size-label); font-weight: 600; background: var(--grey100); }
 .erp :global(.tm-btn-sm)::after, .erp :global(.tm-chip)::after { content: ''; position: absolute; inset: -6px 0; }
 .erp :global(.tm-chip)::after { inset: -3px 0; }
 .erp :global(.tm-chip-active) { background: var(--blue50); color: var(--blue700); }

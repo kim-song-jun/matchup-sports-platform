@@ -97,7 +97,7 @@ export function SubstitutionRuleFields({
             onChange={(event) => onChange({ ...value, halftimeSubstitutionFree: event.target.checked })}
             disabled={disabled}
           />
-          {prefix}하프타임 교체는 기회에서 빼요
+          {prefix}쉬는 시간 교체는 기회에서 빼요
         </label>
       ) : null}
     </>

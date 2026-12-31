@@ -347,7 +347,7 @@ describe('경기 규칙 섹션 시트 — 출전 인원·교체', () => {
     expect(backend.state.patches).toEqual([]);
 
     type(view, '교체 기회', '4');
-    fireEvent.click(view.inSheet().getByRole('checkbox', { name: '하프타임 교체는 기회에서 빼요' }));
+    fireEvent.click(view.inSheet().getByRole('checkbox', { name: '쉬는 시간 교체는 기회에서 빼요' }));
     view.save();
     await view.saved();
     expect(backend.state.substitutionPatches[0]).toMatchObject({ scope: 'default', rule: { maxSubstitutionWindows: 4, halftimeSubstitutionFree: true } });

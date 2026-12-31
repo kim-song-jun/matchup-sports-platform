@@ -39,7 +39,7 @@ export function substitutionPolicyLabel(
   if (mode === 'rolling') return '자유 교체';
   const players = typeof maxSubstitutions === 'number' ? `교체 선수 ${maxSubstitutions}명` : '횟수 제한 (선수 수 미설정)';
   if (typeof maxWindows !== 'number') return players;
-  return `${players} · 기회 ${maxWindows}번${halftimeFree ? ' (하프타임 제외)' : ''}`;
+  return `${players} · 기회 ${maxWindows}번${halftimeFree ? ' (쉬는 시간 제외)' : ''}`;
 }
 
 export function formatPhoneNumber(phone: string | null): string {

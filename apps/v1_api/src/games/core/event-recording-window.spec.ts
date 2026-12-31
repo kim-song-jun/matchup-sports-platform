@@ -36,6 +36,12 @@ function input(overrides: Partial<BreakRecordingInput>): BreakRecordingInput {
 }
 
 describe('isRecordableDuringBreak — 쉬는 구간의 사건 기록', () => {
+  it('연장 직전 휴식의 교체는 연장이 이어질 때만 받는다', () => {
+    const sub = { eventType: V1GameEventType.SUBSTITUTION, periodNumber: 2, periods: [...AT_REGULATION_END, { number: 3, state: SCHEDULED }] };
+    expect(isRecordableDuringBreak(input({ ...sub, extraTimeFollows: true }))).toBe(true);
+    expect(isRecordableDuringBreak(input(sub))).toBe(false);
+  });
+
   describe('하프타임(전반 ENDED, 후반 HALFTIME)', () => {
     it('골·자책골·옐로/레드카드(CARD)·파울을 전반에 붙여 받는다', () => {
       for (const eventType of [

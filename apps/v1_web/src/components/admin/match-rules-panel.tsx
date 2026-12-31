@@ -130,7 +130,7 @@ export function LineupRuleFields({ options, rules, idPrefix, disabled, windowRul
                 {rules.windows ? (
                   <label className="flex min-h-[44px] items-center gap-2 tm-text-body-sm text-[var(--text-strong)]">
                     <input type="checkbox" className="h-5 w-5" checked={rules.halftimeFree ?? false} disabled={disabled} onChange={(event) => rules.set({ halftimeFree: event.target.checked })} />
-                    하프타임 교체는 기회에서 빼요
+                    쉬는 시간 교체는 기회에서 빼요
                   </label>
                 ) : null}
               </>

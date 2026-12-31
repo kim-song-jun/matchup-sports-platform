@@ -2167,9 +2167,10 @@ describe('OperateConsole — 선수 교체', () => {
     substitutionPolicy: { mode: 'limited' | 'rolling'; maxSubstitutions: number | null; maxSubstitutionWindows?: number; halftimeSubstitutionFree?: boolean },
     liveEvents: GameEventRecord[] = [],
     periods: unknown[] = [LIVE_PERIOD],
+    periodDurations?: Array<{ durationMinutes: number; extraTime: boolean }>,
   ) {
     testFixtures.game.mockReturnValue({
-      data: { id: 'game-1', state: 'LIVE', version: 2, lastSequence: 1, periods, sides: SUB_SIDES, lineups: [], substitutionPolicy },
+      data: { id: 'game-1', state: 'LIVE', version: 2, lastSequence: 1, periods, periodDurations, isKnockoutFixture: periodDurations !== undefined, sides: periodDurations === undefined ? SUB_SIDES : [...SUB_SIDES, { ...SUB_SIDES[0], id: 'side-away', sideKey: 'AWAY' }], lineups: [], substitutionPolicy },
       isLoading: false,
       isError: false,
       refetch: vi.fn(),
@@ -2239,6 +2240,29 @@ describe('OperateConsole — 선수 교체', () => {
     await waitFor(() =>
       expect(testFixtures.operations().submitEvent).toHaveBeenCalledWith(
         expect.objectContaining({ type: 'SUBSTITUTION', period: 1, payload: { outParticipantId: 'p-1', duringBreak: true } }),
+      ),
+    );
+  });
+
+  it('연장 직전 휴식에도 교체를 기록하고, 쉬는 시간 표시를 함께 보낸다', async () => {
+    const ended = (number: number) => ({ number, state: 'ENDED', startedAt: '2026-08-07T00:00:00.000Z', endedAt: '2026-08-07T00:20:00.000Z' });
+    gameWithSubstitutionPolicy(
+      { mode: 'limited', maxSubstitutions: 5, maxSubstitutionWindows: 1, halftimeSubstitutionFree: true },
+      [],
+      [ended(1), ended(2), { number: 3, state: 'SCHEDULED', startedAt: null, endedAt: null }],
+      [{ durationMinutes: 20, extraTime: false }, { durationMinutes: 20, extraTime: false }, { durationMinutes: 5, extraTime: true }],
+    );
+    render(<CoreHarness />);
+
+    fireEvent.click(screen.getByRole('button', { name: /^교체/ }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.click(within(dialog.getByRole('group', { name: '나감' })).getByRole('button', { name: /정우진/ }));
+    fireEvent.click(within(dialog.getByRole('group', { name: '들어옴' })).getByRole('button', { name: /이민호/ }));
+    fireEvent.click(dialog.getByRole('button', { name: '1명 교체 저장' }));
+
+    await waitFor(() =>
+      expect(testFixtures.operations().submitEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'SUBSTITUTION', period: 2, payload: { outParticipantId: 'p-1', duringBreak: true } }),
       ),
     );
   });

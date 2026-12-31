@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
-import { PlaceCard } from '@/components/v1-ui/place-card';
 import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { SportIllustration } from '@/components/v1-ui/sport-illustration';
@@ -12,7 +12,8 @@ import { useCancelRental, useMyRentalBooking, usePayRental } from '@/hooks/use-v
 import { optimizedCssUrl } from '@/lib/assets';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { RentalUserBooking } from '@/types/rental';
-import { clock, dayLabel, useCountdown, won } from './rental-format';
+import { clock, dayLabel, slotRange, useCountdown, won } from './rental-format';
+import { RentalLocation } from './rental-location';
 import styles from './rentals.module.css';
 
 /** 머리줄 제목은 시안처럼 예약 상태를 따라간다. 끝난 예약은 「예약」. */
@@ -45,7 +46,7 @@ export function BookingView({ booking }: { booking: RentalUserBooking }) {
   const venueHref = `/rentals/${booking.venue.id}`;
   const started = Date.parse(booking.startsAt) <= Date.now();
   const venueName = `${booking.venue.name} ${booking.court.name}`;
-  useShellOverride({ title: HEADER_TITLE[status] ?? '예약' });
+  useShellOverride({ title: status === 'confirmed' && booking.overlapNotifiedAt ? '예약 겹침' : (HEADER_TITLE[status] ?? '예약') });
 
   const askCancel = async (title: string) => {
     if (!(await confirm({ title, message: `${venueName} · ${dayLabel(booking.startsAt)} ${clock(booking.startsAt)} 예약을 취소해요. 되돌릴 수 없어요.`, confirmLabel: '예약 취소', cancelLabel: '닫기', tone: 'danger' }))) return;
@@ -60,7 +61,7 @@ export function BookingView({ booking }: { booking: RentalUserBooking }) {
       <span>
         <b>{venueName}</b>
         <small>{dayLabel(booking.startsAt)}</small>
-        <small>{clock(booking.startsAt)}~{clock(booking.endsAt)}{booking.team ? ` · ${booking.team.name}` : ''}</small>
+        <small>{slotRange(booking.startsAt, booking.endsAt)}{booking.team ? ` · ${booking.team.name}` : ''}</small>
       </span>
     </div>
   );
@@ -77,92 +78,100 @@ export function BookingView({ booking }: { booking: RentalUserBooking }) {
       {left ? <strong className={styles.countdown}>{left}</strong> : null}
     </div>
   );
-  const cancelButton = (label: string) => (
-    <button type="button" className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" disabled={cancel.isPending} onClick={() => void askCancel(`${label}할까요?`)}>{label}</button>
+  const cancelButton = (label: string, tone: 'primary' | 'neutral' = 'neutral') => (
+    <button type="button" className={`tm-btn tm-btn-lg tm-btn-${tone} tm-btn-block`} disabled={cancel.isPending} onClick={() => void askCancel(`${label}할까요?`)}>{label}</button>
   );
+  // 결제 전 화면: 폰은 금액이 본문에 있고 주 버튼이 아래에 붙는다. PC 는 오른쪽 칸에 금액과 버튼이 모인다.
+  const beforePayment = ({ title, sub, note, noteFirst = false, primary }: { title: string; sub: string; note: string; noteFirst?: boolean; primary?: ReactNode }) => (
+    <>
+      {highlight(title, sub)}
+      {place}
+      {noteFirst ? <p className={styles.note}>{note}</p> : null}
+      <div className={styles.mobileOnly}>{summary}</div>
+      {noteFirst ? null : <p className={styles.note}>{note}</p>}
+      <div className={styles.bookingSide}>
+        <div className={styles.desktopOnly}>{summary}</div>
+        {primary ? <div className={styles.desktopOnly}>{primary}</div> : null}
+        {cancelButton('신청 취소')}
+      </div>
+      {primary ? <div className={`tm-fixed-cta ${styles.mobileCta}`}>{primary}</div> : null}
+    </>
+  );
+  const copyAddress = () => {
+    void navigator.clipboard?.writeText(booking.venue.address).then(() => showToast('주소를 복사했어요'), () => showToast('주소를 복사하지 못했어요', 'info'));
+  };
 
   const body = () => {
     if (status === 'waiting') {
-      return (
-        <>
-          {highlight('앞 팀 차례를 기다리고 있어요', booking.waitingAhead ? `앞에 ${booking.waitingAhead}팀이 있어요. 아직 결제 전이에요.` : '차례가 오면 알려 드려요. 아직 결제 전이에요.')}
-          {place}
-          <div className={styles.bookingSide}>
-            {summary}
-            <p className={styles.note}>{QUEUE_NOTE}</p>
-            {cancelButton('신청 취소')}
-          </div>
-        </>
-      );
+      return beforePayment({
+        title: '앞 팀 차례를 기다리고 있어요',
+        sub: booking.waitingAhead ? `앞에 ${booking.waitingAhead}팀이 있어요. 아직 결제 전이에요.` : '차례가 오면 알려 드려요. 아직 결제 전이에요.',
+        note: QUEUE_NOTE,
+      });
     }
     if (status === 'requested') {
-      return (
-        <>
-          {highlight('구장이 확인하고 있어요', '15분 안에 알려 드려요. 아직 결제 전이에요.')}
-          {place}
-          <div className={styles.bookingSide}>
-            {summary}
-            <p className={styles.note}>{QUEUE_NOTE}</p>
-            {cancelButton('신청 취소')}
-          </div>
-        </>
-      );
+      return beforePayment({ title: '구장이 확인하고 있어요', sub: '15분 안에 알려 드려요. 아직 결제 전이에요.', note: QUEUE_NOTE });
     }
     if (status === 'awaiting_payment') {
-      return (
-        <>
-          {highlight(booking.court.bookingMode === 'instant' ? '지금 결제하면 바로 확정돼요' : '구장이 확인했어요', '10분 안에 결제해 주세요.')}
-          {place}
-          <div className={styles.bookingSide}>
-            {summary}
-            <p className={styles.note}>시간이 지나면 신청이 끝나고 다음 팀에 차례가 넘어가요.</p>
-            <button
-              type="button"
-              className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block"
-              disabled={pay.isPending}
-              onClick={() => pay.mutate(booking.id, { onError: (error) => showToast(extractErrorMessage(error, '결제하지 못했어요.'), 'info') })}
-            >
-              {won(booking.amountWon)} 결제하기
-            </button>
-            {cancelButton('신청 취소')}
-          </div>
-        </>
-      );
+      return beforePayment({
+        title: booking.court.bookingMode === 'instant' ? '지금 결제하면 바로 확정돼요' : '구장이 확인했어요',
+        sub: '10분 안에 결제해 주세요',
+        note: '시간이 지나면 신청이 끝나고 다음 팀에 차례가 넘어가요.',
+        noteFirst: true,
+        primary: (
+          <button
+            type="button"
+            className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block"
+            disabled={pay.isPending}
+            onClick={() => pay.mutate(booking.id, { onError: (error) => showToast(extractErrorMessage(error, '결제하지 못했어요.'), 'info') })}
+          >
+            {won(booking.amountWon)} 결제하기
+          </button>
+        ),
+      });
     }
     if (status === 'confirmed' && booking.overlapNotifiedAt) {
       return (
-        <>
-          <h1 className={styles.title}>구장의 다른 예약과 겹쳤어요</h1>
-          <p className={styles.note}>{booking.venue.name}에서 알려 왔어요. 구장과 이야기한 뒤, 대관한 본인이 취소할 수 있어요.</p>
+        <div className={styles.bookedMain}>
+          <div>
+            <h1 className={styles.title}>구장의 다른 예약과 겹쳤어요</h1>
+            <p className={styles.note}>{booking.venue.name}에서 알려 왔어요. 구장과 이야기한 뒤, 대관한 본인이 취소할 수 있어요.</p>
+          </div>
           {place}
           <div className={styles.two}>
-            {booking.venue.phone ? <a className="tm-btn tm-btn-md tm-btn-neutral" href={`tel:${booking.venue.phone}`}>구장에 전화하기</a> : <span />}
-            <Link className="tm-btn tm-btn-md tm-btn-neutral" href={venueHref}>다른 시간 보기</Link>
+            {booking.venue.phone ? <a className="tm-btn tm-btn-lg tm-btn-neutral" href={`tel:${booking.venue.phone}`}>구장에 전화하기</a> : <span />}
+            <Link className="tm-btn tm-btn-lg tm-btn-neutral" href={venueHref}>다른 시간 보기</Link>
           </div>
-          {started ? null : cancelButton('예약 취소')}
-        </>
+          {started ? null : cancelButton('예약 취소', 'primary')}
+        </div>
       );
     }
     if (status === 'confirmed') {
       return (
         <>
-          <h1 className={styles.title}>예약이 확정됐어요</h1>
-          {place}
-          <div>
-            <div className={styles.kv}><span>결제 금액</span><span>{won(booking.amountWon)}</span></div>
-            <div className={styles.kv}><span>예약 번호</span><span>{booking.bookingNo}</span></div>
-          </div>
-          <PlaceCard place={{ name: booking.venue.name, address: booking.venue.address, latitude: booking.venue.latitude, longitude: booking.venue.longitude, provider: null, providerPlaceId: null }} />
-          {started ? null : (
-            <div className={styles.highlight} style={{ display: 'grid' }}>
-              <div>
-                <b>상대 팀도 구할까요?</b>
-                <p>두 팀이 나누면 팀당 {won(Math.ceil(booking.amountWon / 2))}이에요. 구장 정보는 그대로 들어가요.</p>
-              </div>
-              <Link className="tm-btn tm-btn-md tm-btn-primary tm-btn-block" href={teamMatchFromBookingHref({ venue: venueName, address: booking.venue.address, startsAt: booking.startsAt, endsAt: booking.endsAt })}>팀매치 열기</Link>
+          <div className={styles.bookedMain}>
+            <h1 className={styles.title}>예약이 확정됐어요</h1>
+            {place}
+            <div>
+              <div className={styles.kv}><span>결제 금액</span><span>{won(booking.amountWon)}</span></div>
+              <div className={styles.kv}><span>예약 번호</span><span>{booking.bookingNo}</span></div>
             </div>
+            <div className={styles.line}>
+              <h2 className={styles.heading}>길찾기</h2>
+              <button type="button" className={styles.textLink} onClick={copyAddress}>주소 복사</button>
+            </div>
+            <RentalLocation name={booking.venue.name} latitude={booking.venue.latitude} longitude={booking.venue.longitude} />
+          </div>
+          {started ? null : (
+            <>
+              <div className={styles.matchCard}>
+                <h2 className={styles.heading}>상대 팀도 구할까요?</h2>
+                <p>두 팀이 나누면 팀당 {won(Math.ceil(booking.amountWon / 2))}이에요. 구장 정보는 그대로 들어가요.</p>
+                <Link className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block" href={teamMatchFromBookingHref({ venue: venueName, address: booking.venue.address, startsAt: booking.startsAt, endsAt: booking.endsAt })}>팀매치 열기</Link>
+              </div>
+              <div>{cancelButton('예약 취소')}</div>
+            </>
           )}
-          {started ? null : cancelButton('예약 취소')}
         </>
       );
     }
@@ -180,7 +189,7 @@ export function BookingView({ booking }: { booking: RentalUserBooking }) {
   };
 
   return (
-    <div className={`${styles.page} ${styles.narrow}${status === 'waiting' || status === 'requested' || status === 'awaiting_payment' ? ` ${styles.booking}` : ''}`}>
+    <div className={`${styles.page} ${styles.narrow}${status === 'waiting' || status === 'requested' || status === 'awaiting_payment' || status === 'confirmed' ? ` ${styles.booking}` : ''}`}>
       {body()}
       {ConfirmModal}
       {toast}

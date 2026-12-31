@@ -6,7 +6,7 @@ import { useToast } from '@/components/v1-ui/toast';
 import { useOwnerAction, useOwnerPhoneBooking } from '@/hooks/use-v1-rental';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { RentalOwnerBooking } from '@/types/rental';
-import { clock, dayLabel, minuteLabel, WEEKDAYS } from '../rental-format';
+import { clock, dayLabel, minuteLabel, slotRange, WEEKDAYS } from '../rental-format';
 import styles from '../rentals.module.css';
 
 export interface PhoneSlot {
@@ -15,10 +15,11 @@ export interface PhoneSlot {
   date: string;
   weekday: number;
   startMinute: number;
+  slotMinutes: number;
 }
 
 /** 넣은 전화 예약. 구장이 직접 취소할 수 있는 건 이것뿐이다. */
-export function PhoneBookingDetail({ booking, onDone }: { booking: RentalOwnerBooking; onDone: () => void }) {
+export function PhoneBookingDetail({ booking, named = false, onDone }: { booking: RentalOwnerBooking; named?: boolean; onDone: () => void }) {
   const action = useOwnerAction();
   const { confirm, ConfirmModal } = useConfirm();
   const { showToast, toast } = useToast();
@@ -28,21 +29,24 @@ export function PhoneBookingDetail({ booking, onDone }: { booking: RentalOwnerBo
     action.mutate({ id: booking.id, action: series ? 'cancel-series' : 'cancel' }, { onSuccess: onDone, onError: (error) => showToast(extractErrorMessage(error, '취소하지 못했어요.'), 'info') });
   };
   return (
-    <div className={styles.section}>
-      <div>
-        <div className={styles.kv}><span>예약자</span><span>{booking.guest?.name}</span></div>
-        <div className={styles.kv}><span>코트</span><span>{booking.court.name}</span></div>
-        <div className={styles.kv}><span>시간</span><span>{dayLabel(booking.startsAt)} {clock(booking.startsAt)}~{clock(booking.endsAt)}</span></div>
-        {booking.guest?.phone ? <div className={styles.kv}><span>연락처</span><span>{booking.guest.phone}</span></div> : null}
-        {booking.guest?.memo ? <div className={styles.kv}><span>메모</span><span>{booking.guest.memo}</span></div> : null}
-      </div>
-      <div className={styles.actions}>
-        <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" disabled={action.isPending} onClick={() => void cancel(false)}>전화 예약 취소하기</button>
-        {booking.seriesId ? <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" disabled={action.isPending} onClick={() => void cancel(true)}>이 날부터 모두 취소</button> : null}
+    <>
+      <table className={`${styles.table} ${styles.form}`}>
+        <tbody>
+          {named ? <tr><th scope="row">예약자</th><td>{booking.guest?.name}</td></tr> : null}
+          <tr><th scope="row">코트</th><td>{booking.court.name}</td></tr>
+          <tr><th scope="row">날짜</th><td>{dayLabel(booking.startsAt)}</td></tr>
+          <tr><th scope="row">시간</th><td>{slotRange(booking.startsAt, booking.endsAt)}</td></tr>
+          {booking.guest?.phone ? <tr><th scope="row">연락처</th><td>{booking.guest.phone}</td></tr> : null}
+          {booking.guest?.memo ? <tr><th scope="row">메모</th><td>{booking.guest.memo}</td></tr> : null}
+        </tbody>
+      </table>
+      <div className={styles.formActions}>
+        <button type="button" className="tm-btn tm-btn-md tm-btn-neutral" disabled={action.isPending} onClick={() => void cancel(false)}>전화 예약 취소하기</button>
+        {booking.seriesId ? <button type="button" className="tm-btn tm-btn-md tm-btn-neutral" disabled={action.isPending} onClick={() => void cancel(true)}>이 날부터 모두 취소</button> : null}
       </div>
       {ConfirmModal}
       {toast}
-    </div>
+    </>
   );
 }
 
@@ -69,11 +73,13 @@ export function PhoneBookingForm({ slot, onDone }: { slot: PhoneSlot; onDone: ()
     );
   return (
     <form className={styles.section} onSubmit={(event) => { event.preventDefault(); if (name.trim()) submit(); }}>
+      <section className={styles.panel}>
+      <header>전화로 받은 예약</header>
       <table className={`${styles.table} ${styles.form}`}>
         <tbody>
           <tr><th scope="row">코트</th><td>{slot.courtName}</td></tr>
           <tr><th scope="row">날짜</th><td>{dayLabel(slot.date)}</td></tr>
-          <tr><th scope="row">시간</th><td>{minuteLabel(slot.startMinute)}</td></tr>
+          <tr><th scope="row">시간</th><td>{minuteLabel(slot.startMinute)} ~ {minuteLabel(slot.startMinute + slot.slotMinutes)}</td></tr>
           <tr>
             <th scope="row">예약자 이름</th>
             <td><input className="tm-input" aria-label="예약자 이름" value={name} maxLength={30} placeholder="예: 김예시" onChange={(event) => setName(event.target.value)} /></td>
@@ -94,9 +100,9 @@ export function PhoneBookingForm({ slot, onDone }: { slot: PhoneSlot; onDone: ()
           <tr>
             <th scope="row">반복</th>
             <td>
-              <div className={styles.actions} role="group" aria-label="반복">
-                <button type="button" className={`tm-chip${weekly ? '' : ' tm-chip-active'}`} aria-pressed={!weekly} onClick={() => setWeekly(false)}>이번만</button>
-                <button type="button" className={`tm-chip${weekly ? ' tm-chip-active' : ''}`} aria-pressed={weekly} onClick={() => setWeekly(true)}>매주 {WEEKDAYS[slot.weekday]}요일</button>
+              <div className={styles.two} role="group" aria-label="반복">
+                <button type="button" className={styles.choice} aria-pressed={!weekly} onClick={() => setWeekly(false)}>이번만</button>
+                <button type="button" className={styles.choice} aria-pressed={weekly} onClick={() => setWeekly(true)}>매주 {WEEKDAYS[slot.weekday]}요일</button>
               </div>
               {weekly ? (
                 <div className={styles.stack}>
@@ -112,8 +118,9 @@ export function PhoneBookingForm({ slot, onDone }: { slot: PhoneSlot; onDone: ()
           </tr>
         </tbody>
       </table>
-      <button type="submit" className="tm-btn tm-btn-md tm-btn-primary tm-btn-block" disabled={!name.trim() || create.isPending}>전화 예약 넣기</button>
-      <p className={styles.note}>돈은 구장에서 직접 받아요. 팀밋 결제에는 들어가지 않아요. 이용자에게는 이름 없이 예약됨으로만 보여요.</p>
+      <div className={styles.formActions}><button type="submit" className="tm-btn tm-btn-lg tm-btn-primary" disabled={!name.trim() || create.isPending}>전화 예약 넣기</button></div>
+      </section>
+      <p className={styles.note}>돈은 구장에서 직접 받아요. 팀밋 결제에는 들어가지 않아요.</p>
       {toast}
     </form>
   );

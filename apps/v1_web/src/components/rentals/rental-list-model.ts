@@ -18,6 +18,8 @@ export interface RentalListFilter {
 export interface RentalVenueCard {
   venue: RentalSlotItem['venue'];
   formats: string[];
+  /** 「실외」·「샤워실」처럼 카드 둘째 줄에 덧붙이는 말. */
+  traits: string[];
   /** 시작 시각마다 가장 싼 코트 하나. 코트는 상세에서 바꾼다. */
   slots: RentalSlotItem[];
   minAmountWon: number;
@@ -41,6 +43,7 @@ export function venueCards(items: RentalSlotItem[], filter: RentalListFilter): R
       if (!best || item.amountWon < best.amountWon) byStart.set(item.startsAt, item);
     }
     const slots = [...byStart.values()].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-    return { venue: list[0].venue, formats: [...new Set(list.map((item) => item.court.format))].sort(), slots, minAmountWon: Math.min(...slots.map((slot) => slot.amountWon)) };
+    const traits = [...new Set(list.map((item) => (item.court.indoor ? '실내' : '실외'))), ...(list[0].venue.amenities.includes('샤워실') ? ['샤워실'] : [])];
+    return { venue: list[0].venue, formats: [...new Set(list.map((item) => item.court.format))].sort(), traits, slots, minAmountWon: Math.min(...slots.map((slot) => slot.amountWon)) };
   });
 }

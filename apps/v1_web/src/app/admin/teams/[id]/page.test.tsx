@@ -7,6 +7,7 @@ const hooks = vi.hoisted(() => ({
   status: 'active',
   capabilities: [] as string[],
   renameMutate: vi.fn(),
+  statusMutate: vi.fn(),
 }));
 
 vi.mock('@/components/admin/admin-entity-operations', () => ({ AdminEntityOperations: () => null }));
@@ -19,6 +20,7 @@ vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminMe: () => ({ data: { capabilities: hooks.capabilities } }),
 }));
 vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
+  useV1ChangeTeamStatus: () => ({ mutate: hooks.statusMutate, isPending: false }),
   useV1RenameArchivedTeam: () => ({ mutate: hooks.renameMutate, isPending: false }),
   useV1AdminTeam: () => ({
     data: {
@@ -131,5 +133,39 @@ describe('AdminTeamDetailPage — 보관 팀 이름 바꾸기', () => {
 
     expect(within(dialog).getByRole('button', { name: '이름 바꾸기' })).toBeDisabled();
     expect(within(dialog).getByText('지금 이름과 달라야 해요.')).toBeInTheDocument();
+  });
+
+  it('상세 화면에서 상태 변경 중 이름 중복(409)이 나면 목록으로 돌아가지 않고 바로 이름 바꾸기 모달을 열 수 있다', () => {
+    hooks.status = 'archived';
+    hooks.capabilities = ['status:write'];
+    hooks.statusMutate.mockReset();
+    hooks.statusMutate.mockImplementation((_vars, options: { onError: (err: unknown) => void }) =>
+      options.onError(
+        new V1ApiError({
+          status: 'error',
+          statusCode: 409,
+          code: 'TEAM_RESTORE_NAME_TAKEN',
+          message: '같은 종목·지역에 같은 이름의 팀이 있어 복구할 수 없어요.',
+          details: null,
+          timestamp: '2026-10-01T00:00:00.000Z',
+        }),
+      ),
+    );
+
+    render(<AdminTeamDetailPage />);
+    fireEvent.click(screen.getByRole('button', { name: '상태 변경' }));
+    const statusDialog = screen.getByRole('dialog');
+    fireEvent.change(within(statusDialog).getByLabelText('변경할 상태'), { target: { value: 'active' } });
+    fireEvent.change(within(statusDialog).getByLabelText(/사유/), { target: { value: '복구 요청' } });
+    fireEvent.click(within(statusDialog).getByRole('button', { name: '확인' }));
+
+    expect(hooks.statusMutate).toHaveBeenCalledWith(
+      { id: 'team-1', status: 'active', reason: '복구 요청' },
+      expect.anything(),
+    );
+    fireEvent.click(within(statusDialog).getByRole('button', { name: '지금 이름 바꾸기' }));
+
+    const renameDialog = screen.getByRole('dialog');
+    expect(within(renameDialog).getByLabelText(/새 팀 이름/)).toBeInTheDocument();
   });
 });

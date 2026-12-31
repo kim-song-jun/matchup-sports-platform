@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { V1AdminTermsPolicy } from '@/types/api';
@@ -179,5 +179,17 @@ describe('TermsView 노출 위치 행의 키보드 포커스', () => {
     expect(requirement).toHaveValue('required');
     expect(idle.mutate).not.toHaveBeenCalled();
     expect(idle.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('약관 초안을 수정한 뒤 새 약관으로 전환하려 하면 미저장 이탈 확인 모달을 띄운다', async () => {
+    const user = userEvent.setup();
+    render(<TermsView />);
+
+    await user.type(screen.getByRole('textbox', { name: '관리 이름' }), ' 수정본');
+    await user.click(screen.getByRole('button', { name: '새 약관' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '작성 중인 내용이 사라져요. 나갈까요?' });
+    await user.click(within(dialog).getByRole('button', { name: '계속 작성' }));
+    expect(screen.getByRole('textbox', { name: '관리 이름' })).toHaveValue('마케팅 수신 동의 수정본');
   });
 });

@@ -278,4 +278,17 @@ describe('AdminPopupsPage', () => {
     expect(screen.getByText('노출 종료는 노출 시작보다 늦어야 해요.')).toBeInTheDocument();
     expect(updateMutate).not.toHaveBeenCalled();
   });
+
+  it('편집 중 변경 내용이 있으면 닫기 시 미저장 이탈 확인 모달을 띄운다', async () => {
+    const user = userEvent.setup();
+    render(<AdminPopupsPage />);
+
+    await user.click(screen.getByRole('button', { name: '새 팝업' }));
+    await user.type(screen.getByLabelText('제목'), '저장 전 팝업');
+    await user.click(screen.getByRole('button', { name: '닫기' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '작성 중인 내용이 사라져요. 나갈까요?' });
+    await user.click(within(dialog).getByRole('button', { name: '계속 작성' }));
+    expect(screen.getByDisplayValue('저장 전 팝업')).toBeInTheDocument();
+  });
 });

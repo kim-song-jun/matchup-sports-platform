@@ -617,6 +617,11 @@ export class AdminLogsQueryDto {
   actorUserId?: string;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  q?: string;
+
+  @IsOptional()
   @IsDateString()
   from?: string;
 

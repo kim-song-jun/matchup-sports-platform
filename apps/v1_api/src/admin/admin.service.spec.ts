@@ -939,4 +939,90 @@ describe('operation audit lists', () => {
 
     expect(result.items[0].reason).toBe('outbox: 재처리 요청');
   });
+
+  it('forwards from/to date bounds and case-insensitive q filters across all 4 audit log endpoints', async () => {
+    const prisma = {
+      v1AdminUser: { findUnique: jest.fn().mockResolvedValue(actorAdminRecord) },
+      v1AdminActionLog: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+      v1OperationAudit: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+      v1StatusChangeLog: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+    };
+    const service = new AdminService(prisma as never);
+    const from = '2026-12-01T00:00:00+09:00';
+    const to = '2026-12-31T23:59:59.999+09:00';
+    const expectedRange = { gte: new Date(from), lte: new Date(to) };
+
+    await service.actionLogs(actorAuthUser, { from, to, q: '  suspend  ' });
+    expect(prisma.v1AdminActionLog.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          createdAt: expectedRange,
+          OR: [
+            { targetId: { contains: 'suspend', mode: 'insensitive' } },
+            { action: { contains: 'suspend', mode: 'insensitive' } },
+            { reason: { contains: 'suspend', mode: 'insensitive' } },
+          ],
+        }),
+      }),
+    );
+
+    await service.operationAudits(actorAuthUser, { from, to, q: 'fixture-1' });
+    expect(prisma.v1OperationAudit.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          createdAt: expectedRange,
+          OR: [
+            { resourceId: { contains: 'fixture-1', mode: 'insensitive' } },
+            { action: { contains: 'fixture-1', mode: 'insensitive' } },
+            { reason: { contains: 'fixture-1', mode: 'insensitive' } },
+          ],
+        }),
+      }),
+    );
+
+    await service.gameStartReverts(actorAuthUser, { from, to, q: 'game-9' });
+    expect(prisma.v1OperationAudit.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          action: 'GAME_REVERT_START',
+          resourceType: 'GAME',
+          createdAt: expectedRange,
+          OR: [
+            { resourceId: { contains: 'game-9', mode: 'insensitive' } },
+            { reason: { contains: 'game-9', mode: 'insensitive' } },
+          ],
+        }),
+      }),
+    );
+
+    await service.statusChangeLogs(actorAuthUser, { from, to, q: 'suspended' });
+    expect(prisma.v1StatusChangeLog.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          createdAt: expectedRange,
+          OR: [
+            { targetId: { contains: 'suspended', mode: 'insensitive' } },
+            { reason: { contains: 'suspended', mode: 'insensitive' } },
+            { fromStatus: { contains: 'suspended', mode: 'insensitive' } },
+            { toStatus: { contains: 'suspended', mode: 'insensitive' } },
+          ],
+        }),
+      }),
+    );
+  });
+
+  it('omits createdAt and OR filters when from, to, and q are blank', async () => {
+    const prisma = {
+      v1AdminUser: { findUnique: jest.fn().mockResolvedValue(actorAdminRecord) },
+      v1AdminActionLog: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+    };
+    const service = new AdminService(prisma as never);
+
+    await service.actionLogs(actorAuthUser, { q: '   ' });
+    expect(prisma.v1AdminActionLog.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {},
+      }),
+    );
+  });
 });

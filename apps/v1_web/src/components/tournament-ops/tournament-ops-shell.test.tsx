@@ -269,3 +269,36 @@ describe('TournamentOpsShell 대회 아바타 (Task 180 G13 F54)', () => {
     expect(avatars.some((node) => node.textContent === '(')).toBe(false);
   });
 });
+
+describe('TournamentOpsShell 어드민 컨텍스트 브리지 (/admin/live/*)', () => {
+  it('플랫폼 운영자가 /admin/live 경기 콘솔에 있을 때 1클릭 대회 상세·어드민 홈·심사함·문의·빠른 이동을 제공한다', () => {
+    pathnameMock.value = '/admin/live/t-1/fixtures/fx-1/operate';
+    renderShell(shell({ tournamentKind: 'regular_tournament' }));
+
+    const bridge = within(sidebar()).getByRole('group', { name: '어드민 바로가기' });
+    expect(within(bridge).getByRole('link', { name: '대회 상세 관리' })).toHaveAttribute('href', '/admin/tournaments/t-1');
+    expect(within(bridge).getByRole('link', { name: '어드민 홈' })).toHaveAttribute('href', '/admin');
+    expect(within(bridge).getByRole('link', { name: '신청·입금 심사' })).toHaveAttribute('href', '/admin/registrations');
+    expect(within(bridge).getByRole('link', { name: '문의 관리' })).toHaveAttribute('href', '/admin/inquiries');
+    expect(within(bridge).getByRole('button', { name: /빠른 이동/ })).toBeInTheDocument();
+  });
+
+  it('정규 리그 경기 콘솔에서는 리그 상세 관리 링크를 제공한다', () => {
+    pathnameMock.value = '/admin/live/lg-1/fixtures/fx-1/operate';
+    renderShell(shell({ tournamentId: 'lg-1', tournamentKind: 'regular_league' }));
+
+    const bridge = within(sidebar()).getByRole('group', { name: '어드민 바로가기' });
+    expect(within(bridge).getByRole('link', { name: '리그 상세 관리' })).toHaveAttribute('href', '/admin/league-matches/lg-1');
+  });
+
+  it('외부 스태프 표면(/tournament-ops/*)이나 비플랫폼 역할에는 어드민 바로가기를 노출하지 않는다', () => {
+    pathnameMock.value = '/tournament-ops/tournaments/t-1/operations';
+    const staffView = renderShell(shell({ origin: 'staff' }));
+    expect(screen.queryByRole('group', { name: '어드민 바로가기' })).not.toBeInTheDocument();
+    staffView.unmount();
+
+    pathnameMock.value = '/admin/live/t-1/operations';
+    renderShell(shell({ role: 'TOURNAMENT_DIRECTOR', origin: 'home' }));
+    expect(screen.queryByRole('group', { name: '어드민 바로가기' })).not.toBeInTheDocument();
+  });
+});

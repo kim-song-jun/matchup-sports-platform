@@ -26,8 +26,10 @@ const state = vi.hoisted(() => ({
   releasePending: false,
   releaseCalls: [] as Array<{ reason: string }>,
   deleteCalls: [] as Array<{ reason: string }>,
+  statusCalls: [] as Array<{ id: string; status: string; reason: string }>,
   releaseOutcome: { kind: 'success' } as { kind: 'success' } | { kind: 'error'; error: unknown },
   deleteOutcome: { kind: 'success' } as { kind: 'success' } | { kind: 'error'; error: unknown },
+  statusOutcome: { kind: 'success' } as { kind: 'success' } | { kind: 'error'; error: unknown },
 }));
 
 vi.mock('@/components/admin/member-access', () => ({ MemberAccessStartButton: () => null }));
@@ -39,6 +41,17 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/hooks/use-admin-can-write', () => ({ useAdminCanWrite: () => state.canWrite }));
 vi.mock('@/hooks/use-v1-api', () => ({}));
 vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
+  useV1ChangeUserStatus: () => ({
+    isPending: false,
+    mutate: (
+      vars: { id: string; status: string; reason: string },
+      options: { onSuccess?: () => void; onError?: (error: unknown) => void },
+    ) => {
+      state.statusCalls.push(vars);
+      if (state.statusOutcome.kind === 'success') options.onSuccess?.();
+      else options.onError?.(state.statusOutcome.error);
+    },
+  }),
   useV1DeleteAdminUser: () => ({
     isPending: false,
     mutate: (vars: { reason: string }, options: { onSuccess?: () => void; onError?: (error: unknown) => void }) => {
@@ -349,6 +362,38 @@ describe('회원 삭제 상태와 최종 삭제 구분', () => {
     state.accountStatus = 'deleted'; state.deletedAt = '2026-11-19T00:00:00Z';
     render(<AdminUserDetailPage />);
     expect(screen.getByRole('button', { name: '회원 삭제' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '상태 변경' })).not.toBeInTheDocument();
     expect(screen.getByText('최종 삭제 완료')).toBeInTheDocument();
+  });
+});
+
+describe('AdminUserDetailPage — 상세 인라인 상태 변경', () => {
+  afterEach(() => {
+    state.canWrite = true;
+    state.accountStatus = 'active';
+    state.deletedAt = null;
+    state.statusCalls = [];
+    state.statusOutcome = { kind: 'success' };
+  });
+
+  it('상세 화면에서 바로 회원 상태를 변경할 수 있다', async () => {
+    const user = userEvent.setup();
+    render(<AdminUserDetailPage />);
+
+    await user.click(screen.getByRole('button', { name: '상태 변경' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.selectOptions(within(dialog).getByLabelText('변경할 상태'), 'suspended');
+    await user.type(within(dialog).getByLabelText(/사유/), '운영 정책 위반');
+    await user.click(within(dialog).getByRole('button', { name: '확인' }));
+
+    expect(state.statusCalls).toEqual([{ id: 'user-1', status: 'suspended', reason: '운영 정책 위반' }]);
+    expect(await screen.findByText('회원 상태를 변경했어요.')).toBeInTheDocument();
+  });
+
+  it('쓰기 권한이 없는 support 계정은 상태 변경 버튼이 보이지 않는다', () => {
+    state.canWrite = false;
+    render(<AdminUserDetailPage />);
+
+    expect(screen.queryByRole('button', { name: '상태 변경' })).not.toBeInTheDocument();
   });
 });

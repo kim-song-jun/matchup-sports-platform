@@ -35,6 +35,29 @@ export interface CommandPaletteMenuItem {
   keywords?: string;
 }
 
+/** 어드민 셸 밖(`/admin/live/*` 현장 브리지 등)에서도 ⌘K 메뉴 이동을 공유하는 기본 목록. */
+export const DEFAULT_ADMIN_COMMAND_MENU_ITEMS: ReadonlyArray<CommandPaletteMenuItem> = [
+  { label: '대시보드', href: '/admin', category: '업무 홈', keywords: '오늘 할 일 요약' },
+  { label: '지표', href: '/admin/metrics', category: '업무 홈', keywords: '통계 가입 활성 지표' },
+  { label: '대회', href: '/admin/tournaments', category: '대회·리그', keywords: '토너먼트 대진 시상' },
+  { label: '정규 리그', href: '/admin/league-matches', category: '대회·리그', keywords: 'TWL 리그 체계 승강 시즌' },
+  { label: '대회·리그 현장 운영', href: '/admin/ops/tournaments', category: '대회·리그', keywords: '라이브 현장 보드 스태프' },
+  { label: '구장', href: '/admin/venues', category: '대회·리그', keywords: '풋살장 코트 구장주 등록' },
+  { label: '신청·입금 심사', href: '/admin/registrations', category: '신청·예약', keywords: '입금 확인 참가 확정 명단 심사' },
+  { label: '대관 예약', href: '/admin/venues/bookings', category: '신청·예약', keywords: '대관 승인 거절 취소 예약' },
+  { label: '팀매치', href: '/admin/team-matches', category: '신청·예약', keywords: '팀 매칭 신청 대기' },
+  { label: '회원', href: '/admin/users', category: '회원·팀·경기', keywords: '유저 계정 정지 차단' },
+  { label: '팀', href: '/admin/teams', category: '회원·팀·경기', keywords: '구단 보관 복구 팀장' },
+  { label: '신고 누적 팀', href: '/admin/reports/teams', category: '회원·팀·경기', keywords: '신고 비매너 제재' },
+  { label: '매치', href: '/admin/matches', category: '회원·팀·경기', keywords: '개인 매치 용병 경기' },
+  { label: '문의', href: '/admin/inquiries', category: '민원·관제·설정', keywords: 'CS 답변 신고 비회원' },
+  { label: '콘텐츠', href: '/admin/content', category: '민원·관제·설정', keywords: '공지 팝업 약관 광고' },
+  { label: '모니터링', href: '/admin/monitoring', category: '민원·관제·설정', keywords: '에러 로그 푸시 SMS 실패 감사' },
+  { label: '푸시 발송', href: '/admin/ops/push-send', category: '민원·관제·설정', keywords: '알림 캠페인 승인' },
+  { label: '경기 운영 플래그', href: '/admin/ops/operation-flags', category: '민원·관제·설정', keywords: '킬스위치 전광판 플래그' },
+  { label: '설정', href: '/admin/settings', category: '민원·관제·설정', keywords: '연동 후기 정책 사이트 정보' },
+];
+
 interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;

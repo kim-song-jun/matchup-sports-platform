@@ -1,17 +1,23 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import AdminReportedTeamsPage from './page';
 import type { V1AdminReportedTeamRow } from '@/types/api';
 
 const reportedTeamsMock = vi.fn();
+const statusMutateMock = vi.fn();
+const canWriteState = vi.hoisted(() => ({ value: true }));
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
 }));
 
+vi.mock('@/hooks/use-admin-can-write', () => ({
+  useAdminCanWrite: () => canWriteState.value,
+}));
 vi.mock('@/hooks/use-v1-api', () => ({}));
 vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
   useV1AdminReportedTeams: (limit?: number) => reportedTeamsMock(limit),
+  useV1ChangeTeamStatus: () => ({ mutate: statusMutateMock, isPending: false }),
 }));
 
 function rowA(): V1AdminReportedTeamRow {
@@ -66,6 +72,8 @@ function rowDeletedTeamNoReason(): V1AdminReportedTeamRow {
 describe('AdminReportedTeamsPage', () => {
   beforeEach(() => {
     reportedTeamsMock.mockReset();
+    statusMutateMock.mockReset();
+    canWriteState.value = true;
   });
 
   it('신고 건수 내림차순으로 팀을 보여준다', () => {
@@ -172,4 +180,51 @@ describe('AdminReportedTeamsPage', () => {
     expect(cell?.className).toContain('items-start');
   });
 
+  it('회원·팀 그룹으로 승격된 eyebrow를 표시하고 쓰기 권한자는 목록에서 바로 팀 상태를 변경할 수 있다', () => {
+    reportedTeamsMock.mockReturnValue({
+      data: { items: [rowA()], windowDays: 30 },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    render(<AdminReportedTeamsPage />);
+
+    expect(screen.getByText('회원·팀')).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: '상태 변경' })[0]);
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('변경할 상태'), { target: { value: 'suspended' } });
+    fireEvent.change(within(dialog).getByLabelText(/사유/), { target: { value: '반복 스팸 신고' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '확인' }));
+
+    expect(statusMutateMock).toHaveBeenCalledWith(
+      { id: 'team-a', status: 'suspended', reason: '반복 스팸 신고' },
+      expect.any(Object),
+    );
+  });
+
+  it('읽기 전용(support) 또는 삭제된 팀에는 상태 변경 버튼이 보이지 않는다', () => {
+    canWriteState.value = false;
+    reportedTeamsMock.mockReturnValue({
+      data: { items: [rowA()], windowDays: 30 },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    const { unmount } = render(<AdminReportedTeamsPage />);
+    expect(screen.queryByRole('button', { name: '상태 변경' })).not.toBeInTheDocument();
+    unmount();
+
+    canWriteState.value = true;
+    reportedTeamsMock.mockReturnValue({
+      data: { items: [rowDeletedTeamNoReason()], windowDays: 30 },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    render(<AdminReportedTeamsPage />);
+    expect(screen.queryByRole('button', { name: '상태 변경' })).not.toBeInTheDocument();
+  });
 });

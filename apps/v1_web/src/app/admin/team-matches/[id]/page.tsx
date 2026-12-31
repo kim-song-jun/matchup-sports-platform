@@ -2,7 +2,7 @@
 import { TeamMatchImagesPreview } from '@/components/team-matches/team-match-images';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { ArrowLeft, CalendarClock, ListOrdered, Trophy, Users } from 'lucide-react';
 import {
@@ -11,14 +11,19 @@ import {
   AdminEmpty,
   AdminLinkButton,
   AdminPageHeader,
+  AdminReasonModal,
   AdminStatusPill,
   AdminSummaryItem,
   AdminTableSkeleton,
+  AdminToasts,
+  STATUS_META,
+  useAdminToast,
 } from '@/components/admin';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import {
   useV1AdminTeamMatch,
   useV1ApproveAdminTeamMatchApplication,
+  useV1ChangeTeamMatchStatus,
   useV1RejectAdminTeamMatchApplication,
 } from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDateTime } from '@/lib/date-utils';
@@ -228,11 +233,46 @@ function Applications({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
   );
 }
 
+const TEAM_MATCH_STATUS_OPTIONS = [
+  { value: 'recruiting', label: STATUS_META['recruiting']?.label ?? '모집 중' },
+  { value: 'closed', label: STATUS_META['closed']?.label ?? '마감' },
+  { value: 'cancelled', label: STATUS_META['cancelled']?.label ?? '취소됨' },
+  { value: 'archived', label: STATUS_META['archived']?.label ?? '보관' },
+];
+
 export default function AdminTeamMatchDetailPage() {
   const params = useParams<{ id: string }>();
   const teamMatchId = params.id;
   const canWrite = useAdminCanWrite();
   const { data: teamMatch, isPending, isError, error, refetch } = useV1AdminTeamMatch(teamMatchId);
+  const statusMutation = useV1ChangeTeamMatchStatus();
+  const { toasts, showToast } = useAdminToast();
+  const [statusModalOpen, setStatusModalOpen] = useState(false);
+
+  const reasonModalStatusOptions = useMemo(
+    () =>
+      teamMatch?.status === 'matched'
+        ? [...TEAM_MATCH_STATUS_OPTIONS, { value: 'matched', label: STATUS_META['matched']?.label ?? '매칭됨' }]
+        : TEAM_MATCH_STATUS_OPTIONS,
+    [teamMatch?.status],
+  );
+
+  function handleStatusSubmit(status: string, reason: string) {
+    if (!teamMatch) return;
+    statusMutation.mutate(
+      { id: teamMatch.teamMatchId, status, reason },
+      {
+        onSuccess: () => {
+          setStatusModalOpen(false);
+          showToast('팀매치 상태를 변경했어요.', 'success');
+          void refetch();
+        },
+        onError: (err) => {
+          showToast(extractOperatorErrorMessage(err, '처리 중 오류가 발생했어요.'), 'error');
+        },
+      },
+    );
+  }
 
   if (isPending) return <AdminTableSkeleton rows={6} />;
 
@@ -286,7 +326,18 @@ export default function AdminTeamMatchDetailPage() {
                 <h2 className="mt-2 break-words text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)]">{teamMatch.title}</h2>
                 <p className="mt-1 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">{teamMatch.sportName} · {teamMatch.hostTeamName ?? '플랫폼 모집'}</p>
               </div>
-              <AdminStatusPill status={teamMatch.status} />
+              <div className="flex flex-wrap items-center gap-2">
+                <AdminStatusPill status={teamMatch.status} />
+                {canWrite && !teamMatch.league && !teamMatch.tournament ? (
+                  <AdminButton
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setStatusModalOpen(true)}
+                  >
+                    상태 변경
+                  </AdminButton>
+                ) : null}
+              </div>
             </div>
 
             {/* 리그는 팀매치를 묶는 컨테이너다 — 소속이 있으면 그 리그로 바로 갈 수 있어야 한다. */}
@@ -397,6 +448,20 @@ export default function AdminTeamMatchDetailPage() {
           </section>
         </aside>
       </div>
+
+      <AdminReasonModal
+        open={statusModalOpen}
+        title="팀매치 상태 변경"
+        currentStatus={reasonModalStatusOptions.some((option) => option.value === teamMatch.status) ? teamMatch.status : undefined}
+        statusOptions={reasonModalStatusOptions}
+        onSubmit={handleStatusSubmit}
+        onClose={() => {
+          if (!statusMutation.isPending) setStatusModalOpen(false);
+        }}
+        pending={statusMutation.isPending}
+      />
+
+      <AdminToasts toasts={toasts} />
     </>
   );
 }

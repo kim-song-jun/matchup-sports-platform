@@ -12,17 +12,28 @@ import {
   AdminEmpty,
   AdminLinkButton,
   AdminPageHeader,
+  AdminReasonModal,
   AdminStatusPill,
   AdminTeamRenameModal,
   AdminToasts,
+  STATUS_META,
   useAdminToast,
 } from '@/components/admin';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1AdminTeam, useV1RenameArchivedTeam } from '@/hooks/admin/use-v1-admin-moderation';
+import {
+  useV1AdminTeam,
+  useV1ChangeTeamStatus,
+  useV1RenameArchivedTeam,
+} from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDateTime } from '@/lib/date-utils';
-import { extractOperatorErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractOperatorErrorMessage } from '@/lib/error-message';
+import {
+  dissolutionBlockerItemSummary,
+  dissolutionBlockerTitle,
+  dissolutionBlockersFromError,
+} from '@/lib/team-dissolution-blockers';
 import { teamRoleLabel } from '@/lib/v1-status-labels';
-import type { V1AdminTeamDetail } from '@/types/api';
+import type { V1AdminTeamDetail, V1TeamDissolutionBlocker } from '@/types/api';
 import { useAdminListReturnHref } from '../../use-admin-url-list-query';
 
 // '목록'은 그 목록을 마지막으로 본 주소(검색·필터·페이지)로 돌아간다(MD-QA #21).
@@ -112,12 +123,25 @@ function TeamMembers({ team }: { team: V1AdminTeamDetail }) {
   );
 }
 
+const TEAM_STATUS_OPTIONS = [
+  { value: 'active', label: STATUS_META['active']?.label ?? '활성' },
+  { value: 'suspended', label: STATUS_META['suspended']?.label ?? '정지' },
+  { value: 'archived', label: STATUS_META['archived']?.label ?? '보관' },
+];
+
+type StatusModalNotice =
+  | { kind: 'archive_blocked'; message: string; blockers: V1TeamDissolutionBlocker[] }
+  | { kind: 'restore_name_taken'; message: string };
+
 export default function AdminTeamDetailPage() {
   const params = useParams<{ id: string }>();
   const teamId = params.id;
   const { data: team, isPending, isError, error, refetch } = useV1AdminTeam(teamId);
   const canWrite = useAdminCanWrite();
+  const statusMutation = useV1ChangeTeamStatus();
   const rename = useV1RenameArchivedTeam();
+  const [statusModalOpen, setStatusModalOpen] = useState(false);
+  const [statusNotice, setStatusNotice] = useState<StatusModalNotice | null>(null);
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameError, setRenameError] = useState<string | null>(null);
   const { toasts, showToast } = useAdminToast();
@@ -153,6 +177,39 @@ export default function AdminTeamDetailPage() {
     setRenameError(null);
     setRenameOpen(true);
   };
+  const handleStatusSubmit = (status: string, reason: string) => {
+    setStatusNotice(null);
+    statusMutation.mutate(
+      { id: team.teamId, status, reason },
+      {
+        onSuccess: () => {
+          setStatusModalOpen(false);
+          setStatusNotice(null);
+          showToast('팀 상태를 변경했어요.', 'success');
+          void refetch();
+        },
+        onError: (err) => {
+          const blockers = dissolutionBlockersFromError(err);
+          if (blockers) {
+            setStatusNotice({
+              kind: 'archive_blocked',
+              message: extractOperatorErrorMessage(err, '보관을 막는 항목이 있어요. 먼저 정리해 주세요.'),
+              blockers,
+            });
+            return;
+          }
+          if (extractErrorCode(err) === 'TEAM_RESTORE_NAME_TAKEN') {
+            setStatusNotice({
+              kind: 'restore_name_taken',
+              message: extractOperatorErrorMessage(err, '같은 종목·지역에 같은 이름의 팀이 있어 복구할 수 없어요.'),
+            });
+            return;
+          }
+          showToast(extractOperatorErrorMessage(err, '처리 중 오류가 발생했어요.'), 'error');
+        },
+      },
+    );
+  };
   const handleRename = (name: string, reason: string) => {
     setRenameError(null);
     rename.mutate(
@@ -160,7 +217,7 @@ export default function AdminTeamDetailPage() {
       {
         onSuccess: () => {
           setRenameOpen(false);
-          showToast('팀 이름을 바꿨어요. 이제 팀 목록의 상태 변경에서 보관을 풀 수 있어요.', 'success');
+          showToast('팀 이름을 바꿨어요. 바로 상태 변경에서 보관을 풀 수 있어요.', 'success');
         },
         onError: (err) => setRenameError(extractOperatorErrorMessage(err, '이름을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.')),
       },
@@ -190,6 +247,18 @@ export default function AdminTeamDetailPage() {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <AdminStatusPill status={team.status} />
+                {canWrite ? (
+                  <AdminButton
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setStatusNotice(null);
+                      setStatusModalOpen(true);
+                    }}
+                  >
+                    상태 변경
+                  </AdminButton>
+                ) : null}
                 {canRename ? (
                   <AdminButton
                     variant="accent"
@@ -204,7 +273,7 @@ export default function AdminTeamDetailPage() {
 
             {canRename ? (
               <p className="mt-4 rounded-xl border border-[var(--list-row-border)] px-4 py-3 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
-                보관된 팀이에요. 같은 종목·지역에 같은 이름의 팀이 있어 보관을 풀 수 없다면 이름을 바꾼 뒤 팀 목록의 상태 변경에서 풀어 주세요.
+                보관된 팀이에요. 같은 종목·지역에 같은 이름의 팀이 있어 보관을 풀 수 없다면 이름을 바꾼 뒤 바로 상태 변경에서 풀어 주세요.
               </p>
             ) : null}
 
@@ -250,6 +319,57 @@ export default function AdminTeamDetailPage() {
           </section>
         </aside>
       </div>
+
+      <AdminReasonModal
+        open={statusModalOpen}
+        title="팀 상태 변경"
+        currentStatus={team.status}
+        statusOptions={TEAM_STATUS_OPTIONS}
+        onSubmit={handleStatusSubmit}
+        onClose={() => {
+          if (!statusMutation.isPending) {
+            setStatusModalOpen(false);
+            setStatusNotice(null);
+          }
+        }}
+        pending={statusMutation.isPending}
+        error={
+          statusNotice?.kind === 'archive_blocked' ? (
+            <>
+              <p className="font-semibold">{statusNotice.message}</p>
+              <ul className="mt-2 flex flex-col gap-2" aria-label="보관을 막는 항목">
+                {statusNotice.blockers.map((blocker) => (
+                  <li key={blocker.kind}>
+                    <p className="font-semibold">{dissolutionBlockerTitle(blocker.kind, blocker.items.length)}</p>
+                    <ul className="mt-1 list-disc pl-4">
+                      {blocker.items.map((item) => (
+                        <li key={item.id} className="break-words">{dissolutionBlockerItemSummary(item)}</li>
+                      ))}
+                    </ul>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : statusNotice?.kind === 'restore_name_taken' ? (
+            <>
+              <p className="font-semibold">{statusNotice.message}</p>
+              <p className="mt-1">이름을 바꾼 뒤 다시 보관을 풀어 주세요.</p>
+              <AdminButton
+                variant="secondary"
+                size="sm"
+                className="mt-2"
+                onClick={() => {
+                  setStatusModalOpen(false);
+                  setStatusNotice(null);
+                  openRename();
+                }}
+              >
+                지금 이름 바꾸기
+              </AdminButton>
+            </>
+          ) : null
+        }
+      />
 
       <AdminTeamRenameModal
         open={renameOpen}

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { X } from 'lucide-react';
 import {
   AdminButton,
@@ -29,6 +29,7 @@ import type {
   V1InquiryStatus,
 } from '@/types/api';
 import { GuestInquiryPurgePanel } from './guest-inquiry-purge-panel';
+import { InquiryQuickDrawer } from './inquiry-quick-drawer';
 import { useInquiryListQuery } from './use-inquiry-list-query';
 
 const STATUS_OPTIONS = [
@@ -110,6 +111,8 @@ function AdminInquiriesPageContent() {
     statuses: STATUS_OPTIONS, categories: CATEGORY_OPTIONS, reportReasons: REPORT_REASON_OPTIONS,
   });
   const { toasts, showToast } = useAdminToast();
+  const [drawerInquiryId, setDrawerInquiryId] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const filters: AdminListFilters = {
     ...(debouncedSearch ? { q: debouncedSearch } : {}),
@@ -281,9 +284,21 @@ function AdminInquiriesPageContent() {
               : undefined
           }
           tableMaxWidth="max-w-none"
-          stickyActions={false}
+          stickyActions
           onRowClick={(row) => router.push(`/admin/inquiries/${encodeURIComponent(row.inquiryId)}`)}
           rowClickLabel={(row) => `${row.title} 상세 보기`}
+          renderActions={(row) => (
+            <AdminButton
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setDrawerInquiryId(row.inquiryId);
+                setDrawerOpen(true);
+              }}
+            >
+              빠른 처리
+            </AdminButton>
+          )}
           rowTone={(row) => (row.status === 'received' ? 'warning' : undefined)}
           renderMobileCard={(row) => (
             <div className="flex flex-col gap-1">
@@ -371,6 +386,15 @@ function AdminInquiriesPageContent() {
           ]}
         />
       </div>
+
+      {drawerInquiryId ? (
+        <InquiryQuickDrawer
+          inquiryId={drawerInquiryId}
+          open={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+          onToast={showToast}
+        />
+      ) : null}
 
       <AdminToasts toasts={toasts} />
     </>

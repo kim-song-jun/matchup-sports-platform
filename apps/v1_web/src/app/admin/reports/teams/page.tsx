@@ -1,14 +1,42 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AdminDataTable, AdminEmpty, AdminLinkButton, AdminPageHeader, AdminStatusPill } from '@/components/admin';
+import {
+  AdminButton,
+  AdminDataTable,
+  AdminEmpty,
+  AdminLinkButton,
+  AdminPageHeader,
+  AdminReasonModal,
+  AdminStatusPill,
+  AdminToasts,
+  STATUS_META,
+  useAdminToast,
+} from '@/components/admin';
 import type { AdminTableColumn } from '@/components/admin';
-import { useV1AdminReportedTeams } from '@/hooks/admin/use-v1-admin-moderation';
-import { extractOperatorErrorMessage } from '@/lib/error-message';
+import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
+import { useV1AdminReportedTeams, useV1ChangeTeamStatus } from '@/hooks/admin/use-v1-admin-moderation';
+import { extractErrorCode, extractOperatorErrorMessage } from '@/lib/error-message';
 import { formatAdminDateTime } from '@/lib/date-utils';
+import {
+  dissolutionBlockerItemSummary,
+  dissolutionBlockerTitle,
+  dissolutionBlockersFromError,
+} from '@/lib/team-dissolution-blockers';
 import { inquiryReportReasonLabel } from '@/lib/v1-status-labels';
-import type { V1AdminReportedTeamRow } from '@/types/api';
+import type { V1AdminReportedTeamRow, V1TeamDissolutionBlocker } from '@/types/api';
+
+const TEAM_STATUS_OPTIONS = [
+  { value: 'active', label: STATUS_META['active']?.label ?? '활성' },
+  { value: 'suspended', label: STATUS_META['suspended']?.label ?? '정지' },
+  { value: 'archived', label: STATUS_META['archived']?.label ?? '보관' },
+];
+
+type StatusModalNotice =
+  | { kind: 'archive_blocked'; message: string; blockers: V1TeamDissolutionBlocker[] }
+  | { kind: 'restore_name_taken'; message: string; teamId: string };
 
 // 목록에서 참조하는 건수만큼 가져온다 — 별도 페이지네이션 없이 한 화면에 다 보여준다
 // (서버가 이미 건수 내림차순으로 정렬해 준다, 스펙 §7(b)).
@@ -28,7 +56,49 @@ function teamNameLabel(row: V1AdminReportedTeamRow): string {
 
 export default function AdminReportedTeamsPage() {
   const router = useRouter();
+  const canWrite = useAdminCanWrite();
   const { data, isPending, isError, error, refetch } = useV1AdminReportedTeams(REPORTED_TEAMS_LIMIT);
+  const statusMutation = useV1ChangeTeamStatus();
+  const { toasts, showToast } = useAdminToast();
+  const [modalRow, setModalRow] = useState<V1AdminReportedTeamRow | null>(null);
+  const [statusNotice, setStatusNotice] = useState<StatusModalNotice | null>(null);
+
+  const handleStatusSubmit = (status: string, reason: string) => {
+    if (!modalRow) return;
+    const teamId = modalRow.teamId;
+    setStatusNotice(null);
+    statusMutation.mutate(
+      { id: teamId, status, reason },
+      {
+        onSuccess: () => {
+          setModalRow(null);
+          setStatusNotice(null);
+          showToast('팀 상태를 변경했어요.', 'success');
+          void refetch();
+        },
+        onError: (err) => {
+          const blockers = dissolutionBlockersFromError(err);
+          if (blockers) {
+            setStatusNotice({
+              kind: 'archive_blocked',
+              message: extractOperatorErrorMessage(err, '보관을 막는 항목이 있어요. 먼저 정리해 주세요.'),
+              blockers,
+            });
+            return;
+          }
+          if (extractErrorCode(err) === 'TEAM_RESTORE_NAME_TAKEN') {
+            setStatusNotice({
+              kind: 'restore_name_taken',
+              message: extractOperatorErrorMessage(err, '같은 종목·지역에 같은 이름의 팀이 있어 복구할 수 없어요.'),
+              teamId,
+            });
+            return;
+          }
+          showToast(extractOperatorErrorMessage(err, '처리 중 오류가 발생했어요.'), 'error');
+        },
+      },
+    );
+  };
 
   const rows = data?.items ?? [];
   const windowDays = data?.windowDays ?? 30;
@@ -101,7 +171,7 @@ export default function AdminReportedTeamsPage() {
   return (
     <>
       <AdminPageHeader
-        eyebrow="콘텐츠"
+        eyebrow="회원·팀"
         title="신고 누적 팀"
         description="누적 신고가 많은 순이에요."
         back={{ fallbackHref: '/admin/inquiries', label: '문의 관리' }}
@@ -146,13 +216,27 @@ export default function AdminReportedTeamsPage() {
           )}
           renderActions={(row) =>
             row.name ? (
-              <AdminLinkButton
-                href={`/admin/teams/${encodeURIComponent(row.teamId)}`}
-                variant="ghost"
-                size="sm"
-              >
-                팀 상세
-              </AdminLinkButton>
+              <div className="flex items-center justify-end gap-1.5">
+                <AdminLinkButton
+                  href={`/admin/teams/${encodeURIComponent(row.teamId)}`}
+                  variant="ghost"
+                  size="sm"
+                >
+                  팀 상세
+                </AdminLinkButton>
+                {canWrite ? (
+                  <AdminButton
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setStatusNotice(null);
+                      setModalRow(row);
+                    }}
+                  >
+                    상태 변경
+                  </AdminButton>
+                ) : null}
+              </div>
             ) : null
           }
           empty={
@@ -164,6 +248,55 @@ export default function AdminReportedTeamsPage() {
           tableMaxWidth="max-w-none"
         />
       </div>
+
+      <AdminReasonModal
+        open={Boolean(modalRow)}
+        title="팀 상태 변경"
+        currentStatus={modalRow?.status ?? undefined}
+        statusOptions={TEAM_STATUS_OPTIONS}
+        onSubmit={handleStatusSubmit}
+        onClose={() => {
+          if (!statusMutation.isPending) {
+            setModalRow(null);
+            setStatusNotice(null);
+          }
+        }}
+        pending={statusMutation.isPending}
+        error={
+          statusNotice?.kind === 'archive_blocked' ? (
+            <>
+              <p className="font-semibold">{statusNotice.message}</p>
+              <ul className="mt-2 flex flex-col gap-2" aria-label="보관을 막는 항목">
+                {statusNotice.blockers.map((blocker) => (
+                  <li key={blocker.kind}>
+                    <p className="font-semibold">{dissolutionBlockerTitle(blocker.kind, blocker.items.length)}</p>
+                    <ul className="mt-1 list-disc pl-4">
+                      {blocker.items.map((item) => (
+                        <li key={item.id} className="break-words">{dissolutionBlockerItemSummary(item)}</li>
+                      ))}
+                    </ul>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : statusNotice?.kind === 'restore_name_taken' ? (
+            <>
+              <p className="font-semibold">{statusNotice.message}</p>
+              <p className="mt-1">팀 상세에서 이름을 바꾼 뒤 다시 보관을 풀어 주세요.</p>
+              <AdminLinkButton
+                href={`/admin/teams/${encodeURIComponent(statusNotice.teamId)}`}
+                variant="secondary"
+                size="sm"
+                className="mt-2"
+              >
+                팀 상세에서 이름 바꾸기
+              </AdminLinkButton>
+            </>
+          ) : null
+        }
+      />
+
+      <AdminToasts toasts={toasts} />
     </>
   );
 }

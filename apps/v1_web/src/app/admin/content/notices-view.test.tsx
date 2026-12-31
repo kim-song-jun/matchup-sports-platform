@@ -1,8 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { V1AdminNoticeRow } from '@/types/api';
 import { NoticesView } from './notices-view';
+
+const deleteMutateMock = vi.fn();
 
 const notice: V1AdminNoticeRow = {
   noticeId: 'notice-1',
@@ -54,9 +56,14 @@ vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   }),
   useV1CreateAdminNotice: () => ({ mutate: vi.fn(), isPending: false }),
   useV1UpdateAdminNotice: () => ({ mutate: vi.fn(), isPending: false }),
+  useV1DeleteAdminNotice: () => ({ mutate: deleteMutateMock, isPending: false }),
 }));
 
 describe('NoticesView 공지 쓰기 칸 설명', () => {
+  beforeEach(() => {
+    deleteMutateMock.mockReset();
+  });
+
   it('새 공지를 쓸 때는 설명 줄이 없고, 고칠 때만 「내용과 발행 상태를 수정해요」가 나온다', async () => {
     const user = userEvent.setup();
     render(<NoticesView />);
@@ -69,5 +76,29 @@ describe('NoticesView 공지 쓰기 칸 설명', () => {
 
     expect(screen.getByRole('region', { name: '공지 수정' })).toBeInTheDocument();
     expect(screen.getByText('선택한 공지의 내용과 발행 상태를 수정해요.')).toBeInTheDocument();
+  });
+
+  it('공지 삭제 확인 모달을 거쳐 삭제 요청을 실행한다', async () => {
+    const user = userEvent.setup();
+    render(<NoticesView />);
+
+    await user.click(screen.getAllByRole('button', { name: '서비스 점검 안내 삭제' })[0]);
+    const dialog = await screen.findByRole('dialog', { name: '공지를 삭제할까요?' });
+    await user.click(within(dialog).getByRole('button', { name: '삭제' }));
+
+    expect(deleteMutateMock).toHaveBeenCalledWith('notice-1', expect.any(Object));
+  });
+
+  it('공지 작성 중 내용을 바꾼 뒤 다른 공지 수정을 누르면 미저장 이탈 확인 모달을 띄운다', async () => {
+    const user = userEvent.setup();
+    render(<NoticesView />);
+
+    await user.type(screen.getByPlaceholderText('공지 제목'), '임시 초안 제목');
+    await user.click(screen.getAllByRole('button', { name: /수정/ })[0]);
+
+    const dialog = await screen.findByRole('dialog', { name: '작성 중인 내용이 사라져요. 나갈까요?' });
+    await user.click(within(dialog).getByRole('button', { name: '계속 작성' }));
+    expect(screen.getByRole('region', { name: '공지 작성' })).toBeInTheDocument();
+    expect(screen.getByDisplayValue('임시 초안 제목')).toBeInTheDocument();
   });
 });

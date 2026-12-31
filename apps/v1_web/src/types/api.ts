@@ -4011,6 +4011,9 @@ export type AdminListFilters = {
   /** 문의 목록 전용 — 신고 누적 팀 랭킹에서 "이 팀 신고만" 딥링크할 때 쓴다. 칩이 없는 필터라 자기 facet은 없다. */
   reportedTeamId?: string;
   targetType?: string;
+  /** 감사 로그 기간 필터 (ISO-8601). */
+  from?: string;
+  to?: string;
   cursor?: string;
   /** 페이지 번호(1부터). cursor 와 함께 보내면 서버가 page 를 우선한다. */
   page?: number;

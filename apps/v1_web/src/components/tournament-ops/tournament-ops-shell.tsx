@@ -6,13 +6,18 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowLeftRight,
   ChevronLeft,
+  ClipboardCheck,
   Film,
   Flag,
   LayoutDashboard,
   Menu,
+  MessageSquareText,
+  Search,
+  Settings2,
   Users,
   X,
 } from 'lucide-react';
+import { CommandPalette, DEFAULT_ADMIN_COMMAND_MENU_ITEMS } from '@/components/admin/command-palette';
 import type { V1CompetitionKind, V1TournamentStaffRole } from '@/types/api';
 import type { TournamentOpsOrigin } from '@/lib/session-storage';
 import { fixtureIdFromConsolePath, resolveTournamentLiveBase } from '@/lib/tournament-live-routes';
@@ -196,6 +201,89 @@ function PickAnotherLink({ onNavigate, pathname }: { onNavigate?: () => void; pa
   );
 }
 
+interface AdminBridgeFooterProps {
+  tournamentId: string;
+  tournamentKind?: V1CompetitionKind | null;
+  isFixtureConsole: boolean;
+  pathname: string;
+  onOpenPalette: () => void;
+  onNavigate?: () => void;
+}
+
+/** 어드민 표면(`/admin/live/*`) 전용 컨텍스트 브리지 — ⌘K·어드민 홈·심사함·문의·콘솔 직접 복귀를 제공한다. */
+function AdminBridgeFooter({
+  tournamentId,
+  tournamentKind,
+  isFixtureConsole,
+  pathname,
+  onOpenPalette,
+  onNavigate,
+}: AdminBridgeFooterProps) {
+  const directManageHref =
+    isFixtureConsole && tournamentKind !== undefined
+      ? tournamentKind === 'regular_league'
+        ? `/admin/league-matches/${encodeURIComponent(tournamentId)}`
+        : `/admin/tournaments/${encodeURIComponent(tournamentId)}`
+      : null;
+  const directManageLabel = tournamentKind === 'regular_league' ? '리그 상세 관리' : '대회 상세 관리';
+  const linkClass = `${NAV_ROW} ${NAV_FOCUS} text-[var(--text-muted)] hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)]`;
+
+  return (
+    <div role="group" aria-label="어드민 바로가기" className="flex flex-col gap-0.5">
+      <button
+        type="button"
+        onClick={() => {
+          onNavigate?.();
+          onOpenPalette();
+        }}
+        className={`${linkClass} w-full justify-between`}
+      >
+        <span className="inline-flex items-center gap-3">
+          <Search size={16} aria-hidden="true" />
+          빠른 이동
+        </span>
+        <kbd className="rounded border border-[var(--border)] bg-[var(--surface-soft)] px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
+          ⌘K
+        </kbd>
+      </button>
+      {directManageHref ? (
+        <Link
+          href={directManageHref}
+          onClick={onNavigate ? overlayLinkClick(directManageHref, pathname, onNavigate) : undefined}
+          className={linkClass}
+        >
+          <Settings2 size={16} aria-hidden="true" />
+          {directManageLabel}
+        </Link>
+      ) : null}
+      <Link
+        href="/admin"
+        onClick={onNavigate ? overlayLinkClick('/admin', pathname, onNavigate) : undefined}
+        className={linkClass}
+      >
+        <LayoutDashboard size={16} aria-hidden="true" />
+        어드민 홈
+      </Link>
+      <Link
+        href="/admin/registrations"
+        onClick={onNavigate ? overlayLinkClick('/admin/registrations', pathname, onNavigate) : undefined}
+        className={linkClass}
+      >
+        <ClipboardCheck size={16} aria-hidden="true" />
+        신청·입금 심사
+      </Link>
+      <Link
+        href="/admin/inquiries"
+        onClick={onNavigate ? overlayLinkClick('/admin/inquiries', pathname, onNavigate) : undefined}
+        className={linkClass}
+      >
+        <MessageSquareText size={16} aria-hidden="true" />
+        문의 관리
+      </Link>
+    </div>
+  );
+}
+
 // ── 돌아가기 줄 ───────────────────────────────────────────────────────────
 // 경기 콘솔에서는 회색 글자다 — 콘솔의 파랑은 지금 단계와 지금 누를 버튼에만 쓴다(DESIGN.md §14).
 function BridgeLink({ bridge, muted }: { bridge: OpsBridge; muted: boolean }) {
@@ -239,11 +327,28 @@ interface SheetProps {
   pathname: string;
   navItems: NavItem[];
   showPickAnother: boolean;
+  isFixtureConsole: boolean;
+  tournamentKind?: V1CompetitionKind | null;
+  onOpenPalette: () => void;
   triggerRef: React.RefObject<HTMLButtonElement | null>;
 }
 
 /** 폰 메뉴. 아래에서 올라오는 시트이고, 상단 막대와 돌아가기 줄은 덮지 않는다. */
-function MenuSheet({ open, onClose, tournamentId, tournamentTitle, tournamentCoverImageUrl, role, pathname, navItems, showPickAnother, triggerRef }: SheetProps) {
+function MenuSheet({
+  open,
+  onClose,
+  tournamentId,
+  tournamentTitle,
+  tournamentCoverImageUrl,
+  role,
+  pathname,
+  navItems,
+  showPickAnother,
+  isFixtureConsole,
+  tournamentKind,
+  onOpenPalette,
+  triggerRef,
+}: SheetProps) {
   const isActive = useIsActive(pathname);
   const panelRef = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
@@ -346,6 +451,18 @@ function MenuSheet({ open, onClose, tournamentId, tournamentTitle, tournamentCov
             </div>
           ) : null}
         </nav>
+        {showPickAnother ? (
+          <div className="shrink-0 border-t border-[var(--border)] px-3 py-2">
+            <AdminBridgeFooter
+              tournamentId={tournamentId}
+              tournamentKind={tournamentKind}
+              isFixtureConsole={isFixtureConsole}
+              pathname={pathname}
+              onOpenPalette={onOpenPalette}
+              onNavigate={onClose}
+            />
+          </div>
+        ) : null}
         <div className="shrink-0 px-3 pb-[calc(var(--spacing-3)+var(--v1-shell-safe-bottom))] pt-2">
           <button
             type="button"
@@ -375,7 +492,20 @@ export function TournamentOpsShell({ children, tournamentId, tournamentTitle, to
   const navItems = buildNavItems(basePath, pendingResults);
   const showPickAnother = role === 'PLATFORM_OPS' && basePath.startsWith('/admin/');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const hamburgerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!showPickAnother) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showPickAnother]);
 
   const bridge = resolveOpsBridge({ origin, role, kind: tournamentKind, tournamentId, basePath, isConsole: isFixtureConsole });
   // 콘솔 돌아가기 줄 옆에 어느 경기인지 알린다. 대회 상세는 같은 화면들이 이미 받아 둔 캐시를 쓴다.
@@ -433,8 +563,17 @@ export function TournamentOpsShell({ children, tournamentId, tournamentTitle, to
           <NavList items={navItems} isActive={isActive} pathname={pathname} />
         </nav>
         {showPickAnother ? (
-          <div className="border-t border-[var(--list-row-border)] px-3 py-2">
+          <div className="border-t border-[var(--list-row-border)] px-3 py-2 flex flex-col gap-1">
             <PickAnotherLink pathname={pathname} />
+            <div className="mt-1 border-t border-[var(--list-row-border)] pt-1">
+              <AdminBridgeFooter
+                tournamentId={tournamentId}
+                tournamentKind={tournamentKind}
+                isFixtureConsole={isFixtureConsole}
+                pathname={pathname}
+                onOpenPalette={() => setPaletteOpen(true)}
+              />
+            </div>
           </div>
         ) : null}
       </aside>
@@ -446,6 +585,9 @@ export function TournamentOpsShell({ children, tournamentId, tournamentTitle, to
           onClose={closeMenu}
           navItems={navItems}
           showPickAnother={showPickAnother}
+          isFixtureConsole={isFixtureConsole}
+          tournamentKind={tournamentKind}
+          onOpenPalette={() => setPaletteOpen(true)}
           tournamentId={tournamentId}
           tournamentTitle={tournamentTitle}
           tournamentCoverImageUrl={tournamentCoverImageUrl}
@@ -485,6 +627,14 @@ export function TournamentOpsShell({ children, tournamentId, tournamentTitle, to
           <div className="max-w-[1200px] xl:max-w-[1320px] mx-auto w-full">{children}</div>
         </main>
       </div>
+
+      {showPickAnother && paletteOpen ? (
+        <CommandPalette
+          open
+          onClose={() => setPaletteOpen(false)}
+          menuItems={DEFAULT_ADMIN_COMMAND_MENU_ITEMS}
+        />
+      ) : null}
     </div>
   );
 }

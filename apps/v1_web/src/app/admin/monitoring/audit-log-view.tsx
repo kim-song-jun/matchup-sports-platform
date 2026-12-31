@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { adminAuditActorHref, adminAuditTargetHref } from '@/lib/admin-audit-links';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { Download, X } from 'lucide-react';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { useV1AdminActionLogs, useV1AdminOperationAudits } from '@/hooks/admin/use-v1-admin-console';
 import { useV1AdminStatusChangeLogs } from '@/hooks/admin/use-v1-admin-moderation';
@@ -12,13 +12,16 @@ import type { AdminListFilters, V1AdminLog, V1AdminStatusChangeLog } from '@/typ
 import { adminActionLabel, adminTargetTypeLabel, OPERATION_AUDIT_FILTER_TARGET_TYPES } from '@/lib/admin-labels';
 import { formatAdminDateTimeShort } from '@/lib/date-utils';
 import {
+  AdminButton,
   AdminDataTable,
   AdminEmpty,
   AdminFilterBar,
+  AdminSearchInput,
   AdminStatusPill,
   AdminUnderlineTabs,
 } from '@/components/admin';
 import { useAdminListQuery } from '@/hooks/use-admin-list-query';
+import { buildActionAuditCsv, buildStatusAuditCsv, downloadCsvFile } from './audit-log-csv';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 /** 필터 칩으로 고를 수 있는 값. 서버가 기록하는 targetType 전체가 아니라 자주 쓰는 것만이다. */
@@ -116,6 +119,20 @@ function ReasonCell({ reason }: { reason: string | null | undefined }) {
 }
 
 const PAGE_SIZE = 20;
+
+function toKstDayStart(dateStr: string): string | undefined {
+  return dateStr ? `${dateStr}T00:00:00+09:00` : undefined;
+}
+
+function toKstDayEnd(dateStr: string): string | undefined {
+  return dateStr ? `${dateStr}T23:59:59.999+09:00` : undefined;
+}
+
+function todayStamp(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
+}
 
 /**
  * 로그 상세. 목록은 폭을 아끼려 ID 를 8자로 줄이고 사유를 잘라 두는데, 조사할 때 필요한 건
@@ -247,7 +264,21 @@ function StatusLogDetailModal({
 }
 
 // ── Action log panel ──────────────────────────────────────────────────────
-function ActionLogPanel({ targetType, gameStartReverts = false, operationAudits = false }: { targetType: TargetTypeFilter; gameStartReverts?: boolean; operationAudits?: boolean }) {
+function ActionLogPanel({
+  targetType,
+  searchQuery,
+  fromDate,
+  toDate,
+  gameStartReverts = false,
+  operationAudits = false,
+}: {
+  targetType: TargetTypeFilter;
+  searchQuery: string;
+  fromDate: string;
+  toDate: string;
+  gameStartReverts?: boolean;
+  operationAudits?: boolean;
+}) {
   // 커서 누적("더 보기") 대신 페이지 단위 교체다. 로그는 "어디쯤 보고 있는지"와 총량을
   // 알아야 조사가 되는데, 누적 목록은 그 감각을 주지 못한다.
   // 페이지 상태·리셋·pagination 조립은 공용 훅 소관 — 두 패널이 각자 재구현하던 로직.
@@ -256,10 +287,15 @@ function ActionLogPanel({ targetType, gameStartReverts = false, operationAudits 
 
   useEffect(() => {
     resetToFirstPage();
-  }, [targetType, resetToFirstPage]);
+  }, [targetType, searchQuery, fromDate, toDate, resetToFirstPage]);
 
+  const fromIso = toKstDayStart(fromDate);
+  const toIso = toKstDayEnd(toDate);
   const filters: AdminListFilters = {
     ...(targetType ? { targetType } : {}),
+    ...(searchQuery ? { q: searchQuery } : {}),
+    ...(fromIso ? { from: fromIso } : {}),
+    ...(toIso ? { to: toIso } : {}),
     page,
     limit: PAGE_SIZE,
   };
@@ -271,9 +307,28 @@ function ActionLogPanel({ targetType, gameStartReverts = false, operationAudits 
   const pageInfo = data?.pageInfo;
 
   const errorMessage = isError && rows.length === 0 ? '감사 로그를 불러오지 못했어요.' : undefined;
+  const tabKey = gameStartReverts ? 'game' : operationAudits ? 'operation' : 'action';
+
+  function handleExportCsv() {
+    if (rows.length === 0) return;
+    const csv = buildActionAuditCsv(rows, gameStartReverts || operationAudits);
+    downloadCsvFile(csv, `teameet-audit-${tabKey}-${todayStamp()}.csv`);
+  }
 
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex justify-end">
+        <AdminButton
+          type="button"
+          variant="secondary"
+          size="sm"
+          icon={<Download size={14} aria-hidden="true" />}
+          disabled={rows.length === 0}
+          onClick={handleExportCsv}
+        >
+          CSV 내보내기
+        </AdminButton>
+      </div>
       {/* 로그는 시간 축을 따라 훑는 데이터다. 카드 그리드로는 같은 항목끼리 세로로
           정렬되지 않아 비교가 안 되고, 좁은 카드 폭에 맞추느라 시각·ID·사유가 모두
           잘려 나갔다(사유는 한 글자만 남았다). 데스크톱은 표, 모바일은 카드 스택으로
@@ -369,16 +424,31 @@ function ActionLogPanel({ targetType, gameStartReverts = false, operationAudits 
 }
 
 // ── Status change log panel ───────────────────────────────────────────────
-function StatusLogPanel({ targetType }: { targetType: TargetTypeFilter }) {
+function StatusLogPanel({
+  targetType,
+  searchQuery,
+  fromDate,
+  toDate,
+}: {
+  targetType: TargetTypeFilter;
+  searchQuery: string;
+  fromDate: string;
+  toDate: string;
+}) {
   const { page, resetToFirstPage, buildPagination } = useAdminListQuery({ pageSize: PAGE_SIZE });
   const [selected, setSelected] = useState<V1AdminStatusChangeLog | null>(null);
 
   useEffect(() => {
     resetToFirstPage();
-  }, [targetType, resetToFirstPage]);
+  }, [targetType, searchQuery, fromDate, toDate, resetToFirstPage]);
 
+  const fromIso = toKstDayStart(fromDate);
+  const toIso = toKstDayEnd(toDate);
   const filters: AdminListFilters = {
     ...(targetType ? { targetType } : {}),
+    ...(searchQuery ? { q: searchQuery } : {}),
+    ...(fromIso ? { from: fromIso } : {}),
+    ...(toIso ? { to: toIso } : {}),
     page,
     limit: PAGE_SIZE,
   };
@@ -390,8 +460,26 @@ function StatusLogPanel({ targetType }: { targetType: TargetTypeFilter }) {
   const errorMessage =
     isError && rows.length === 0 ? '상태 변경 로그를 불러오지 못했어요.' : undefined;
 
+  function handleExportCsv() {
+    if (rows.length === 0) return;
+    const csv = buildStatusAuditCsv(rows);
+    downloadCsvFile(csv, `teameet-audit-status-${todayStamp()}.csv`);
+  }
+
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex justify-end">
+        <AdminButton
+          type="button"
+          variant="secondary"
+          size="sm"
+          icon={<Download size={14} aria-hidden="true" />}
+          disabled={rows.length === 0}
+          onClick={handleExportCsv}
+        >
+          CSV 내보내기
+        </AdminButton>
+      </div>
       <AdminDataTable<V1AdminStatusChangeLog>
         rows={rows}
         keyExtractor={(r) => r.statusChangeLogId}
@@ -503,10 +591,31 @@ function StatusLogPanel({ targetType }: { targetType: TargetTypeFilter }) {
 export function AuditLogView() {
   const [activeTab, setActiveTab] = useState<TabKey>('action');
   const [targetType, setTargetType] = useState<TargetTypeFilter>('');
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   function handleTabChange(tab: TabKey) {
     setActiveTab(tab);
     setTargetType(''); // Reset filter on tab switch
+  }
+
+  const hasFilters = Boolean(search.trim() || fromDate || toDate || targetType);
+
+  function handleResetFilters() {
+    setSearch('');
+    setDebouncedSearch('');
+    setFromDate('');
+    setToDate('');
+    setTargetType('');
   }
 
   return (
@@ -520,6 +629,45 @@ export function AuditLogView() {
         onChange={handleTabChange}
         className="mb-3.5"
       />
+
+      {/* ── Search + Date range bar ─────────────────────────────────────── */}
+      <div className="mb-3 flex flex-wrap items-end gap-2">
+        <div className="min-w-[220px] flex-1">
+          <AdminSearchInput
+            label="감사 로그 검색"
+            placeholder="대상 ID·액션·사유 검색"
+            value={search}
+            onChange={setSearch}
+          />
+        </div>
+        <label className="flex flex-col gap-1">
+          <span className="text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">시작일</span>
+          <input
+            type="date"
+            aria-label="시작일"
+            value={fromDate}
+            max={toDate || undefined}
+            onChange={(event) => setFromDate(event.target.value)}
+            className="h-[36px] rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+          />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">종료일</span>
+          <input
+            type="date"
+            aria-label="종료일"
+            value={toDate}
+            min={fromDate || undefined}
+            onChange={(event) => setToDate(event.target.value)}
+            className="h-[36px] rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+          />
+        </label>
+        {hasFilters ? (
+          <AdminButton type="button" variant="ghost" size="sm" onClick={handleResetFilters}>
+            필터 초기화
+          </AdminButton>
+        ) : null}
+      </div>
 
       {/* ── Target type filter chips — 수제 칩을 공용 AdminFilterBar 로 교체.
           마크업이 AdminFilterBar 의 statusOptions 렌더와 구조적으로 동일했다. ── */}
@@ -545,13 +693,43 @@ export function AuditLogView() {
           hidden={activeTab !== tab.key}
         >
           {tab.key === 'game' ? (
-            activeTab === 'game' && <ActionLogPanel targetType="" gameStartReverts />
+            activeTab === 'game' && (
+              <ActionLogPanel
+                targetType=""
+                searchQuery={debouncedSearch}
+                fromDate={fromDate}
+                toDate={toDate}
+                gameStartReverts
+              />
+            )
           ) : tab.key === 'operation' ? (
-            activeTab === 'operation' && <ActionLogPanel targetType={targetType} operationAudits />
+            activeTab === 'operation' && (
+              <ActionLogPanel
+                targetType={targetType}
+                searchQuery={debouncedSearch}
+                fromDate={fromDate}
+                toDate={toDate}
+                operationAudits
+              />
+            )
           ) : tab.key === 'action' ? (
-            activeTab === 'action' && <ActionLogPanel targetType={targetType} />
+            activeTab === 'action' && (
+              <ActionLogPanel
+                targetType={targetType}
+                searchQuery={debouncedSearch}
+                fromDate={fromDate}
+                toDate={toDate}
+              />
+            )
           ) : (
-            activeTab === 'status' && <StatusLogPanel targetType={targetType} />
+            activeTab === 'status' && (
+              <StatusLogPanel
+                targetType={targetType}
+                searchQuery={debouncedSearch}
+                fromDate={fromDate}
+                toDate={toDate}
+              />
+            )
           )}
         </div>
       ))}

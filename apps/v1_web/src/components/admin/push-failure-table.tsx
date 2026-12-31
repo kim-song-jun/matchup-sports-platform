@@ -52,7 +52,7 @@ const COLUMNS: AdminTableColumn<V1PushFailureSummary>[] = [
 export function PushFailureTable() {
   const canWrite = useAdminCanWrite();
   const { toasts, showToast } = useAdminToast();
-  const { data: failures, isLoading, isError, error, refetch } = useV1RecentPushFailures();
+  const { data: failures, isLoading, isError, error, refetch } = useV1RecentPushFailures(100);
   const ackMutation = useV1AckPushFailures();
 
   return (
@@ -66,7 +66,8 @@ export function PushFailureTable() {
         onRetry={() => void refetch()}
         onAck={(ids) =>
           ackMutation.mutate(ids, {
-            onSuccess: () => showToast('확인 처리했어요.', 'success'),
+            onSuccess: () =>
+              showToast(ids.length > 1 ? `${ids.length}건을 일괄 확인 처리했어요.` : '확인 처리했어요.', 'success'),
             onError: (err) => showToast(extractOperatorErrorMessage(err, '확인 처리에 실패했어요.'), 'error'),
           })
         }

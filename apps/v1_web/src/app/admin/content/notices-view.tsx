@@ -1,8 +1,8 @@
 'use client';
 
 import type { FormEvent } from 'react';
-import { useEffect, useState } from 'react';
-import { Pencil, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Pencil, Trash2, X } from 'lucide-react';
 import {
   AdminButton,
   AdminDataTable,
@@ -15,9 +15,12 @@ import {
 } from '@/components/admin';
 import { AdminContentPreview } from '@/components/admin/admin-content-preview';
 import { RichTextEditor } from '@/components/content/rich-text-editor';
+import { useConfirm } from '@/components/v1-ui/confirm-modal';
+import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import {
   useV1AdminNotices,
   useV1CreateAdminNotice,
+  useV1DeleteAdminNotice,
   useV1UpdateAdminNotice,
 } from '@/hooks/admin/use-v1-admin-console';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
@@ -120,8 +123,35 @@ export function NoticesView() {
     useV1AdminNotices(filters);
   const createNotice = useV1CreateAdminNotice();
   const updateNotice = useV1UpdateAdminNotice();
+  const deleteNotice = useV1DeleteAdminNotice();
+  const { confirm: confirmDelete, ConfirmModal: DeleteConfirmModal } = useConfirm();
   const contentAssets = useTemporaryContentAssets();
   const isSaving = createNotice.isPending || updateNotice.isPending;
+  const isMutating = isSaving || deleteNotice.isPending;
+
+  const isDirty = useMemo(() => {
+    const baseTitle = editingNotice ? editingNotice.title : '';
+    const baseContent = editingNotice
+      ? resolveRichContent(editingNotice.content, editingNotice.body)
+      : EMPTY_RICH_CONTENT;
+    const baseAudience: V1AdminNoticeAudience = editingNotice ? editingNotice.audience : 'public';
+    const baseCategory: V1AdminNoticeCategory = editingNotice ? editingNotice.category : '안내';
+    const baseStatus: Extract<V1AdminNoticeStatus, 'draft' | 'published'> = editingNotice
+      ? editingNotice.status === 'published'
+        ? 'published'
+        : 'draft'
+      : 'published';
+
+    return (
+      title !== baseTitle ||
+      audience !== baseAudience ||
+      category !== baseCategory ||
+      createStatus !== baseStatus ||
+      JSON.stringify(content) !== JSON.stringify(baseContent)
+    );
+  }, [editingNotice, title, audience, category, createStatus, content]);
+
+  const { UnsavedChangesModal, confirmLeave } = useUnsavedChangesGuard(isDirty);
 
   useEffect(() => {
     if (!contentAssets.cleanupError) return;
@@ -147,11 +177,13 @@ export function NoticesView() {
   }
 
   async function cancelForm() {
+    if (isDirty && !(await confirmLeave())) return;
     await contentAssets.discard();
     clearForm();
   }
 
-  function startEdit(row: V1AdminNoticeRow) {
+  async function startEdit(row: V1AdminNoticeRow) {
+    if (editingNotice?.noticeId !== row.noticeId && isDirty && !(await confirmLeave())) return;
     void contentAssets.discard();
     setEditingNotice(row);
     setTitle(row.title);
@@ -159,6 +191,30 @@ export function NoticesView() {
     setAudience(row.audience);
     setCategory(row.category);
     setCreateStatus(row.status === 'published' ? 'published' : 'draft');
+  }
+
+  async function removeNotice(row: V1AdminNoticeRow) {
+    const confirmed = await confirmDelete({
+      title: '공지를 삭제할까요?',
+      message: `“${row.title}” 공지를 삭제해요. 삭제한 공지는 되살릴 수 없어요.`,
+      confirmLabel: '삭제',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
+
+    deleteNotice.mutate(row.noticeId, {
+      onSuccess: () => {
+        if (editingNotice?.noticeId === row.noticeId) {
+          void contentAssets.discard();
+          clearForm();
+        }
+        setPage(1);
+        showToast('공지를 삭제했어요.', 'success');
+      },
+      onError: (err) => {
+        showToast(extractOperatorErrorMessage(err, '공지 삭제에 실패했어요.'), 'error');
+      },
+    });
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -277,15 +333,27 @@ export function NoticesView() {
               </div>
             )}
             renderActions={(row) => (
-              <AdminButton
-                variant="secondary"
-                size="sm"
-                icon={<Pencil size={13} aria-hidden="true" />}
-                onClick={() => startEdit(row)}
-                disabled={!canWrite || isSaving}
-              >
-                수정
-              </AdminButton>
+              <div className="flex items-center justify-end gap-1.5">
+                <AdminButton
+                  variant="secondary"
+                  size="sm"
+                  icon={<Pencil size={13} aria-hidden="true" />}
+                  onClick={() => void startEdit(row)}
+                  disabled={!canWrite || isMutating}
+                >
+                  수정
+                </AdminButton>
+                <AdminButton
+                  variant="ghost"
+                  size="sm"
+                  icon={<Trash2 size={13} aria-hidden="true" />}
+                  onClick={() => void removeNotice(row)}
+                  disabled={!canWrite || isMutating}
+                  aria-label={`${row.title} 삭제`}
+                >
+                  삭제
+                </AdminButton>
+              </div>
             )}
             tableMaxWidth="max-w-none"
             rowTone={(row) => (row.status === 'archived' ? 'warning' : undefined)}
@@ -444,6 +512,8 @@ export function NoticesView() {
       />
 
       <AdminToasts toasts={toasts} />
+      {DeleteConfirmModal}
+      {UnsavedChangesModal}
     </>
   );
 }

@@ -208,6 +208,17 @@ export function useV1RandomFillSlots(competitionId: string, scope: BracketCompet
   });
 }
 
+/** `POST /admin/tournaments/:id/fixtures/assign-labels` — 임시 이름만 적힌 빈 칸에 팀을 한 번에 넣는다. */
+export function useV1AssignTeamsByName(tournamentId: string) {
+  const { v1Post } = useV1DataSource();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (assignments: Array<{ label: string; registrationId: string }>) =>
+      v1Post<{ fixtureCount: number; sideCount: number }>(`/admin/tournaments/${tournamentId}/fixtures/assign-labels`, { assignments }),
+    onSuccess: () => invalidateCompetitionViews(queryClient, tournamentId, 'tournament'),
+  });
+}
+
 /**
  * `POST /admin/games/:gameId/quick-result` — 점수만 넣어 바로 확정한다.
  * 서버가 `Idempotency-Key` 와 본문 `clientCommandId` 의 일치를 검사하므로 한 번 호출에 한 id 를 둘 다에 쓴다.

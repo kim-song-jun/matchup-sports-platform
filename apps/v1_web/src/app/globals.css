@@ -3185,9 +3185,16 @@ label.tm-btn:focus-within {
   }
 }
 
-/* 홈 맨 위의 "먼저 해 볼 일" 카드 안에서는 공용 빈 상태의 60px 세로 여백이 카드를 화면 절반으로 키운다. */
-.tm-home-starter .tm-empty-state {
-  padding: var(--spacing-3) var(--spacing-2) var(--spacing-5);
+/* 홈 "먼저 해 볼 일" — 아이콘·문구·버튼 한 줄. 폭이 모자라면 버튼이 아래 줄로 내려간다. */
+.tm-home-starter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.tm-home-starter-icon { display: grid; place-items: center; flex: 0 0 44px; height: 44px; border-radius: var(--radius-circle); background: var(--blue-soft); color: var(--blue700); }
+.tm-home-starter-text { flex: 1 1 160px; min-width: 0; display: grid; gap: 4px; word-break: keep-all; }
+.tm-home-starter-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.tm-home-starter-actions .tm-btn { min-height: 44px; white-space: nowrap; }
+
+@media (max-width: 1023px) {
+  .tm-home-starter-actions { flex: 1 1 100%; }
+  .tm-home-starter-actions .tm-btn { flex: 1; padding-inline: 8px; }
 }
 
 /* [인라인 style 우선순위 fix] 아래 클래스는 JSX에 인라인 style={{ background: 'var(--grey100)' }}가
@@ -15789,11 +15796,14 @@ a.tm-rank-sheet-name {
   .tm-match-type-segment { gap: 28px; }
   .tm-match-type-segment a { font-size: var(--font-size-heading); }
   .tm-solo-head { padding-inline: 0; }
-  .tm-home-hero { display: grid; grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr); grid-template-areas: 'banner mine' 'banner comps' 'notice notice'; grid-template-rows: auto 1fr auto; column-gap: 20px; }
+  .tm-home-hero { display: grid; grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr); grid-template-areas: 'banner comps' 'mine comps' 'notice notice'; grid-template-rows: auto auto auto; column-gap: 20px; }
   .tm-home-hero-banner { grid-area: banner; }
   .tm-home-hero-mine { grid-area: mine; }
-  /* 칸 높이는 배너가 정한다 — `contain: size` 로 긴 목록이 줄을 늘리지 못하게 하고, 남는 높이를 목록이 채워 스크롤한다.
-     최소 높이는 위에 내 카드가 커도 두 줄은 보이게 하는 값이다. */
+  /* 배너 밑 내 카드의 마지막 아래 여백을 없애 대회 칸 아랫선을 맞춘다(카드의 인라인 여백이라 !important). */
+  .tm-home-hero-mine > .tm-home-banner-slot:last-child > :last-child,
+  .tm-home-hero-mine > .tm-home-banner-slot:last-child > :last-child > .tm-card { margin-bottom: 0 !important; }
+  /* 칸 높이는 왼쪽 열(배너 + 내 카드)이 정한다 — `contain: size` 로 긴 목록이 줄을 늘리지 못하게 하고, 남는 높이를
+     목록이 채워 스크롤한다. */
   .tm-home-comps { grid-area: comps; display: flex; flex-direction: column; contain: size; min-height: 168px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-container); }
   .tm-home-comps-list { flex-direction: column; flex: 1 1 0px; min-height: 0; gap: 0; overflow-y: auto; padding-right: 8px; scrollbar-width: auto; }
   /* 전역에서 숨긴 스크롤바를 이 목록만 다시 보인다 — 더 있다는 것을 알 수 있어야 한다. */
@@ -15812,7 +15822,7 @@ a.tm-rank-sheet-name {
   .tm-home-cal-day .tm-home-cal-mark.is-league { background: var(--green50); color: var(--green700); }
   .tm-home-cal-day .tm-home-cal-mark.is-deadline { background: var(--orange50); color: var(--orange700); }
   .tm-home-cal-day .tm-home-cal-mark > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* 내 카드가 없으면 그 줄의 간격(12px)까지 없애 대회 칸 윗선을 배너에 맞춘다. */
+  /* 내 카드가 없으면 그 줄과 간격(12px)까지 없애 대회 칸 아랫선을 배너에 맞춘다. */
   .tm-home-hero:not(:has(.tm-home-hero-mine a, .tm-home-hero-mine button)) { grid-template-areas: 'banner comps' 'notice notice'; grid-template-rows: auto auto; }
   .tm-home-notice-line { grid-area: notice; margin: 0; }
   .tm-home-promo, .tm-home-hero-banner .tm-home-ad-banner { height: 276px; }

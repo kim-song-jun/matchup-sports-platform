@@ -3205,6 +3205,8 @@ model V1Tournament {
   /// 바꾸지 않아서 기본값을 코드(`DEFAULT_TEAM_FOUL_THRESHOLD`)에 두고 컬럼은 비워 둔다.
   /// 경기 진행 중에도 바꿀 수 있다(출전정지 규정처럼 첫 경기 뒤에 잠그지 않는다).
   teamFoulThreshold          Int?                        @map("team_foul_threshold")
+  /// 대회 중에도 바꿀 수 있는 교체 규칙 `{ default?, group?, knockout? }`. 없는 칸은 경기 설정 버전의 값을 따른다.
+  substitutionRules          Json?                       @map("substitution_rules")
   /// 진행 중인 경기의 팀 파울을 관전 화면(경기 상세 스코어 카드)에 바로 보여줄지. 기본값 켜짐 — 운영 콘솔의
   /// 팀 파울·경고는 이 값과 무관하게 그대로다. 대회·리그를 만들 때 정하고 진행 중에도 바꿀 수 있다.
   showTeamFouls              Boolean                     @default(false) @map("show_team_fouls")
@@ -3830,6 +3832,8 @@ model V1Game {
   lastSequence               Int                         @default(0) @map("last_sequence")
   currentOfficialRevisionId  String?                     @map("current_official_revision_id")
   competitionConfigVersionId String                      @map("competition_config_version_id")
+  /// 대회 중 교체 규칙을 바꿀 때 이미 시작한 경기의 예전 규칙을 고정해 둔다. null 이면 대회의 지금 규칙을 따른다.
+  substitutionRules          Json?                       @map("substitution_rules")
   createdAt                  DateTime                    @default(now()) @map("created_at")
   updatedAt                  DateTime                    @updatedAt @map("updated_at")
   teamMatch                  V1TeamMatch?                @relation("V1GameTeamMatch", fields: [teamMatchId], references: [id], onDelete: Restrict)

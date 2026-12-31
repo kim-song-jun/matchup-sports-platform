@@ -75,6 +75,8 @@ import { TournamentResultReviewService } from '../tournament-operations/results/
 import { PublicRecordsModule } from '../games/public-records/public-records.module';
 import { TournamentPeriodSettingsController } from './competition-config/tournament-period-settings.controller';
 import { TournamentPeriodSettingsService } from './competition-config/tournament-period-settings.service';
+import { SubstitutionRulesController } from './competition-config/substitution-rules.controller';
+import { SubstitutionRulesService } from './competition-config/substitution-rules.service';
 import { TeamCompetitionEntriesController } from './team-competition-entries.controller';
 import { TeamCompetitionEntriesService } from './team-competition-entries.service';
 
@@ -124,6 +126,7 @@ import { TeamCompetitionEntriesService } from './team-competition-entries.servic
     AdminEventTimeCorrectionController,
     TournamentResultReviewController,
     TournamentPeriodSettingsController,
+    SubstitutionRulesController,
     TeamCompetitionEntriesController,
   ],
   providers: [
@@ -159,6 +162,7 @@ import { TeamCompetitionEntriesService } from './team-competition-entries.servic
     TournamentStaffService,
     TournamentResultReviewService,
     TournamentPeriodSettingsService,
+    SubstitutionRulesService,
   ],
 })
 export class TournamentsModule {}

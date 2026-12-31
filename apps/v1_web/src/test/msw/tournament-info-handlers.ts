@@ -148,6 +148,7 @@ export function createTournamentInfoServer(initial: Partial<V1Tournament> = {}) 
     stageTieBreakPuts: [] as Record<string, unknown>[],
     /** 서버에 닿은 대회 PATCH 본문(실패한 것 포함) — 순서대로. */
     patches: [] as Record<string, unknown>[],
+    substitutionPatches: [] as Record<string, unknown>[],
     periodPatches: [] as Record<string, unknown>[],
     /** 다음 PATCH 한 번을 이 응답으로 실패시킨다. `after` 를 주면 그만큼의 PATCH 는 먼저 통과시킨다. */
     failNext(target: FailTarget, status: number, body: Failure['body'] = {}, after = 0) {
@@ -187,6 +188,12 @@ export function createTournamentInfoServer(initial: Partial<V1Tournament> = {}) 
     }),
     http.get('*/api/v1/admin/tournaments/:id/bracket', () => ok(state.bracket)),
     http.get('*/api/v1/admin/tournaments/:id/periods', () => ok({ ...state.periods, expectedVersion: state.tournament.updatedAt })),
+    http.patch('*/api/v1/admin/tournaments/:id/substitution-rules', async ({ request }) => {
+      state.substitutionPatches.push((await request.json()) as Record<string, unknown>);
+      const updatedAt = new Date(new Date(state.tournament.updatedAt).getTime() + 1000).toISOString();
+      state.tournament = { ...state.tournament, updatedAt };
+      return ok({ expectedVersion: updatedAt });
+    }),
     http.patch('*/api/v1/admin/tournaments/:id/periods', async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>;
       state.periodPatches.push(body);

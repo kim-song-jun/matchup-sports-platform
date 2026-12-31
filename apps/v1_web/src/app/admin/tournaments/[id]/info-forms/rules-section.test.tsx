@@ -325,8 +325,8 @@ describe('경기 규칙 섹션 시트 — 출전 인원·교체', () => {
     type(view, '교체 선수 수', '4');
     view.save();
     await view.saved();
-    expect(view.patchKeys()).toEqual(['maxSubstitutions']);
-    expect(backend.state.patches[0].maxSubstitutions).toBe(4);
+    expect(backend.state.patches).toEqual([]);
+    expect(backend.state.substitutionPatches[0]).toMatchObject({ scope: 'default', rule: { maxSubstitutions: 4 } });
   });
 
   it('축구 대회에는 팀 파울 칸이 없고 풋살 대회에는 있다', async () => {
@@ -350,7 +350,7 @@ describe('경기 규칙 섹션 시트 — 출전 인원·교체', () => {
     fireEvent.click(view.inSheet().getByRole('checkbox', { name: '하프타임 교체는 기회에서 빼요' }));
     view.save();
     await view.saved();
-    expect(backend.state.patches[0]).toMatchObject({ maxSubstitutionWindows: 4, halftimeSubstitutionFree: true });
+    expect(backend.state.substitutionPatches[0]).toMatchObject({ scope: 'default', rule: { maxSubstitutionWindows: 4, halftimeSubstitutionFree: true } });
   });
 
   it('교체 기회를 비우면 제한을 풀고 하프타임 설정도 끈다', async () => {
@@ -360,7 +360,36 @@ describe('경기 규칙 섹션 시트 — 출전 인원·교체', () => {
     type(view, '교체 기회', '');
     view.save();
     await view.saved();
-    expect(backend.state.patches[0]).toMatchObject({ maxSubstitutionWindows: null, halftimeSubstitutionFree: false });
+    expect(backend.state.substitutionPatches[0]).toMatchObject({ scope: 'default', rule: { maxSubstitutionWindows: null, halftimeSubstitutionFree: false } });
+  });
+
+  it('대회가 진행 중이어도 결선만 교체를 따로 정해 저장한다', async () => {
+    const backend = start({ status: 'in_progress', format: 'group_knockout', substitutionMode: 'limited', maxSubstitutions: 6, maxSubstitutionWindows: 4 });
+    const view = renderInfoSheet(rulesSection, backend);
+    await view.inSheet().findByLabelText('전반');
+
+    fireEvent.click(view.inSheet().getByRole('button', { name: '결선 교체 바꾸기' }));
+    type(view, '결선 교체 선수 수', '7');
+    type(view, '결선 교체 기회', '5');
+    view.save();
+    await view.saved();
+
+    expect(backend.state.patches).toEqual([]);
+    expect(backend.state.substitutionPatches).toEqual([
+      expect.objectContaining({ scope: 'knockout', rule: { maxSubstitutions: 7, maxSubstitutionWindows: 5, halftimeSubstitutionFree: false } }),
+    ]);
+  });
+
+  it('따로 정한 단계를 위 값 따르기로 되돌리면 규칙 없이 저장한다', async () => {
+    const rule = { maxSubstitutions: 7, maxSubstitutionWindows: null, halftimeSubstitutionFree: false };
+    const backend = start({ format: 'group_knockout', substitutionMode: 'limited', maxSubstitutions: 6, substitutionStageRules: { group: rule, knockout: null } });
+    const view = await open(backend);
+
+    fireEvent.click(view.inSheet().getByRole('button', { name: '조별리그 교체 위 값 따르기' }));
+    view.save();
+    await view.saved();
+
+    expect(backend.state.substitutionPatches).toEqual([{ scope: 'group', expectedVersion: expect.any(String) }]);
   });
 
   it.each(['in_progress', 'completed'] as const)('%s 대회: 출전 인원·교체는 사유와 함께 잠기고, 팀 파울 기준은 저장된다', async (status) => {

@@ -27,7 +27,7 @@ function clockDatabase(input: ClockInput) {
   const game: V1Game = {
     id: 'clock-game', sourceType: 'TEAM_MATCH', teamMatchId: 'clock-match',
     state: input.state ?? 'LIVE', version: 1, lastSequence: 0,
-    competitionConfigVersionId: 'clock-config', currentOfficialRevisionId: null,
+    competitionConfigVersionId: 'clock-config', currentOfficialRevisionId: null, substitutionRules: null,
     createdAt: NOW, updatedAt: NOW,
   };
   const periods: V1GamePeriod[] = [1, 2].map((number) => ({

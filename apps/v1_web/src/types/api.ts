@@ -6316,3 +6316,15 @@ export interface V1CreateBracketByePayload {
   /** Zero-based insertion position among matches and byes. */
   sortOrder: number;
 }
+
+export type V1AdminAddTeamsResult = {
+  added: Array<{
+    registrationId: string;
+    teamId: string;
+    teamName: string;
+    playerCount: number;
+    rosterSource: 'previous' | 'members';
+    skippedPlayerCount: number;
+  }>;
+  alreadyRegisteredTeamIds: string[];
+};

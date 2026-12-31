@@ -79,5 +79,9 @@
   "src/league-matches/league-series-conversion.service.ts": {
     "allowed": 1,
     "why": "2026-11-03 다음 시즌 잇기와의 상호 배제: load()의 첫 문장 SELECT id ... AND kind = 'regular_league' FOR UPDATE. 원본 리그 행만 잠그고 데이터를 돌려주지 않는다. 다음 시즌 생성(assertNextSeasonSourceInTx)이 같은 행을 updateMany 로 갱신해 잠그므로 둘이 겹치면 한쪽이 기다린 뒤 상대의 기록(감사 로그·previous_league_id)을 본다. 실제 판정은 잠금 뒤 findTournamentOnSurface(['regular_league'])와 findNextSeasonLeague 다 — 순서를 바꾸면 둘 다 성공하는 구멍이 된다."
+  },
+  "src/tournaments/admin-team-add.ts": {
+    "allowed": 1,
+    "why": "운영자 팀 추가의 SELECT id ... FOR UPDATE — 잠금만 잡는다. 바로 뒤에서 findTournamentOnSurface(TOURNAMENT_KINDS)가 리그·삭제 대회를 404 로 막는다."
   }
 }

@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayNotEmpty, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 
 export const ADMIN_REGISTRATION_STATUSES = [
   'draft',
@@ -65,4 +65,17 @@ export class AdminRosterLockDto {
   @IsString()
   @MaxLength(500)
   note?: string;
+}
+
+export class AdminAddTeamsDto {
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(64)
+  @IsUUID('all', { each: true })
+  teamIds!: string[];
+
+  /** 명단을 이어 쓸 지난 대회. 없으면 현재 팀원으로 채운다. */
+  @IsOptional()
+  @IsUUID('all')
+  sourceTournamentId?: string;
 }

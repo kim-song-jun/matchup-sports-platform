@@ -145,6 +145,7 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   'player.eligibility': '선수 자격 변경',
   'player.export': '명단 CSV 내려받기',
   'registration.confirm': '참가 확정',
+  'registration.admin_add': '운영자 팀 추가',
   'registration.confirm_payment': '참가비 결제 확인',
   'registration.cancel': '참가 신청 취소',
   'registration.roster_lock': '로스터 잠금',

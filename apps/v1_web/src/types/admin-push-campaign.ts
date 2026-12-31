@@ -103,6 +103,7 @@ export interface PushCampaignViewer {
   canEdit: boolean;
   canSubmit: boolean;
   canApprove: boolean;
+  canReject: boolean;
   canCancel: boolean;
   canSendUrgent: boolean;
   canTestSend: boolean;

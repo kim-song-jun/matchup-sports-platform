@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { MapPinIcon } from 'lucide-react';
 import { useV1MasterRegions } from '@/hooks/use-v1-api';
 
-export type BrowseFilterValue = { regionId: string; fromHour: number | null; fixedOnly: boolean; womenOnly: boolean };
+export type BrowseFilterValue = { regionId: string; fromHour: number | null; fixedOnly: boolean; womenOnly: boolean; discountOnly?: boolean };
 export type BrowseKind = 'all' | 'team' | 'personal' | 'rental';
 
 const HOURS = [18, 20, 22] as const;
@@ -17,7 +17,7 @@ const KINDS = [
 ] as const;
 
 /** 조건. 데스크톱은 왼쪽 열(제목 있음), 모바일은 칩 한 줄. */
-export function BrowseFilters({ kind, value, onChange, children, conditions }: { kind: BrowseKind; value: BrowseFilterValue; onChange: (patch: Partial<BrowseFilterValue>) => void; children?: ReactNode; conditions?: ReactNode }) {
+export function BrowseFilters({ kind, value, onChange, children, conditions, discountChip }: { kind: BrowseKind; value: BrowseFilterValue; onChange: (patch: Partial<BrowseFilterValue>) => void; children?: ReactNode; conditions?: ReactNode; discountChip?: boolean }) {
   const regions = useV1MasterRegions();
   const chip = (label: string, active: boolean, onClick: () => void) => (
     <button key={label} type="button" className={`tm-chip${active ? ' tm-chip-active' : ''}`} aria-pressed={active} onClick={onClick}>
@@ -59,6 +59,8 @@ export function BrowseFilters({ kind, value, onChange, children, conditions }: {
         {/* 용병·대관은 조건 칩을 화면이 직접 준다. 대관에는 성별 조건이 없다. */}
         {kind === 'personal' || kind === 'rental' ? conditions : chip('구장 확정', value.fixedOnly, () => onChange({ fixedOnly: !value.fixedOnly }))}
         {kind === 'rental' ? null : chip('여성 전용', value.womenOnly, () => onChange({ womenOnly: !value.womenOnly }))}
+        {/* 홈 전체 목록에 대관이 섞여 나올 때만: 할인 중인 대관 시간만 모아 본다. */}
+        {kind === 'all' && discountChip ? chip('할인 중', Boolean(value.discountOnly), () => onChange({ discountOnly: !value.discountOnly })) : null}
       </div>
       {children}
     </aside>

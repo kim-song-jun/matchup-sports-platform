@@ -50,6 +50,7 @@ const server = setupServer(
   http.get('*/api/v1/tournaments', () => ok({ items: [], pageInfo: { hasNext: false, nextCursor: null } })),
   http.get('*/api/v1/league-matches', () => ok({ items: [] })),
   http.get('*/api/v1/auth/me', () => ok({})),
+  http.get('*/api/v1/rental/status', () => ok({ enabled: false })),
   http.get('*/api/v1/matches', () => ok({ items: [], pageInfo: { hasNext: false, nextCursor: null } })),
   http.get('*/api/v1/master/*', () => ok({ items: [] })),
   http.post('*/api/v1/logs/client-error', () => new HttpResponse(null, { status: 204 })),

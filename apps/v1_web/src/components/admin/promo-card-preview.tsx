@@ -45,14 +45,15 @@ export function PromoListPreview({ fields, fallback }: PreviewProps) {
       badge={fields.badgeText.trim() || '추천 대회'}
       title={fields.title.trim() || fallback.title}
       line={promoListLine(fields)}
+      wide
       imageUrl={fields.imageUrl.trim()}
     />
   );
 }
 
-function PreviewBanner({ badge, title, line, imageUrl }: { badge: string; title: string; line: string | null; imageUrl: string }) {
+function PreviewBanner({ badge, title, line, imageUrl, wide = false }: { badge: string; title: string; line: string | null; imageUrl: string; wide?: boolean }) {
   return (
-    <div className={`tm-home-promo ${styles.banner}`}>
+    <div className={`tm-home-promo ${wide ? 'tm-home-promo-wide ' : ''}${styles.banner}`}>
       {imageUrl ? <span className="tm-home-promo-image" aria-hidden="true" style={{ backgroundImage: optimizedCssUrl(imageUrl, PREVIEW_PX) }} /> : null}
       <span>{badge}</span>
       <strong><TournamentTitle title={title} /></strong>

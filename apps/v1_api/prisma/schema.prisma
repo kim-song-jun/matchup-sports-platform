@@ -704,6 +704,7 @@ model V1User {
   teamUnavailabilities           V1TeamMemberUnavailability[]
   ownedVenues                    V1Venue[]                     @relation("V1VenueOwner")
   venueBookings                  V1VenueBooking[]              @relation("V1VenueBookingBooker")
+  venueReviews                   V1VenueReview[]               @relation("V1VenueReviewAuthor")
 
   @@index([accountStatus])
   @@index([onboardingStatus])
@@ -1550,6 +1551,8 @@ model V1Team {
   recordsVisible Boolean          @default(true) @map("records_visible")
   memberCount    Int              @default(1) @map("member_count")
   managerCount   Int              @default(0) @map("manager_count")
+  /// 팀장·운영진이 정한 홈구장(대관 구장). 구장이 지워지면 비운다.
+  homeVenueId    String?          @map("home_venue_id")
   createdAt      DateTime         @default(now()) @map("created_at")
   updatedAt      DateTime         @updatedAt @map("updated_at")
   deletedAt      DateTime?        @map("deleted_at")
@@ -1586,8 +1589,10 @@ model V1Team {
   gameRosterRoles               V1GameRosterRole[]
   recruitment                   V1TeamRecruitment?
   venueBookings                V1VenueBooking[]
+  homeVenue                    V1Venue?                   @relation("V1TeamHomeVenue", fields: [homeVenueId], references: [id], onDelete: SetNull)
 
   @@index([ownerUserId])
+  @@index([homeVenueId])
   @@index([sportId, regionId, status])
   @@index([status])
   @@index([createdAt])
@@ -4957,14 +4962,24 @@ model V1Venue {
   minPriceWon           Int?          @map("min_price_won")
   /// 할인하지 않을 시작 시각(KST 시, 0~23).
   discountExcludedHours Int[]         @map("discount_excluded_hours")
+  /// 가까운 지하철역과 주차장. 예: 시흥시청역 · 걸어서 8분. 장소를 검색해 고르면 어드민 화면이 채워 준다.
+  nearbyStation         String?       @map("nearby_station")
+  nearbyParking         String?       @map("nearby_parking")
+  /// 대관 목록 맨 위 광고. 구장주가 신청하면(adRequestedDays) 어드민이 승인하고, 승인하면 노출 기간이 정해진다.
+  adRequestedDays       Int?          @map("ad_requested_days")
+  adRequestedAt         DateTime?     @map("ad_requested_at")
+  adStartsAt            DateTime?     @map("ad_starts_at")
+  adEndsAt              DateTime?     @map("ad_ends_at")
   ownerUserId           String?       @map("owner_user_id")
   status                V1VenueStatus @default(draft)
   createdAt             DateTime      @default(now()) @map("created_at")
   updatedAt             DateTime      @updatedAt @map("updated_at")
   deletedAt             DateTime?     @map("deleted_at")
 
-  owner  V1User?        @relation("V1VenueOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
-  courts V1VenueCourt[]
+  owner     V1User?         @relation("V1VenueOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  courts    V1VenueCourt[]
+  homeTeams V1Team[]        @relation("V1TeamHomeVenue")
+  reviews   V1VenueReview[]
 
   @@index([status, deletedAt])
   @@index([ownerUserId])
@@ -5063,10 +5078,30 @@ model V1VenueBooking {
   court  V1VenueCourt @relation(fields: [courtId], references: [id], onDelete: Restrict)
   booker V1User?      @relation("V1VenueBookingBooker", fields: [bookerUserId], references: [id], onDelete: Restrict)
   team   V1Team?      @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  review V1VenueReview?
 
   @@index([courtId, startsAt])
   @@index([status, startsAt])
   @@index([bookerUserId])
   @@index([seriesId])
   @@map("v1_venue_bookings")
+}
+
+/// 구장 후기. 이용을 마친 확정 예약 하나에 한 번, 예약한 사람이 「이런 점이 좋았어요」 말머리만 고른다(글은 받지 않는다).
+model V1VenueReview {
+  id        String   @id @default(uuid())
+  venueId   String   @map("venue_id")
+  bookingId String   @unique @map("booking_id")
+  userId    String   @map("user_id")
+  /// rental-rules 의 REVIEW_TAGS 중 최대 3개.
+  tags      String[]
+  createdAt DateTime @default(now()) @map("created_at")
+
+  venue   V1Venue        @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  booking V1VenueBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user    V1User         @relation("V1VenueReviewAuthor", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([venueId])
+  @@index([userId])
+  @@map("v1_venue_reviews")
 }

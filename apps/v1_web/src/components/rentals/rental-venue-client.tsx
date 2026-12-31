@@ -19,10 +19,11 @@ import { normalizeMyTeamsResponse } from '@/lib/team-role';
 import { AMENITY_OPTIONS } from '@/types/rental';
 import { dayLabel, slotRange, won } from './rental-format';
 import { RentalLocation } from './rental-location';
+import { HomeVenueButton, VenueDistance, VenueNearby, VenueReviews, VenueTeamMatches, VenueTitle, VenueWeatherLine, parkingFeeLabel } from './venue-extras';
 import styles from './rentals.module.css';
 
 const FLOOR = { artificial_turf: '인조잔디', urethane: '우레탄' } as const;
-const SECTIONS = [['book', '예약'], ['facility', '시설'], ['parking', '주차·위치'], ['rules', '이용 안내']] as const;
+const SECTIONS = [['book', '예약'], ['facility', '시설'], ['parking', '주차·위치'], ['rules', '이용 안내'], ['reviews', '후기']] as const;
 
 const unique = <T,>(values: T[]) => [...new Set(values)];
 
@@ -130,8 +131,10 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
         <div className={styles.section} style={{ gap: 24 }}>
           <div className={styles.section}>
             <div className={styles.venueHead}>
-              <h1 className={styles.title}>{v.name}</h1>
-              <p className={styles.note}>{v.address}</p>
+              <VenueTitle name={v.name}>
+                <HomeVenueButton venueId={venueId} team={team ? { teamId: team.teamId, name: team.name } : null} />
+              </VenueTitle>
+              <p className={styles.note}>{v.address} <VenueDistance latitude={v.latitude} longitude={v.longitude} /></p>
               <div className={styles.inlineLinks}>
                 <button type="button" className={styles.textLink} onClick={() => { void navigator.clipboard?.writeText(v.address).then(() => showToast('주소를 복사했어요'), () => showToast('주소를 복사하지 못했어요', 'info')); }}>주소 복사</button>
                 {v.phone ? <a className={styles.textLink} href={`tel:${v.phone}`} aria-label={`전화하기 ${v.phone}`}>{v.phone}</a> : null}
@@ -145,6 +148,7 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
 
           <section id="book" className={styles.section}>
             <DateStrip value={date} onChange={(next) => setDate(next ?? today)} />
+            <VenueWeatherLine venueId={venueId} date={date} today={today} />
             {slots.isError ? (
               <ErrorState title="빈 시간을 불러오지 못했어요" message="잠시 후 다시 시도해 주세요." onRetry={() => void slots.refetch()} retryLabel="다시 불러오기" />
             ) : slots.isPending ? (
@@ -221,7 +225,8 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
             <h2 className={styles.heading}>주차</h2>
             <div>
               <div className={styles.kv}><span>댈 수 있는 차</span><span>{parking}</span></div>
-              {v.parkingFee ? <div className={styles.kv}><span>요금</span><span>{v.parkingFee}</span></div> : null}
+              {v.parkingFee ? <div className={styles.kv}><span>요금</span><span>{parkingFeeLabel(v.parkingFee)}</span></div> : null}
+              <VenueNearby station={v.nearbyStation} parking={v.nearbyParking} />
               {v.parkingNote ? <p className={styles.note}>{v.parkingNote}</p> : null}
             </div>
             <h2 className={`${styles.heading} ${styles.headingNext}`}>위치</h2>
@@ -240,6 +245,9 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
               <Link className={styles.textLink} href="/my/inquiries/new">잘못된 정보 알리기</Link>
             </p>
           </section>
+
+          <VenueReviews reviews={v.reviews} />
+          <VenueTeamMatches venueId={venueId} />
         </div>
 
         <aside className={styles.aside} aria-label="예약 요약">

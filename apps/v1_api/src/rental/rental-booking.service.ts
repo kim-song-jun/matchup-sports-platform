@@ -4,7 +4,7 @@ import { kstDayStart } from '../common/kst-datetime';
 import { NotificationsService, type NotificationEventType } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UserCreateBookingDto } from './dto/rental.dto';
-import { ALIVE_STATUSES, OPEN_STATUSES, bookingNo, canTransition, deadlinesFor, findOpenSlot, isAlive, quotePrice, type BookingStatus } from './rental-rules';
+import { ALIVE_STATUSES, OPEN_STATUSES, bookingNo, canReviewBooking, canTransition, deadlinesFor, findOpenSlot, isAdActive, isAlive, quotePrice, tallyReviewTags, type BookingStatus } from './rental-rules';
 import {
   BOOKING_INCLUDE,
   bad,
@@ -66,7 +66,7 @@ export class RentalBookingService {
         slotViews(court, venue, date, busy.filter((b) => b.courtId === court.id), now)
           .filter((slot) => slot.state === 'free')
           .map((slot) => ({
-            venue: { id: venue.id, name: venue.name, address: venue.address, latitude: venue.latitude, longitude: venue.longitude, photoUrl: venue.photoUrls[0] ?? null, amenities: venue.amenities },
+            venue: { id: venue.id, name: venue.name, address: venue.address, latitude: venue.latitude, longitude: venue.longitude, photoUrl: venue.photoUrls[0] ?? null, amenities: venue.amenities, isAd: isAdActive(venue, now) },
             court: { id: court.id, name: court.name, format: court.format, slotMinutes: court.slotMinutes, indoor: court.indoor },
             ...slot,
           })),
@@ -79,6 +79,7 @@ export class RentalBookingService {
   /** 공개 상세. 구장주 정보는 내보내지 않는다. */
   async venue(id: string) {
     const row = await this.publishedVenue(id);
+    const reviews = await this.prisma.v1VenueReview.findMany({ where: { venueId: id }, select: { tags: true }, orderBy: { createdAt: 'desc' }, take: 1000 });
     return {
       venue: {
         id: row.id,
@@ -91,6 +92,10 @@ export class RentalBookingService {
         parkingSpaces: row.parkingSpaces,
         parkingFee: row.parkingFee,
         parkingNote: row.parkingNote,
+        nearbyStation: row.nearbyStation,
+        nearbyParking: row.nearbyParking,
+        isAd: isAdActive(row, new Date()),
+        reviews: { count: reviews.length, tags: tallyReviewTags(reviews).slice(0, 6) },
         amenities: row.amenities,
         usageRules: row.usageRules,
         infoCheckedOn: row.infoCheckedOn?.toISOString().slice(0, 10) ?? null,
@@ -298,6 +303,8 @@ export function userBookingView(row: BookingRow, waitingAhead: number | null = n
     respondByAt: row.respondByAt?.toISOString() ?? null,
     payByAt: row.payByAt?.toISOString() ?? null,
     overlapNotifiedAt: row.overlapNotifiedAt?.toISOString() ?? null,
+    review: row.review ? { tags: row.review.tags } : null,
+    canReview: !row.review && canReviewBooking(row, new Date()),
     waitingAhead,
   };
 }

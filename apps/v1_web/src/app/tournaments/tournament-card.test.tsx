@@ -87,6 +87,18 @@ describe('competitionStageOf — 줄이 들어갈 상태 묶음', () => {
 });
 
 describe('TournamentCard — 신청을 받는 줄', () => {
+  it('기간은 요일만 따로 감싸 좁은 폰에서 숨기고, 하루짜리는 그대로 둔다', () => {
+    const weekdays = (container: HTMLElement) => [...container.querySelectorAll('[class*="weekday"]')].map((el) => el.textContent);
+    const start = '2027-01-03T10:00:00.000Z';
+    const range = render(<TournamentCard item={buildItem({ scheduledAt: start, scheduledEndAt: '2027-02-14T10:00:00.000Z' })} />);
+    expect(row()).toContain('1/3 (일)~2/14 (일)');
+    expect(weekdays(range.container)).toEqual([' (일)', ' (일)']);
+    range.unmount();
+    const single = render(<TournamentCard item={buildItem({ scheduledAt: start, scheduledEndAt: start })} />);
+    expect(row()).toContain('1/3 (일)');
+    expect(weekdays(single.container)).toEqual([]);
+  });
+
   it('참가비와 확정·입금대기 수, 두 칸짜리 막대를 보여 준다', () => {
     render(<TournamentCard item={buildItem({ entryFee: 300000, confirmedCount: 11, pendingPaymentCount: 4, teamCount: 20 })} />);
     expect(screen.getByText('팀당 300,000원')).toBeInTheDocument();

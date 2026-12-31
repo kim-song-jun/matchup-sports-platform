@@ -297,7 +297,7 @@ export function PromoCardFields({
             <Field
               id={`${prefix}-priority`}
               label="노출 우선순위"
-              hint="숫자가 클수록 위에 나와요."
+              hint="숫자가 작을수록 먼저 나와요."
               error={priorityError}
             >
               <input

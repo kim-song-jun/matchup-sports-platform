@@ -14,12 +14,15 @@ import {
   AdminLinkButton,
   AdminPageHeader,
   AdminReasonConfirmDialog,
+  AdminReasonModal,
   AdminStatusPill,
   AdminToasts,
+  STATUS_META,
   useAdminToast,
 } from '@/components/admin';
 import {
   useV1AdminUser,
+  useV1ChangeUserStatus,
   useV1DeleteAdminUser,
   useV1ReleaseAdminUserPhone,
 } from '@/hooks/admin/use-v1-admin-moderation';
@@ -42,6 +45,11 @@ function userTitle(user: V1AdminUserDetail) {
 }
 
 
+const USER_STATUS_OPTIONS = (['active', 'suspended', 'blocked'] as const).map((v) => ({
+  value: v,
+  label: STATUS_META[v]?.label ?? v,
+}));
+
 function getTeamRoleCounts(user: V1AdminUserDetail) {
   return {
     owner: user.teamRoleCounts?.owner ?? 0,
@@ -56,16 +64,36 @@ export default function AdminUserDetailPage() {
   const listHref = useAdminListReturnHref('/admin/users');
   const userId = params.id;
   const { data: user, isPending, isError, error, refetch } = useV1AdminUser(userId);
+  const changeStatusMutation = useV1ChangeUserStatus();
   const deleteMutation = useV1DeleteAdminUser(userId);
   const releaseMutation = useV1ReleaseAdminUserPhone(userId);
   const { toasts, showToast } = useAdminToast();
+  const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [releaseOpen, setReleaseOpen] = useState(false);
 
   const canWrite = useAdminCanWrite();
   const canDelete = canWrite && Boolean(user) && !user?.deletedAt;
+  const canChangeStatus = canWrite && Boolean(user) && !user?.deletedAt;
   // 서버는 완전히 삭제된 계정(deletedAt 이 있는 삭제 상태)의 번호 해제를 막는다 — 그 계정의 번호는 삭제 때 이미 풀렸다.
   const hasReleasablePhone = Boolean(user?.phone) && !user?.deletedAt;
+
+  function handleStatusSubmit(status: string, reason: string) {
+    if (!user) return;
+    changeStatusMutation.mutate(
+      { id: user.userId, status, reason },
+      {
+        onSuccess: () => {
+          setStatusModalOpen(false);
+          showToast('회원 상태를 변경했어요.', 'success');
+          void refetch();
+        },
+        onError: (err) => {
+          showToast(adminErrorMessage(err, '상태 변경에 실패했어요.'), 'error');
+        },
+      },
+    );
+  }
 
   function handleDeleteSubmit(reason: string) {
     deleteMutation.mutate(
@@ -146,7 +174,18 @@ export default function AdminUserDetailPage() {
                 <h2 className="break-words text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)]">{userTitle(user)}</h2>
                 <p className="mt-1 break-all text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">{user.email ?? '이메일 없음'}</p>
               </div>
-              <AdminStatusPill status={user.accountStatus} label={user.accountStatus === 'deleted' ? (user.deletedAt ? '최종 삭제 완료' : '이용 중지(삭제 상태)') : undefined} />
+              <div className="flex flex-wrap items-center gap-2">
+                <AdminStatusPill status={user.accountStatus} label={user.accountStatus === 'deleted' ? (user.deletedAt ? '최종 삭제 완료' : '이용 중지(삭제 상태)') : undefined} />
+                {canChangeStatus ? (
+                  <AdminButton
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setStatusModalOpen(true)}
+                  >
+                    상태 변경
+                  </AdminButton>
+                ) : null}
+              </div>
             </div>
 
             <dl className="mt-5 grid grid-cols-1 border-t border-[var(--list-row-border)] sm:grid-cols-2 sm:gap-x-6">
@@ -286,6 +325,18 @@ export default function AdminUserDetailPage() {
           </section>
         </aside>
       </div>
+
+      <AdminReasonModal
+        open={statusModalOpen}
+        title="회원 상태 변경"
+        currentStatus={USER_STATUS_OPTIONS.some((option) => option.value === user.accountStatus) ? user.accountStatus : undefined}
+        statusOptions={USER_STATUS_OPTIONS}
+        onSubmit={handleStatusSubmit}
+        onClose={() => {
+          if (!changeStatusMutation.isPending) setStatusModalOpen(false);
+        }}
+        pending={changeStatusMutation.isPending}
+      />
 
       <AdminReasonConfirmDialog
         open={deleteOpen}

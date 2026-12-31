@@ -1,10 +1,12 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { AdminButton, AdminDataTable, AdminEmpty } from '@/components/admin';
 import type { AdminTableColumn } from '@/components/admin';
+
+const MAX_BULK_ACK = 100;
 
 /**
  * 실패 로그 테이블 공통 골격 — push-failure-table 과 sms-failure-table 이
@@ -44,6 +46,27 @@ export function FailureLogTable<T extends { id: string; acknowledgedAt: string |
   emptyDescription?: string;
   renderMobileCard?: (row: T) => ReactNode;
 }) {
+  const unackedIds = useMemo(
+    () => rows.filter((row) => !row.acknowledgedAt).map((row) => row.id),
+    [rows],
+  );
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+
+  useEffect(() => {
+    const valid = new Set(unackedIds);
+    setSelectedKeys((prev) => {
+      if (prev.length === 0) return prev;
+      const next = prev.filter((id) => valid.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [unackedIds]);
+
+  const selectedUnackedIds = useMemo(() => {
+    const selectedSet = new Set(selectedKeys);
+    return unackedIds.filter((id) => selectedSet.has(id));
+  }, [unackedIds, selectedKeys]);
+  const showBulkControls = canWrite && unackedIds.length >= 2;
+
   const renderAckControl = (row: T) =>
     row.acknowledgedAt ? (
       <span className="inline-flex items-center gap-1 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
@@ -76,29 +99,69 @@ export function FailureLogTable<T extends { id: string; acknowledgedAt: string |
     },
   ];
 
+  const ackAllBatch = unackedIds.slice(0, MAX_BULK_ACK);
+  const selectedBatch = selectedUnackedIds.slice(0, MAX_BULK_ACK);
+
   return (
-    <AdminDataTable<T>
-      columns={allColumns}
-      rows={rows}
-      keyExtractor={(row) => row.id}
-      loading={isLoading}
-      error={isError ? extractOperatorErrorMessage(error, '실패 기록을 불러오지 못했어요.') : undefined}
-      onRetry={onRetry}
-      empty={<AdminEmpty title={emptyTitle} description={emptyDescription} />}
-      tableMaxWidth="max-w-none"
-      fitContainer
-      renderMobileCard={
-        renderMobileCard
-          ? (row) => (
-              <div className="flex flex-col gap-2">
-                {renderMobileCard(row)}
-                <div className="flex justify-end border-t border-[var(--border)] pt-2">
-                  {renderAckControl(row)}
+    <div className="flex flex-col gap-3">
+      {showBulkControls ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+            미확인 <strong className="font-semibold tabular-nums text-[var(--text-strong)]">{unackedIds.length}건</strong>
+            {unackedIds.length > MAX_BULK_ACK ? ` (최대 ${MAX_BULK_ACK}건씩 일괄 확인)` : null}
+          </p>
+          <AdminButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={ackPending}
+            onClick={() => onAck(ackAllBatch)}
+          >
+            미확인 모두 확인 ({ackAllBatch.length}건)
+          </AdminButton>
+        </div>
+      ) : null}
+
+      <AdminDataTable<T>
+        columns={allColumns}
+        rows={rows}
+        keyExtractor={(row) => row.id}
+        loading={isLoading}
+        error={isError ? extractOperatorErrorMessage(error, '실패 기록을 불러오지 못했어요.') : undefined}
+        onRetry={onRetry}
+        empty={<AdminEmpty title={emptyTitle} description={emptyDescription} />}
+        tableMaxWidth="max-w-none"
+        fitContainer
+        selectable={showBulkControls}
+        selectedKeys={showBulkControls ? selectedKeys : undefined}
+        onSelectionChange={showBulkControls ? setSelectedKeys : undefined}
+        isRowSelectable={showBulkControls ? (row) => !row.acknowledgedAt : undefined}
+        bulkActions={
+          showBulkControls && selectedBatch.length > 0 ? (
+            <AdminButton
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={ackPending}
+              onClick={() => onAck(selectedBatch)}
+            >
+              선택 {selectedBatch.length}건 확인
+            </AdminButton>
+          ) : undefined
+        }
+        renderMobileCard={
+          renderMobileCard
+            ? (row) => (
+                <div className="flex flex-col gap-2">
+                  {renderMobileCard(row)}
+                  <div className="flex justify-end border-t border-[var(--border)] pt-2">
+                    {renderAckControl(row)}
+                  </div>
                 </div>
-              </div>
-            )
-          : undefined
-      }
-    />
+              )
+            : undefined
+        }
+      />
+    </div>
   );
 }

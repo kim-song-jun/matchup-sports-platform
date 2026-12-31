@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useParams } from 'next/navigation';
 import { ArrowLeft, UserRound, Users } from 'lucide-react';
 import {
@@ -10,14 +10,16 @@ import {
   AdminEmpty,
   AdminLinkButton,
   AdminPageHeader,
+  AdminReasonModal,
   AdminStatusPill,
   AdminToasts,
+  STATUS_META,
   useAdminToast,
 } from '@/components/admin';
 import { AdminMatchHiddenBanner, AdminMatchVisibilityCard } from '@/components/admin/admin-match-visibility';
 import { AdminVisibilityBadge } from '@/components/admin/competition-visibility-row-action';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1AdminMatch } from '@/hooks/admin/use-v1-admin-moderation';
+import { useV1AdminMatch, useV1ChangeMatchStatus } from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { useAdminListReturnHref } from '../../use-admin-url-list-query';
@@ -46,12 +48,36 @@ function BackLink() {
   );
 }
 
+const MATCH_STATUS_OPTIONS = (['recruiting', 'closed', 'cancelled', 'archived'] as const).map((v) => ({
+  value: v,
+  label: STATUS_META[v]?.label ?? v,
+}));
+
 export default function AdminMatchDetailPage() {
   const params = useParams<{ id: string }>();
   const matchId = params.id;
   const { data: match, isPending, isError, error, refetch } = useV1AdminMatch(matchId);
+  const changeStatusMutation = useV1ChangeMatchStatus();
   const canWrite = useAdminCanWrite();
   const { toasts, showToast } = useAdminToast();
+  const [statusModalOpen, setStatusModalOpen] = useState(false);
+
+  function handleStatusSubmit(status: string, reason: string) {
+    if (!match) return;
+    changeStatusMutation.mutate(
+      { id: match.matchId, status, reason },
+      {
+        onSuccess: () => {
+          setStatusModalOpen(false);
+          showToast('매치 상태를 변경했어요.', 'success');
+          void refetch();
+        },
+        onError: (err) => {
+          showToast(extractOperatorErrorMessage(err, '상태 변경에 실패했어요.'), 'error');
+        },
+      },
+    );
+  }
 
   if (isPending) {
     return <AdminDetailSkeleton />;
@@ -102,6 +128,17 @@ export default function AdminMatchDetailPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <AdminStatusPill status={match.status} />
                 {match.hiddenAt ? <AdminVisibilityBadge isPublic={false} /> : null}
+                {canWrite ? (
+                  <AdminButton
+                    variant="secondary"
+                    size="sm"
+                    disabled={Boolean(match.hiddenAt)}
+                    title={match.hiddenAt ? '숨긴 매치는 다시 공개한 뒤 상태를 바꿀 수 있어요.' : undefined}
+                    onClick={() => setStatusModalOpen(true)}
+                  >
+                    상태 변경
+                  </AdminButton>
+                ) : null}
               </div>
             </div>
 
@@ -157,6 +194,18 @@ export default function AdminMatchDetailPage() {
           <AdminMatchVisibilityCard match={match} canWrite={canWrite} onToast={showToast} />
         </aside>
       </div>
+
+      <AdminReasonModal
+        open={statusModalOpen}
+        title="매치 상태 변경"
+        currentStatus={MATCH_STATUS_OPTIONS.some((option) => option.value === match.status) ? match.status : undefined}
+        statusOptions={MATCH_STATUS_OPTIONS}
+        onSubmit={handleStatusSubmit}
+        onClose={() => {
+          if (!changeStatusMutation.isPending) setStatusModalOpen(false);
+        }}
+        pending={changeStatusMutation.isPending}
+      />
 
       <AdminToasts toasts={toasts} />
     </>

@@ -57,6 +57,11 @@ const STATUS_OPTIONS: Array<{ value: V1InquiryStatus; label: string }> = [
   { value: 'closed', label: '종결' },
 ];
 
+const POST_REPLY_STATUS_OPTIONS: Array<{ value: 'answered' | 'closed'; label: string }> = [
+  { value: 'answered', label: '답변완료 (기본)' },
+  { value: 'closed', label: '답변 후 바로 종결' },
+];
+
 /**
  * Prisma @updatedAt은 생성 시점에도 createdAt과 수 밀리초 차이가 날 수 있어(같은 요청
  * 안에서도 각 필드가 별도로 타임스탬프를 찍음), 엄격한 부등호 비교는 갓 작성된(수정 안 한)
@@ -303,6 +308,7 @@ export default function AdminInquiryDetailPage() {
   const statusMutation = useV1ChangeAdminInquiryStatus(inquiryId);
   const { toasts, showToast } = useAdminToast();
   const [replyBody, setReplyBody] = useState('');
+  const [postReplyStatus, setPostReplyStatus] = useState<'answered' | 'closed'>('answered');
   const [status, setStatus] = useState<V1InquiryStatus>('reviewing');
   const [editingReplyId, setEditingReplyId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
@@ -356,6 +362,22 @@ export default function AdminInquiryDetailPage() {
       {
         onSuccess: () => {
           setReplyBody('');
+          if (postReplyStatus === 'closed') {
+            statusMutation.mutate(
+              { status: 'closed' },
+              {
+                onSuccess: () => {
+                  setPostReplyStatus('answered');
+                  showToast('답변을 등록하고 문의를 종결했어요.', 'success');
+                },
+                onError: (err) => {
+                  const detail = extractOperatorErrorMessage(err, '상태 변경에서 다시 시도해 주세요.');
+                  showToast(`답변은 등록됐지만 종결 처리에 실패했어요. (${detail})`, 'error');
+                },
+              },
+            );
+            return;
+          }
           showToast('답변을 등록했어요.', 'success');
         },
         onError: (err) => {
@@ -622,11 +644,19 @@ export default function AdminInquiryDetailPage() {
                   onChange={(event) => setReplyBody(event.target.value)}
                   rows={8}
                   maxLength={2000}
-                  disabled={!canEditInquiry || replyMutation.isPending}
+                  disabled={!canEditInquiry || replyMutation.isPending || statusMutation.isPending}
                   className="resize-y rounded-xl bg-[var(--surface-soft)] px-3 py-3 text-[length:var(--font-size-input)] leading-relaxed text-[var(--text-strong)] focus:outline-none focus:bg-[var(--card-surface)] focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
                   placeholder="답변 내용"
                 />
               </label>
+              <AdminSelect
+                fullWidth
+                label="답변 등록 후 상태"
+                value={postReplyStatus}
+                onChange={(val) => setPostReplyStatus(val as 'answered' | 'closed')}
+                disabled={!canEditInquiry || replyMutation.isPending || statusMutation.isPending}
+                options={POST_REPLY_STATUS_OPTIONS}
+              />
               {!canEditInquiry ? (
                 <p className="rounded-xl border border-[var(--list-row-border)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                   {purged ? '개인정보를 파기한 문의라 답변이나 상태를 바꿀 수 없어요.' : '지원 권한은 조회만 가능해요.'}
@@ -635,11 +665,15 @@ export default function AdminInquiryDetailPage() {
               <AdminButton
                 type="submit"
                 variant="primary"
-                disabled={!canEditInquiry || replyMutation.isPending}
+                disabled={!canEditInquiry || replyMutation.isPending || statusMutation.isPending}
                 icon={<Send size={15} aria-hidden="true" />}
                 className="w-full"
               >
-                {replyMutation.isPending ? '등록 중...' : '답변 등록'}
+                {replyMutation.isPending || statusMutation.isPending
+                  ? '처리 중...'
+                  : postReplyStatus === 'closed'
+                    ? '답변 등록 및 종결'
+                    : '답변 등록'}
               </AdminButton>
             </form>
           </section>

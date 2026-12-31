@@ -67,6 +67,11 @@ export function useUnsavedChangesGuard(
   const dirtyRef = useRef(isDirty);
   dirtyRef.current = isDirty;
   const releasedRef = useRef(false);
+  // 마운트를 유지한 채 다른 항목/모드로 전환하는 화면(공지·팝업·약관 등)에서는
+  // 이탈 승인 뒤 폼이 clean 으로 돌아오면 가드를 다시 무장해야 다음 미저장 편집도 보호된다.
+  useEffect(() => {
+    if (!isDirty) releasedRef.current = false;
+  }, [isDirty]);
   const askingRef = useRef(false);
   const entryRef = useRef<{ url: string; state: unknown } | null>(null);
   const scopeRef = useRef(scope);

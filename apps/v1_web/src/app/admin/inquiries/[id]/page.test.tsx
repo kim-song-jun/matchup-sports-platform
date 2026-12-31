@@ -317,4 +317,40 @@ describe('AdminInquiryDetailPage — 신고 대상 팀 롤업/조치', () => {
 
     expect(screen.queryByRole('region', { name: '신고 대상 팀' })).not.toBeInTheDocument();
   });
+
+  it('답변 등록 후 상태를 바로 종결로 선택하면 답변 등록 뒤 종결까지 한 번에 처리한다', async () => {
+    const replyMutate = vi.fn((_vars, opts) => opts?.onSuccess?.());
+    const statusMutate = vi.fn((_vars, opts) => opts?.onSuccess?.());
+    replyMock.mockReturnValue({ mutate: replyMutate, isPending: false });
+    statusMock.mockReturnValue({ mutate: statusMutate, isPending: false });
+    mockInquiryDetail();
+    const user = userEvent.setup();
+    render(<AdminInquiryDetailPage />);
+
+    await user.type(screen.getByRole('textbox', { name: '답변 내용' }), '확인 후 조치했어요.');
+    await user.selectOptions(screen.getByRole('combobox', { name: '답변 등록 후 상태' }), 'closed');
+    await user.click(screen.getByRole('button', { name: '답변 등록 및 종결' }));
+
+    expect(replyMutate).toHaveBeenCalledWith({ body: '확인 후 조치했어요.' }, expect.any(Object));
+    expect(statusMutate).toHaveBeenCalledWith({ status: 'closed' }, expect.any(Object));
+    expect(await screen.findByText('답변을 등록하고 문의를 종결했어요.')).toBeInTheDocument();
+  });
+
+  it('답변 등록 뒤 종결 처리만 실패하면 입력을 비워 중복 등록을 막고 재시도 안내를 띄운다', async () => {
+    const replyMutate = vi.fn((_vars, opts) => opts?.onSuccess?.());
+    const statusMutate = vi.fn((_vars, opts) => opts?.onError?.(new Error('종결 실패')));
+    replyMock.mockReturnValue({ mutate: replyMutate, isPending: false });
+    statusMock.mockReturnValue({ mutate: statusMutate, isPending: false });
+    mockInquiryDetail();
+    const user = userEvent.setup();
+    render(<AdminInquiryDetailPage />);
+
+    const textarea = screen.getByRole('textbox', { name: '답변 내용' });
+    await user.type(textarea, '조치 안내드려요.');
+    await user.selectOptions(screen.getByRole('combobox', { name: '답변 등록 후 상태' }), 'closed');
+    await user.click(screen.getByRole('button', { name: '답변 등록 및 종결' }));
+
+    expect(textarea).toHaveValue('');
+    expect(await screen.findByText('답변은 등록됐지만 종결 처리에 실패했어요. (종결 실패)')).toBeInTheDocument();
+  });
 });

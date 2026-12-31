@@ -5,6 +5,32 @@ import { SmsFailureTable } from './sms-failure-table';
 
 const ackMutate = vi.fn();
 const canWriteState = vi.hoisted(() => ({ value: true }));
+const rowsState = vi.hoisted(() => ({
+  rows: [] as Array<Record<string, unknown>>,
+}));
+
+const defaultRows = [
+  {
+    id: 'sms-1',
+    eventType: 'SMS_SEND_FAILED',
+    resultCode: '400',
+    phoneMasked: '5678',
+    provider: 'solapi',
+    detail: 'Bad Request',
+    createdAt: '2026-07-25T00:00:00Z',
+    acknowledgedAt: null,
+  },
+  {
+    id: 'sms-2',
+    eventType: 'SOMETHING_NEW_FROM_SERVER',
+    resultCode: null,
+    phoneMasked: '****',
+    provider: null,
+    detail: null,
+    createdAt: '2026-07-25T00:01:00Z',
+    acknowledgedAt: '2026-07-25T00:02:00Z',
+  },
+];
 
 vi.mock('@/hooks/use-v1-api', () => ({}));
 vi.mock('@/hooks/use-admin-can-write', () => ({
@@ -12,28 +38,7 @@ vi.mock('@/hooks/use-admin-can-write', () => ({
 }));
 vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1RecentSmsFailures: () => ({
-    data: [
-      {
-        id: 'sms-1',
-        eventType: 'SMS_SEND_FAILED',
-        resultCode: '400',
-        phoneMasked: '5678',
-        provider: 'solapi',
-        detail: 'Bad Request',
-        createdAt: '2026-07-25T00:00:00Z',
-        acknowledgedAt: null,
-      },
-      {
-        id: 'sms-2',
-        eventType: 'SOMETHING_NEW_FROM_SERVER',
-        resultCode: null,
-        phoneMasked: '****',
-        provider: null,
-        detail: null,
-        createdAt: '2026-07-25T00:01:00Z',
-        acknowledgedAt: '2026-07-25T00:02:00Z',
-      },
-    ],
+    data: rowsState.rows,
     isLoading: false,
   }),
   useV1AckSmsFailures: () => ({ mutate: ackMutate, isPending: false }),
@@ -43,6 +48,7 @@ describe('SmsFailureTable', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     canWriteState.value = true;
+    rowsState.rows = defaultRows;
   });
 
   // AdminDataTable dual-renders a desktop <table> and a mobile card <ul>
@@ -84,5 +90,21 @@ describe('SmsFailureTable', () => {
 
     expect(screen.queryByRole('button', { name: /확인 처리/ })).not.toBeInTheDocument();
     expect(screen.getAllByText('미확인').length).toBeGreaterThan(0);
+  });
+
+  it('미확인 SMS 실패가 2건 이상이면 미확인 모두 확인 버튼으로 한 번에 확인 처리한다', async () => {
+    rowsState.rows = [
+      defaultRows[0],
+      { ...defaultRows[0], id: 'sms-3', phoneMasked: '9999' },
+      defaultRows[1],
+    ];
+    const user = userEvent.setup();
+    render(<SmsFailureTable />);
+
+    await user.click(screen.getByRole('button', { name: '미확인 모두 확인 (2건)' }));
+    expect(ackMutate).toHaveBeenCalledWith(
+      ['sms-1', 'sms-3'],
+      expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) }),
+    );
   });
 });

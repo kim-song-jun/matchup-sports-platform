@@ -99,6 +99,8 @@ interface AdminDataTableProps<T> {
   selectedKeys?: ReadonlyArray<string>;
   /** 선택 변경 콜백. */
   onSelectionChange?: (keys: string[]) => void;
+  /** 행별 선택 가능 여부. 생략하면 모든 행을 선택할 수 있다. */
+  isRowSelectable?: (row: T) => boolean;
   /** 1건 이상 선택되었을 때 표 상단에 표시할 일괄 작업 버튼 슬롯. */
   bulkActions?: ReactNode;
 }
@@ -171,6 +173,7 @@ export function AdminDataTable<T>({
   selectable = false,
   selectedKeys,
   onSelectionChange,
+  isRowSelectable,
   bulkActions,
 }: AdminDataTableProps<T>) {
   // Error state
@@ -208,25 +211,27 @@ export function AdminDataTable<T>({
   const hasActions = !!renderActions;
   const selectionEnabled = Boolean(selectable && selectedKeys && onSelectionChange);
   const selectedSet = new Set(selectedKeys ?? []);
-  const rowKeys = rows.map(keyExtractor);
-  const selectedInPageCount = rowKeys.filter((k) => selectedSet.has(k)).length;
-  const allSelected = rowKeys.length > 0 && selectedInPageCount === rowKeys.length;
+  const selectableRowKeys = rows
+    .filter((row) => (isRowSelectable ? isRowSelectable(row) : true))
+    .map(keyExtractor);
+  const selectableKeySet = new Set(selectableRowKeys);
+  const selectedInPageCount = selectableRowKeys.filter((k) => selectedSet.has(k)).length;
+  const allSelected = selectableRowKeys.length > 0 && selectedInPageCount === selectableRowKeys.length;
   const someSelected = selectedInPageCount > 0 && !allSelected;
 
   const toggleAll = () => {
     if (!onSelectionChange) return;
     if (allSelected) {
-      const pageKeySet = new Set(rowKeys);
-      onSelectionChange((selectedKeys ?? []).filter((k) => !pageKeySet.has(k)));
+      onSelectionChange((selectedKeys ?? []).filter((k) => !selectableKeySet.has(k)));
     } else {
       const merged = new Set(selectedKeys ?? []);
-      for (const key of rowKeys) merged.add(key);
+      for (const key of selectableRowKeys) merged.add(key);
       onSelectionChange(Array.from(merged));
     }
   };
 
   const toggleRow = (key: string) => {
-    if (!onSelectionChange) return;
+    if (!onSelectionChange || !selectableKeySet.has(key)) return;
     if (selectedSet.has(key)) {
       onSelectionChange((selectedKeys ?? []).filter((k) => k !== key));
     } else {
@@ -330,7 +335,8 @@ export function AdminDataTable<T>({
         <tbody className="divide-y divide-[var(--list-row-border)]">
           {rows.map((row) => {
             const rowKey = keyExtractor(row);
-            const isSelected = selectionEnabled && selectedSet.has(rowKey);
+            const rowSelectable = selectableKeySet.has(rowKey);
+            const isSelected = selectionEnabled && rowSelectable && selectedSet.has(rowKey);
             const tone = rowTone?.(row);
             return (
               <tr
@@ -370,9 +376,10 @@ export function AdminDataTable<T>({
                     <input
                       type="checkbox"
                       checked={isSelected}
+                      disabled={!rowSelectable}
                       onChange={() => toggleRow(rowKey)}
                       aria-label={`${rowClickLabel?.(row) ?? rowKey} 선택`}
-                      className="h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--blue500)] cursor-pointer"
+                      className="h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--blue500)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                     />
                   </td>
                 )}
@@ -471,7 +478,8 @@ export function AdminDataTable<T>({
           <ul className="md:hidden flex flex-col gap-2" role="list">
           {rows.map((row) => {
             const rowKey = keyExtractor(row);
-            const isSelected = selectionEnabled && selectedSet.has(rowKey);
+            const rowSelectable = selectableKeySet.has(rowKey);
+            const isSelected = selectionEnabled && rowSelectable && selectedSet.has(rowKey);
             const tone = rowTone?.(row);
             return (
             <li
@@ -502,7 +510,7 @@ export function AdminDataTable<T>({
                 tone ? 'tm-on-tint ' + ROW_TONE_TR[tone] : !isSelected ? 'bg-[var(--card-surface)]' : '',
               ].filter(Boolean).join(' ')}
             >
-              {selectionEnabled && (
+              {selectionEnabled && rowSelectable && (
                 <div
                   className="mb-2 border-b border-[var(--list-row-border)]"
                   onClick={(event) => event.stopPropagation()}

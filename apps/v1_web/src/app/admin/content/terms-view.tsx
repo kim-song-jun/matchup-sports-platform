@@ -13,6 +13,7 @@ import {
   useAdminToast,
 } from '@/components/admin';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
+import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import {
   useV1AdminTerms,
   useV1ChangeAdminTermsStatus,
@@ -124,6 +125,23 @@ export function TermsView() {
   const [form, setForm] = useState<DocumentForm>(emptyDocument);
   const [newCode, setNewCode] = useState('');
   const [statusReason, setStatusReason] = useState('');
+  const [baselineSnapshot, setBaselineSnapshot] = useState('');
+
+  const serializeTermsState = (state: {
+    creatingPolicy: boolean;
+    newCode: string;
+    policyName: string;
+    policyActive: boolean;
+    placements: V1AdminTermsPlacementPayload[];
+    form: DocumentForm;
+  }) => JSON.stringify(state);
+
+  const currentSnapshot = useMemo(
+    () => serializeTermsState({ creatingPolicy, newCode, policyName, policyActive, placements, form }),
+    [creatingPolicy, newCode, policyName, policyActive, placements, form],
+  );
+  const isDirty = Boolean(baselineSnapshot) && currentSnapshot !== baselineSnapshot;
+  const { UnsavedChangesModal, confirmLeave } = useUnsavedChangesGuard(isDirty);
 
   const filters = useMemo(
     () => ({ ...(search.trim() ? { q: search.trim() } : {}), ...(context ? { context } : {}) }),
@@ -151,59 +169,98 @@ export function TermsView() {
   useEffect(() => {
     if (!selected || creatingPolicy) return;
     if (selectedPolicyId !== selected.policyId) setSelectedPolicyId(selected.policyId);
-    setPolicyName(selected.name);
-    setPolicyActive(selected.isActive);
-    setPlacements(
-      selected.placements.map(({ context: placementContext, requirement, displayOrder, isActive }) => ({
-        context: placementContext,
-        requirement,
-        displayOrder,
-        isActive,
-      })),
-    );
+    const nextPlacements = selected.placements.map(({ context: placementContext, requirement, displayOrder, isActive }) => ({
+      context: placementContext,
+      requirement,
+      displayOrder,
+      isActive,
+    }));
     const current =
       selected.documents.find((document) => document.documentId === selected.currentDocumentId) ??
       selected.documents[0];
-    setForm(current ? documentForm(current) : emptyDocument);
+    const nextForm = current ? documentForm(current) : emptyDocument;
+    setPolicyName(selected.name);
+    setPolicyActive(selected.isActive);
+    setPlacements(nextPlacements);
+    setForm(nextForm);
     setStatusReason('');
+    setBaselineSnapshot(
+      serializeTermsState({
+        creatingPolicy: false,
+        newCode: '',
+        policyName: selected.name,
+        policyActive: selected.isActive,
+        placements: nextPlacements,
+        form: nextForm,
+      }),
+    );
   }, [selected?.policyId, creatingPolicy]);
 
-  function selectPolicy(policy: V1AdminTermsPolicy) {
-    setCreatingPolicy(false);
-    setSelectedPolicyId(policy.policyId);
-    setPolicyName(policy.name);
-    setPolicyActive(policy.isActive);
-    setPlacements(
-      policy.placements.map(({ context: placementContext, requirement, displayOrder, isActive }) => ({
-        context: placementContext,
-        requirement,
-        displayOrder,
-        isActive,
-      })),
-    );
+  async function selectPolicy(policy: V1AdminTermsPolicy) {
+    if (policy.policyId === selectedPolicyId && !creatingPolicy) return;
+    if (isDirty && !(await confirmLeave())) return;
+    const nextPlacements = policy.placements.map(({ context: placementContext, requirement, displayOrder, isActive }) => ({
+      context: placementContext,
+      requirement,
+      displayOrder,
+      isActive,
+    }));
     const current =
       policy.documents.find((document) => document.documentId === policy.currentDocumentId) ??
       policy.documents[0];
-    setForm(current ? documentForm(current) : emptyDocument);
+    const nextForm = current ? documentForm(current) : emptyDocument;
+    setCreatingPolicy(false);
+    setSelectedPolicyId(policy.policyId);
+    setNewCode('');
+    setPolicyName(policy.name);
+    setPolicyActive(policy.isActive);
+    setPlacements(nextPlacements);
+    setForm(nextForm);
+    setBaselineSnapshot(
+      serializeTermsState({
+        creatingPolicy: false,
+        newCode: '',
+        policyName: policy.name,
+        policyActive: policy.isActive,
+        placements: nextPlacements,
+        form: nextForm,
+      }),
+    );
   }
 
-  function beginCreatePolicy() {
+  async function beginCreatePolicy() {
+    if (isDirty && !(await confirmLeave())) return;
+    const nextPlacements: V1AdminTermsPlacementPayload[] = [
+      { context: 'signup', requirement: 'required', displayOrder: 0, isActive: true },
+    ];
+    const nextForm: DocumentForm = { ...emptyDocument, version: 'v1.1' };
     setCreatingPolicy(true);
     setSelectedPolicyId('');
     setNewCode('');
     setPolicyName('');
     setPolicyActive(true);
-    setPlacements([{ context: 'signup', requirement: 'required', displayOrder: 0, isActive: true }]);
-    setForm({ ...emptyDocument, version: 'v1.1' });
+    setPlacements(nextPlacements);
+    setForm(nextForm);
     setStatusReason('');
+    setBaselineSnapshot(
+      serializeTermsState({
+        creatingPolicy: true,
+        newCode: '',
+        policyName: '',
+        policyActive: true,
+        placements: nextPlacements,
+        form: nextForm,
+      }),
+    );
   }
 
-  function beginNewVersion() {
+  async function beginNewVersion() {
     if (!selected) return;
+    if (isDirty && !(await confirmLeave())) return;
     const source =
       selected.documents.find((document) => document.documentId === selected.currentDocumentId) ??
       selected.documents[0];
-    setForm({
+    const nextForm: DocumentForm = {
       documentId: null,
       version: nextVersion(source?.version ?? ''),
       title: source?.title ?? selected.name,
@@ -214,8 +271,19 @@ export function TermsView() {
       requiresReconsent: true,
       enforcementAt: '',
       status: 'draft',
-    });
+    };
+    setForm(nextForm);
     setStatusReason('');
+    setBaselineSnapshot(
+      serializeTermsState({
+        creatingPolicy: false,
+        newCode,
+        policyName,
+        policyActive,
+        placements,
+        form: nextForm,
+      }),
+    );
   }
 
   function setPlacement(index: number, patch: Partial<V1AdminTermsPlacementPayload>) {
@@ -233,15 +301,66 @@ export function TermsView() {
     });
   }
 
+  async function selectDocument(document: V1AdminTermsDocument) {
+    if (document.documentId === form.documentId) return;
+    if (isDirty && !(await confirmLeave())) return;
+    const nextForm = documentForm(document);
+    setForm(nextForm);
+    setStatusReason('');
+    setBaselineSnapshot((prev) => {
+      if (!prev) {
+        return serializeTermsState({
+          creatingPolicy: false,
+          newCode,
+          policyName,
+          policyActive,
+          placements,
+          form: nextForm,
+        });
+      }
+      const parsed = JSON.parse(prev) as {
+        creatingPolicy: boolean;
+        newCode: string;
+        policyName: string;
+        policyActive: boolean;
+        placements: V1AdminTermsPlacementPayload[];
+        form: DocumentForm;
+      };
+      return serializeTermsState({ ...parsed, form: nextForm });
+    });
+  }
+
   function savePolicySettings() {
     if (!selected || !policyName.trim() || placements.length === 0) return;
+    const submittedName = policyName.trim();
+    const submittedActive = policyActive;
+    const submittedPlacements = placements.map((placement) => ({ ...placement }));
     updatePolicy.mutate(
       {
         policyId: selected.policyId,
-        body: { name: policyName.trim(), isActive: policyActive, placements },
+        body: { name: submittedName, isActive: submittedActive, placements: submittedPlacements },
       },
       {
-        onSuccess: () => showToast('약관 노출 설정을 저장했어요.', 'success'),
+        onSuccess: () => {
+          setBaselineSnapshot((prev) => {
+            if (!prev) return prev;
+            const parsed = JSON.parse(prev) as {
+              creatingPolicy: boolean;
+              newCode: string;
+              policyName: string;
+              policyActive: boolean;
+              placements: V1AdminTermsPlacementPayload[];
+              form: DocumentForm;
+            };
+            return serializeTermsState({
+              ...parsed,
+              policyName: submittedName,
+              policyActive: submittedActive,
+              placements: submittedPlacements,
+            });
+          });
+          showToast('약관 노출 설정을 저장했어요.', 'success');
+        },
         onError: (mutationError) =>
           showToast(extractOperatorErrorMessage(mutationError, '약관 설정 저장에 실패했어요.'), 'error'),
       },
@@ -273,8 +392,35 @@ export function TermsView() {
         { ...body, code: newCode.trim(), name: policyName.trim(), placements },
         {
           onSuccess: (policy) => {
+            const nextPlacements = policy.placements.map(
+              ({ context: placementContext, requirement, displayOrder, isActive }) => ({
+                context: placementContext,
+                requirement,
+                displayOrder,
+                isActive,
+              }),
+            );
+            const current =
+              policy.documents.find((document) => document.documentId === policy.currentDocumentId) ??
+              policy.documents[0];
+            const nextForm = current ? documentForm(current) : emptyDocument;
             setCreatingPolicy(false);
             setSelectedPolicyId(policy.policyId);
+            setNewCode('');
+            setPolicyName(policy.name);
+            setPolicyActive(policy.isActive);
+            setPlacements(nextPlacements);
+            setForm(nextForm);
+            setBaselineSnapshot(
+              serializeTermsState({
+                creatingPolicy: false,
+                newCode: '',
+                policyName: policy.name,
+                policyActive: policy.isActive,
+                placements: nextPlacements,
+                form: nextForm,
+              }),
+            );
             showToast('새 약관 정책과 첫 초안을 만들었어요.', 'success');
           },
           onError: (mutationError) =>
@@ -293,7 +439,20 @@ export function TermsView() {
         const saved = form.documentId
           ? policy.documents.find((document) => document.documentId === form.documentId)
           : policy.documents.find((document) => document.version === body.version);
-        if (saved) setForm(documentForm(saved));
+        if (saved) {
+          const nextForm = documentForm(saved);
+          setForm(nextForm);
+          setBaselineSnapshot(
+            serializeTermsState({
+              creatingPolicy: false,
+              newCode,
+              policyName,
+              policyActive,
+              placements,
+              form: nextForm,
+            }),
+          );
+        }
         showToast(form.documentId ? '약관 초안을 저장했어요.' : '새 약관 버전을 만들었어요.', 'success');
       },
       onError: (mutationError) =>
@@ -315,7 +474,22 @@ export function TermsView() {
       {
         onSuccess: (policy) => {
           const changed = policy.documents.find((document) => document.documentId === form.documentId);
-          if (changed) setForm(documentForm(changed));
+          if (changed) {
+            const nextForm = documentForm(changed);
+            setForm(nextForm);
+            setBaselineSnapshot((prev) => {
+              if (!prev) return prev;
+              const parsed = JSON.parse(prev) as {
+                creatingPolicy: boolean;
+                newCode: string;
+                policyName: string;
+                policyActive: boolean;
+                placements: V1AdminTermsPlacementPayload[];
+                form: DocumentForm;
+              };
+              return serializeTermsState({ ...parsed, form: nextForm });
+            });
+          }
           setStatusReason('');
           showToast(status === 'published' ? '새 버전을 발행했어요.' : '약관 버전을 보관했어요.', 'success');
         },
@@ -531,7 +705,7 @@ export function TermsView() {
                       role="tab"
                       aria-selected={form.documentId === document.documentId}
                       key={document.documentId}
-                      onClick={() => setForm(documentForm(document))}
+                      onClick={() => void selectDocument(document)}
                       className={[
                         'min-h-[44px] shrink-0 rounded-xl border px-3 py-2 text-[length:var(--font-size-caption)] font-semibold',
                         form.documentId === document.documentId ? 'border-[var(--blue500)] bg-[var(--blue50)] text-[var(--blue700)]' : 'border-[var(--list-row-border)] text-[var(--text-muted)]',
@@ -654,6 +828,7 @@ export function TermsView() {
         </section>
       </div>
       <AdminToasts toasts={toasts} />
+      {UnsavedChangesModal}
     </>
   );
 }

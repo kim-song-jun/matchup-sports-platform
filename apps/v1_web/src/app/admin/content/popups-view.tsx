@@ -1,7 +1,7 @@
 'use client';
 
 import type { FormEvent } from 'react';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Pencil, Plus, X } from 'lucide-react';
 import {
@@ -33,6 +33,7 @@ import { useAdminListQuery } from '@/hooks/use-admin-list-query';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
+import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import { isSafePopupLink, isSafePopupTargetPath, knownPopupTargetScreens, POPUP_TARGET_LABELS, POPUP_TARGET_OPTIONS } from '@/lib/popup-targets';
 import { EMPTY_RICH_CONTENT, isRichContentEmpty, resolveRichContent, richContentPlainText } from '@/lib/rich-content';
 import type {
@@ -96,6 +97,38 @@ function formatTargetScreens(targetScreens: V1PopupTargetScreen[]) {
     : '화면 그룹 없음';
 }
 
+function normalizeDocForDirty(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(normalizeDocForDirty);
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v === null || v === undefined) continue;
+      if (k === 'attrs' && v && typeof v === 'object') {
+        const cleaned = normalizeDocForDirty(v) as Record<string, unknown>;
+        if (Object.keys(cleaned).length > 0) out[k] = cleaned;
+        continue;
+      }
+      out[k] = normalizeDocForDirty(v);
+    }
+    return out;
+  }
+  return value;
+}
+
+function serializePopupDraft(draft: {
+  title: string;
+  content: V1RichContentDocument;
+  status: V1AdminPopupStatus;
+  targetScreens: V1PopupTargetScreen[];
+  targetPath: string;
+  linkUrl: string;
+  linkLabel: string;
+  displayStartAt: string;
+  displayEndAt: string;
+}): string {
+  return JSON.stringify({ ...draft, content: normalizeDocForDirty(draft.content) });
+}
+
 const PAGE_SIZE = 20;
 
 /**
@@ -144,6 +177,37 @@ function AdminPopupsPageContent() {
   const [linkLabel, setLinkLabel] = useState('');
   const [displayStartAt, setDisplayStartAt] = useState('');
   const [displayEndAt, setDisplayEndAt] = useState('');
+  const [draftBaseline, setDraftBaseline] = useState(() =>
+    serializePopupDraft({
+      title: '',
+      content: EMPTY_RICH_CONTENT,
+      status: 'published',
+      targetScreens: initialTargetPath ? [] : ['home'],
+      targetPath: initialTargetPath,
+      linkUrl: '',
+      linkLabel: '',
+      displayStartAt: '',
+      displayEndAt: '',
+    }),
+  );
+
+  const currentSerializedDraft = useMemo(
+    () =>
+      serializePopupDraft({
+        title,
+        content,
+        status,
+        targetScreens,
+        targetPath,
+        linkUrl,
+        linkLabel,
+        displayStartAt,
+        displayEndAt,
+      }),
+    [title, content, status, targetScreens, targetPath, linkUrl, linkLabel, displayStartAt, displayEndAt],
+  );
+  const isDirty = (mode === 'create' || mode === 'edit') && currentSerializedDraft !== draftBaseline;
+  const { UnsavedChangesModal, confirmLeave } = useUnsavedChangesGuard(isDirty);
 
   const { toasts, showToast } = useAdminToast();
   const canWrite = useAdminCanWrite();
@@ -174,13 +238,15 @@ function AdminPopupsPageContent() {
   const pageInfo = listQuery.data?.pageInfo;
   const selectedPopup = detailQuery.data?.popup ?? rows.find((row) => row.popupId === selectedId) ?? null;
 
-  function openView(row: V1AdminPopupRow) {
+  async function openView(row: V1AdminPopupRow) {
+    if (isDirty && !(await confirmLeave())) return;
     void contentAssets.discard();
     setSelectedId(row.popupId);
     setMode('view');
   }
 
-  function openCreate() {
+  async function openCreate() {
+    if (isDirty && !(await confirmLeave())) return;
     void contentAssets.discard();
     setSelectedId('');
     setTitle('');
@@ -192,26 +258,61 @@ function AdminPopupsPageContent() {
     setLinkLabel('');
     setDisplayStartAt('');
     setDisplayEndAt('');
+    setDraftBaseline(
+      serializePopupDraft({
+        title: '',
+        content: EMPTY_RICH_CONTENT,
+        status: 'published',
+        targetScreens: ['home'],
+        targetPath: '',
+        linkUrl: '',
+        linkLabel: '',
+        displayStartAt: '',
+        displayEndAt: '',
+      }),
+    );
     setMode('create');
   }
 
-  function openEdit(row: V1AdminPopupRow) {
+  async function openEdit(row: V1AdminPopupRow) {
+    if (isDirty && !(await confirmLeave())) return;
     void contentAssets.discard();
+    const resolvedContent = resolveRichContent(row.content, row.body);
+    const knownScreens = knownPopupTargetScreens(row.targetScreens);
+    const nextTargetPath = row.targetPaths?.[0] ?? '';
+    const nextLinkUrl = row.linkUrl ?? '';
+    const nextLinkLabel = row.linkLabel ?? '';
+    const nextStart = toDateTimeLocal(row.displayStartAt);
+    const nextEnd = toDateTimeLocal(row.displayEndAt);
     setSelectedId(row.popupId);
     setTitle(row.title);
-    setContent(resolveRichContent(row.content, row.body));
+    setContent(resolvedContent);
     setStatus(row.status);
     // 없어진 위치는 해제할 칸이 없고, 그대로 보내면 서버가 400 을 낸다.
-    setTargetScreens(knownPopupTargetScreens(row.targetScreens));
-    setTargetPath(row.targetPaths?.[0] ?? '');
-    setLinkUrl(row.linkUrl ?? '');
-    setLinkLabel(row.linkLabel ?? '');
-    setDisplayStartAt(toDateTimeLocal(row.displayStartAt));
-    setDisplayEndAt(toDateTimeLocal(row.displayEndAt));
+    setTargetScreens(knownScreens);
+    setTargetPath(nextTargetPath);
+    setLinkUrl(nextLinkUrl);
+    setLinkLabel(nextLinkLabel);
+    setDisplayStartAt(nextStart);
+    setDisplayEndAt(nextEnd);
+    setDraftBaseline(
+      serializePopupDraft({
+        title: row.title,
+        content: resolvedContent,
+        status: row.status,
+        targetScreens: knownScreens,
+        targetPath: nextTargetPath,
+        linkUrl: nextLinkUrl,
+        linkLabel: nextLinkLabel,
+        displayStartAt: nextStart,
+        displayEndAt: nextEnd,
+      }),
+    );
     setMode('edit');
   }
 
   async function closeEditor() {
+    if (isDirty && !(await confirmLeave())) return;
     await contentAssets.discard();
     setMode('view');
     if (!selectedId) {
@@ -492,6 +593,7 @@ function AdminPopupsPageContent() {
 
       <AdminToasts toasts={toasts} />
       {ConfirmModal}
+      {UnsavedChangesModal}
     </>
   );
 }

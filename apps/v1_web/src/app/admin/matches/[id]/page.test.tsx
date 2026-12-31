@@ -3,18 +3,21 @@
  * 여기서 고정하는 것은 "응답의 어떤 값이 실제로 화면에 나오는가"다 — 필드를 빠뜨리면
  * 운영자는 목록에서 이미 보던 정보를 다시 볼 뿐인 화면을 얻는다.
  */
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { V1AdminMatchDetail } from '@/types/api';
 import AdminMatchDetailPage from './page';
 
-const { hooks } = vi.hoisted(() => ({ hooks: { query: {} as Record<string, unknown>, canWrite: true } }));
+const { hooks } = vi.hoisted(() => ({
+  hooks: { query: {} as Record<string, unknown>, canWrite: true, statusMutate: vi.fn() },
+}));
 
 vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'match-1' }) }));
 vi.mock('@/hooks/use-admin-can-write', () => ({ useAdminCanWrite: () => hooks.canWrite }));
 vi.mock('@/hooks/use-v1-api', () => ({}));
 vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
   useV1AdminMatch: () => hooks.query,
+  useV1ChangeMatchStatus: () => ({ isPending: false, mutate: hooks.statusMutate }),
   // 숨기기·다시 공개하기 동작은 admin-match-visibility.test.tsx 가 실제 훅과 MSW 로 확인한다.
   useV1HideAdminMatch: () => ({ isPending: false, mutate: vi.fn() }),
   useV1UnhideAdminMatch: () => ({ isPending: false, mutate: vi.fn() }),
@@ -114,10 +117,30 @@ describe('AdminMatchDetailPage', () => {
     expect(screen.queryByRole('button', { name: '이 매치 숨기기' })).not.toBeInTheDocument();
   });
 
-  it('쓰기 권한이 없으면 숨기기 버튼이 잠긴다', () => {
+  it('쓰기 권한이 없으면 숨기기 버튼이 잠기고 상태 변경 버튼이 숨겨진다', () => {
     hooks.query = OK;
     hooks.canWrite = false;
     render(<AdminMatchDetailPage />);
     expect(screen.getByRole('button', { name: '이 매치 숨기기' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '상태 변경' })).not.toBeInTheDocument();
+  });
+
+  it('공개 매치는 상세 화면에서 바로 상태를 바꿀 수 있고, 숨긴 매치는 상태 변경이 잠긴다', () => {
+    hooks.statusMutate.mockReset();
+    const { unmount } = renderWith(OK);
+    fireEvent.click(screen.getByRole('button', { name: '상태 변경' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('변경할 상태'), { target: { value: 'closed' } });
+    fireEvent.change(within(dialog).getByLabelText(/사유/), { target: { value: '운영 마감' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '확인' }));
+
+    expect(hooks.statusMutate).toHaveBeenCalledWith(
+      { id: 'match-1', status: 'closed', reason: '운영 마감' },
+      expect.anything(),
+    );
+    unmount();
+
+    renderWith({ ...OK, data: { ...MATCH, hiddenAt: '2026-11-22T08:05:00.000Z' } });
+    expect(screen.getByRole('button', { name: '상태 변경' })).toBeDisabled();
   });
 });

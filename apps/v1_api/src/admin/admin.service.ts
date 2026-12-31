@@ -871,14 +871,39 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     return result.logs;
   }
 
+  private buildAuditCreatedAtFilter(from?: string, to?: string): Prisma.DateTimeFilter | undefined {
+    const filter: Prisma.DateTimeFilter = {};
+    if (from) {
+      const fromDate = new Date(from);
+      if (!Number.isNaN(fromDate.getTime())) filter.gte = fromDate;
+    }
+    if (to) {
+      const toDate = new Date(to);
+      if (!Number.isNaN(toDate.getTime())) filter.lte = toDate;
+    }
+    return Object.keys(filter).length > 0 ? filter : undefined;
+  }
+
   async actionLogs(user: V1AuthUser, query: AdminLogsQueryDto) {
     await this.getActiveAdmin(user.id);
     const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
-    const where = {
+    const createdAt = this.buildAuditCreatedAtFilter(query.from, query.to);
+    const q = query.q?.trim();
+    const where: Prisma.V1AdminActionLogWhereInput = {
       ...(query.adminUserId ? { adminUserId: query.adminUserId } : {}),
       ...(query.targetType ? { targetType: query.targetType } : {}),
       ...(query.targetId ? { targetId: query.targetId } : {}),
       ...(query.actionType ? { action: query.actionType } : {}),
+      ...(createdAt ? { createdAt } : {}),
+      ...(q
+        ? {
+            OR: [
+              { targetId: { contains: q, mode: 'insensitive' } },
+              { action: { contains: q, mode: 'insensitive' } },
+              { reason: { contains: q, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
     };
     // 페이지 버튼을 그리려면 총 건수가 필요하다 — 목록과 함께 한 번에 집계한다.
     const [logs, total] = await Promise.all([
@@ -917,7 +942,21 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
   async gameStartReverts(user: V1AuthUser, query: AdminLogsQueryDto) {
     await this.getActiveAdmin(user.id);
     const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
-    const where = { action: 'GAME_REVERT_START', resourceType: 'GAME' };
+    const createdAt = this.buildAuditCreatedAtFilter(query.from, query.to);
+    const q = query.q?.trim();
+    const where: Prisma.V1OperationAuditWhereInput = {
+      action: 'GAME_REVERT_START',
+      resourceType: 'GAME',
+      ...(createdAt ? { createdAt } : {}),
+      ...(q
+        ? {
+            OR: [
+              { resourceId: { contains: q, mode: 'insensitive' } },
+              { reason: { contains: q, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
     const [rows, total] = await Promise.all([
       this.prisma.v1OperationAudit.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: limit + 1, ...paginationArgs(query, limit),
@@ -938,10 +977,22 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
   async operationAudits(user: V1AuthUser, query: AdminLogsQueryDto) {
     await this.getActiveAdmin(user.id);
     const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
-    const where = {
-      ...(query.targetType ? { resourceType: { equals: query.targetType, mode: 'insensitive' as const } } : {}),
+    const createdAt = this.buildAuditCreatedAtFilter(query.from, query.to);
+    const q = query.q?.trim();
+    const where: Prisma.V1OperationAuditWhereInput = {
+      ...(query.targetType ? { resourceType: { equals: query.targetType, mode: 'insensitive' } } : {}),
       ...(query.targetId ? { resourceId: query.targetId } : {}),
       ...(query.actorUserId ? { actorUserId: query.actorUserId } : {}),
+      ...(createdAt ? { createdAt } : {}),
+      ...(q
+        ? {
+            OR: [
+              { resourceId: { contains: q, mode: 'insensitive' } },
+              { action: { contains: q, mode: 'insensitive' } },
+              { reason: { contains: q, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
     };
     const [rows, total] = await Promise.all([
       this.prisma.v1OperationAudit.findMany({
@@ -985,10 +1036,23 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
   async statusChangeLogs(user: V1AuthUser, query: AdminLogsQueryDto) {
     await this.getActiveAdmin(user.id);
     const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
-    const where = {
+    const createdAt = this.buildAuditCreatedAtFilter(query.from, query.to);
+    const q = query.q?.trim();
+    const where: Prisma.V1StatusChangeLogWhereInput = {
       ...(query.targetType ? { targetType: query.targetType } : {}),
       ...(query.targetId ? { targetId: query.targetId } : {}),
       ...(query.actorUserId ? { actorUserId: query.actorUserId } : {}),
+      ...(createdAt ? { createdAt } : {}),
+      ...(q
+        ? {
+            OR: [
+              { targetId: { contains: q, mode: 'insensitive' } },
+              { reason: { contains: q, mode: 'insensitive' } },
+              { fromStatus: { contains: q, mode: 'insensitive' } },
+              { toStatus: { contains: q, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
     };
     const [logs, total] = await Promise.all([
       this.prisma.v1StatusChangeLog.findMany({

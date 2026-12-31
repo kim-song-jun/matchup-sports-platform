@@ -8,10 +8,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { V1AdminTeamMatchDetail } from '@/types/api';
 import AdminTeamMatchDetailPage from './page';
 
-const { hooks, approval, rejection } = vi.hoisted(() => ({
+const { hooks, approval, rejection, statusMutation } = vi.hoisted(() => ({
   hooks: { query: {} as Record<string, unknown> },
   approval: { mutateAsync: vi.fn(), isPending: false },
   rejection: { mutateAsync: vi.fn(), isPending: false },
+  statusMutation: { mutate: vi.fn(), isPending: false },
 }));
 
 vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'tm-1' }) }));
@@ -23,6 +24,7 @@ vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
   useV1AdminTeamMatch: () => hooks.query,
   useV1ApproveAdminTeamMatchApplication: () => approval,
   useV1RejectAdminTeamMatchApplication: () => rejection,
+  useV1ChangeTeamMatchStatus: () => statusMutation,
 }));
 vi.mock('@/lib/uuid', () => ({ randomUuid: () => '00000000-0000-4000-8000-000000000099' }));
 
@@ -274,4 +276,24 @@ it('대회 경기를 단발 경기로 오인하지 않고 관리자 대회로 �
   expect(within(summary).getByText('가을 컵')).toBeInTheDocument();
   expect(within(summary).queryByText('단발 경기')).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: '모집 수정' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '상태 변경' })).not.toBeInTheDocument();
+});
+
+it('단발 팀매치는 상세 화면에서 바로 상태를 바꿀 수 있고, 리그 경기는 상태 변경을 숨긴다', () => {
+  statusMutation.mutate.mockReset();
+  const { unmount } = renderWith(OK);
+  expect(screen.queryByRole('button', { name: '상태 변경' })).not.toBeInTheDocument();
+  unmount();
+
+  renderWith({ ...OK, data: { ...DETAIL, league: null, tournament: null } });
+  fireEvent.click(screen.getByRole('button', { name: '상태 변경' }));
+  const dialog = screen.getByRole('dialog');
+  fireEvent.change(within(dialog).getByLabelText('변경할 상태'), { target: { value: 'closed' } });
+  fireEvent.change(within(dialog).getByLabelText(/사유/), { target: { value: '운영자 마감' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: '확인' }));
+
+  expect(statusMutation.mutate).toHaveBeenCalledWith(
+    { id: 'tm-1', status: 'closed', reason: '운영자 마감' },
+    expect.anything(),
+  );
 });

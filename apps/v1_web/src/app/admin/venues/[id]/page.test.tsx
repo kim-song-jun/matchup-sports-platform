@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('next/navigation', () => ({
+  useParams: () => ({ id: 'vn-1' }),
   useRouter: () => ({ replace: state.replaceSpy }),
   usePathname: () => '/admin/venues/vn-1',
   useSearchParams: () => new URLSearchParams(state.tab ? `tab=${state.tab}` : ''),
@@ -66,6 +67,9 @@ const sampleVenue: RentalVenue = {
   parkingSpaces: 20,
   parkingFee: '2시간 무료',
   parkingNote: null,
+  nearbyStation: null,
+  nearbyParking: null,
+  ad: { state: 'none', requestedDays: null, startsAt: null, endsAt: null },
   amenities: ['화장실', '조명'],
   usageRules: [],
   infoCheckedOn: null,
@@ -164,7 +168,7 @@ describe('VenueDetailPage', () => {
   it('기본 진입은 구장 정보 탭이며 탭 전환 시 ?tab= 쿼리를 동기화한다', async () => {
     state.venue = sampleVenue;
 
-    render(<VenueDetailPage params={Promise.resolve({ id: 'vn-1' })} />);
+    render(<VenueDetailPage />);
 
     expect(await screen.findByTestId('venue-form-stub')).toHaveTextContent('강남 풋살파크');
     expect(screen.getByRole('link', { name: '이 구장 예약 보기' })).toHaveAttribute(
@@ -186,7 +190,7 @@ describe('VenueDetailPage', () => {
     state.updateCourt.mockResolvedValue({ court: { id: 'ct-1' } });
     state.deleteCourt.mockResolvedValue({ deleted: true });
 
-    render(<VenueDetailPage params={Promise.resolve({ id: 'vn-1' })} />);
+    render(<VenueDetailPage />);
 
     expect(await screen.findByText('A코트')).toBeInTheDocument();
 
@@ -197,7 +201,7 @@ describe('VenueDetailPage', () => {
 
     // 코트 추가 검증(크기 누락) → 정상 등록
     fireEvent.click(screen.getByRole('button', { name: '코트 추가' }));
-    const createRegion = screen.getByLabelText('새 코트 추가');
+    const createRegion = screen.getByRole('region', { name: '새 코트 추가' });
     fireEvent.click(within(createRegion).getByRole('button', { name: '코트 등록' }));
     expect(within(createRegion).getByRole('alert')).toHaveTextContent('코트 크기를 입력해 주세요.');
     expect(state.createCourt).not.toHaveBeenCalled();
@@ -224,7 +228,7 @@ describe('VenueDetailPage', () => {
 
     // 코트 수정
     fireEvent.click(screen.getAllByRole('button', { name: '수정' })[0]);
-    const editRegion = screen.getByLabelText('A코트 수정');
+    const editRegion = screen.getByRole('region', { name: 'A코트 수정' });
     fireEvent.change(within(editRegion).getByLabelText('기본 1회 대관료(원)'), { target: { value: '120000' } });
     fireEvent.click(within(editRegion).getByRole('button', { name: '코트 저장' }));
 
@@ -253,7 +257,7 @@ describe('VenueDetailPage', () => {
     state.updateOpenTime.mockResolvedValue({ openTime: { id: 'ot-1' } });
     state.deleteOpenTime.mockResolvedValue({ deleted: true });
 
-    render(<VenueDetailPage params={Promise.resolve({ id: 'vn-1' })} />);
+    render(<VenueDetailPage />);
 
     // groupPriceRules 요약 & 우측 슬롯 미리보기
     expect(await screen.findByText('월·수 18:00~22:00')).toBeInTheDocument();
@@ -262,7 +266,7 @@ describe('VenueDetailPage', () => {
 
     // 인라인 가격 수정
     fireEvent.click(screen.getAllByRole('button', { name: '수정' })[0]);
-    const editBox = screen.getByLabelText('매주 월요일 규칙 수정');
+    const editBox = screen.getByRole('region', { name: '매주 월요일 규칙 수정' });
     fireEvent.change(within(editBox).getByLabelText('이 시간대 가격(원)'), { target: { value: '130000' } });
     fireEvent.click(within(editBox).getByRole('button', { name: '규칙 저장' }));
 
@@ -280,7 +284,7 @@ describe('VenueDetailPage', () => {
     });
 
     // 다중 요일(주말: 토·일) 추가 중 일요일 실패 → 이미 저장된 토요일 선택 해제 확인
-    const addBox = screen.getByLabelText('영업시간 추가');
+    const addBox = screen.getByRole('region', { name: '영업시간 추가' });
     // 기본 평일 해제 후 주말 선택
     fireEvent.click(within(addBox).getByRole('button', { name: '평일' }));
     fireEvent.click(within(addBox).getByRole('button', { name: '주말' }));
@@ -328,7 +332,7 @@ describe('VenueDetailPage', () => {
     state.tab = 'courts';
     state.venue = sampleVenue;
 
-    const { unmount } = render(<VenueDetailPage params={Promise.resolve({ id: 'vn-1' })} />);
+    const { unmount } = render(<VenueDetailPage />);
     expect(await screen.findByText('A코트')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '코트 추가' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '수정' })).not.toBeInTheDocument();
@@ -337,9 +341,9 @@ describe('VenueDetailPage', () => {
 
     state.tab = 'times';
     state.slots = sampleSlots;
-    render(<VenueDetailPage params={Promise.resolve({ id: 'vn-1' })} />);
+    render(<VenueDetailPage />);
     expect(await screen.findByText('월·수 18:00~22:00')).toBeInTheDocument();
-    expect(screen.queryByLabelText('영업시간 추가')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '영업시간 추가' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '수정' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '삭제' })).not.toBeInTheDocument();
   });

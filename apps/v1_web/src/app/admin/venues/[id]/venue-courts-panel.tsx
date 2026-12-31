@@ -376,7 +376,7 @@ export function VenueCourtsPanel({
               return (
                 <li key={court.id} className="px-4 py-3.5 md:px-5">
                   {isEditing ? (
-                    <div aria-label={`${court.name} 수정`}>
+                    <div role="region" aria-label={`${court.name} 수정`}>
                       <p className="mb-3 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">
                         {court.name} 수정
                       </p>
@@ -447,7 +447,7 @@ export function VenueCourtsPanel({
         )}
 
         {creating && canWrite ? (
-          <div className="border-t border-[var(--border)] px-4 py-4 md:px-5" aria-label="새 코트 추가">
+          <div role="region" className="border-t border-[var(--border)] px-4 py-4 md:px-5" aria-label="새 코트 추가">
             <p className="mb-3 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">
               새 코트 추가
             </p>

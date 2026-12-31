@@ -399,7 +399,7 @@ function CourtOpenTimesBody({
               return (
                 <li key={item.id} className="px-4 py-3 md:px-5">
                   {isEditing ? (
-                    <div className="space-y-3" aria-label={`${openTimeLabel(item)} 규칙 수정`}>
+                    <div role="region" className="space-y-3" aria-label={`${openTimeLabel(item)} 규칙 수정`}>
                       <p className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">
                         {openTimeLabel(item)} 수정
                       </p>
@@ -540,7 +540,7 @@ function CourtOpenTimesBody({
 
         {/* 새 영업시간 추가 폼 */}
         {canWrite ? (
-          <div className="space-y-3 border-t border-[var(--border)] px-4 py-4 md:px-5" aria-label="영업시간 추가">
+          <div role="region" className="space-y-3 border-t border-[var(--border)] px-4 py-4 md:px-5" aria-label="영업시간 추가">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-[length:var(--font-size-label)] font-bold text-[var(--text-strong)]">
                 영업시간 추가

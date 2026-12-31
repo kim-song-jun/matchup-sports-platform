@@ -1,7 +1,7 @@
 'use client';
 
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, use, useState } from 'react';
+import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useState } from 'react';
 import {
   AdminButton,
   AdminDetailSkeleton,
@@ -24,8 +24,8 @@ function parseTab(value: string | null): VenueDetailTab {
   return 'info';
 }
 
-function VenueDetailContent({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
+function VenueDetailContent() {
+  const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -133,10 +133,10 @@ function VenueDetailContent({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-export default function VenueDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default function VenueDetailPage() {
   return (
     <Suspense fallback={<AdminDetailSkeleton />}>
-      <VenueDetailContent params={params} />
+      <VenueDetailContent />
     </Suspense>
   );
 }

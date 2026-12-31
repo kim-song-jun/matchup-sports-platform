@@ -102,6 +102,9 @@ export interface ActionTargetPickerProps {
   /** 교체는 한 번에 여러 명이라 따로 받는다. */
   readonly onCommitSubstitutions: (inputs: readonly EventCaptureCommitInput[]) => void;
   readonly onCancel: () => void;
+  /** SUBSTITUTION 전용 — 선발·후보를 나누는 경기의 선발 상한과, 선발을 안 고른 팀의 「선발 정하기」. */
+  readonly starterLimit?: number | null;
+  readonly onChooseStarters?: (sideId: string) => void;
 }
 
 const TARGET_QUESTION: Partial<Record<GameEventType, string>> = {
@@ -142,6 +145,8 @@ export function ActionTargetPicker({
   substitutedParticipantIds,
   substitutionPolicy,
   substitutionUsedBySideId,
+  starterLimit,
+  onChooseStarters,
   sentOffParticipantIds,
   sentOffRedCards,
   teamFoulChoice,
@@ -471,6 +476,8 @@ export function ActionTargetPicker({
                 sentOffParticipantIds={sentOffParticipantIds}
                 remainingOf={remainingSubstitutions}
                 remainingLabelOf={remainingSubstitutionsLabel}
+                starterLimit={starterLimit}
+                onChooseStarters={onChooseStarters}
                 onSubmit={(pairs) =>
                   onCommitSubstitutions(
                     pairs.map((pair) => ({

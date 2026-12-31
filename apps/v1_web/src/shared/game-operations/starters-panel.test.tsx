@@ -41,3 +41,21 @@ describe('StartersPanel', () => {
     expect(screen.getByRole('group', { name: '후보 1' })).toHaveTextContent('다');
   });
 });
+
+describe('StartersPanel — 잠금과 열기 요청', () => {
+  const panel = (props: Partial<Parameters<typeof StartersPanel>[0]>) => (
+    <StartersPanel gameId="g" sides={[SIDE]} lineups={LINEUPS} starterLimit={2} onError={vi.fn()} onSaved={async () => undefined} {...props} />
+  );
+
+  it('교체를 적은 팀의 칸은 보이지 않는다', () => {
+    render(panel({ lockedSideIds: new Set(['home']) }));
+    expect(screen.queryByRole('button', { name: '선발 정하기' })).toBeNull();
+  });
+
+  it('열기 요청을 받으면 그 팀의 선수 목록을 펼친다', () => {
+    const { rerender } = render(panel({}));
+    expect(screen.queryByRole('button', { name: '선발 저장' })).toBeNull();
+    rerender(panel({ openRequest: { sideId: 'home', seq: 1 } }));
+    expect(screen.getByRole('button', { name: '선발 저장' })).toBeInTheDocument();
+  });
+});

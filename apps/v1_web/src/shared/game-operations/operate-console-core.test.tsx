@@ -2607,6 +2607,49 @@ describe('OperateConsole — 라인업 게이트 (UX 감사 item 2)', () => {
   });
 });
 
+describe('OperateConsole — 선발을 안 고르고 시작', () => {
+  beforeEach(() => {
+    testFixtures.sendCommand.mockClear();
+    testFixtures.auth.mockReturnValue({ data: { user: { id: 'user-1' } } });
+    testFixtures.operations.mockReturnValue(consoleState({ gameSnapshot: { version: 0, state: 'SCHEDULED' } }));
+    testFixtures.game.mockReturnValue({
+      data: { id: 'game-1', state: 'SCHEDULED', version: 0, lastSequence: 0, sides: HOME_AWAY_SIDES.map((side) => ({ ...side, teamId: side.id })), lineups: [], starterLimit: 1,
+        periods: [{ id: 'period-1', gameId: 'game-1', number: 1, state: 'SCHEDULED', startedAt: null, endedAt: null, pausedTotalMs: 0, pausedAt: null }] },
+      isLoading: false, isError: false, error: null, refetch: vi.fn(),
+    });
+    testFixtures.lineups.mockReturnValue({
+      data: { gameId: 'game-1', lineups: HOME_AWAY_SIDES.map((side) => ({
+        sideId: side.id, state: 'SUBMITTED', revision: 1, invalidatedAt: null,
+        participants: (side.id === 'side-home' ? ['a', 'b'] : ['c']).map((id, index) => ({
+          id, sideId: side.id, displayNameSnapshot: id, jerseyNumber: index + 1, started: true,
+        })),
+      })) },
+      isLoading: false, isError: false, error: null, refetch: vi.fn(),
+    });
+    testFixtures.sendCommand.mockResolvedValue(gameRevisionMutationResult('LIVE'));
+  });
+
+  it('시작하기 전에 알리고, 그대로 시작을 눌러야 시작한다', async () => {
+    render(<CoreHarness />);
+    fireEvent.click(screen.getByRole('button', { name: '경기 시작' }));
+    const sheet = await screen.findByRole('dialog', { name: '선발을 아직 안 골랐어요' });
+    expect(sheet).toHaveTextContent('강남 풋살 클럽 2명');
+    expect(sheet).not.toHaveTextContent('성수 풋살 클럽');
+    expect(testFixtures.sendCommand).not.toHaveBeenCalled();
+    fireEvent.click(within(sheet).getByRole('button', { name: '그대로 시작' }));
+    await waitFor(() => expect(testFixtures.sendCommand).toHaveBeenCalledTimes(1));
+  });
+
+  it('선발 정하기를 누르면 시작하지 않는다', async () => {
+    render(<CoreHarness />);
+    fireEvent.click(screen.getByRole('button', { name: '경기 시작' }));
+    const sheet = await screen.findByRole('dialog', { name: '선발을 아직 안 골랐어요' });
+    fireEvent.click(within(sheet).getByRole('button', { name: '선발 정하기' }));
+    expect(screen.queryByRole('dialog', { name: '선발을 아직 안 골랐어요' })).toBeNull();
+    expect(testFixtures.sendCommand).not.toHaveBeenCalled();
+  });
+});
+
 // UX 감사 item 3 — "경기 종료"가 확인 없이 즉시 실행됐다(되돌릴 수 없는 동작).
 describe('OperateConsole — 선발 저장', () => {
   // 대회 콘솔은 명단을 대진 명단 조회에서, 친선 콘솔은 운영 명단 조회에서 가져온다 — 저장 뒤에는 콘솔이 받은 그 조회를 다시 부른다.

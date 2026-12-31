@@ -414,3 +414,28 @@ describe('선발·후보를 나눈 경기', () => {
     expect(() => validateSubstitution(input([player('a', true), player('b', true)]))).not.toThrow();
   });
 });
+
+describe('선발·후보를 나누는 경기(starterLimit)', () => {
+  const player = (id: string, started = true) => ({ id, sideId: 'home', lineupId: 'l1', started, position: null, positionX: null, positionY: null });
+  const attempt = (participants: ReturnType<typeof player>[], starterLimit: number | null) => () =>
+    validateSubstitution({
+      sideId: 'home', inParticipantId: 'b', outParticipantId: 'a', participants, priorEvents: [],
+      substitutionMode: 'limited', maxSubstitutions: null, starterLimit,
+    });
+
+  it('후보가 없는 팀은 뛰는 선수끼리 바꿀 수 없다', () => {
+    expect(attempt([player('a'), player('b')], 2)).toThrow('이미 뛰고 있는 선수예요');
+  });
+
+  it('선발을 안 고른 팀은 선발부터 정하라고 알려 준다', () => {
+    expect(attempt([player('a'), player('b'), player('c')], 2)).toThrow('선발을 먼저 정해야 교체할 수 있어요');
+  });
+
+  it('후보는 들어올 수 있다', () => {
+    expect(attempt([player('a'), player('b', false)], 2)).not.toThrow();
+  });
+
+  it('선발을 나누지 않는 경기는 전처럼 받는다', () => {
+    expect(attempt([player('a'), player('b')], null)).not.toThrow();
+  });
+});

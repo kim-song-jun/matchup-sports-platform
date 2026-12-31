@@ -1,8 +1,8 @@
-import { render as rtlRender, screen, within } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { TournamentsListPageClient as TournamentsPage } from './tournaments-list-client';
 import { tournamentListSeedPath } from '@/lib/public-list-seed';
 import { readCompetitionDiscovery, competitionDiscoveryHref } from '@/lib/competition-discovery';
@@ -22,13 +22,14 @@ function render(ui: ReactElement) {
  * 그래서 단언 대상은 세그먼트의 모양이 아니라 **서버에 나간 파라미터**다.
  */
 const tournamentsMock = vi.fn();
+const replace = vi.hoisted(() => vi.fn());
 let search = '';
 const SWIMMING_ID = '10fe8a75-9824-4a09-824a-385b37266fff';
 const BASKETBALL_ID = '4c3388da-1194-462f-8171-1915f82d6052';
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(search),
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace }),
 }));
 
 vi.mock('@/hooks/use-competition-discovery', () => ({
@@ -254,5 +255,61 @@ describe('대회 목록 — 유형(kind) 축', () => {
     expect(list).not.toContainElement(kinds);
     expect(kinds.compareDocumentPosition(sports)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(sports.compareDocumentPosition(filter)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+});
+
+describe('대회 목록 — 날짜 줄', () => {
+  const strip = () => screen.queryByRole('group', { name: '날짜' });
+  const calendar = () => screen.queryByRole('group', { name: '날짜 고르기' });
+  const DAY = '2027-01-06';
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-01T03:00:00Z'));
+    replace.mockReset();
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('하루를 고르면 다른 조건은 두고 주소와 서버 요청이 그날로 바뀌며, 전체로 푼다', () => {
+    search = 'kind=league&genderCategory=male';
+    const view = render(<TournamentsPage />);
+    const follow = () => {
+      search = new URL(replace.mock.calls.at(-1)![0], 'https://teameet.test').search;
+      view.rerender(<TournamentsPage />);
+    };
+
+    fireEvent.click(within(strip()!).getByRole('button', { name: /^수\s*6/ }));
+    follow();
+    expect(tournamentsMock.mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'league', genderCategory: 'male', dateFrom: DAY, dateTo: DAY });
+    expect(within(strip()!).getByRole('button', { pressed: true })).toHaveTextContent('6');
+
+    fireEvent.click(within(strip()!).getByRole('button', { name: '전체' }));
+    follow();
+    expect(new URLSearchParams(search).get('genderCategory')).toBe('male');
+    expect(tournamentsMock.mock.calls.at(-1)?.[0].dateFrom).toBeUndefined();
+  });
+
+  it('달력에서 날을 골라 목록이 다시 마운트돼도 달력은 열려 있다', () => {
+    const view = render(<TournamentsPage />);
+    fireEvent.click(screen.getByRole('button', { name: '달력에서 날짜 고르기' }));
+    fireEvent.click(within(calendar()!).getByRole('button', { name: /1월 6일/ }));
+    search = new URL(replace.mock.calls.at(-1)![0], 'https://teameet.test').search;
+    view.rerender(<TournamentsPage />);
+    expect(within(calendar()!).getByRole('button', { name: /1월 6일/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it.each([
+    ['종료만 볼 때는 숨긴다', { stage: 'completed' as const }, false],
+    ['고른 날의 종료를 펼쳤을 때는 남긴다', { stage: 'completed' as const, dateFrom: DAY, dateTo: DAY }, true],
+  ])('%s', (_, patch, shown) => {
+    search = new URL(competitionDiscoveryHref({ kind: 'all', ...patch }), 'https://teameet.test').search;
+    render(<TournamentsPage />);
+    expect(strip() !== null).toBe(shown);
+  });
+
+  it('오늘 경기 모두 보기에서는 숨긴다', () => {
+    search = 'view=matches';
+    render(<TournamentsPage />);
+    expect(strip()).toBeNull();
   });
 });

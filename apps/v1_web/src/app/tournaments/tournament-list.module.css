@@ -55,6 +55,12 @@
 .ask small { display: block; font-size: var(--font-size-caption); color: var(--text); }
 .ask > span { flex: 1; min-width: 0; }
 
+@media (max-width: 389px) {
+  .weekday { display: none; }
+}
+@media (max-width: 359px) {
+  .badge { padding-inline: 4px; }
+}
 @media (min-width: 1024px) {
   /* 종류 탭은 위 여백 12px 뒤에 44px 높이로 놓인다. 검색 칸도 같은 줄에 맞춘다. */
   .top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--spacing-5); }

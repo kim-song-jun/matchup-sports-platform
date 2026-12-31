@@ -161,7 +161,7 @@ export function TournamentPromoCarousel({
                   href={promo.campaignSlug
                     ? `/tournaments/campaigns/${promo.campaignSlug}`
                     : `/tournaments/${promo.id}`}
-                  className="tm-home-promo tm-pressable"
+                  className="tm-home-promo tm-home-promo-wide tm-pressable"
                   aria-label={`${title} 자세히 보기`}
                 >
                   {imageUrl ? <span className="tm-home-promo-image" aria-hidden="true" style={{ backgroundImage: optimizedCssUrl(imageUrl, BANNER_PX) }} /> : null}

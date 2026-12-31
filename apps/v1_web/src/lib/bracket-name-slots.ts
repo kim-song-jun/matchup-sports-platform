@@ -1,8 +1,13 @@
+import { registrationIdsBlockedForGroup } from '@/lib/bracket-group-enrollment';
 import type { V1AdminBracketFixture, V1AdminTournamentBracket } from '@/types/api';
 
 export interface BracketNameSlot {
   label: string;
   count: number;
+  /** 다른 조에 있어 이 이름에는 넣을 수 없는 신청. */
+  blockedIds: ReadonlySet<string>;
+  /** 여러 조에 적힌 이름. 팀은 한 조에만 있어 어떤 팀도 넣을 수 없다. */
+  spansGroups: boolean;
 }
 
 /**
@@ -14,7 +19,7 @@ export function listBracketNameSlots(
   groups: V1AdminTournamentBracket['groups'],
 ): BracketNameSlot[] {
   const groupIds = new Set(groups.filter((group) => group.phase === 'group').map((group) => group.id));
-  const counts = new Map<string, number>();
+  const found = new Map<string, { count: number; groupIds: Set<string> }>();
   for (const fixture of fixtures) {
     if (fixture.groupId === null || !groupIds.has(fixture.groupId)) continue;
     if (fixture.game?.state !== 'SCHEDULED' || fixture.game.hasOfficialResult) continue;
@@ -23,8 +28,19 @@ export function listBracketNameSlots(
       [fixture.awayRegistrationId, fixture.awaySlotId, fixture.awayDisplayLabel],
     ] as const;
     for (const [registrationId, slotId, label] of sides) {
-      if (registrationId === null && slotId === null && label) counts.set(label, (counts.get(label) ?? 0) + 1);
+      if (registrationId !== null || slotId !== null || !label) continue;
+      const name = found.get(label) ?? { count: 0, groupIds: new Set<string>() };
+      name.count += 1;
+      name.groupIds.add(fixture.groupId);
+      found.set(label, name);
     }
   }
-  return [...counts].map(([label, count]) => ({ label, count })).sort((a, b) => a.label.localeCompare(b.label, 'ko'));
+  return [...found]
+    .map(([label, { count, groupIds: own }]) => ({
+      label,
+      count,
+      blockedIds: new Set([...own].flatMap((groupId) => [...registrationIdsBlockedForGroup(groups, groupId)])),
+      spansGroups: own.size > 1,
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'ko'));
 }

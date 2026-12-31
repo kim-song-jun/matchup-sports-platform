@@ -84,16 +84,18 @@ export function BracketNameTeamsDialog({ tournamentId, names, teams, placedIds, 
               <select
                 id={selectId}
                 value={picks[name.label] ?? ''}
-                disabled={pending || notice !== null}
+                disabled={pending || notice !== null || name.spansGroups}
                 onChange={(event) => setPicks((previous) => ({ ...previous, [name.label]: event.target.value }))}
                 className="h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] transition-colors focus:border-[var(--blue500)] focus:outline-none disabled:opacity-50"
               >
-                <option value="">팀 선택</option>
+                <option value="">{name.spansGroups ? '여러 조에 있어 넣을 수 없어요' : '팀 선택'}</option>
                 {teams.map((team) => {
                   const taken = picks[name.label] !== team.id && picked.has(team.id);
+                  const otherGroup = name.blockedIds.has(team.id);
+                  const note = otherGroup ? ' (다른 조)' : taken ? ' (선택됨)' : placedIds.has(team.id) ? ' (이미 대진에 있음)' : '';
                   return (
-                    <option key={team.id} value={team.id} disabled={taken}>
-                      {(team.teamName ?? '이름을 알 수 없는 팀') + (taken ? ' (선택됨)' : placedIds.has(team.id) ? ' (이미 대진에 있음)' : '')}
+                    <option key={team.id} value={team.id} disabled={taken || otherGroup}>
+                      {(team.teamName ?? '이름을 알 수 없는 팀') + note}
                     </option>
                   );
                 })}

@@ -36,8 +36,11 @@
 .total span:last-child { font-weight: 800; }
 
 /* ── 목록(구장 카드) ── */
+/* 360px 에서도 탭 글자가 눌려 꺾이지 않게 탭은 줄이지 않고, 좁으면 오른쪽 링크가 두 줄이 된다. */
 .tabsRow { padding-right: var(--v1-shell-page-x, 20px); }
-.links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 12px; margin-top: 8px; }
+.tabsRow:global(.tm-browse-tabs-row) { gap: 8px; }
+.tabsRow :global(.tm-match-type-segment) { flex-shrink: 0; padding-right: 0; white-space: nowrap; }
+.links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 8px; margin-top: 8px; }
 .links a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; font-size: var(--font-size-label); font-weight: 700; color: var(--text); white-space: nowrap; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 var(--v1-shell-page-x, 20px) 8px; }
 .search { display: flex; gap: 8px; align-items: center; padding: 8px 20px; }
@@ -73,10 +76,8 @@
 .facts dt { color: var(--text-muted); font-size: var(--font-size-label); }
 .facts dd { margin: 0; color: var(--text-strong); font-weight: 700; }
 /* 글자 사이 20px: 각 탭 좌우 8px + 틈 4px. 첫 탭 글자는 본문과 줄을 맞춘다. */
-.anchors { position: sticky; top: 0; z-index: 3; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; background: var(--bg); border-bottom: 1px solid var(--border); }
+.anchors { position: sticky; top: 0; z-index: 3; display: flex; gap: 4px; margin: 0 -8px; overflow-x: auto; scrollbar-width: none; /* 밑줄은 본문 폭에 맞춘다(탭 누르는 영역만 좌우 8px 넓다). */ background: linear-gradient(var(--border), var(--border)) center bottom / calc(100% - 16px) 1px no-repeat var(--bg); }
 .anchors a { flex: none; min-width: 44px; min-height: 48px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; font-weight: 600; color: var(--text); }
-/* 첫 탭 글자와 밑줄이 본문 왼쪽 끝에 맞는다. */
-.anchors a:first-child { padding-left: 0; justify-content: flex-start; }
 .anchors a[aria-current='true'] { color: var(--text-strong); font-weight: 800; }
 .page section { scroll-margin-top: 80px; }
 .court { margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; font-size: var(--font-size-input); font-weight: 700; color: var(--text-strong); }

@@ -104,7 +104,12 @@ export function PhoneBookingForm({ slot, onDone }: { slot: PhoneSlot; onDone: ()
                 <button type="button" className={styles.choice} aria-pressed={!weekly} onClick={() => setWeekly(false)}>이번만</button>
                 <button type="button" className={styles.choice} aria-pressed={weekly} onClick={() => setWeekly(true)}>매주 {WEEKDAYS[slot.weekday]}요일</button>
               </div>
-              {weekly ? (
+            </td>
+          </tr>
+          {weekly ? (
+            <tr>
+              <th scope="row">반복 횟수</th>
+              <td>
                 <div className={styles.stack}>
                   <span className={styles.stepper}>
                     <button type="button" aria-label="반복 횟수 줄이기" onClick={() => setWeeks((n) => Math.max(2, n - 1))}>−</button>
@@ -113,9 +118,9 @@ export function PhoneBookingForm({ slot, onDone }: { slot: PhoneSlot; onDone: ()
                   </span>
                   <span className={styles.note}>{dayLabel(slot.date)}부터 {weeks}주 동안</span>
                 </div>
-              ) : null}
-            </td>
-          </tr>
+              </td>
+            </tr>
+          ) : null}
         </tbody>
       </table>
       <div className={styles.formActions}><button type="submit" className="tm-btn tm-btn-lg tm-btn-primary" disabled={!name.trim() || create.isPending}>전화 예약 넣기</button></div>

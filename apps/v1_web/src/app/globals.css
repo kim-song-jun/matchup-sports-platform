@@ -15668,6 +15668,11 @@ a.tm-rank-sheet-name {
 .tm-home-promo:not(.tm-home-promo-starter):has(.tm-home-promo-image) > :is(strong, span:not(.tm-home-promo-image)) { max-width: 46%; overflow: hidden; overflow-wrap: anywhere; }
 .tm-home-promo:not(.tm-home-promo-starter):has(.tm-home-promo-image) > span:not(.tm-home-promo-image) { white-space: nowrap; text-overflow: ellipsis; }
 .tm-home-promo strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+/* 대회 목록 배너는 날짜·장소까지 적어서 글자 칸을 홈 배너보다 넓게 쓴다. */
+.tm-home-promo-wide.tm-home-promo .tm-home-promo-image { left: 54%; }
+.tm-home-promo-wide.tm-home-promo:has(.tm-home-promo-image)::after { width: 70%; clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%); }
+.tm-home-promo-wide.tm-home-promo:not(.tm-home-promo-starter):has(.tm-home-promo-image) > :is(strong, span:not(.tm-home-promo-image)) { max-width: 64%; }
+.tm-home-promo-wide.tm-home-promo:not(.tm-home-promo-starter):has(.tm-home-promo-image) > strong + span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; word-break: keep-all; }
 .tm-home-hero-banner .tm-home-ad-banner { background: var(--blue700); aspect-ratio: auto; }
 .tm-home-hero-banner .tm-home-ad-banner-image { object-fit: contain; }
 .tm-home-ad-carousel { position: relative; }
@@ -15812,6 +15817,9 @@ a.tm-rank-sheet-name {
   .tm-home-promo, .tm-home-hero-banner .tm-home-ad-banner { height: 276px; }
   .tm-home-promo { padding: 0 48px; }
   .tm-home-promo strong { font-size: var(--font-size-kpi); }
+  .tm-home-promo-wide.tm-home-promo .tm-home-promo-image { left: 46%; }
+  .tm-home-promo-wide.tm-home-promo:has(.tm-home-promo-image)::after { width: 60%; }
+  .tm-home-promo-wide.tm-home-promo:not(.tm-home-promo-starter):has(.tm-home-promo-image) > :is(strong, span:not(.tm-home-promo-image)) { max-width: 52%; }
   .tm-browse-layout { display: grid; grid-template-columns: 216px minmax(0, 1fr); column-gap: 40px; align-items: start; margin-top: 12px; }
   .tm-browse-filters { display: block; overflow: visible; }
   .tm-browse-filter-group, .tm-browse-filter-time { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }

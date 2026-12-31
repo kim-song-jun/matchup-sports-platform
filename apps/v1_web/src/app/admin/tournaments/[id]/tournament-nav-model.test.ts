@@ -11,37 +11,21 @@ const input = (overrides: Partial<TournamentNavInput> = {}): TournamentNavInput 
   ...overrides,
 });
 
-const tabSlugs = (value: TournamentNavInput) => buildTournamentNav(value).tabs.map((tab) => tab.slug);
 const moreOf = (value: TournamentNavInput) =>
   buildTournamentNav(value).more.map((group) => [group.label, group.items.map((item) => item.slug)]);
 
 describe('buildTournamentNav', () => {
-  it.each(['draft', 'open', 'closed', 'cancelled'] as V1TournamentStatus[])(
-    '%s 는 탭 [개요,신청,대진,공지,대회 정보] 이고 시상·리뷰·통계는 더보기「대회 후」에 있다',
+  it.each(['draft', 'open', 'closed', 'in_progress', 'completed', 'cancelled'] as V1TournamentStatus[])(
+    '%s 상태에서도 고정 6탭 [개요,신청,대진,공지,대회 정보,시상] 과 더보기 묶음이 흔들리지 않는다',
     (status) => {
       const nav = buildTournamentNav(input({ status }));
-      expect(nav.tabs.map((tab) => tab.label)).toEqual(['개요', '신청', '대진', '공지', '대회 정보']);
+      expect(nav.tabs.map((tab) => tab.label)).toEqual(['개요', '신청', '대진', '공지', '대회 정보', '시상']);
+      expect(nav.tabs.map((tab) => tab.slug)).toEqual(['overview', 'registrations', 'bracket', 'announcements', 'info', 'awards']);
       expect(moreOf(input({ status }))).toEqual([
         ['홍보', ['sponsors', 'campaign', 'popups']],
         ['운영', ['discipline']],
-        ['대회 후', ['reviews', 'awards', 'statistics']],
+        ['대회 후', ['reviews', 'statistics']],
       ]);
-    },
-  );
-
-  it.each(['in_progress', 'completed'] as V1TournamentStatus[])(
-    '%s 는 탭 [개요,신청,대진,공지,시상,리뷰 관리,통계] 이고 대회 정보가 더보기「운영」으로 간다(양방향)',
-    (status) => {
-      const nav = buildTournamentNav(input({ status }));
-      expect(nav.tabs.map((tab) => tab.label)).toEqual(['개요', '신청', '대진', '공지', '시상', '리뷰 관리', '통계']);
-      expect(nav.tabs.map((tab) => tab.slug)).not.toContain('info');
-      expect(moreOf(input({ status }))).toEqual([
-        ['홍보', ['sponsors', 'campaign', 'popups']],
-        ['운영', ['info', 'discipline']],
-      ]);
-      // 진행 전 상태에서는 반대로 대회 정보가 탭에 있고 더보기「운영」에는 없다.
-      expect(tabSlugs(input({ status: 'open' }))).toContain('info');
-      expect(moreOf(input({ status: 'open' })).find(([label]) => label === '운영')?.[1]).not.toContain('info');
     },
   );
 
@@ -55,12 +39,11 @@ describe('buildTournamentNav', () => {
     const staff = input({ staffSurface: true });
     expect(moreOf(staff)).toEqual([
       ['홍보', ['sponsors', 'campaign']],
-      ['대회 후', ['reviews', 'awards', 'statistics']],
+      ['대회 후', ['reviews', 'statistics']],
     ]);
-    // 진행 중 스태프 면: 「운영」 에는 대회 정보만 남는다.
     expect(moreOf({ ...staff, status: 'in_progress' })).toEqual([
       ['홍보', ['sponsors', 'campaign']],
-      ['운영', ['info']],
+      ['대회 후', ['reviews', 'statistics']],
     ]);
   });
 

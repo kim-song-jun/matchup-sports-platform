@@ -79,14 +79,13 @@ interface AdminGateProps {
 }
 
 /**
- * 본문 폭 상한을 푸는 화면 목록(정규 리그 다열 일정 등).
+ * 본문 폭 상한 정책.
  *
- * 대회 상세의 모든 탭(`개요`·`신청`·`대진`·`공지`·`정보`)은 탭 전환 시 상단 헤더와 본문 폭이
- * 좌우로 튀지 않도록 동일한 기본 폭(`max-w-[1200px] xl:max-w-[1320px]`)을 유지한다.
+ * 대회 상세와 정규 리그 상세의 모든 탭(`개요`·`일정`·`신청`·`대진`·`정보`)은 탭 전환 시
+ * 상단 헤더와 본문 폭이 좌우로 튀지 않도록 동일한 기본 폭(`max-w-[1200px] xl:max-w-[1320px]`)을 유지한다.
  */
-export function isWideAdminRoute(pathname: string | null): boolean {
-  if (!pathname) return false;
-  return /^\/admin\/league-matches\/[^/]+\/schedule(\/|$)/.test(pathname);
+export function isWideAdminRoute(_pathname: string | null): boolean {
+  return false;
 }
 
 export function AdminGate({ children }: AdminGateProps) {

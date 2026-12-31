@@ -13,6 +13,7 @@ import { TOURNAMENT_FORMAT_NAMES, tournamentStructureLabel } from '@/lib/tournam
 import { TOURNAMENT_TITLE_MAX_LENGTH } from '@/lib/tournament-limits';
 import { saveStep } from '@/lib/sequential-save';
 import type { V1Tournament, V1TournamentFormat, V1UpdateTournamentPayload } from '@/types/api';
+import { useOptionalTournamentAdmin } from '../tournament-admin-context';
 import { Field, FormGroup, TextField, fieldBorderCls, fieldInputCls, infoFieldId, useSectionDraft } from './form-kit';
 import type { InfoSectionDefinition, InfoSectionFormProps } from './types';
 
@@ -68,6 +69,8 @@ const toDraft = (tournament: V1Tournament): BasicDraft => ({
 });
 
 function BasicForm({ base, disabled, ref, onDirtyChange }: InfoSectionFormProps) {
+  const adminCtx = useOptionalTournamentAdmin();
+  const basePath = adminCtx?.basePath ?? `/admin/tournaments/${encodeURIComponent(base.id)}`;
   const { draft, initial, set, fail, errorFor } = useSectionDraft(base, toDraft, onDirtyChange);
   const { data: sports } = useV1MasterSports();
   const lockReason = formatLockReason(base);
@@ -138,7 +141,7 @@ function BasicForm({ base, disabled, ref, onDirtyChange }: InfoSectionFormProps)
                 토너먼트·리그·여러 단계 간 자유 전환이나 대진 초기화 동시 전환
               </span>
               <Link
-                href={`/admin/tournaments/${encodeURIComponent(base.id)}/bracket?switch=1`}
+                href={`${basePath}/bracket?switch=1`}
                 className="shrink-0 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:underline underline-offset-2"
               >
                 대진표에서 전환하기 →

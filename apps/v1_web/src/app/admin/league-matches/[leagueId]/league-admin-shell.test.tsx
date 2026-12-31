@@ -127,9 +127,9 @@ describe('LeagueAdminShell', () => {
   });
 
   describe('섹션 바', () => {
-    it('운영 그룹에 징계 현황이 리그 경로로 걸려 있다', () => {
+    it('더보기「운영」그룹에 징계 현황이 리그 경로로 걸려 있다', () => {
       renderShell();
-      expect(screen.getByRole('link', { name: /징계 현황/ })).toHaveAttribute('href', '/admin/league-matches/league-1/discipline');
+      expect(within(openMore()).getByRole('link', { name: /징계 현황/ })).toHaveAttribute('href', '/admin/league-matches/league-1/discipline');
     });
 
     it.each([
@@ -184,7 +184,7 @@ describe('LeagueAdminShell', () => {
       expect(within(openMore()).getByRole('link', { name: '다음 시즌 관리' })).toHaveAttribute('href', '/admin/league-matches/league-1/next-season');
     });
 
-    it('앞 여섯 섹션은 탭이고 나머지는 더보기「사후」에 있으며, 각 섹션은 리그 아래 자기 주소를 가진다', () => {
+    it('고정 6탭(개요·일정·신청 관리·리그 정보·경기 영상·리뷰 관리)과 더보기「운영」이 각 리그 경로를 가진다', () => {
       renderShell();
 
       const bar = screen.getByRole('navigation', { name: '리그 관리 섹션' });
@@ -193,21 +193,21 @@ describe('LeagueAdminShell', () => {
         '개요',
         '일정2',
         '신청 관리',
-        '징계 현황',
         '리그 정보',
-        '경기 규칙',
+        '경기 영상',
+        '리뷰 관리',
       ]);
       expect(tabHref('개요')).toBe('/admin/league-matches/league-1/overview');
       expect(tabHref(/^일정/)).toBe('/admin/league-matches/league-1/schedule');
       expect(tabHref(/^신청 관리/)).toBe('/admin/league-matches/league-1/registrations');
-      // 리그 정보의 주소는 예전 "리그 수정" 그대로라 이미 걸려 있는 링크가 깨지지 않는다.
+      // 리그 정보의 주소는 예전 "리그 수정" 그대로이며 경기 규칙까지 통합한다.
       expect(tabHref('리그 정보')).toBe('/admin/league-matches/league-1/edit');
-      expect(tabHref('경기 규칙')).toBe('/admin/league-matches/league-1/rules');
+      expect(tabHref('경기 영상')).toBe('/admin/league-matches/league-1/videos');
+      expect(tabHref('리뷰 관리')).toBe('/admin/league-matches/league-1/reviews');
 
       const more = openMore();
-      expect(within(more).getByText('사후')).toBeInTheDocument();
-      expect(within(more).getByRole('link', { name: '경기 영상' })).toHaveAttribute('href', '/admin/league-matches/league-1/videos');
-      expect(within(more).getByRole('link', { name: '리뷰 관리' })).toHaveAttribute('href', '/admin/league-matches/league-1/reviews');
+      expect(within(more).getByText('운영')).toBeInTheDocument();
+      expect(within(more).getByRole('link', { name: '징계 현황' })).toHaveAttribute('href', '/admin/league-matches/league-1/discipline');
       // 탭에 있는 섹션은 더보기에 또 나오지 않는다.
       expect(within(more).queryByRole('link', { name: '리그 정보' })).not.toBeInTheDocument();
     });
@@ -238,7 +238,7 @@ describe('LeagueAdminShell', () => {
       renderShell();
 
       await waitFor(() => expect(screen.getByRole('link', { name: '리그 목록으로' })).toHaveAttribute('href', remembered));
-      expect(screen.getByRole('link', { name: '경기 규칙' })).toHaveAttribute('href', '/admin/league-matches/league-1/rules');
+      expect(screen.getByRole('link', { name: '리그 정보' })).toHaveAttribute('href', '/admin/league-matches/league-1/edit');
     });
 
     it('믿을 수 없는 기억은 버리고 기본 목록으로 돌아간다', () => {
@@ -246,7 +246,7 @@ describe('LeagueAdminShell', () => {
       renderShell();
 
       expect(screen.getByRole('link', { name: '리그 목록으로' })).toHaveAttribute('href', '/admin/league-matches');
-      expect(screen.getByRole('link', { name: '경기 규칙' })).toHaveAttribute('href', '/admin/league-matches/league-1/rules');
+      expect(screen.getByRole('link', { name: '리그 정보' })).toHaveAttribute('href', '/admin/league-matches/league-1/edit');
     });
   });
 

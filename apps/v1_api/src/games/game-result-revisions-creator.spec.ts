@@ -107,6 +107,8 @@ describe('GamesService.listResultRevisions — 리비전을 만든 사람 이름
       [
         { actorUserId: 'staff-1', after: { revisionId: 'r2', revisionState: 'SUBMITTED' } },
         { actorUserId: 'admin-1', after: { revisionId: 'r2', revisionState: 'OFFICIAL' } },
+        // 새 리비전을 만들지 않은 시각 정정 — 확정한 사람을 바꾸지 않는다.
+        { actorUserId: 'staff-1', after: { revisionId: 'r2', revisionState: 'OFFICIAL', eventTimeCorrection: { supersededRevisionId: null } } },
       ],
     );
 

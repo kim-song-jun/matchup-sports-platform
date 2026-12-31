@@ -329,8 +329,19 @@ describe('결과 무효 후 시작 전 복구 — 실제 PostgreSQL', () => {
     await expect(resultReview.voidResultRevision(authUser(ids.platformOps), game.id, source.officialRevisionId, command.clientCommandId, command)).rejects.toMatchObject({ response: { code: 'NEXT_FIXTURE_CONFLICT' } });
     expect((await prisma.v1Game.findUniqueOrThrow({ where: { id: game.id } })).currentOfficialRevisionId).toBe(source.officialRevisionId);
     await prisma.v1Game.update({ where: { id: nextGameId }, data: { state: 'SCHEDULED' } });
+    // 팀이 원래 경기에 정해 둔 값(출전 제외·골키퍼·후보)
+    const homeSide = await prisma.v1GameSide.findFirstOrThrow({ where: { gameId: game.id, sideKey: V1GameSideKey.HOME } });
+    const choice = { gameId: game.id, sideId: homeSide.id, teamId: ids.hostTeam, userId: ids.director };
+    await prisma.v1GameRosterAdjustment.create({ data: { ...choice, action: 'EXCLUDE', actorUserId: ids.platformOps, actorRole: 'ADMIN' } });
+    await prisma.v1GameRosterRole.create({ data: { ...choice, goalkeeper: true } });
+    await prisma.v1GameParticipant.updateMany({ where: { gameId: game.id, sideId: homeSide.id }, data: { started: false } });
     const result = await resultReview.voidResultRevision(authUser(ids.platformOps), game.id, source.officialRevisionId, command.clientCommandId, command);
     expect(result.replacement).toBeDefined();
+    const newHomeSide = await prisma.v1GameSide.findFirstOrThrow({ where: { gameId: result.replacement!.gameId, sideKey: V1GameSideKey.HOME } });
+    const carried = { gameId: result.replacement!.gameId, sideId: newHomeSide.id };
+    expect(await prisma.v1GameRosterAdjustment.count({ where: { ...carried, userId: ids.director, revokedAt: null } })).toBe(1);
+    expect(await prisma.v1GameRosterRole.count({ where: { ...carried, userId: ids.director, goalkeeper: true } })).toBe(1);
+    expect(await prisma.v1GameParticipant.findFirst({ where: carried })).toMatchObject({ displayNameSnapshot: 'Host One', started: false });
     const created = await prisma.v1TeamMatch.findUniqueOrThrow({ where: { id: result.replacement!.fixtureId }, include: { game: true } });
     expect(created).toMatchObject({ startAt, placeName: '복구 검증 구장', status: 'matched' });
     expect(created.game).toMatchObject({ state: 'SCHEDULED', currentOfficialRevisionId: null });

@@ -1782,9 +1782,9 @@ describe('TournamentPlayersService', () => {
     const result = await service.exportCsv(adminUser, 'reg-1');
 
     expect(result.filename).toMatch(/\.csv$/);
-    expect(result.csv).toContain('realName,birthDate,gender,eligibility,nickname,jerseyNumber,phone');
+    expect(result.csv).toContain('이름,생년월일,성별,선출 여부,닉네임,등번호,전화번호');
     expect(result.csv).toContain('홍길동');
-    expect(result.csv).toContain('male');
+    expect(result.csv).toContain(',남성,확인 중,');
     expect(result.csv).toContain('번개맨');
     expect(result.csv).toContain('010-1234-5678');
   });
@@ -1854,9 +1854,9 @@ describe('TournamentPlayersService', () => {
     const { csv } = await service.exportCsv(adminUser, 'reg-1');
 
     expect(csv.split('\n')).toEqual([
-      'realName,birthDate,gender,eligibility,nickname,jerseyNumber,phone,verificationMethod,verifiedAt',
-      '홍길동,1995-03-15,male,needs_review,번개맨,7,010-1234-5678,,',
-      '김철수,1995-03-15,male,needs_review,,,,,',
+      '이름,생년월일,성별,선출 여부,닉네임,등번호,전화번호,확인 방법,확인일',
+      '홍길동,1995-03-15,남성,확인 중,번개맨,7,010-1234-5678,,',
+      '김철수,1995-03-15,남성,확인 중,,,,,',
     ]);
     // 명단(PII) 내려받기는 감사 로그에 남는다 — 개인정보 없이 행 수만.
     expect(prisma.v1AdminActionLog.create).toHaveBeenCalledWith({
@@ -1878,7 +1878,7 @@ describe('TournamentPlayersService', () => {
 
     const { csv } = await service.exportCsv(adminUser, 'reg-1');
 
-    expect(csv.split('\n')[1]).toBe(`'\t=1+1,1995-03-15,male,needs_review,"a\rb",,,,`);
+    expect(csv.split('\n')[1]).toBe(`'\t=1+1,1995-03-15,남성,확인 중,"a\rb",,,,`);
   });
 
   it('exportCsv: 전화번호는 엑셀이 앞 0 을 지우지 않게 하이픈 표기, 탈퇴 회원·미등록은 빈칸', async () => {

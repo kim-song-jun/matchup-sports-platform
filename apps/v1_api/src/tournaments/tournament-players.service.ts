@@ -67,7 +67,7 @@ import { OperationAuditWriterService } from '../common/audit/operation-audit-wri
 const ROSTER_MANAGEMENT_ROLES: readonly V1TeamMembershipRole[] = ['owner', 'manager'];
 
 /** 팀별 명단 CSV 의 선수 열. 기존 열 위치를 유지하고 전화번호를 마지막에 붙인다. */
-const PLAYER_CSV_HEADER = 'realName,birthDate,gender,eligibility,nickname,jerseyNumber,phone,verificationMethod,verifiedAt';
+const PLAYER_CSV_HEADER = '이름,생년월일,성별,선출 여부,닉네임,등번호,전화번호,확인 방법,확인일';
 
 /** 전체 명단 CSV(운영자가 엑셀로 여는 파일)의 팀 블록 머리글. */
 const FULL_ROSTER_CSV_HEADER = '순번,등번호,이름,생년월일,성별,선출 여부,닉네임,비고,전화번호,확인 방법,확인일';
@@ -1085,13 +1085,13 @@ export class TournamentPlayersService {
     return [
       this.escapeCsvField(p.realName),
       this.escapeCsvField(p.birthDateSnapshot ?? ''),
-      this.escapeCsvField(p.genderSnapshot ?? ''),
-      this.escapeCsvField(p.eligibilityStatus),
+      GENDER_LABEL[p.genderSnapshot ?? ''] ?? this.escapeCsvField(p.genderSnapshot ?? ''),
+      ELIGIBILITY_LABEL[p.eligibilityStatus] ?? this.escapeCsvField(p.eligibilityStatus),
       this.escapeCsvField(p.user.profile?.nickname ?? ''),
       // 정본 §3 "명단은 등번호와 이름" — 기존 열 위치는 그대로 둔다.
       String(p.jerseyNumber ?? ''),
       this.escapeCsvField(rosterCsvPhone(p.user)),
-      this.escapeCsvField(p.eligibilityVerificationMethod ?? ''),
+      this.escapeCsvField(ELIGIBILITY_METHOD_LABEL[p.eligibilityVerificationMethod ?? ''] ?? p.eligibilityVerificationMethod ?? ''),
       p.eligibilityVerifiedAt ? KST_DATE.format(p.eligibilityVerifiedAt) : '',
     ];
   }

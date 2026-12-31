@@ -4,6 +4,7 @@ import { gameOperationAuditActor, type GamesService } from '../../games/games.se
 import type { OperationAuditWriterService } from '../../common/audit/operation-audit-writer.service';
 import type { GameCommandContext } from '../../games/games.types';
 import { lockGameRows } from '../../games/roster/game-row-lock';
+import { carryTeamRosterChoices } from '../../games/roster/carry-roster-choices';
 import { competitionTeamTargets, enqueueRosterResync } from '../../games/roster/roster-resync-events';
 import { untouchedGameWhere } from '../../tournaments/competition-config/tournament-competition-config';
 import { parseSixTeamState } from '../../tournaments/six-team/six-team-state';
@@ -67,6 +68,7 @@ export async function replaceVoidedFixture(tx: Prisma.TransactionClient, games: 
   if (game.visibilityPolicy) await tx.v1GameVisibilityPolicy.update({ where: { gameId: created.game.gameId }, data: {
     mode: game.visibilityPolicy.mode, lineupAt: game.visibilityPolicy.lineupAt,
   } });
+  await carryTeamRosterChoices(tx, game.id, created.game.gameId);
   await enqueueRosterResync(tx, competitionTeamTargets(detail.tournamentId, [match.hostTeamId, match.approvedApplicantTeamId]));
   await tx.v1TournamentMatchDetails.updateMany({ where: { parentTeamMatchId: fixtureId }, data: { parentTeamMatchId: created.teamMatchId } });
   const scopes = await tx.v1TournamentStaffFixtureScope.findMany({ where: { teamMatchId: fixtureId } });

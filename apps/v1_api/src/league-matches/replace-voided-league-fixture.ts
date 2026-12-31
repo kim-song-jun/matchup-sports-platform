@@ -2,6 +2,7 @@ import { ConflictException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { GameResultVoidProjectionService } from '../game-operations/game-result-void-projection.service';
 import type { GamesService } from '../games/games.service';
+import { carryTeamRosterChoices } from '../games/roster/carry-roster-choices';
 import { toPlaceView } from '../places/place-snapshot';
 import { cascadeCancelTeamMatchSchedulesInTx } from '../team-schedules/team-schedules.service';
 import { createLeagueFixture, readLeagueTeamRosters } from './league-fixture-creation';
@@ -35,5 +36,7 @@ export async function replaceVoidedLeagueFixture(
   await new GameResultVoidProjectionService().projectInTransaction(tx, revisionId);
   await tx.v1TeamMatch.update({ where: { id }, data: { deletedAt: new Date(), status: 'cancelled', homeSlotId: null, awaySlotId: null } });
   const game = await tx.v1Game.findUniqueOrThrow({ where: { teamMatchId: fixtureId }, select: { id: true } });
+  const voided = await tx.v1Game.findUniqueOrThrow({ where: { teamMatchId: id }, select: { id: true } });
+  await carryTeamRosterChoices(tx, voided.id, game.id);
   return { fixtureId, gameId: game.id };
 }

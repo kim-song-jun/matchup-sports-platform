@@ -16,10 +16,11 @@ interface ResultPanelProps {
   autoOpenFix: boolean;
   onSaved: () => void;
   onOfficialized?: () => void;
+  onReset?: () => void;
 }
 
 /** 경기 하나의 결과 처리. 제출된 결과가 기다리면 확정 패널, 아니면 고치기 패널이다. */
-export function ResultPanel({ gameId, tournamentId, isRegularLeague, autoOpenFix, onSaved, onOfficialized }: ResultPanelProps) {
+export function ResultPanel({ gameId, tournamentId, isRegularLeague, autoOpenFix, onSaved, onOfficialized, onReset }: ResultPanelProps) {
   const revisions = useGameResultRevisions(gameId);
   const [mode, setMode] = useState<'review' | 'correction' | null>(null);
   const [autoOpenAllowed, setAutoOpenAllowed] = useState(autoOpenFix);
@@ -56,6 +57,7 @@ export function ResultPanel({ gameId, tournamentId, isRegularLeague, autoOpenFix
       inline
       autoOpen={autoOpenAllowed && latest?.state === 'OFFICIAL'}
       onSaved={handleSaved}
+      onReset={onReset}
     />
   );
 }

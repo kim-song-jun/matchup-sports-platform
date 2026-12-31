@@ -63,7 +63,19 @@ export const useDeleteVenue = () => useWrite((s, id: string) => s.v1Delete(`${BA
 export const useCreateCourt = () => useWrite((s, v: { venueId: string; body: RentalCourtInput }) => s.v1Post(`${BASE}/venues/${v.venueId}/courts`, v.body));
 export const useUpdateCourt = () => useWrite((s, v: { id: string; body: Partial<RentalCourtInput> }) => s.v1Patch(`${BASE}/courts/${v.id}`, v.body));
 export const useDeleteCourt = () => useWrite((s, id: string) => s.v1Delete(`${BASE}/courts/${id}`));
-export const useCreateOpenTime = () => useWrite((s, v: { courtId: string; body: Partial<RentalOpenTime> }) => s.v1Post(`${BASE}/courts/${v.courtId}/open-times`, v.body));
+export type RentalOpenTimeInput = Pick<
+  RentalOpenTime,
+  'kind' | 'weekday' | 'date' | 'startMinute' | 'endMinute' | 'priceWon' | 'validFrom' | 'validUntil'
+>;
+
+export const useCreateOpenTime = () =>
+  useWrite((s, v: { courtId: string; body: Partial<RentalOpenTimeInput> }) =>
+    s.v1Post<{ openTime: RentalOpenTime }>(`${BASE}/courts/${v.courtId}/open-times`, v.body),
+  );
+export const useUpdateOpenTime = () =>
+  useWrite((s, v: { id: string; body: Partial<RentalOpenTimeInput> }) =>
+    s.v1Patch<{ openTime: RentalOpenTime }>(`${BASE}/open-times/${v.id}`, v.body),
+  );
 export const useDeleteOpenTime = () => useWrite((s, id: string) => s.v1Delete(`${BASE}/open-times/${id}`));
 export const useUpdateBooking = () => useWrite((s, v: { id: string; body: { status?: RentalBookingStatus; paymentMethod?: string; overlapNotified?: boolean } }) => s.v1Patch<{ booking: RentalBooking }>(`${BASE}/bookings/${v.id}`, v.body));
 export const useDeleteBooking = () => useWrite((s, id: string) => s.v1Delete(`${BASE}/bookings/${id}`));

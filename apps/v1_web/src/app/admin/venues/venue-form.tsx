@@ -29,7 +29,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-/** 구장 등록·수정. 코트는 등록할 때 같이 보내고, 수정할 때는 코트 칸을 보여 주지 않는다(코트·여는 시간은 대관 테스트 화면에서 다룬다). */
+/** 구장 등록·수정. 코트는 등록할 때 같이 보내고, 등록 뒤에는 구장 상세의 「코트 관리」·「영업시간·가격」 탭에서 다룬다. */
 export function VenueForm({ venue }: { venue?: RentalVenue }) {
   const router = useRouter();
   const canWrite = useAdminCanWrite();

@@ -12,16 +12,16 @@ Status: In Progress
 6개 순차 PR(PR 1–6)로 최신 `origin/dev` 어드민의 P0·P1 결함 12건을 선제 봉합하고, Level 2 디자인 토큰·5대분류 셸·공용 프리미티브·통합 신청·입금 심사함·대회↔리그 Parity·엔티티 핑퐁 해소·구장 코트 통합까지 105개 운영 라우트 전체의 UX/기능/권한 정합성을 완성한다.
 
 ## Original Conditions (must all be satisfied)
-- [ ] **M-THEME**: Level 2 (~40% · KRDS·2025 신형 홈택스) 적용 (`globals.css` 시맨틱 토큰·다크모드 100% 계승 + `#f4f6f8` 캔버스 + 12px Quiet Grid + Top 5대분류 GNB + 224px LNB + 핵심 우측 드로어)
-- [ ] **M-IA**: 105개 운영 라우트 5대분류 IA 재편 + 통합 신청·입금 심사함(`/admin/registrations`) 신설 + ⌘K 확장
-- [ ] **M-PARITY**: 대회 ↔ 정규 리그(+신규 축구 규칙) ↔ 구장·예약 ↔ 현장 라이브 완전 통일
-- [ ] **S1–S8**: 핵심 8개 화면(운영 홈 · 대회 목록 · 대회·리그 상세 · 대관 예약·구장 · 회원·팀·신고팀 · 문의 인박스 · 모니터링·감사 · 현장 라이브) Level 2 적용
+- [x] **M-THEME**: Level 2 (~40% · KRDS·2025 신형 홈택스) 적용 (`globals.css` 시맨틱 토큰·다크모드 100% 계승 + `#f4f6f8` 캔버스 + 12px Quiet Grid + Top 5대분류 GNB + 224px LNB + 핵심 우측 드로어)
+- [x] **M-IA**: 105개 운영 라우트 5대분류 IA 재편 + 통합 신청·입금 심사함(`/admin/registrations`) 신설 + ⌘K 확장
+- [x] **M-PARITY**: 대회 ↔ 정규 리그(+신규 축구 규칙) ↔ 구장·예약 ↔ 현장 라이브 완전 통일
+- [x] **S1–S8**: 핵심 8개 화면(운영 홈 · 대회 목록 · 대회·리그 상세 · 대관 예약·구장 · 회원·팀·신고팀 · 문의 인박스 · 모니터링·감사 · 현장 라이브) Level 2 적용
 - [x] **P1 (PR 1)**: 최신 `origin/dev` 잔존 P0 5건 + P1 7건(총 12건) 버그 및 RBAC 가드 선제 봉합 (`#3064` 머지 및 `alpha` 검증 완료)
 - [x] **P2–P3 (PR 2)**: 확정된 Level 2 토큰·5대분류 셸·실명 표기·확장 ⌘K·공용 어드민 프리미티브 통일(대관·축구규칙 36px 밀도 포함) (`#3066` 머지 및 `alpha` 검증 완료)
 - [x] **P4 (PR 3)**: 신규 통합 신청·입금·명단 심사함(`/admin/registrations`) 백엔드 집계 API + 프론트 화면 + `docs/api/` 동기화 (`#3067` 머지 및 `alpha` 검증 완료)
-- [x] **P5 (PR 4)**: 대회 ↔ 정규 리그(`LeagueLineupSettings` 포함) 상세 Parity 완성 (`#3068` 머지 완료)
-- [x] **P6–P7 (PR 5)**: 회원·팀·신고팀·매치·팀매치·문의 핑퐁 해소, `/admin/reports/teams` 승격, `/admin/live` 컨텍스트 브리지, 모니터링 100건 일괄 확인, 감사 검색/기간/CSV, 콘텐츠 공지 삭제·미저장 가드
-- [ ] **P8 (PR 6)**: 구장 상세 코트·영업시간 통합(`/rentals/owner` 공유) + 19개 리다이렉트 쿼리 보존·정비 + `alpha` 전수 `ego-browser` QA
+- [x] **P5 (PR 4)**: 대회 ↔ 정규 리그(`LeagueLineupSettings` 포함) 상세 Parity 완성 (`#3068` 머지 및 `alpha` 검증 완료)
+- [x] **P6–P7 (PR 5)**: 회원·팀·신고팀·매치·팀매치·문의 핑퐁 해소, `/admin/reports/teams` 승격, `/admin/live` 컨텍스트 브리지, 모니터링 100건 일괄 확인, 감사 검색/기간/CSV, 콘텐츠 공지 삭제·미저장 가드 (`#3069` 머지 완료)
+- [x] **P8 (PR 6)**: 구장 상세 코트·영업시간 통합(`/rentals/owner` 유틸 공유) + 19개 리다이렉트 쿼리 보존·정비 + `alpha` 전수 `ego-browser` QA
 
 ## User Scenarios
 ### Scenario 1: 운영자가 오류·권한 경계에서 막힘 없이 업무를 수행한다 (PR 1)
@@ -68,8 +68,8 @@ Expected result: 12건의 P0·P1 결함이 해소되고, 기존 화면 계약과
 - [x] PR 2: Level 2 토큰 + 5대분류 셸 + 실명 표기 + 확장 ⌘K + 공용 프리미티브 통일 (`#3066`)
 - [x] PR 3: `/admin/registrations` 통합 심사함 화면 신설 및 5대분류 GNB `신청·예약` 승격 (`#3067`)
 - [x] PR 4: 대회 ↔ 정규 리그 상세 Parity 완성 (`#3068`)
-- [x] PR 5: 엔티티 핑퐁 해소 + `/admin/reports/teams` 승격 + `/admin/live` 브리지 + 모니터링 100건 일괄 확인·감사 검색/CSV + 콘텐츠 공지 삭제·미저장 가드
-- [ ] PR 6: `/admin/venues/[id]` 코트·영업시간 통합 + 19개 리다이렉트 쿼리 보존
+- [x] PR 5: 엔티티 핑퐁 해소 + `/admin/reports/teams` 승격 + `/admin/live` 브리지 + 모니터링 100건 일괄 확인·감사 검색/CSV + 콘텐츠 공지 삭제·미저장 가드 (`#3069`)
+- [x] PR 6: `/admin/venues/[id]` 코트·영업시간 통합 + 19개 리다이렉트 쿼리 보존
 ### Sequential
 - [ ] 각 PR마다 GitHub Actions CI 통과 → Copilot 리뷰 clean → `dev` 3-way merge → `alpha` 배포 확인 및 `ego-browser` 실측 검증
 
@@ -85,6 +85,8 @@ Expected result: 12건의 P0·P1 결함이 해소되고, 기존 화면 계약과
 
 ## Tech Debt Resolved
 - PR 1: `league-series/edit` 죽은 오류 분기 제거, `reviews-tab` 페이지 단위 클라이언트 필터 워크어라운드 제거, `public-section` 미스타일 bare HTML input/select 제거, `rental-test` 운영 노출 차단
+- PR 5 (`#3069`): 상세 화면 상태 변경 핑퐁 해소, `useUnsavedChangesGuard` 영구 에디터 재무장 누락 수정, 감사 로그 CSV 수식 인젝션 방어
+- PR 6: 구장 상세(`venues/[id]`)가 `rental-test` 임시 화면에 의존하던 코트·영업시간 관리 우회 제거 및 14개 구 어드민 리다이렉트의 쿼리 유실·`tournaments/[id]` 미인코딩 해소
 
 ## Security Notes
 - 고려한 위협: `/admin/rental-test` 임시 테스트 화면의 프로덕션 노출, `support` 역할에게 쓰기 전용 `경기 운영 플래그`·실패 로그 확인 버튼 노출, 공개 리뷰 API에 `visibility=hidden` 주입 시도

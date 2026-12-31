@@ -85,7 +85,7 @@ function detail(input: {
   status?: string;
   advancementTargets?: Row[];
 }): Row {
-  const group = input.groupId === null ? null : { name: input.groupId === 'g-a' ? 'A조' : 'B조' };
+  const group = input.groupId === null ? null : { name: input.groupId === 'g-a' ? 'A조' : 'B조', phase: 'group' };
   return {
     teamMatchId: input.id,
     tournamentId: TOURNAMENT_ID,

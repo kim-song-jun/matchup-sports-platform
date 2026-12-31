@@ -21,9 +21,19 @@ describe('readTeamMatchKnockoutFacts', () => {
   });
 
   it('대회는 조별리그가 아닌 경기만이다', async () => {
-    const details = (phase: string) => ({ group: { phase }, _count: { advancementSources: 0 } });
+    const details = (phase: string) => ({ round: '', group: { phase }, _count: { advancementSources: 0 } });
     await expect(readTeamMatchKnockoutFacts(tx(details('group')), 'm')).resolves.toMatchObject({ isKnockoutFixture: false });
     await expect(readTeamMatchKnockoutFacts(tx(details('final')), 'm')).resolves.toMatchObject({ isKnockoutFixture: true });
+  });
+
+  it('조 없는 대회 경기는 라운드 이름으로 가른다', async () => {
+    const groupless = (round: string) => ({ round, group: null, _count: { advancementSources: 0 } });
+    for (const round of ['4강', '결승', 'semi', '3·4위전']) {
+      await expect(readTeamMatchKnockoutFacts(tx(groupless(round)), 'm')).resolves.toMatchObject({ isKnockoutFixture: true });
+    }
+    for (const round of ['조별리그', 'league_r1', '친선 1차']) {
+      await expect(readTeamMatchKnockoutFacts(tx(groupless(round)), 'm')).resolves.toMatchObject({ isKnockoutFixture: false });
+    }
   });
 });
 

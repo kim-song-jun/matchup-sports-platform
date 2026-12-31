@@ -68,7 +68,7 @@ export type StoredPenalties = NonNullable<GameScore['penalties']>;
  *
  * 진출 엣지(`facts.hasAdvancementEdges`)는 이 술어에 **넣지 않는다.** 넣으면
  * `isKnockoutFixture`가 false인 두 상황 — (a) 진짜 조별리그(`phase === 'group'`)
- * 와 (b) `groupId`가 없어 보수적으로 false가 된 픽스처 — 가 한 boolean으로
+ * 와 (b) 조도 없고 라운드 이름으로도 단계를 알 수 없는 픽스처 — 가 한 boolean으로
  * 뭉쳐 있는 탓에 (a)에서도 승부차기가 새로 허용되고, 그러면 위 순위 계약이
  * 깨진다. 엣지를 근거로 쓰는 확장은 `assertBracketResolvable` 쪽에만 있다.
  *

@@ -134,8 +134,8 @@ export function AwardsTab({
   }, [awardSetsLoaded, finalTracks, savedAwardSets]);
 
   const awardSetsDirty = allowSplitAwards && awardSetsLoaded && serializeAwardSetDrafts(awardSetDrafts, finalTracks) !== savedAwardSetsSnapshot;
-  const dirty = (loaded && JSON.stringify(rows) !== savedRowsSnapshot) || awardSetsDirty;
-  const { UnsavedChangesModal } = useUnsavedChangesGuard(dirty);
+  const personalAwardsDirty = loaded && JSON.stringify(rows) !== savedRowsSnapshot;
+  const { UnsavedChangesModal } = useUnsavedChangesGuard(personalAwardsDirty || awardSetsDirty);
 
   useEffect(() => {
     const targetType = pendingFocusAwardTypeRef.current;
@@ -301,7 +301,12 @@ export function AwardsTab({
             <label htmlFor="award-set-summary" className="mt-4 mb-1 block text-[length:var(--font-size-caption)] text-[var(--text-body)]">시상 안내</label>
             <textarea id="award-set-summary" rows={2} maxLength={500} value={(awardSetDrafts[activeAwardSet] ?? emptyAwardSetDraft()).prizeSummary} onChange={(event) => setAwardSetDrafts((current) => ({ ...current, [activeAwardSet]: { ...(current[activeAwardSet] ?? emptyAwardSetDraft()), prizeSummary: event.target.value } }))} disabled={!canWrite || setAwardSets.isPending} className="w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]" />
             {canWrite ? (
-              <div className="mt-4 flex justify-end">
+              <div className="mt-4 flex flex-col gap-2 sm:items-end">
+                {awardSetsDirty ? (
+                  <p role="status" className="text-[length:var(--font-size-caption)] text-[var(--orange700)]">
+                    저장하지 않은 변경사항이 있어요.
+                  </p>
+                ) : null}
                 <AdminButton variant="primary" size="md" onClick={saveAwardSets} disabled={setAwardSets.isPending || !awardSetsLoaded} className="w-full sm:w-auto">
                   {setAwardSets.isPending ? '저장 중…' : finalTracks.every(track => track === 'upper' || track === 'lower') ? '상·하위 시상 저장' : '토너먼트 시상 저장'}
                 </AdminButton>
@@ -385,14 +390,14 @@ export function AwardsTab({
 
       <div
         className={
-          dirty
+          personalAwardsDirty
             ? 'sticky bottom-4 z-[var(--z-raised)] mt-4 rounded-2xl border border-[var(--blue500)]/30 bg-[var(--card-surface)]/95 p-4 shadow-lg backdrop-blur-sm'
             : 'mt-4 pt-4 border-t border-[var(--border)]'
         }
       >
         {canWrite ? (
           <div className="flex flex-col gap-2 sm:items-end">
-            {dirty ? (
+            {personalAwardsDirty ? (
               <p role="status" className="text-[length:var(--font-size-caption)] text-[var(--orange700)]">
                 저장하지 않은 변경사항이 있어요.
               </p>

@@ -466,14 +466,16 @@ export default function LeagueMatchFixturesClient({
    * 「결과 고치기」, 확정 전은 「결과 확정」이고 둘 다 결과 화면에서 그 경기가 골라진 채 열린다.
    */
   const rowActions = (row: V1LeagueFixture): ActionSheetAction[] => {
-    const actions: ActionSheetAction[] = [
-      {
+    const actions: ActionSheetAction[] = [];
+    const canMutateRow = canWrite && !leagueEnded;
+    if (canMutateRow) {
+      actions.push({
         key: 'schedule',
         label: '경기 수정',
         description: '팀·경기 이름·일시·구장을 바꿔요',
         onSelect: () => setScheduleFixture(row),
-      },
-    ];
+      });
+    }
     const stage = row.resultStage ?? 'not_entered';
     if (hasBothTeams(row) && stage !== 'not_entered') {
       const officialStage = stage === 'official';
@@ -484,14 +486,14 @@ export default function LeagueMatchFixturesClient({
         href: resultsHref(adminLiveBase(leagueId), row.teamMatchId),
       });
     }
-    if (canWrite && !leagueEnded && row.status !== 'cancelled' && (row.game?.latestRevision?.state === 'OFFICIAL' || row.game?.latestRevision?.state === 'VOID')) {
+    if (canMutateRow && row.status !== 'cancelled' && (row.game?.latestRevision?.state === 'OFFICIAL' || row.game?.latestRevision?.state === 'VOID')) {
       actions.push({
         key: 'void', label: row.game.latestRevision.state === 'VOID' ? '시작 전으로 복구' : '결과 무효',
         destructive: true, onSelect: () => setVoidTarget(row),
       });
     }
     // R11(C-6): 상대팀이 확정된(matched) 대진만 몰수 처리 대상이다.
-    if (row.status === 'matched' && hasBothTeams(row)) {
+    if (canMutateRow && row.status === 'matched' && hasBothTeams(row)) {
       actions.push({
         key: 'forfeit',
         label: '몰수패 처리',
@@ -500,31 +502,33 @@ export default function LeagueMatchFixturesClient({
         onSelect: () => setForfeitFixture(row),
       });
     }
-    const gameInProgress = isFixtureGameInProgress(row);
-    actions.push({
-      key: 'cancel',
-      label: '대진 취소',
-      description: LEAGUE_FIXTURE_CANCEL_HINT,
-      destructive: true,
-      disabled: gameInProgress,
-      disabledReason: gameInProgress ? '경기가 진행 중이에요. 콘솔의 ‘몰수·중단으로 끝내기’로 먼저 끝내 주세요' : null,
-      onSelect: () => setCancelTarget(row),
-    });
-    // 삭제 = 취소 + 대진표에서 숨김. 시작했거나 결과가 있는 경기는 먼저 취소해야 한다(서버와 같은 규칙).
-    const deleteBlockedReason = leagueFixtureDeleteBlockedReason({
-      cancelled: row.status === 'cancelled',
-      gameState: row.gameState,
-      hasResult: row.resultStage === 'official' || row.resultStage === 'voided' || row.game?.latestRevision != null,
-    });
-    actions.push({
-      key: 'delete',
-      label: '경기 삭제',
-      description: LEAGUE_FIXTURE_DELETE_HINT,
-      destructive: true,
-      disabled: deleteBlockedReason !== null,
-      disabledReason: deleteBlockedReason,
-      onSelect: () => setDeleteTarget(row),
-    });
+    if (canMutateRow) {
+      const gameInProgress = isFixtureGameInProgress(row);
+      actions.push({
+        key: 'cancel',
+        label: '대진 취소',
+        description: LEAGUE_FIXTURE_CANCEL_HINT,
+        destructive: true,
+        disabled: gameInProgress,
+        disabledReason: gameInProgress ? '경기가 진행 중이에요. 콘솔의 ‘몰수·중단으로 끝내기’로 먼저 끝내 주세요' : null,
+        onSelect: () => setCancelTarget(row),
+      });
+      // 삭제 = 취소 + 대진표에서 숨김. 시작했거나 결과가 있는 경기는 먼저 취소해야 한다(서버와 같은 규칙).
+      const deleteBlockedReason = leagueFixtureDeleteBlockedReason({
+        cancelled: row.status === 'cancelled',
+        gameState: row.gameState,
+        hasResult: row.resultStage === 'official' || row.resultStage === 'voided' || row.game?.latestRevision != null,
+      });
+      actions.push({
+        key: 'delete',
+        label: '경기 삭제',
+        description: LEAGUE_FIXTURE_DELETE_HINT,
+        destructive: true,
+        disabled: deleteBlockedReason !== null,
+        disabledReason: deleteBlockedReason,
+        onSelect: () => setDeleteTarget(row),
+      });
+    }
     return actions;
   };
 
@@ -1299,6 +1303,11 @@ export default function LeagueMatchFixturesClient({
       )}
 
       {view === 'board' ? null : series.fixtures.length === 0 ? (
+        !canWrite ? (
+          <p role="status" className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+            조회 권한으로 접속했어요. 대진을 만들려면 쓰기 권한이 필요해요.
+          </p>
+        ) : (
         <div className="flex flex-col gap-3">
           <RoundRobinConfigGrid
             mode="create"
@@ -1332,10 +1341,15 @@ export default function LeagueMatchFixturesClient({
             placeChoice={placeChoice}
             onPlaceChoiceChange={setPlaceChoice}
             onPreview={onPreview}
-            previewDisabled={previewFixtures.isPending || !hasLeagueStartsOn}
+            previewDisabled={previewFixtures.isPending || !hasLeagueStartsOn || leagueEnded}
             onPrimaryAction={onGenerate}
-            primaryDisabled={generateFixtures.isPending || !hasLeagueStartsOn}
+            primaryDisabled={generateFixtures.isPending || !hasLeagueStartsOn || leagueEnded}
           />
+          {leagueEnded ? (
+            <p role="status" className="text-[length:var(--font-size-body-sm)] text-[var(--orange700)]">
+              끝난 리그라 대진을 만들 수 없어요. 먼저 위 ‘상태 변경’에서 진행 중으로 바꿔 주세요.
+            </p>
+          ) : null}
           {!hasLeagueStartsOn && <MissingStartsOnNotice />}
           <TimingSuggestionRow
             suggestion={timingSuggestion}
@@ -1350,6 +1364,7 @@ export default function LeagueMatchFixturesClient({
             하루 경기 수를 계산해 제안해요. 생성 후 특정 주만 다르면 아래 표에서 개별 수정하면 돼요.
           </p>
         </div>
+        )
       ) : (
         <div className="flex flex-col gap-3">
           <AdminDataTable<V1LeagueFixture>
@@ -1364,6 +1379,7 @@ export default function LeagueMatchFixturesClient({
             fitContainer
             renderActions={(row) => {
               const canOpenConsole = row.status !== 'cancelled' && hasBothTeams(row);
+              const actions = row.status === 'cancelled' ? [] : rowActions(row);
               return (
                 <div className="flex items-center justify-end gap-2">
                   {/* 주 조작은 콘솔 열기 하나다. 콘솔이 종료·결과 확정까지 이어 주므로(Task 180 G6)
@@ -1382,13 +1398,13 @@ export default function LeagueMatchFixturesClient({
                   ) : null}
                   {row.status === 'cancelled' ? (
                     <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">취소됨</span>
-                  ) : (
+                  ) : actions.length > 0 ? (
                     <AdminRowMenu
                       label={fixtureNameOf(row)}
                       subtitle={row.title}
-                      actions={rowActions(row)}
+                      actions={actions}
                     />
-                  )}
+                  ) : null}
                 </div>
               );
             }}

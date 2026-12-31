@@ -166,7 +166,7 @@ function useIsActive(pathname: string) {
  */
 type NavBadgeCounts = { inquiries?: number; teamMatchApplications?: number; pushApprovals?: number };
 type NavAccess = { canManageAdmins: boolean; canViewMetrics: boolean };
-const METRICS_HREF = '/admin/metrics';
+const OPS_ONLY_HREFS = new Set(['/admin/metrics', '/admin/ops/operation-flags']);
 
 function buildNavGroups({ canManageAdmins, canViewMetrics }: NavAccess, counts: NavBadgeCounts = {}): NavGroup[] {
   const badges: Record<string, { count?: number; label: (count: number) => string }> = {
@@ -176,7 +176,7 @@ function buildNavGroups({ canManageAdmins, canViewMetrics }: NavAccess, counts: 
   };
   return BASE_NAV_GROUPS.map((group) => {
     const items = group.items
-      .filter((item) => canViewMetrics || item.href !== METRICS_HREF)
+      .filter((item) => canViewMetrics || !OPS_ONLY_HREFS.has(item.href))
       .map((item) => {
         const badge = badges[item.href];
         return badge && typeof badge.count === 'number' && badge.count > 0

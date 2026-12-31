@@ -22,6 +22,7 @@ export function FailureLogTable<T extends { id: string; acknowledgedAt: string |
   onAck,
   ackPending,
   ackAriaLabel,
+  canWrite = true,
   emptyTitle,
   emptyDescription,
   renderMobileCard,
@@ -37,10 +38,33 @@ export function FailureLogTable<T extends { id: string; acknowledgedAt: string |
   ackPending: boolean;
   /** 같은 유형의 행끼리도 스크린리더에서 구분되게 하는 행별 라벨 */
   ackAriaLabel: (row: T) => string;
+  /** false(support 읽기 전용)면 확인 버튼을 숨기고 상태만 보여준다 */
+  canWrite?: boolean;
   emptyTitle: string;
   emptyDescription?: string;
   renderMobileCard?: (row: T) => ReactNode;
 }) {
+  const renderAckControl = (row: T) =>
+    row.acknowledgedAt ? (
+      <span className="inline-flex items-center gap-1 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
+        <CheckCircle2 size={13} aria-hidden="true" />
+        확인됨
+      </span>
+    ) : !canWrite ? (
+      <span className="text-[length:var(--font-size-micro)] text-[var(--text-muted)]">미확인</span>
+    ) : (
+      <AdminButton
+        type="button"
+        variant="accent"
+        size="sm"
+        onClick={() => onAck([row.id])}
+        disabled={ackPending}
+        aria-label={ackAriaLabel(row)}
+      >
+        확인
+      </AdminButton>
+    );
+
   const allColumns: AdminTableColumn<T>[] = [
     ...columns,
     {
@@ -48,24 +72,7 @@ export function FailureLogTable<T extends { id: string; acknowledgedAt: string |
       header: '확인',
       align: 'center',
       width: 'w-[88px]',
-      render: (row) =>
-        row.acknowledgedAt ? (
-          <span className="inline-flex items-center gap-1 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
-            <CheckCircle2 size={13} aria-hidden="true" />
-            확인됨
-          </span>
-        ) : (
-          <AdminButton
-            type="button"
-            variant="accent"
-            size="sm"
-            onClick={() => onAck([row.id])}
-            disabled={ackPending}
-            aria-label={ackAriaLabel(row)}
-          >
-            확인
-          </AdminButton>
-        ),
+      render: renderAckControl,
     },
   ];
 
@@ -80,7 +87,18 @@ export function FailureLogTable<T extends { id: string; acknowledgedAt: string |
       empty={<AdminEmpty title={emptyTitle} description={emptyDescription} />}
       tableMaxWidth="max-w-none"
       fitContainer
-      renderMobileCard={renderMobileCard}
+      renderMobileCard={
+        renderMobileCard
+          ? (row) => (
+              <div className="flex flex-col gap-2">
+                {renderMobileCard(row)}
+                <div className="flex justify-end border-t border-[var(--border)] pt-2">
+                  {renderAckControl(row)}
+                </div>
+              </div>
+            )
+          : undefined
+      }
     />
   );
 }

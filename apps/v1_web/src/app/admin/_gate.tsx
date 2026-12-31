@@ -91,7 +91,8 @@ export function isWideAdminRoute(pathname: string | null): boolean {
 
 export function AdminGate({ children }: AdminGateProps) {
   const pathname = usePathname();
-  const { data, isPending, isError, error, refetch } = useV1AdminMe();
+  const isLiveConsole = isAdminLiveConsolePath(pathname);
+  const { data, isPending, isError, error, refetch } = useV1AdminMe({ enabled: !isLiveConsole });
 
   // 대회 현장 콘솔(`/admin/live/:id/…`)은 **자기 게이트**가 있다. 여기서 막으면 그 대회에
   // 배정된 스태프(플랫폼 관리자가 아닌 사람)가 화면을 보기도 전에 "운영자 권한이 필요해요"를
@@ -101,7 +102,7 @@ export function AdminGate({ children }: AdminGateProps) {
   // 판정을 새로 만들지 않고 그대로 넘긴다: `/admin/live/[id]/layout.tsx` 의
   // TournamentLiveGate 가 대회 스코프로 다시 판정하고, 그 안의 모든 API 는 서버에서
   // 한 번 더 인가된다. 이 분기는 **오직 이 경로 접두사에만** 적용된다.
-  if (isAdminLiveConsolePath(pathname)) {
+  if (isLiveConsole) {
     return <>{children}</>;
   }
 

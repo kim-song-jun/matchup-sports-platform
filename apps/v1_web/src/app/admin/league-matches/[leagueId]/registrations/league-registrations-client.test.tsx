@@ -16,6 +16,8 @@ const leagueData: {
   bankHolder: string | null;
   activeRegistrationCount: number;
   confirmedRegistrationCount: number;
+  maxTeams: number | null;
+  minPlayers?: number;
 } = {
   isPublic: true,
   state: 'draft',
@@ -30,6 +32,8 @@ const leagueData: {
   bankHolder: null,
   activeRegistrationCount: 0,
   confirmedRegistrationCount: 0,
+  maxTeams: 12,
+  minPlayers: 6,
 };
 
 const canWriteMock = vi.hoisted(() => ({ value: true }));
@@ -42,8 +46,25 @@ vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
 
 // 목록은 이 화면의 관심사가 아니다 — 훅을 여덟 개 넘게 쓰므로 여기서는 자리만 확인한다.
 vi.mock('@/app/admin/tournaments/[id]/registrations-tab', () => ({
-  RegistrationsTab: ({ tournamentId, canWrite }: { tournamentId: string; canWrite: boolean }) => (
-    <div data-testid="registrations-tab" data-can-write={String(canWrite)}>{tournamentId}</div>
+  RegistrationsTab: ({
+    tournamentId,
+    canWrite,
+    tournamentTeamCount,
+    minPlayers,
+  }: {
+    tournamentId: string;
+    canWrite: boolean;
+    tournamentTeamCount?: number;
+    minPlayers?: number;
+  }) => (
+    <div
+      data-testid="registrations-tab"
+      data-can-write={String(canWrite)}
+      data-team-count={tournamentTeamCount === undefined ? '' : String(tournamentTeamCount)}
+      data-min-players={minPlayers === undefined ? '' : String(minPlayers)}
+    >
+      {tournamentId}
+    </div>
   ),
 }));
 
@@ -106,5 +127,12 @@ describe('리그 참가 신청 관리', () => {
     canWriteMock.value = false;
     render(<LeagueRegistrationsClient leagueId="league-1" />);
     expect(screen.getByTestId('registrations-tab')).toHaveAttribute('data-can-write', 'false');
+  });
+
+  it('리그 정원(maxTeams)과 최소 선수 수(minPlayers)를 신청 목록에 전달한다', () => {
+    render(<LeagueRegistrationsClient leagueId="league-1" />);
+    const tab = screen.getByTestId('registrations-tab');
+    expect(tab).toHaveAttribute('data-team-count', '12');
+    expect(tab).toHaveAttribute('data-min-players', '6');
   });
 });

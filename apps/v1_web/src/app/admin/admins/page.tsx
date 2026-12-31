@@ -83,16 +83,16 @@ interface GrantModalProps {
   open: boolean;
   onClose: () => void;
   onGrantSuccess: () => void;
+  onShowToast: (message: string, variant?: 'success' | 'error') => void;
 }
 
-function GrantModal({ open, onClose, onGrantSuccess }: GrantModalProps) {
+function GrantModal({ open, onClose, onGrantSuccess, onShowToast }: GrantModalProps) {
   const [query, setQuery] = useState('');
   const [pickedUser, setPickedUser] = useState<EntityPickerItem | null>(null);
   const [role, setRole] = useState<'ops' | 'support'>('ops');
   const [reason, setReason] = useState('');
 
   const grantMutation = useV1GrantAdmin();
-  const { toasts, showToast } = useAdminToast();
 
   // ESC 닫기 · Tab focus trap · body 스크롤 잠금 · 닫힐 때 포커스 복원은
   // 공용 훅으로 이관. panelRef → dialogRef.
@@ -131,12 +131,12 @@ function GrantModal({ open, onClose, onGrantSuccess }: GrantModalProps) {
       { userId: pickedUser.id, adminRole: role, reason: trimmedReason },
       {
         onSuccess: () => {
-          showToast('운영자를 추가했어요.', 'success');
+          onShowToast('운영자를 추가했어요.', 'success');
           onGrantSuccess();
           onClose();
         },
         onError: (err) => {
-          showToast(adminErrorMessage(err, '운영자 추가에 실패했어요.'), 'error');
+          onShowToast(adminErrorMessage(err, '운영자 추가에 실패했어요.'), 'error');
         },
       },
     );
@@ -260,9 +260,6 @@ function GrantModal({ open, onClose, onGrantSuccess }: GrantModalProps) {
           </div>
         </form>
       </div>
-
-      {/* Inline toasts (inside modal) */}
-      <AdminToasts toasts={toasts} />
     </div>
   );
 }
@@ -581,6 +578,7 @@ export default function AdminAdminsPage() {
         onGrantSuccess={() => {
           void refetch();
         }}
+        onShowToast={showToast}
       />
 
       {/* Role-change / revoke / reactivate modal */}

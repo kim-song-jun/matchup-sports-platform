@@ -142,4 +142,47 @@ describe('LeagueSeriesEditClient', () => {
     expect(await screen.findByText('이미 2부까지 리그가 만들어져 있어서 티어 수를 줄일 수 없어요.')).toBeInTheDocument();
     expect(routerPush).not.toHaveBeenCalled();
   });
+
+  it('시리즈 조회가 실패하면 무한 스켈레톤 대신 오류 안내와 다시 시도 버튼을 보여준다', async () => {
+    const refetch = vi.fn();
+    useV1AdminLeagueSeriesMock.mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isError: true,
+      refetch,
+    } as never);
+    useV1MasterSportsMock.mockReturnValue({ data: [] } as never);
+    useV1MasterRegionsMock.mockReturnValue({ data: [] } as never);
+    useV1UpdateLeagueSeriesMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
+
+    renderClient();
+
+    expect(await screen.findByText('리그 체계를 불러오지 못했어요')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('저장에 성공하면 상세 화면에서 표시할 flash 토스트를 저장하고 이동한다', async () => {
+    window.sessionStorage.clear();
+    routerPush.mockClear();
+    const mutate = vi.fn((_body, opts) => {
+      opts.onSuccess();
+    });
+    useV1AdminLeagueSeriesMock.mockReturnValue({
+      data: SERIES,
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as never);
+    useV1MasterSportsMock.mockReturnValue({ data: [{ id: 'sport-futsal', name: '풋살', levels: [] }] } as never);
+    useV1MasterRegionsMock.mockReturnValue({ data: [{ id: 'region-1', name: '서울', parentId: null }] } as never);
+    useV1UpdateLeagueSeriesMock.mockReturnValue({ mutate, isPending: false } as never);
+
+    renderClient();
+    await screen.findByLabelText('이름');
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+
+    expect(window.sessionStorage.getItem('teameet.admin.leagueSeries.flashToast')).toBe('리그 체계를 수정했어요.');
+    expect(routerPush).toHaveBeenCalledWith('/admin/league-series/series-1');
+  });
 });

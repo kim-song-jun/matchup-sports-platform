@@ -43,17 +43,17 @@ export function ReviewsTab({
 
   const { data, isPending, isError, error, refetch, isFetching } = useV1AdminTournamentReviews(
     tournamentId,
-    { page, pageSize: REVIEWS_PAGE_SIZE, search: search || undefined },
+    {
+      page,
+      pageSize: REVIEWS_PAGE_SIZE,
+      search: search || undefined,
+      visibility: visibilityFilter === 'all' ? undefined : visibilityFilter,
+    },
   );
   const hideReview = useV1HideReview(tournamentId);
   const unhideReview = useV1UnhideReview(tournamentId);
 
   const reviews = data?.items ?? [];
-  const filteredReviews = reviews.filter((review) => {
-    if (visibilityFilter === 'visible') return !review.hiddenAt;
-    if (visibilityFilter === 'hidden') return Boolean(review.hiddenAt);
-    return true;
-  });
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / REVIEWS_PAGE_SIZE));
 
@@ -178,32 +178,24 @@ export function ReviewsTab({
         </div>
       ) : (
         <>
-          {filteredReviews.length === 0 ? (
+          {reviews.length === 0 ? (
             <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
               <AdminEmpty
                 title={
-                  totalPages > 1 && visibilityFilter !== 'all'
-                    ? '현재 페이지에서 조건에 맞는 리뷰가 없어요'
-                    : search || visibilityFilter !== 'all'
-                      ? '조건에 맞는 리뷰가 없어요'
-                      : '등록된 리뷰가 없어요'
+                  search || visibilityFilter !== 'all'
+                    ? '조건에 맞는 리뷰가 없어요'
+                    : '등록된 리뷰가 없어요'
                 }
-                description={
-                  totalPages > 1 && visibilityFilter !== 'all'
-                    ? '다른 페이지를 확인해 보세요.'
-                    : search
-                      ? '다른 검색어로 다시 시도해보세요.'
-                      : undefined
-                }
+                description={search ? '다른 검색어로 다시 시도해보세요.' : undefined}
               />
             </div>
           ) : (
             <>
               <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mb-2">
-                총 {total}개{visibilityFilter !== 'all' && totalPages > 1 ? ` · 현재 페이지 ${filteredReviews.length}개 표시` : ''}
+                총 {total}개
               </p>
               <div className="flex flex-col gap-3" style={{ opacity: isFetching ? 0.6 : 1 }}>
-                {filteredReviews.map((review) => (
+                {reviews.map((review) => (
                   <ReviewModerationCard
                     key={review.id}
                     review={review}

@@ -182,10 +182,9 @@ export function SeasonSeedPanel({
         title: (titles[tier] ?? '').trim(),
         teamIds: (picked[tier] ?? []).map((item) => item.id),
       })),
-      // `type="date"` 값(YYYY-MM-DD)을 그대로 new Date()에 넘기면 UTC 자정으로 파싱돼
-      // KST 기준 날짜가 하루 앞으로 밀린다(리그 생성 폼과 동일한 처리).
-      ...(startsOn === '' ? {} : { startsOn: new Date(`${startsOn}T00:00:00`).toISOString() }),
-      ...(endsOn === '' ? {} : { endsOn: new Date(`${endsOn}T23:59:59.999`).toISOString() }),
+      // `type="date"` 값(YYYY-MM-DD)은 브라우저 시간대와 무관하게 KST(+09:00) 경계로 직렬화한다.
+      ...(startsOn === '' ? {} : { startsOn: new Date(`${startsOn}T00:00:00+09:00`).toISOString() }),
+      ...(endsOn === '' ? {} : { endsOn: new Date(`${endsOn}T23:59:59.999+09:00`).toISOString() }),
     });
   };
 

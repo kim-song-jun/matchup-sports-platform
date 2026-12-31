@@ -18,6 +18,7 @@ import {
   SubmitTournamentReviewDto,
   SetTournamentAwardsDto,
   ListTournamentReviewsQueryDto,
+  ListAdminTournamentReviewsQueryDto,
   HideTournamentReviewDto,
   TournamentReviewsService,
 } from './tournament-reviews.service';
@@ -86,7 +87,7 @@ export class TournamentReviewsController {
   async listReviewsAdmin(
     @CurrentUser() user: V1AuthUser,
     @Param('tournamentId') tournamentId: string,
-    @Query() query: ListTournamentReviewsQueryDto,
+    @Query() query: ListAdminTournamentReviewsQueryDto,
   ) {
     return this.reviewsService.listReviewsAdmin(user, tournamentId, query);
   }

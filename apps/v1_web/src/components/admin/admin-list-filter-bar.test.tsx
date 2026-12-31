@@ -144,17 +144,26 @@ describe('AdminListFilterBar — 폰(768 미만)', () => {
 describe('AdminListFilterBar — 768px 이상', () => {
   beforeEach(() => media.setWidth(1280));
 
-  it('펼친 조건이 칩 줄 옆에 그대로 있고 「상세 필터」·태그·필터 초기화는 없다', async () => {
+  it('펼친 조건이 칩 줄 옆에 그대로 있고 조건이 걸리면 「필터 초기화」 버튼이 표시되어 모두 초기화한다', async () => {
     const user = userEvent.setup();
-    render(<Host />);
+    const onReset = vi.fn();
+    render(<Host onReset={onReset} />);
     expect(screen.getByLabelText('이름 검색')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '접수 중' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /상세 필터/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '필터 초기화' })).not.toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText('공개 여부'), 'hidden');
     await user.type(screen.getByLabelText('이름 검색'), 'a');
     expect(screen.getByLabelText('공개 여부')).toHaveValue('hidden');
     expect(screen.queryByRole('button', { name: /해제$/ })).not.toBeInTheDocument();
+
+    const resetBtn = screen.getByRole('button', { name: '필터 초기화' });
+    expect(resetBtn).toBeInTheDocument();
+    await user.click(resetBtn);
+    expect(onReset).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText('이름 검색')).toHaveValue('');
+    expect(screen.getByLabelText('공개 여부')).toHaveValue('');
     expect(screen.queryByRole('button', { name: '필터 초기화' })).not.toBeInTheDocument();
   });
 

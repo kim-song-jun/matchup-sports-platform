@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AdminButton, AdminEmpty, AdminLinkButton, AdminPageHeader, AdminPageSkeleton, AdminLeagueStatePill, AdminStatusPill, AdminToasts, useAdminToast } from '@/components/admin';
 import { PromotionCommitPanel } from '@/components/admin/promotion-commit-panel';
 import { SeasonSeedPanel } from '@/components/admin/season-seed-panel';
@@ -17,6 +17,17 @@ import type { V1CommitPromotionEntry, V1PromotionPreviewResponse, V1SeedSeasonPa
 export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: string }) {
   const canWrite = useAdminCanWrite();
   const { toasts, showToast } = useAdminToast();
+  useEffect(() => {
+    try {
+      const flash = window.sessionStorage.getItem('teameet.admin.leagueSeries.flashToast');
+      if (flash) {
+        window.sessionStorage.removeItem('teameet.admin.leagueSeries.flashToast');
+        showToast(flash, 'success');
+      }
+    } catch {
+      // sessionStorage 접근이 막힌 환경에서는 flash 토스트를 생략한다.
+    }
+  }, [showToast]);
   const { data: series, isPending, isError, refetch } = useV1AdminLeagueSeries(seriesId);
   const [preview, setPreview] = useState<V1PromotionPreviewResponse | null>(null);
   // 새 preview 가 올 때마다 증가시켜 PromotionCommitPanel 을 remount 한다 — 패널이 들고 있는

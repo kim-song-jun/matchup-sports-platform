@@ -1,11 +1,15 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SmsFailureTable } from './sms-failure-table';
 
 const ackMutate = vi.fn();
+const canWriteState = vi.hoisted(() => ({ value: true }));
 
 vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/use-admin-can-write', () => ({
+  useAdminCanWrite: () => canWriteState.value,
+}));
 vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1RecentSmsFailures: () => ({
     data: [
@@ -36,6 +40,11 @@ vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
 }));
 
 describe('SmsFailureTable', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    canWriteState.value = true;
+  });
+
   // AdminDataTable dual-renders a desktop <table> and a mobile card <ul>
   // (CSS-only responsive, both present in jsdom) — assertions use
   // getAllBy* and take the first match rather than a single getBy*.
@@ -52,7 +61,7 @@ describe('SmsFailureTable', () => {
     expect(screen.getAllByText(/SOMETHING_NEW_FROM_SERVER/).length).toBeGreaterThan(0);
   });
 
-  it('shows an ack button for unacknowledged rows only, and acks the clicked row', async () => {
+  it('shows ack buttons for desktop and mobile on unacknowledged rows and acks the clicked row', async () => {
     const user = userEvent.setup();
     render(<SmsFailureTable />);
 
@@ -60,7 +69,20 @@ describe('SmsFailureTable', () => {
     expect(screen.getAllByText(/확인됨/).length).toBeGreaterThan(0);
 
     // 라벨에 대상까지 들어가야 같은 유형의 행이 여러 개여도 스크린리더에서 구분된다.
-    await user.click(screen.getAllByRole('button', { name: 'SMS 발송 실패 (대상 5678) 확인 처리' })[0]);
-    expect(ackMutate).toHaveBeenCalledWith(['sms-1']);
+    const buttons = screen.getAllByRole('button', { name: 'SMS 발송 실패 (대상 5678) 확인 처리' });
+    expect(buttons).toHaveLength(2);
+    await user.click(buttons[0]);
+    expect(ackMutate).toHaveBeenCalledWith(
+      ['sms-1'],
+      expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) }),
+    );
+  });
+
+  it('hides ack buttons for read-only support admins', () => {
+    canWriteState.value = false;
+    render(<SmsFailureTable />);
+
+    expect(screen.queryByRole('button', { name: /확인 처리/ })).not.toBeInTheDocument();
+    expect(screen.getAllByText('미확인').length).toBeGreaterThan(0);
   });
 });

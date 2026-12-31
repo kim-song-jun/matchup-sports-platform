@@ -1,7 +1,10 @@
 'use client';
 
 import { useV1AckSmsFailures, useV1RecentSmsFailures } from '@/hooks/admin/use-v1-admin-console';
+import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { formatAdminDateTime } from '@/lib/date-utils';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
+import { AdminToasts, useAdminToast } from '@/components/admin';
 import { FailureLogTable } from './failure-log-table';
 import type { AdminTableColumn } from '@/components/admin';
 import type { V1SmsFailureSummary } from '@/types/api';
@@ -81,44 +84,55 @@ const COLUMNS: AdminTableColumn<V1SmsFailureSummary>[] = [
 
 // ── Component ─────────────────────────────────────────────────────────────
 export function SmsFailureTable() {
+  const canWrite = useAdminCanWrite();
+  const { toasts, showToast } = useAdminToast();
   const { data: failures, isLoading, isError, error, refetch } = useV1RecentSmsFailures();
   const ackMutation = useV1AckSmsFailures();
 
   return (
-    <FailureLogTable<V1SmsFailureSummary>
-      columns={COLUMNS}
-      rows={failures ?? []}
-      isLoading={isLoading}
-      isError={isError}
-      error={error}
-      onRetry={() => void refetch()}
-      onAck={(ids) => ackMutation.mutate(ids)}
-      ackPending={ackMutation.isPending}
-      // 유형 라벨에 이미 '실패'가 들어가는 경우가 많아 '… 실패 확인'은 중복이 된다.
-      // 대상까지 붙여 같은 유형의 행끼리도 스크린리더에서 구분되게 한다.
-      ackAriaLabel={(failure) => `${eventTypeLabel(failure.eventType)} (대상 ${failure.phoneMasked}) 확인 처리`}
-      emptyTitle="최근 실패 기록이 없어요"
-      emptyDescription="SMS 발송이나 휴대폰·이메일 인증이 실패하면 여기에 표시돼요."
-      renderMobileCard={(failure) => (
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
-              {eventTypeLabel(failure.eventType)}
-            </span>
-            <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
-              {formatAdminDateTime(failure.createdAt)}
-            </span>
-          </div>
-          <p className="font-mono text-[length:var(--font-size-micro)] text-[var(--text-muted)] tabular-nums">
-            …{failure.phoneMasked} · 결과 {failure.resultCode ?? '—'}
-          </p>
-          {failure.detail ? (
-            <p className="break-words text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
-              {failure.detail}
+    <>
+      <FailureLogTable<V1SmsFailureSummary>
+        columns={COLUMNS}
+        rows={failures ?? []}
+        isLoading={isLoading}
+        isError={isError}
+        error={error}
+        onRetry={() => void refetch()}
+        onAck={(ids) =>
+          ackMutation.mutate(ids, {
+            onSuccess: () => showToast('확인 처리했어요.', 'success'),
+            onError: (err) => showToast(extractOperatorErrorMessage(err, '확인 처리에 실패했어요.'), 'error'),
+          })
+        }
+        ackPending={ackMutation.isPending}
+        // 유형 라벨에 이미 '실패'가 들어가는 경우가 많아 '… 실패 확인'은 중복이 된다.
+        // 대상까지 붙여 같은 유형의 행끼리도 스크린리더에서 구분되게 한다.
+        ackAriaLabel={(failure) => `${eventTypeLabel(failure.eventType)} (대상 ${failure.phoneMasked}) 확인 처리`}
+        canWrite={canWrite}
+        emptyTitle="최근 실패 기록이 없어요"
+        emptyDescription="SMS 발송이나 휴대폰·이메일 인증이 실패하면 여기에 표시돼요."
+        renderMobileCard={(failure) => (
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
+                {eventTypeLabel(failure.eventType)}
+              </span>
+              <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+                {formatAdminDateTime(failure.createdAt)}
+              </span>
+            </div>
+            <p className="font-mono text-[length:var(--font-size-micro)] text-[var(--text-muted)] tabular-nums">
+              …{failure.phoneMasked} · 결과 {failure.resultCode ?? '—'}
             </p>
-          ) : null}
-        </div>
-      )}
-    />
+            {failure.detail ? (
+              <p className="break-words text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                {failure.detail}
+              </p>
+            ) : null}
+          </div>
+        )}
+      />
+      <AdminToasts toasts={toasts} />
+    </>
   );
 }

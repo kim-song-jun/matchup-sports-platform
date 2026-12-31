@@ -129,6 +129,31 @@ describe('AdminShell KRDS 5-Group Top GNB & Contextual LNB nav', () => {
     expect(JSON.parse(window.localStorage.getItem('teameet.admin.pinnedNav') ?? '[]')).toContain('/admin/users');
   });
 
+  it('prepends a newly pinned page when 6 items are already stored and prunes stale hrefs', () => {
+    window.localStorage.setItem(
+      'teameet.admin.pinnedNav',
+      JSON.stringify([
+        '/admin/stale-removed',
+        '/admin/tournaments',
+        '/admin/venues/bookings',
+        '/admin/inquiries',
+        '/admin/monitoring',
+        '/admin/teams',
+      ]),
+    );
+    pathnameState.current = '/admin/users';
+    render(<AdminShell><div>content</div></AdminShell>);
+
+    const sidebar = screen.getByRole('complementary', { name: '관리자 사이드바' });
+    const pinGroup = within(sidebar).getByRole('group', { name: '자주 찾는 업무' });
+    fireEvent.click(within(pinGroup).getByRole('button', { name: '현재 고정' }));
+
+    const stored = JSON.parse(window.localStorage.getItem('teameet.admin.pinnedNav') ?? '[]') as string[];
+    expect(stored[0]).toBe('/admin/users');
+    expect(stored).not.toContain('/admin/stale-removed');
+    expect(stored.length).toBeLessThanOrEqual(6);
+  });
+
   it('promotes /admin/reports/teams in 회원·팀·경기 and highlights 정규 리그 on /admin/league-series/*', () => {
     pathnameState.current = '/admin/users';
     const { unmount } = render(<AdminShell><div>content</div></AdminShell>);

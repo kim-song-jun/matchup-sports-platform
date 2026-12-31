@@ -265,6 +265,12 @@ describe('AdminDataTable 정렬 및 일괄 선택', () => {
     fireEvent.click(within(table).getByRole('checkbox', { name: '현재 목록 전체 선택' }));
     expect(onSelectionChange).toHaveBeenCalledWith(['r1', 'r2']);
 
+    // 모바일 영역에도 44px 터치 타깃의 전체 선택 및 개별 선택 라벨이 존재한다
+    const allSelectAlls = screen.getAllByRole('checkbox', { name: '현재 목록 전체 선택' });
+    expect(allSelectAlls.length).toBeGreaterThanOrEqual(2);
+    const mobileList = screen.getByRole('list');
+    expect(within(mobileList).getByRole('checkbox', { name: '마바사 선택' }).closest('label')).toHaveClass('min-h-[44px]');
+
     fireEvent.click(within(region).getByRole('button', { name: '선택 해제' }));
     expect(onSelectionChange).toHaveBeenCalledWith([]);
   });

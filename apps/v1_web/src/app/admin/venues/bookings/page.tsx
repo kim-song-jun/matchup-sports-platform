@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
   AdminButton,
@@ -60,14 +60,25 @@ function nameOf(b: RentalBooking): string {
 
 function RentalBookingsAdminContent() {
   const searchParams = useSearchParams();
+  const urlQ = searchParams.get('q') ?? '';
   const canWrite = useAdminCanWrite();
   const [status, setStatus] = useState<'' | RentalBookingStatus>('');
-  const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
+  const [query, setQuery] = useState(urlQ);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [drawerError, setDrawerError] = useState<string | null>(null);
+  const lastSelectedRef = useRef<RentalBooking | null>(null);
   const { data, isLoading, isError, refetch } = useRentalBookings({ status });
   const update = useUpdateBooking();
   const { toasts, showToast, dismiss } = useAdminToast();
   const [asked, setAsked] = useState<{ booking: RentalBooking; to: 'rejected' | 'cancelled' } | null>(null);
+
+  useEffect(() => {
+    setQuery(urlQ);
+  }, [urlQ]);
+
+  useEffect(() => {
+    setDrawerError(null);
+  }, [selectedId]);
 
   const items = useMemo(() => data?.items ?? [], [data?.items]);
   const rows = useMemo(() => {
@@ -90,6 +101,8 @@ function RentalBookingsAdminContent() {
     () => (selectedId ? items.find((b) => b.id === selectedId) ?? null : null),
     [items, selectedId],
   );
+  if (selected) lastSelectedRef.current = selected;
+  const drawerBooking = selected ?? lastSelectedRef.current;
 
   const statusOptions = useMemo(
     () =>
@@ -100,20 +113,26 @@ function RentalBookingsAdminContent() {
     [],
   );
 
-  const change = (id: string, to: RentalBookingStatus, done: string) =>
+  const change = (id: string, to: RentalBookingStatus, done: string) => {
+    setDrawerError(null);
     update.mutate(
       { id, body: { status: to } },
       {
         onSuccess: () => {
           setAsked(null);
+          setDrawerError(null);
+          if (selectedId === id) setSelectedId(null);
           showToast(done);
         },
         onError: (e) => {
+          const message = extractOperatorErrorMessage(e, '바꾸지 못했어요.');
           setAsked(null);
-          showToast(extractOperatorErrorMessage(e, '바꾸지 못했어요.'), 'error');
+          if (selectedId === id) setDrawerError(message);
+          showToast(message, 'error');
         },
       },
     );
+  };
 
   return (
     <div className="space-y-4">
@@ -215,27 +234,29 @@ function RentalBookingsAdminContent() {
       <AdminSlideDrawer
         open={Boolean(selected)}
         onClose={() => setSelectedId(null)}
-        title={selected ? `대관 예약 ${selected.bookingNo}` : '대관 예약 상세'}
-        subtitle={selected ? `${selected.venue.name} · ${selected.court.name}` : undefined}
+        title={drawerBooking ? `대관 예약 ${drawerBooking.bookingNo}` : '대관 예약 상세'}
+        subtitle={drawerBooking ? `${drawerBooking.venue.name} · ${drawerBooking.court.name}` : undefined}
         headerActions={
-          selected ? <AdminStatusPill status={selected.status} label={BOOKING_STATUS_LABEL[selected.status]} /> : null
+          drawerBooking ? (
+            <AdminStatusPill status={drawerBooking.status} label={BOOKING_STATUS_LABEL[drawerBooking.status]} />
+          ) : null
         }
         pending={update.isPending}
         footer={
-          selected ? (
+          drawerBooking ? (
             <>
-              <AdminLinkButton size="sm" variant="secondary" href={`/admin/venues/${selected.venue.id}`}>
+              <AdminLinkButton size="sm" variant="secondary" href={`/admin/venues/${drawerBooking.venue.id}`}>
                 구장 정보 보기
               </AdminLinkButton>
-              {canWrite && OPEN.includes(selected.status) ? (
+              {canWrite && OPEN.includes(drawerBooking.status) ? (
                 <>
-                  {selected.status === 'requested' ? (
+                  {drawerBooking.status === 'requested' ? (
                     <>
                       <AdminButton
                         size="sm"
                         variant="ghost"
                         disabled={update.isPending}
-                        onClick={() => setAsked({ booking: selected, to: 'rejected' })}
+                        onClick={() => setAsked({ booking: drawerBooking, to: 'rejected' })}
                       >
                         거절
                       </AdminButton>
@@ -243,7 +264,7 @@ function RentalBookingsAdminContent() {
                         size="sm"
                         variant="accent"
                         disabled={update.isPending}
-                        onClick={() => change(selected.id, 'awaiting_payment', '승인했어요.')}
+                        onClick={() => change(drawerBooking.id, 'awaiting_payment', '승인했어요.')}
                       >
                         대신 승인
                       </AdminButton>
@@ -253,7 +274,7 @@ function RentalBookingsAdminContent() {
                     size="sm"
                     variant="danger"
                     disabled={update.isPending}
-                    onClick={() => setAsked({ booking: selected, to: 'cancelled' })}
+                    onClick={() => setAsked({ booking: drawerBooking, to: 'cancelled' })}
                   >
                     예약 취소
                   </AdminButton>
@@ -263,41 +284,51 @@ function RentalBookingsAdminContent() {
           ) : null
         }
       >
-        {selected ? (
+        {drawerError ? (
+          <p
+            role="alert"
+            className="mb-3 rounded-xl bg-[var(--red50)] px-3.5 py-2.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--red700)]"
+          >
+            {drawerError}
+          </p>
+        ) : null}
+        {drawerBooking ? (
           <dl className="divide-y divide-[var(--list-row-border)]">
-            <AdminDetailRow label="예약 번호" value={selected.bookingNo} />
+            <AdminDetailRow label="예약 번호" value={drawerBooking.bookingNo} />
             <AdminDetailRow
               label="상태"
-              value={<AdminStatusPill status={selected.status} label={BOOKING_STATUS_LABEL[selected.status]} />}
+              value={
+                <AdminStatusPill status={drawerBooking.status} label={BOOKING_STATUS_LABEL[drawerBooking.status]} />
+              }
             />
-            <AdminDetailRow label="구장·코트" value={`${selected.venue.name} · ${selected.court.name}`} />
+            <AdminDetailRow label="구장·코트" value={`${drawerBooking.venue.name} · ${drawerBooking.court.name}`} />
             <AdminDetailRow
               label="이용 일시"
-              value={`${when.format(new Date(selected.startsAt))} ~ ${timeOnly.format(new Date(selected.endsAt))}`}
+              value={`${when.format(new Date(drawerBooking.startsAt))} ~ ${timeOnly.format(new Date(drawerBooking.endsAt))}`}
             />
-            <AdminDetailRow label="예약 경로" value={selected.source === 'phone' ? '전화 예약' : '앱 예약'} />
-            <AdminDetailRow label="예약자" value={nameOf(selected) || '—'} />
-            {selected.guest?.phone ? <AdminDetailRow label="연락처" value={selected.guest.phone} /> : null}
-            {selected.guest?.memo ? <AdminDetailRow label="전화 메모" value={selected.guest.memo} /> : null}
+            <AdminDetailRow label="예약 경로" value={drawerBooking.source === 'phone' ? '전화 예약' : '앱 예약'} />
+            <AdminDetailRow label="예약자" value={nameOf(drawerBooking) || '—'} />
+            {drawerBooking.guest?.phone ? <AdminDetailRow label="연락처" value={drawerBooking.guest.phone} /> : null}
+            {drawerBooking.guest?.memo ? <AdminDetailRow label="전화 메모" value={drawerBooking.guest.memo} /> : null}
             <AdminDetailRow
               label="결제 금액"
               value={
-                selected.discountPercent > 0
-                  ? `${selected.amountWon.toLocaleString('ko-KR')}원 (정가 ${selected.baseAmountWon.toLocaleString('ko-KR')}원 · ${selected.discountPercent}% 할인)`
-                  : `${selected.amountWon.toLocaleString('ko-KR')}원`
+                drawerBooking.discountPercent > 0
+                  ? `${drawerBooking.amountWon.toLocaleString('ko-KR')}원 (정가 ${drawerBooking.baseAmountWon.toLocaleString('ko-KR')}원 · ${drawerBooking.discountPercent}% 할인)`
+                  : `${drawerBooking.amountWon.toLocaleString('ko-KR')}원`
               }
             />
             <AdminDetailRow
               label="결제 수단"
-              value={selected.paymentMethod ? PAYMENT_METHOD_LABEL[selected.paymentMethod] : '미지정'}
+              value={drawerBooking.paymentMethod ? PAYMENT_METHOD_LABEL[drawerBooking.paymentMethod] : '미지정'}
             />
-            {selected.respondByAt ? (
-              <AdminDetailRow label="응답 기한" value={when.format(new Date(selected.respondByAt))} />
+            {drawerBooking.respondByAt ? (
+              <AdminDetailRow label="응답 기한" value={when.format(new Date(drawerBooking.respondByAt))} />
             ) : null}
-            {selected.payByAt ? (
-              <AdminDetailRow label="결제 기한" value={when.format(new Date(selected.payByAt))} />
+            {drawerBooking.payByAt ? (
+              <AdminDetailRow label="결제 기한" value={when.format(new Date(drawerBooking.payByAt))} />
             ) : null}
-            <AdminDetailRow label="신청 일시" value={when.format(new Date(selected.createdAt))} />
+            <AdminDetailRow label="신청 일시" value={when.format(new Date(drawerBooking.createdAt))} />
           </dl>
         ) : null}
       </AdminSlideDrawer>

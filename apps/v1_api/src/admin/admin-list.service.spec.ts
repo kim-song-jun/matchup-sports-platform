@@ -1451,9 +1451,23 @@ describe('AdminService — list/detail endpoints', () => {
 
       const result = await service.globalSearch(adminAuthUser, { q: 'TM-1012' });
 
+      expect(prisma.v1TeamMatch.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ tournamentId: null, deletedAt: null }),
+          take: 5,
+        }),
+      );
+      expect(prisma.v1Venue.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ deletedAt: null }),
+          take: 5,
+        }),
+      );
       expect(prisma.v1VenueBooking.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
+            deletedAt: null,
+            court: { deletedAt: null, venue: { deletedAt: null } },
             OR: expect.arrayContaining([{ seq: 12 }]),
           }),
           take: 5,
@@ -1477,6 +1491,25 @@ describe('AdminService — list/detail endpoints', () => {
       expect(result.inquiries).toEqual([
         { inquiryId: 'inq-1', label: 'TM-1012 환불 문의', sublabel: 'payment', status: 'received' },
       ]);
+    });
+
+    it('omits seq filter when numeric query exceeds PostgreSQL INT4 max (avoids 500 overflow)', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(activeAdminRecord);
+      prisma.v1User.findMany.mockResolvedValue([]);
+      prisma.v1Team.findMany.mockResolvedValue([]);
+      prisma.v1Tournament.findMany.mockResolvedValue([]);
+      prisma.v1Match.findMany.mockResolvedValue([]);
+      prisma.v1TeamMatch.findMany.mockResolvedValue([]);
+      prisma.v1Venue.findMany.mockResolvedValue([]);
+      prisma.v1VenueBooking.findMany.mockResolvedValue([]);
+      prisma.v1Inquiry.findMany.mockResolvedValue([]);
+
+      await service.globalSearch(adminAuthUser, { q: '202612310001' });
+
+      const bookingCall = prisma.v1VenueBooking.findMany.mock.calls[0][0] as {
+        where: { OR: Array<Record<string, unknown>> };
+      };
+      expect(bookingCall.where.OR.some((clause) => 'seq' in clause)).toBe(false);
     });
 
     it('me() returns admin displayName from profile realName/nickname and email', async () => {

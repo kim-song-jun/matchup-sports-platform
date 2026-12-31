@@ -1607,9 +1607,13 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
 
     const contains = { contains: q, mode: 'insensitive' as const };
     const TAKE = 5;
+    const MAX_PG_INT4 = 2_147_483_647;
     const bookingSeqMatch = /^(?:tm-)?(\d{4,})$/i.exec(q);
     const bookingSeq = bookingSeqMatch ? Number(bookingSeqMatch[1]) - 1000 : null;
-    const validBookingSeq = bookingSeq !== null && Number.isSafeInteger(bookingSeq) && bookingSeq > 0 ? bookingSeq : null;
+    const validBookingSeq =
+      bookingSeq !== null && Number.isSafeInteger(bookingSeq) && bookingSeq > 0 && bookingSeq <= MAX_PG_INT4
+        ? bookingSeq
+        : null;
 
     const [users, teams, tournaments, leagues, matches, teamMatches, venues, rentalBookings, inquiries] = await Promise.all([
       this.prisma.v1User.findMany({
@@ -1666,7 +1670,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       }),
       this.prisma.v1TeamMatch?.findMany
         ? this.prisma.v1TeamMatch.findMany({
-            where: { tournamentId: null, OR: [{ title: contains }, { placeName: contains }] },
+            where: { tournamentId: null, deletedAt: null, OR: [{ title: contains }, { placeName: contains }] },
             orderBy: { createdAt: 'desc' },
             take: TAKE,
             select: { id: true, title: true, placeName: true, status: true },
@@ -1674,7 +1678,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
         : Promise.resolve([]),
       this.prisma.v1Venue?.findMany
         ? this.prisma.v1Venue.findMany({
-            where: { OR: [{ name: contains }, { address: contains }] },
+            where: { deletedAt: null, OR: [{ name: contains }, { address: contains }] },
             orderBy: { createdAt: 'desc' },
             take: TAKE,
             select: { id: true, name: true, address: true, status: true },
@@ -1683,6 +1687,8 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       this.prisma.v1VenueBooking?.findMany
         ? this.prisma.v1VenueBooking.findMany({
             where: {
+              deletedAt: null,
+              court: { deletedAt: null, venue: { deletedAt: null } },
               OR: [
                 { guestName: contains },
                 { court: { venue: { name: contains } } },

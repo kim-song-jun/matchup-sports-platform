@@ -21,7 +21,7 @@ import { closeOverlayThenNavigate } from '@/lib/overlay-history';
 import { tournamentStatusLabel } from '@/lib/v1-status-labels';
 import { BOOKING_STATUS_LABEL, type RentalBookingStatus } from '@/types/rental';
 import { AdminInquiryStatusPill, AdminLeagueStatePill, AdminStatusPill } from './admin-status-pill';
-import type { V1InquiryStatus } from '@/types/api';
+import type { V1InquiryCategory, V1InquiryStatus } from '@/types/api';
 
 /**
  * 어드민 전역 검색 팔레트 (⌘K / Ctrl+K) —
@@ -71,6 +71,18 @@ const INQUIRY_STATUS_LABELS: Record<V1InquiryStatus, string> = {
   reviewing: '검토 중',
   answered: '답변 완료',
   closed: '종결',
+};
+
+const INQUIRY_CATEGORY_LABELS: Record<V1InquiryCategory, string> = {
+  account: '계정',
+  match: '매치',
+  team: '팀',
+  tournament: '대회',
+  payment_refund: '결제/환불',
+  report: '신고',
+  other: '기타',
+  tournament_hosting: '대회 개설',
+  partnership: '제휴',
 };
 
 const GROUP_ICON: Record<PaletteGroup, typeof User> = {
@@ -215,7 +227,7 @@ export function CommandPalette({ open, onClose, menuItems = [] }: CommandPalette
         key: `inquiry-${hit.inquiryId}`,
         group: '문의' as const,
         label: hit.label,
-        sublabel: hit.sublabel,
+        sublabel: hit.sublabel ? (INQUIRY_CATEGORY_LABELS[hit.sublabel as V1InquiryCategory] ?? hit.sublabel) : null,
         status: hit.status,
         href: `/admin/inquiries/${encodeURIComponent(hit.inquiryId)}`,
       })),
@@ -262,7 +274,7 @@ export function CommandPalette({ open, onClose, menuItems = [] }: CommandPalette
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[var(--scrim-dark-32)] backdrop-blur-[2px] p-4 pt-[12vh]"
+      className="fixed inset-0 z-[var(--z-modal-top)] flex items-start justify-center bg-[var(--scrim-dark-32)] backdrop-blur-[2px] p-4 pt-[12vh]"
       onClick={onBackdropClick}
     >
       <div

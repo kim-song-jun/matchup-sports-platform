@@ -109,4 +109,31 @@ describe('RentalBookingsAdminPage', () => {
       expect.any(Object),
     );
   });
+
+  it('이미 마운트된 상태에서 ?q= 쿼리가 바뀌면 검색어가 동기화되고, 드로어 안 변경 실패 시 인라인 오류를 보여 준다', () => {
+    searchParamsState.q = 'TM-1012';
+    bookingsState.items = sampleBookings;
+    mutateSpy.mockImplementation((_vars, opts: { onError?: (err: Error) => void }) => {
+      opts.onError?.(new Error('이미 취소된 예약이에요.'));
+    });
+
+    const { rerender } = render(<RentalBookingsAdminPage />);
+    expect(within(screen.getByRole('table')).getByText('TM-1012')).toBeInTheDocument();
+
+    // ⌘K로 다른 예약(?q=TM-1015)을 선택했을 때 리마운트 없이 필터가 바뀐다
+    searchParamsState.q = 'TM-1015';
+    rerender(<RentalBookingsAdminPage />);
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('TM-1015')).toBeInTheDocument();
+    expect(within(table).queryByText('TM-1012')).not.toBeInTheDocument();
+
+    // TM-1012로 돌아와 드로어에서 승인 실패 시 드로어 내부 role="alert" 노출
+    searchParamsState.q = 'TM-1012';
+    rerender(<RentalBookingsAdminPage />);
+    fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: 'TM-1012 예약 상세 열기' }));
+    const drawer = screen.getByRole('dialog', { name: '대관 예약 TM-1012' });
+    fireEvent.click(within(drawer).getByRole('button', { name: '대신 승인' }));
+
+    expect(within(drawer).getByRole('alert')).toHaveTextContent('이미 취소된 예약이에요.');
+  });
 });

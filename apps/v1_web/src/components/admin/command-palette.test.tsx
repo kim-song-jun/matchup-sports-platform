@@ -170,7 +170,7 @@ describe('CommandPalette', () => {
             teamMatches: [{ teamMatchId: 'tm-9', label: '강서 팀매치', sublabel: '강서 구장', status: 'recruiting' }],
             venues: [{ venueId: 'v-9', label: '케이풋살파크', sublabel: '수원시', status: 'published' }],
             rentalBookings: [{ bookingId: 'b-9', bookingNo: 'TM-1015', label: 'TM-1015', sublabel: '케이풋살파크 · C코트', status: 'requested' }],
-            inquiries: [{ inquiryId: 'inq-9', label: '대관 환불 문의', sublabel: 'payment', status: 'received' }],
+            inquiries: [{ inquiryId: 'inq-9', label: '대관 환불 문의', sublabel: 'payment_refund', status: 'received' }],
           }
         : undefined,
       isFetching: false,
@@ -199,6 +199,9 @@ describe('CommandPalette', () => {
     expect(screen.getByRole('option', { name: /강서 팀매치/ })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: /케이풋살파크/ })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: /TM-1015/ })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: /대관 환불 문의/ })).toBeInTheDocument();
+    const inquiryOption = screen.getByRole('option', { name: /대관 환불 문의/ });
+    expect(inquiryOption).toBeInTheDocument();
+    expect(inquiryOption).toHaveTextContent('결제/환불');
+    expect(inquiryOption).not.toHaveTextContent('payment_refund');
   });
 });

@@ -424,7 +424,7 @@ export function AdminDataTable<T>({
         <div
           role="region"
           aria-label="선택된 항목 작업"
-          className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--tint-blue-border)] bg-[var(--blue50)]/70 px-3.5 py-2"
+          className="tm-on-tint mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--tint-blue-border)] bg-[var(--blue50)]/70 px-3.5 py-2"
         >
           <div className="flex items-center gap-2.5">
             <span className="text-[length:var(--font-size-body-sm)] font-bold text-[var(--blue700)] tabular-nums">
@@ -459,7 +459,16 @@ export function AdminDataTable<T>({
           </div>
         </div>
       ) : (
-        <ul className="md:hidden flex flex-col gap-2" role="list">
+        <div className="md:hidden">
+          {selectionEnabled && (
+            <div className="mb-2 flex items-center justify-between px-1">
+              <label className="inline-flex min-h-[44px] items-center gap-2 cursor-pointer text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">
+                <SelectAllCheckbox allSelected={allSelected} someSelected={someSelected} onToggle={toggleAll} />
+                <span>현재 목록 전체 선택</span>
+              </label>
+            </div>
+          )}
+          <ul className="flex flex-col gap-2" role="list">
           {rows.map((row) => {
             const rowKey = keyExtractor(row);
             const isSelected = selectionEnabled && selectedSet.has(rowKey);
@@ -495,17 +504,19 @@ export function AdminDataTable<T>({
             >
               {selectionEnabled && (
                 <div
-                  className="mb-2 flex items-center gap-2 border-b border-[var(--list-row-border)] pb-2"
+                  className="mb-2 border-b border-[var(--list-row-border)]"
                   onClick={(event) => event.stopPropagation()}
                 >
-                  <input
-                    type="checkbox"
-                    checked={isSelected}
-                    onChange={() => toggleRow(rowKey)}
-                    aria-label={`${rowClickLabel?.(row) ?? rowKey} 선택`}
-                    className="h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--blue500)] cursor-pointer"
-                  />
-                  <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">선택</span>
+                  <label className="inline-flex min-h-[44px] items-center gap-2 cursor-pointer text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleRow(rowKey)}
+                      aria-label={`${rowClickLabel?.(row) ?? rowKey} 선택`}
+                      className="h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--blue500)] cursor-pointer"
+                    />
+                    <span>선택</span>
+                  </label>
                 </div>
               )}
               {renderMobileCard ? (
@@ -535,7 +546,8 @@ export function AdminDataTable<T>({
             </li>
             );
           })}
-        </ul>
+          </ul>
+        </div>
       )}
 
       {pagination && pagination.totalPages > 1 && (

@@ -535,17 +535,24 @@ function AdminShellFrame({
     [allItems, pinnedHrefs],
   );
 
-  const togglePin = useCallback((href: string) => {
-    setPinnedHrefs((prev) => {
-      const next = prev.includes(href) ? prev.filter((item) => item !== href) : [...prev, href].slice(0, 6);
-      try {
-        window.localStorage.setItem(PINNED_NAV_STORAGE_KEY, JSON.stringify(next));
-      } catch (err) {
-        console.warn('[admin-shell] pinned nav storage failed:', err);
-      }
-      return next;
-    });
-  }, []);
+  const togglePin = useCallback(
+    (href: string) => {
+      const validHrefSet = new Set(allItems.map((item) => item.href));
+      setPinnedHrefs((prev) => {
+        const valid = prev.filter((item) => validHrefSet.has(item));
+        const next = valid.includes(href)
+          ? valid.filter((item) => item !== href)
+          : [href, ...valid].slice(0, 6);
+        try {
+          window.localStorage.setItem(PINNED_NAV_STORAGE_KEY, JSON.stringify(next));
+        } catch (err) {
+          console.warn('[admin-shell] pinned nav storage failed:', err);
+        }
+        return next;
+      });
+    },
+    [allItems],
+  );
 
   const paletteMenuItems = useMemo<CommandPaletteMenuItem[]>(
     () =>
@@ -614,7 +621,7 @@ function AdminShellFrame({
         </button>
 
         {/* Desktop (lg+) Brand + Sidebar Toggle */}
-        <div className="hidden lg:flex items-center justify-between gap-2 w-[208px] shrink-0">
+        <div className="hidden lg:flex items-center justify-between gap-2 w-auto xl:w-[208px] shrink-0">
           <Link
             href="/admin"
             className="flex items-center gap-2 min-w-0 rounded-lg focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
@@ -678,7 +685,7 @@ function AdminShellFrame({
             type="button"
             onClick={() => setPaletteOpen(true)}
             aria-label="전역 검색 열기 (Cmd+K)"
-            className="group flex w-[236px] xl:w-[280px] items-center gap-2 h-[34px] rounded-lg border border-[var(--border)] bg-[var(--surface-soft)]/70 px-2.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)] hover:bg-[var(--surface-soft)] hover:text-[var(--text-body)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            className="group flex w-[152px] xl:w-[236px] 2xl:w-[280px] items-center gap-2 h-[34px] rounded-lg border border-[var(--border)] bg-[var(--surface-soft)]/70 px-2.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)] hover:bg-[var(--surface-soft)] hover:text-[var(--text-body)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
           >
             <Search size={14} className="shrink-0 text-[var(--text-muted)] group-hover:text-[var(--blue600)] transition-colors" aria-hidden="true" />
             <span className="flex-1 text-left truncate">메뉴·대회·회원·예약 검색</span>
@@ -707,7 +714,7 @@ function AdminShellFrame({
 
           {(adminName || adminRoleLabel) && (
             <div className="inline-flex items-center gap-2 h-[34px] rounded-full bg-[var(--surface-soft)] pl-1.5 pr-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">
-              <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--grey900)] text-[var(--static-white)] text-[length:var(--font-size-micro)] font-bold">
+              <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--static-ink)] text-[var(--static-white)] text-[length:var(--font-size-micro)] font-bold">
                 {(adminName || adminRoleLabel || 'A').slice(0, 1).toUpperCase()}
               </span>
               <span className="max-w-[150px] truncate">{adminName || adminRoleLabel}</span>

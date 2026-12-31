@@ -16,6 +16,7 @@ import type {
   V1TournamentPlayer,
   V1AdminTournamentListPage,
   V1AdminRegistrationListPage,
+  V1AdminAddTeamsResult,
   V1AdminTournamentRegistration,
   V1AdminTournamentRegistrationWithIdempotent,
   V1AdminTournamentBracket,
@@ -495,6 +496,22 @@ export function useV1AdminTournamentRegistrations(tournamentId: string) {
       return { items, truncated: true };
     },
     enabled: !!tournamentId,
+  });
+}
+
+export function useV1AddTournamentTeams(tournamentId: string) {
+  const { v1Post } = useV1DataSource();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { teamIds: string[]; sourceTournamentId?: string }) =>
+      v1Post<V1AdminAddTeamsResult>(`/admin/tournaments/${tournamentId}/registrations`, body),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentRegistrations(tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentBracket(tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournaments() });
+      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(tournamentId) });
+    },
   });
 }
 

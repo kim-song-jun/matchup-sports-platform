@@ -3,6 +3,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { V1AuthGuard } from '../auth/v1-auth.guard';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import {
+  AdminAddTeamsDto,
   AdminCancelRegistrationDto,
   AdminConfirmPaymentDto,
   AdminConfirmRegistrationDto,
@@ -41,6 +42,20 @@ export class AdminRegistrationsController {
     @Query() query: AdminRegistrationListQueryDto,
   ) {
     return this.adminRegistrationsService.list(user, tournamentId, query);
+  }
+
+  /**
+   * POST /admin/tournaments/:tournamentId/registrations
+   * 운영자가 신청 없이 팀을 참가 확정 상태로 넣는다(owner·ops).
+   * body { teamIds, sourceTournamentId? }.
+   */
+  @Post('admin/tournaments/:tournamentId/registrations')
+  addTeams(
+    @CurrentUser() user: V1AuthUser,
+    @Param('tournamentId') tournamentId: string,
+    @Body() dto: AdminAddTeamsDto,
+  ) {
+    return this.adminRegistrationsService.addTeams(user, tournamentId, dto);
   }
 
   /**

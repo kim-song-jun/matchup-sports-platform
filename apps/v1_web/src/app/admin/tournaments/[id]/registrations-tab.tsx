@@ -8,6 +8,7 @@ import type { V1AdminTournamentRegistration } from '@/types/api';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
+import { AddTeamsDialog } from './add-teams-dialog';
 import { rosterShortfallText } from './registration-row-parts';
 import { RosterLockControls } from './registration-roster-lock-controls';
 import { RosterModal } from './registration-roster-modal';
@@ -38,6 +39,7 @@ export function RegistrationsTab({
   requireCancelReason = false,
   isFreeEntry = false,
   rosterDeadlineAt = null,
+  addTeamSportId,
 }: {
   tournamentId: string;
   showToast: ShowToast;
@@ -61,7 +63,10 @@ export function RegistrationsTab({
    * 숨긴다. 이미 준 예외를 거두는 '예외 해제'는 그대로 보인다.
    */
   rosterDeadlineAt?: string | null;
+  /** 있으면 운영자 「팀 추가」를 연다(대회 전용). 팀 검색·지난 대회를 이 종목으로 좁힌다. */
+  addTeamSportId?: string;
 }) {
+  const [addTeamsOpen, setAddTeamsOpen] = useState(false);
   const { data, isPending, isError, error, refetch } = useV1AdminTournamentRegistrations(tournamentId);
   const confirmPayment = useV1ConfirmPayment();
   const confirmRegistration = useV1ConfirmRegistration();
@@ -340,6 +345,27 @@ export function RegistrationsTab({
 
   return (
     <>
+      {addTeamSportId && canWrite && !isPending && !isError ? (
+        <div className="mb-3 flex justify-end">
+          <button
+            type="button"
+            onClick={() => setAddTeamsOpen(true)}
+            className="min-h-[44px] rounded-xl bg-[var(--blue600)] px-4 text-[length:var(--font-size-body-sm)] font-bold text-white focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+          >
+            팀 추가
+          </button>
+        </div>
+      ) : null}
+      {addTeamSportId ? (
+        <AddTeamsDialog
+          open={addTeamsOpen}
+          onClose={() => setAddTeamsOpen(false)}
+          tournamentId={tournamentId}
+          sportId={addTeamSportId}
+          registeredTeamIds={new Set(registrations.filter((r) => r.status !== 'cancelled' && r.status !== 'draft').map((r) => r.teamId))}
+          showToast={showToast}
+        />
+      ) : null}
       {admissionsBlockedReason && <p role="status" className="mb-3 text-[length:var(--font-size-body-sm)] text-[var(--text-caption)]">{admissionsBlockedReason}</p>}
       {/* 전량 로더의 안전 상한(1,000건)에 걸린 경우 — 조용한 잘림 금지, 정직하게 알린다 */}
       {data?.truncated && (

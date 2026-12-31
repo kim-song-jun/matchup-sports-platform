@@ -11,6 +11,7 @@ import { competitionNounFor, NotificationsService } from '../notifications/notif
 import { PrismaService } from '../prisma/prisma.service';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import {
+  AdminAddTeamsDto,
   AdminCancelRegistrationDto,
   AdminConfirmPaymentDto,
   AdminConfirmRegistrationDto,
@@ -22,6 +23,7 @@ import {
   leagueAdmissionBlockerCode,
   leagueAdmissionBlockerMessage,
 } from '../league-matches/league-team-admission';
+import { addTeamsByAdmin } from './admin-team-add';
 import { assertTeamGenderEligible } from './team-gender-eligibility';
 import { CAPACITY_HOLD_STATUSES, capacityLimitOf, countCapacityReservations, isCapacityFull } from './registration-capacity';
 import { ALL_COMPETITION_KINDS, findTournamentOnSurface, LEAGUE_KINDS } from './tournament-surface-lookup';
@@ -117,6 +119,42 @@ export class AdminRegistrationsService {
         hasNext,
       },
     };
+  }
+
+  /**
+   * 신청 없이 팀을 확정 상태로 넣는다. 팀 동의 없이 참가시키는 동작이라 대회 운영자(director)가 아닌
+   * 플랫폼 owner·ops 만 할 수 있다.
+   */
+  async addTeams(user: V1AuthUser, tournamentId: string, dto: AdminAddTeamsDto) {
+    const admin = await this.adminContext.getMutationAdmin(user.id);
+    return this.prisma.$transaction(async (tx) => {
+      const result = await addTeamsByAdmin(tx, {
+        tournamentId,
+        teamIds: dto.teamIds,
+        sourceTournamentId: dto.sourceTournamentId,
+        adminUserId: admin.id,
+      });
+      for (const team of result.added) {
+        await this.adminContext.logAdminAction(
+          admin,
+          {
+            action: 'registration.admin_add',
+            targetType: 'tournament_registration',
+            targetId: team.registrationId,
+            afterJson: {
+              status: 'confirmed',
+              teamId: team.teamId,
+              rosterSource: team.rosterSource,
+              playerCount: team.playerCount,
+              sourceTournamentId: dto.sourceTournamentId ?? null,
+            },
+            toStatus: 'confirmed',
+          },
+          tx,
+        );
+      }
+      return result;
+    }, { timeout: 60_000 });
   }
 
   async confirmPayment(user: V1AuthUser, registrationId: string, dto: AdminConfirmPaymentDto) {

@@ -6,7 +6,7 @@ import { ALL_COMPETITION_KINDS, findTournamentOnSurface } from '../tournaments/t
 import type { AdminPushHistoryService } from './admin-push-history.service';
 import type { PushCampaignListQueryDto } from './dto/push-campaign.dto';
 import { deliveredContent } from './push-campaign-delivery';
-import { isAdTemplateApproved } from './push-campaign-policy';
+import { canApproveOwnCampaign, isAdTemplateApproved } from './push-campaign-policy';
 
 const adminSelect = { id: true, adminRole: true, user: { select: { profile: { select: { nickname: true, displayName: true } } } } } satisfies Prisma.V1AdminUserSelect;
 const campaignInclude = {
@@ -36,7 +36,8 @@ function permissions(row: CampaignRow, viewer: V1ActiveAdmin) {
   return {
     canEdit: author && mutator && adOk && editable,
     canSubmit: author && mutator && adOk && (row.status === 'draft' || row.status === 'rejected'),
-    canApprove: mutator && !author && adOk && row.status === 'pending_approval',
+    canApprove: mutator && (!author || canApproveOwnCampaign(row, viewer)) && adOk && row.status === 'pending_approval',
+    canReject: mutator && !author && adOk && row.status === 'pending_approval',
     canCancel: mutator && adOk && (['scheduled', 'sending'].includes(row.status) || (author && beforeSend)),
     canSendUrgent: author && mutator && !row.isAdvertisement && row.urgentReason !== null && beforeSend,
     canTestSend: mutator && adOk,
@@ -237,13 +238,14 @@ export class PushCampaignReader {
     return new Map(users.map((user) => [user.id, user.profile?.nickname || user.profile?.displayName || null]));
   }
 
-  /** 이 운영자가 승인할 수 있는 승인 대기 — 남이 만든 것, 광고성은 owner 에게만. */
+  /** 이 운영자가 승인할 수 있는 승인 대기 — ops 는 남이 만든 광고 아닌 것, owner 는 남이 만든 것과 자기가 만든 광고 아닌 것. */
   private awaitingApprovalWhere(viewer: V1ActiveAdmin): Prisma.V1PushCampaignWhereInput {
     if (viewer.adminRole === 'support') return { id: { in: [] } };
     return {
       status: 'pending_approval',
-      createdByAdminUserId: { not: viewer.id },
-      ...(viewer.adminRole === 'owner' ? {} : { isAdvertisement: false }),
+      ...(viewer.adminRole === 'owner'
+        ? { OR: [{ createdByAdminUserId: { not: viewer.id } }, { isAdvertisement: false }] }
+        : { createdByAdminUserId: { not: viewer.id }, isAdvertisement: false }),
     };
   }
 

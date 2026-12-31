@@ -12,7 +12,7 @@ import {
 } from './dto/push-campaign.dto';
 import { campaignAudienceWhere, deliveredContent, enqueueCampaignDelivery, enqueueCampaignExpiry, type CampaignAudience } from './push-campaign-delivery';
 import {
-  approvalExpiresAt, checkRequestedSendAt, isAdEventLink, isAdTemplateApproved, planAtApproval, planAtSubmit,
+  approvalExpiresAt, canApproveOwnCampaign, checkRequestedSendAt, isAdEventLink, isAdTemplateApproved, planAtApproval, planAtSubmit,
   PUSH_CAMPAIGN_SINGLE_DEDUPE_MS, type SendPlan, type TimingError,
 } from './push-campaign-policy';
 import { PushCampaignReader } from './push-campaign-reader';
@@ -166,14 +166,14 @@ export class PushCampaignsService {
     return { id: campaign.id, replayed: false };
   }
 
-  /** 승인. 작성자가 아닌 owner·ops 만, 광고성은 owner 만. 밤이면 다음 9시로 예약하고, 미뤄 둔 9시가 지났으면 `lateSend` 를 요구한다. */
+  /** 승인. 작성자가 아닌 owner·ops(광고가 아니면 작성자인 owner 도), 광고성은 owner 만. 밤이면 다음 9시로 예약하고, 미뤄 둔 9시가 지났으면 `lateSend` 를 요구한다. */
   async approve(id: string, dto: PushCampaignApproveDto, approver: V1ActiveAdmin) {
     const now = new Date();
     const late = dto.lateSend === 'now' ? { mode: 'now' as const }
       : dto.lateSend === 'reschedule' ? { mode: 'reschedule' as const, at: new Date(dto.rescheduleAt as string) } : undefined;
     const outcome = await this.prisma.$transaction(async (tx) => {
       const campaign = await this.lock(tx, id);
-      this.requireReviewer(campaign, approver);
+      this.requireReviewer(campaign, approver, canApproveOwnCampaign(campaign, approver));
       this.requireVersion(campaign, dto.expectedVersion);
       if (campaign.expiresAt && campaign.expiresAt <= now) return this.expire(tx, campaign);
       await this.requireAdvertisingAllowed(tx, campaign, approver);
@@ -417,9 +417,9 @@ export class PushCampaignsService {
     if (campaign.isAdvertisement && admin.adminRole !== 'owner') fail(ForbiddenException, 'CAMPAIGN_AD_OWNER_ONLY', '광고 발송은 owner 만 다룰 수 있어요.');
   }
 
-  private requireReviewer(campaign: V1PushCampaign, reviewer: V1ActiveAdmin): void {
+  private requireReviewer(campaign: V1PushCampaign, reviewer: V1ActiveAdmin, ownAllowed = false): void {
     if (campaign.status !== 'pending_approval') fail(ConflictException, 'CAMPAIGN_NOT_PENDING', '승인 대기 중인 발송이 아니에요.');
-    if (campaign.createdByAdminUserId === reviewer.id) fail(ForbiddenException, 'CAMPAIGN_SELF_APPROVAL', '작성자 본인은 승인하거나 반려할 수 없어요.');
+    if (campaign.createdByAdminUserId === reviewer.id && !ownAllowed) fail(ForbiddenException, 'CAMPAIGN_SELF_APPROVAL', '작성자 본인은 승인하거나 반려할 수 없어요.');
     if (campaign.isAdvertisement && reviewer.adminRole !== 'owner') fail(ForbiddenException, 'CAMPAIGN_AD_OWNER_ONLY', '광고 발송은 owner 만 승인할 수 있어요.');
   }
 

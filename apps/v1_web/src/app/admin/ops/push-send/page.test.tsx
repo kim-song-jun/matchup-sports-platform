@@ -278,7 +278,7 @@ describe('campaign board lanes', () => {
 });
 
 describe('approving', () => {
-  const pending = detailOf({ id: 'c-pending', status: 'pending_approval', version: 3, title: '승인대기 공지', viewer: viewerFlags({ canApprove: true }) });
+  const pending = detailOf({ id: 'c-pending', status: 'pending_approval', version: 3, title: '승인대기 공지', viewer: viewerFlags({ canApprove: true, canReject: true }) });
   const pendingItem = campaign({ id: 'c-pending', status: 'pending_approval', title: '승인대기 공지' });
 
   async function openCard(user: ReturnType<typeof userEvent.setup>, title: string) {
@@ -300,7 +300,16 @@ describe('approving', () => {
     expect(panel.queryByRole('button', { name: '승인 요청' })).toBeNull();
   });
 
-  it('offers approve and reject only when the server says the viewer can approve', async () => {
+  it('an owner approving their own campaign gets approve without reject', async () => {
+    const own = detailOf({ id: 'c-pending', status: 'pending_approval', title: '승인대기 공지', viewer: viewerFlags({ canApprove: true, canCancel: true }) });
+    useBackend({ role: 'owner', lists: { pending_approval: [pendingItem] }, details: [own] });
+    const panel = await openCard(renderPage(), '승인대기 공지');
+
+    expect(await panel.findByRole('button', { name: '승인하고 보내기' })).toBeInTheDocument();
+    expect(panel.queryByRole('button', { name: '반려' })).toBeNull();
+  });
+
+  it('offers approve and reject only when the server says the viewer can', async () => {
     const others = detailOf({ id: 'c-others', status: 'pending_approval', title: '내가 쓴 공지', viewer: viewerFlags({ canApprove: false, canCancel: true }) });
     useBackend({
       lists: { pending_approval: [pendingItem, campaign({ id: 'c-others', status: 'pending_approval', title: '내가 쓴 공지' })] },

@@ -112,6 +112,13 @@ export class VenueFieldsDto {
   @IsOptional() @Transform(trim) @IsString() @MaxLength(300)
   parkingNote?: string | null;
 
+  /** 가까운 지하철역·주차장 한 줄. 예: 시흥시청역 · 걸어서 8분 */
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(100)
+  nearbyStation?: string | null;
+
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(100)
+  nearbyParking?: string | null;
+
   @IsOptional() @IsArray() @IsIn(AMENITIES, { each: true })
   amenities?: (typeof AMENITIES)[number][];
 

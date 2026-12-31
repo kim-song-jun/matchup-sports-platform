@@ -5,7 +5,7 @@ import { kstCalendarDate, kstDayStart } from '../common/kst-datetime';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CreatePhoneBookingDto, OpenRangeDto, OwnerCourtDto, OwnerDiscountDto, RulePriceDto, ToggleSlotDto } from './dto/rental.dto';
 import { RentalBookingService, isOverdue } from './rental-booking.service';
-import { ALIVE_STATUSES, OPEN_STATUSES, bookingNo, carve, deadlinesFor, planPriceRange, rulesOn, slotsOn } from './rental-rules';
+import { ALIVE_STATUSES, OPEN_STATUSES, adStateOf, bookingNo, carve, deadlinesFor, planPriceRange, rulesOn, slotsOn } from './rental-rules';
 import {
   BOOKING_INCLUDE,
   bad,
@@ -134,6 +134,24 @@ export class RentalOwnerService {
       where: { id: venueId },
       data: { discount24hPercent: dto.discount24hPercent, discount6hPercent: dto.discount6hPercent, minPriceWon: dto.minPriceWon, discountExcludedHours: dto.discountExcludedHours },
     });
+    return { venue: ownerVenueView(await this.ownedVenue(this.prisma, user, venueId)) };
+  }
+
+  /** 대관 목록 맨 위 광고를 신청한다(7일·30일). 어드민이 승인하면 그때부터 기간이 시작된다. */
+  async requestAd(user: V1AuthUser, venueId: string, days: number) {
+    const venue = await this.ownedVenue(this.prisma, user, venueId);
+    if (venue.status !== 'published') throw conflict('VENUE_NOT_PUBLISHED', '공개한 구장만 광고할 수 있어요.');
+    const state = adStateOf(venue, new Date());
+    if (state !== 'none') throw conflict('AD_ALREADY', state === 'active' ? '이미 광고 중이에요.' : '이미 신청했어요. 팀밋이 확인하고 있어요.');
+    await this.prisma.v1Venue.update({ where: { id: venueId }, data: { adRequestedDays: days, adRequestedAt: new Date() } });
+    return { venue: ownerVenueView(await this.ownedVenue(this.prisma, user, venueId)) };
+  }
+
+  /** 신청을 거두거나 광고 중이면 지금 멈춘다. */
+  async stopAd(user: V1AuthUser, venueId: string) {
+    const venue = await this.ownedVenue(this.prisma, user, venueId);
+    const now = new Date();
+    await this.prisma.v1Venue.update({ where: { id: venueId }, data: { adRequestedDays: null, adRequestedAt: null, ...(adStateOf(venue, now) === 'active' ? { adEndsAt: now } : {}) } });
     return { venue: ownerVenueView(await this.ownedVenue(this.prisma, user, venueId)) };
   }
 
@@ -318,6 +336,7 @@ function ownerVenueView(row: OwnedVenue) {
     discount6hPercent: row.discount6hPercent,
     minPriceWon: row.minPriceWon,
     discountExcludedHours: row.discountExcludedHours,
+    ad: { state: adStateOf(row, new Date()), requestedDays: row.adRequestedDays, startsAt: row.adStartsAt?.toISOString() ?? null, endsAt: row.adEndsAt?.toISOString() ?? null },
     // 칸이 시작하는 시(時). 할인할 시간을 고를 때 여는 시간만 보여 준다.
     openHours: [...new Set(row.courts.flatMap((c) => c.openTimes
       .filter((t) => (t.kind === 'date' ? dateOnly(t.date)! >= today : !t.validUntil || dateOnly(t.validUntil)! >= today))

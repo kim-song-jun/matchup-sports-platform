@@ -5,6 +5,7 @@ import { AdminContextService, type V1ActiveAdmin } from '../common/admin-context
 import { kstDayStart } from '../common/kst-datetime';
 import { PrismaService } from '../prisma/prisma.service';
 import { resolvePlaceSnapshot } from '../places/place-snapshot';
+import type { AdActionDto } from './dto/rental-extras.dto';
 import {
   type BookingListQueryDto,
   type CourtInputDto,
@@ -21,7 +22,8 @@ import {
   type VenueListQueryDto,
 } from './dto/rental.dto';
 import { RentalBookingService } from './rental-booking.service';
-import { ALIVE_STATUSES, OPEN_STATUSES, bookingNo, canTransition, deadlinesFor, findOpenSlot, isAlive, quotePrice, type BookingStatus } from './rental-rules';
+import { RentalNearbyService } from './rental-nearby';
+import { ALIVE_STATUSES, OPEN_STATUSES, adStateOf, bookingNo, canTransition, deadlinesFor, findOpenSlot, isAlive, quotePrice, type BookingStatus } from './rental-rules';
 import {
   BOOKING_INCLUDE,
   bad,
@@ -61,6 +63,7 @@ export class RentalAdminService {
     private readonly prisma: PrismaService,
     private readonly adminContext: AdminContextService,
     private readonly bookings: RentalBookingService,
+    private readonly nearbyPlaces: RentalNearbyService,
   ) {}
 
   // ── 구장 ───────────────────────────────────────────────────────────────
@@ -115,6 +118,35 @@ export class RentalAdminService {
         include: VENUE_INCLUDE,
       });
       await this.log(admin, 'venue.update', 'venue', id, tx, venueView(before), venueView(saved), dto.status && dto.status !== before.status ? { from: before.status, to: dto.status } : undefined);
+      return saved;
+    });
+    return { venue: venueView(row) };
+  }
+
+  /** 장소를 고른 좌표 가까이의 지하철역·주차장. 등록 화면의 두 칸을 채우는 데 쓴다. */
+  async nearby(user: V1AuthUser, latitude: number, longitude: number) {
+    await this.adminContext.getActiveAdmin(user.id);
+    return this.nearbyPlaces.around(latitude, longitude);
+  }
+
+  /** 대관 목록 광고 처리. approve 는 신청한 기간(또는 보낸 days)만큼 지금부터 광고하고, reject 는 신청을 닫고, stop 은 지금 끝낸다. */
+  async adAction(user: V1AuthUser, id: string, dto: AdActionDto) {
+    const admin = await this.adminContext.getMutationAdmin(user.id);
+    const now = new Date();
+    const row = await this.prisma.$transaction(async (tx) => {
+      const before = await this.loadVenue(tx, id);
+      const days = dto.days ?? before.adRequestedDays;
+      if (dto.action === 'approve') {
+        if (!days) throw bad('AD_DAYS_REQUIRED', '광고할 기간(일)을 알려 주세요.');
+        if (before.status !== 'published') throw conflict('VENUE_NOT_PUBLISHED', '공개한 구장만 광고할 수 있어요.');
+      }
+      const data = dto.action === 'approve'
+        ? { adRequestedDays: null, adRequestedAt: null, adStartsAt: now, adEndsAt: new Date(now.getTime() + days! * 86_400_000) }
+        : dto.action === 'reject'
+          ? { adRequestedDays: null, adRequestedAt: null }
+          : { adRequestedDays: null, adRequestedAt: null, adEndsAt: adStateOf(before, now) === 'active' ? now : before.adEndsAt };
+      const saved = await tx.v1Venue.update({ where: { id }, data, include: VENUE_INCLUDE });
+      await this.log(admin, `venue.ad.${dto.action}`, 'venue', id, tx, venueView(before), venueView(saved));
       return saved;
     });
     return { venue: venueView(row) };
@@ -506,6 +538,8 @@ function venueData<T extends Partial<VenueFieldsDto>>(dto: T) {
     parkingSpaces: dto.parkingSpaces,
     parkingFee: text(dto.parkingFee),
     parkingNote: text(dto.parkingNote),
+    nearbyStation: text(dto.nearbyStation),
+    nearbyParking: text(dto.nearbyParking),
     amenities: dto.amenities,
     usageRules: dto.usageRules?.map((r) => r.trim()).filter(Boolean),
     infoCheckedOn: dto.infoCheckedOn === undefined ? undefined : dto.infoCheckedOn ? toDate(dto.infoCheckedOn) : null,
@@ -598,6 +632,9 @@ function venueView(row: VenueRow) {
     parkingSpaces: row.parkingSpaces,
     parkingFee: row.parkingFee,
     parkingNote: row.parkingNote,
+    nearbyStation: row.nearbyStation,
+    nearbyParking: row.nearbyParking,
+    ad: { state: adStateOf(row, new Date()), requestedDays: row.adRequestedDays, requestedAt: row.adRequestedAt?.toISOString() ?? null, startsAt: row.adStartsAt?.toISOString() ?? null, endsAt: row.adEndsAt?.toISOString() ?? null },
     amenities: row.amenities,
     usageRules: row.usageRules,
     infoCheckedOn: dateOnly(row.infoCheckedOn),

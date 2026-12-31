@@ -1,4 +1,4 @@
-import { bookingNo, canTransition, carve, deadlinesFor, findOpenSlot, overlaps, planPriceRange, quotePrice, slotsOn, weeklyStarts, type DiscountRule, type OpenTimeRule } from './rental-rules';
+import { adStateOf, bookingNo, canReviewBooking, canTransition, carve, deadlinesFor, findOpenSlot, isAdActive, overlaps, planPriceRange, quotePrice, slotsOn, tallyReviewTags, walkMinutes, weeklyStarts, type DiscountRule, type OpenTimeRule } from './rental-rules';
 
 const kst = (iso: string) => new Date(`${iso}+09:00`);
 const rule: DiscountRule = { enabled: true, discount24hPercent: 10, discount6hPercent: 20, minPriceWon: 90_000, excludedHours: [20] };
@@ -141,5 +141,37 @@ describe('가격 한 번에 넣기 계획', () => {
   });
   it('칸 하나도 안 되는 빈 구간은 열지 않는다', () => {
     expect(planPriceRange([{ id: 'a', startMinute: 540, endMinute: 1140 }], 1140, 1200, 120).open).toEqual([]);
+  });
+});
+
+describe('후기·광고·도보', () => {
+  it('후기는 이용이 끝난 앱 확정 예약만 남길 수 있다', () => {
+    const now = kst('2026-12-20T12:00:00');
+    expect(canReviewBooking({ status: 'confirmed', source: 'app', endsAt: kst('2026-12-20T11:00:00') }, now)).toBe(true);
+    expect(canReviewBooking({ status: 'confirmed', source: 'app', endsAt: kst('2026-12-20T13:00:00') }, now)).toBe(false);
+    expect(canReviewBooking({ status: 'cancelled', source: 'app', endsAt: kst('2026-12-20T11:00:00') }, now)).toBe(false);
+    expect(canReviewBooking({ status: 'confirmed', source: 'phone', endsAt: kst('2026-12-20T11:00:00') }, now)).toBe(false);
+  });
+  it('말머리를 많은 순으로 세고, 같으면 목록 순서를 따르며 한 후기의 같은 말머리는 한 번만 센다', () => {
+    expect(tallyReviewTags([{ tags: ['조명이 밝아요', '주차가 편해요'] }, { tags: ['주차가 편해요', '주차가 편해요'] }, { tags: ['잔디 상태가 좋아요'] }])).toEqual([
+      { tag: '주차가 편해요', count: 2 },
+      { tag: '잔디 상태가 좋아요', count: 1 },
+      { tag: '조명이 밝아요', count: 1 },
+    ]);
+    expect(tallyReviewTags([])).toEqual([]);
+  });
+  it('광고는 기간 안에서만 켜지고, 신청만 했으면 requested 다', () => {
+    const now = kst('2026-12-20T12:00:00');
+    const base = { adRequestedDays: null, adStartsAt: null, adEndsAt: null };
+    expect(adStateOf(base, now)).toBe('none');
+    expect(adStateOf({ ...base, adRequestedDays: 7 }, now)).toBe('requested');
+    expect(adStateOf({ adRequestedDays: null, adStartsAt: kst('2026-12-20T00:00:00'), adEndsAt: kst('2026-12-27T00:00:00') }, now)).toBe('active');
+    expect(adStateOf({ adRequestedDays: null, adStartsAt: kst('2026-12-01T00:00:00'), adEndsAt: kst('2026-12-08T00:00:00') }, now)).toBe('none');
+    expect(isAdActive({ adStartsAt: kst('2026-12-20T12:00:00'), adEndsAt: kst('2026-12-21T12:00:00') }, now)).toBe(true);
+    expect(isAdActive({ adStartsAt: kst('2026-12-19T12:00:00'), adEndsAt: now }, now)).toBe(false);
+  });
+  it('도보 시간은 분당 70m 로 세고 1분 아래로는 내려가지 않는다', () => {
+    expect(walkMinutes(560)).toBe(8);
+    expect(walkMinutes(10)).toBe(1);
   });
 });

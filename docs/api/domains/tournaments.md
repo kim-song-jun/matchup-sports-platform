@@ -350,7 +350,7 @@ integration database. Unit/UI/MSW checks do not replace that verification or alp
 
 ## Individual awards
 
-Individual award items also carry `bracketTrack: 'overall' | 'upper' | 'lower'`. Omitted write scope defaults to `overall`; historical rows are preserved as `overall`. Award types are unique within `(tournamentId, bracketTrack)`, so one regular tournament may award the same MVP type separately in its upper and lower finals. A repeated type within one scope is rejected. Split scopes require `kind=regular_tournament`; other competition kinds retain overall awards. Notification identity includes the track, so moving the same recipient/type to a different scope creates the appropriate new award notification. Public award snapshots include the scope while retaining the existing recipient-account privacy gate.
+Individual award items also carry `bracketTrack: 'overall' | 'upper' | 'lower'`. Omitted write scope defaults to `overall`; historical rows are preserved as `overall`. Award types are unique within `(tournamentId, bracketTrack)`, so one regular tournament may award the same MVP type separately in its upper and lower finals. A repeated type within one scope is rejected, and so is the same `awardLabel` for the same `recipientUserId` within one scope; different recipients may share a label (co-winners). Split scopes require `kind=regular_tournament`; other competition kinds retain overall awards. Notification identity includes the track, so moving the same recipient/type to a different scope creates the appropriate new award notification. Public award snapshots include the scope while retaining the existing recipient-account privacy gate.
 
 ## Team award announcements
 

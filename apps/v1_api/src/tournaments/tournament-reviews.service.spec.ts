@@ -675,14 +675,23 @@ describe('TournamentReviewsService — awards admin gate', () => {
       ],
     } as never)).rejects.toMatchObject({ response: { code: 'DUPLICATE_AWARD_TYPE' } });
 
-    // 직접 추가한 상은 awardType 이 줄마다 달라도 같은 범위의 같은 이름이면 막는다.
+    // 직접 추가한 상은 awardType 이 줄마다 달라도 같은 범위에서 같은 사람에게 같은 이름의 상을 두 번 주면 막는다.
     await expect(service.setAwards(ownerAuthUser, 'tournament-1', {
       awards: [
         { awardType: 'custom_a', awardLabel: '감투상', bracketTrack: 'upper', recipientName: '김철수', recipientUserId: 'user-kim' },
-        { awardType: 'custom_b', awardLabel: '감투상 ', bracketTrack: 'upper', recipientName: '이영희', recipientUserId: 'user-lee' },
+        { awardType: 'custom_b', awardLabel: '감투상 ', bracketTrack: 'upper', recipientName: '김철수', recipientUserId: 'user-kim' },
       ],
     } as never)).rejects.toMatchObject({ response: { code: 'DUPLICATE_AWARD_TYPE' } });
     expect(prisma.v1TournamentAward.create).not.toHaveBeenCalled();
+
+    // 추천 버튼의 공동 득점왕은 이름이 같고 수상자만 다르다.
+    await expect(service.setAwards(ownerAuthUser, 'tournament-1', {
+      awards: [
+        { awardType: 'custom_a', awardLabel: '득점왕', recipientName: '김철수', recipientUserId: 'user-kim' },
+        { awardType: 'custom_b', awardLabel: '득점왕', recipientName: '이영희', recipientUserId: 'user-lee' },
+      ],
+    } as never)).resolves.toHaveLength(0);
+    expect(prisma.v1TournamentAward.create).toHaveBeenCalledTimes(2);
   });
 
   it('setAwards: 같은 수상자의 같은 awardType도 bracketTrack이 바뀌면 새 수상 알림을 보낸다', async () => {

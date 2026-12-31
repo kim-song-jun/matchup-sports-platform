@@ -273,7 +273,8 @@ export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCre
         if (!options || options.hostTeamId !== selectedTeamId || options.sportId !== selectedSportId) return;
         setDraft((current) => ({ ...current, rules: { ...ruleDraftForOptions(options), periods, confirmed: false } }));
       },
-      teamFoulThreshold: {
+      // 팀 파울은 풋살 규칙이라 축구 친선에는 칸을 두지 않는다.
+      teamFoulThreshold: sports.data?.find((sport) => sport.id === selectedSportId)?.code === 'football' ? undefined : {
         value: draft.teamFoulThreshold ?? '',
         error: fieldErrors.teamFoulThreshold,
         onChange: (value) => setDraft((current) => ({ ...current, teamFoulThreshold: value })),
@@ -529,7 +530,8 @@ export function TeamMatchEditPageClient({ teamMatchId, rulesStep = false }: { te
         const changed = JSON.stringify(periods) !== JSON.stringify(editQuery.data.form.periods);
         persistEditDraft({ ...editDraftRef.current, rules }, regionId, changed);
       },
-      teamFoulThreshold: {
+      // 팀 파울은 풋살 규칙이라 축구 친선에는 칸을 두지 않는다.
+      teamFoulThreshold: sports.data?.find((sport) => sport.id === selectedSportId)?.code === 'football' ? undefined : {
         value: draft.teamFoulThreshold ?? '',
         error: editAttempted && parseTeamFoulThresholdInput(draft.teamFoulThreshold ?? '') === 'invalid' ? TEAM_FOUL_THRESHOLD_ERROR : undefined,
         // 경기 시간(periods)과 따로 저장되는 값이라 규칙이 잠겨 있어도 바꿀 수 있다.

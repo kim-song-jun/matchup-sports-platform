@@ -9,7 +9,7 @@
  * - **정규 시간 종료**: 모든 기간이 `ENDED` 일 때 마지막 기간에 붙인다. 뒤에 아직 시작하지 않은(`SCHEDULED`)
  *   연장 기간만 남은 경우도 같다 — 그때는 방금 끝난 정규 기간에 붙인다.
  *
- * 받지 않는 것: 교체(`SUBSTITUTION`)와 그 밖의 사건 종류, 다음 기간이 이미 시작된 뒤의 앞 기간,
+ * 교체(`SUBSTITUTION`)는 하프타임에만 받는다. 받지 않는 것: 그 밖의 사건 종류, 다음 기간이 이미 시작된 뒤의 앞 기간,
  * 경기가 `LIVE` 가 아닐 때(종료 뒤에는 결과 정정으로 고친다), 기간 설정 길이를 넘는 시각.
  *
  * DB 를 읽지 않는 순수 함수라 서비스(`GamesService.assertEventReferences`)가 읽어 온 값을 넘기고
@@ -17,13 +17,15 @@
  */
 import { V1GameEventType, V1GamePeriodState, V1GameState } from '@prisma/client';
 
-/** 쉬는 구간에도 늦게 기록할 수 있는 사건 종류. 교체는 일부러 뺐다 — 새 기간의 출전 명단에 영향을 준다. */
+/** 쉬는 구간에도 늦게 기록할 수 있는 사건 종류. 교체는 여기 없고 하프타임에만 따로 받는다. */
 export const BREAK_RECORDABLE_EVENT_TYPES: ReadonlySet<V1GameEventType> = new Set<V1GameEventType>([
   V1GameEventType.GOAL,
   V1GameEventType.OWN_GOAL,
   V1GameEventType.CARD,
   V1GameEventType.FOUL,
 ]);
+
+// 교체는 하프타임에만 받는다(2026-12-31 사용자 확정 — 하프타임 교체를 기회에서 빼는 규정). 정규 시간이 끝난 뒤에는 받지 않는다.
 
 export interface BreakRecordingInput {
   readonly gameState: V1GameState;
@@ -39,7 +41,8 @@ export interface BreakRecordingInput {
 
 export function isRecordableDuringBreak(input: BreakRecordingInput): boolean {
   if (input.gameState !== V1GameState.LIVE) return false;
-  if (!BREAK_RECORDABLE_EVENT_TYPES.has(input.eventType)) return false;
+  const substitution = input.eventType === V1GameEventType.SUBSTITUTION;
+  if (!substitution && !BREAK_RECORDABLE_EVENT_TYPES.has(input.eventType)) return false;
   const { periods, periodNumber } = input;
   if (periods.length === 0) return false;
 
@@ -52,7 +55,7 @@ export function isRecordableDuringBreak(input: BreakRecordingInput): boolean {
   const halftimeAfterTarget = later.some(
     (period) => period.number === periodNumber + 1 && period.state === V1GamePeriodState.HALFTIME,
   );
-  if (!regulationEnded && !halftimeAfterTarget) return false;
+  if (substitution ? !halftimeAfterTarget : !regulationEnded && !halftimeAfterTarget) return false;
 
   return input.durationMinutes === undefined || input.clockMs <= input.durationMinutes * 60_000;
 }

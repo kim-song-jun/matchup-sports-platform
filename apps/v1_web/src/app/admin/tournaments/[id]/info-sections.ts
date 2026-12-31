@@ -84,7 +84,7 @@ function rulesDetail(t: V1Tournament): string {
   if (t.lineupMaxPlayers != null) parts.push(`출전 ${t.lineupMaxPlayers}명`);
   if (t.substitutionMode === 'rolling') parts.push('자유 교체');
   else if (t.substitutionMode === 'limited') {
-    parts.push(t.maxSubstitutions != null ? `교체 ${t.maxSubstitutions}회 제한` : '교체 횟수 제한');
+    parts.push(t.maxSubstitutions != null ? `교체 ${t.maxSubstitutions}명${t.maxSubstitutionWindows != null ? ` · 기회 ${t.maxSubstitutionWindows}번` : ''}` : '교체 횟수 제한');
   }
   return parts.length > 0 ? `종목 기본값이에요. ${parts.join(', ')}.` : '종목 기본값이에요.';
 }

@@ -255,6 +255,19 @@ export class CreateTournamentDto {
   @Max(50, { message: '교체 횟수는 50회를 넘을 수 없어요.' })
   maxSubstitutions?: number;
 
+  /** 팀당 교체 기회(같은 시점에 함께 바꾸면 1번). `null` 은 제한 없음, 생략은 지금 값 유지. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: '교체 기회는 정수여야 해요.' })
+  @Min(1, { message: '교체 기회는 1번 이상이어야 해요.' })
+  @Max(50, { message: '교체 기회는 50번을 넘을 수 없어요.' })
+  maxSubstitutionWindows?: number | null;
+
+  /** 하프타임 교체를 교체 기회에서 뺀다. */
+  @IsOptional()
+  @IsBoolean({ message: '하프타임 교체 설정은 참/거짓이어야 해요.' })
+  halftimeSubstitutionFree?: boolean;
+
   @IsOptional()
   @Type(() => Number)
   @IsInt({ message: '참가비는 정수여야 해요.' })
@@ -652,6 +665,19 @@ export class UpdateTournamentDto {
   @Min(0, { message: '교체 횟수는 0회 이상이어야 해요.' })
   @Max(50, { message: '교체 횟수는 50회를 넘을 수 없어요.' })
   maxSubstitutions?: number;
+
+  /** 팀당 교체 기회(같은 시점에 함께 바꾸면 1번). `null` 은 제한 없음, 생략은 지금 값 유지. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: '교체 기회는 정수여야 해요.' })
+  @Min(1, { message: '교체 기회는 1번 이상이어야 해요.' })
+  @Max(50, { message: '교체 기회는 50번을 넘을 수 없어요.' })
+  maxSubstitutionWindows?: number | null;
+
+  /** 하프타임 교체를 교체 기회에서 뺀다. */
+  @IsOptional()
+  @IsBoolean({ message: '하프타임 교체 설정은 참/거짓이어야 해요.' })
+  halftimeSubstitutionFree?: boolean;
 
   @IsOptional()
   @Type(() => Number)

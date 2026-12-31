@@ -1148,11 +1148,9 @@ describe('GamesService.isEventAllowedDuringBreak — 쉬는 구간 사건 기록
     }
   });
 
-  it('교체는 쉬는 구간에도 막고 기간·길이를 읽지도 않는다', async () => {
-    const tx = makeBreakTx(HALFTIME);
-    expect(await gate()(tx, live, { type: 'SUBSTITUTION', clockMs: 0 }, 1)).toBe(false);
-    expect(tx.v1GamePeriod.findMany).not.toHaveBeenCalled();
-    expect(tx.v1Game.findUnique).not.toHaveBeenCalled();
+  it('교체는 하프타임에만 받고, 정규 시간이 끝난 뒤에는 막는다', async () => {
+    expect(await gate()(makeBreakTx(HALFTIME), live, { type: 'SUBSTITUTION', clockMs: 0 }, 1)).toBe(true);
+    expect(await gate()(makeBreakTx(REGULATION_ENDED), live, { type: 'SUBSTITUTION', clockMs: 0 }, 2)).toBe(false);
   });
 
   it('경기가 LIVE 가 아니면 막고 기간을 읽지도 않는다', async () => {

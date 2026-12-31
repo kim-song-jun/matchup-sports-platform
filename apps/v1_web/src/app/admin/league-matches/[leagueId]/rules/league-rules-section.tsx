@@ -25,7 +25,7 @@ export default function LeagueRulesSection({ leagueId }: { leagueId: string }) {
       <LeagueLineupSettings league={series} canWrite={canWrite} showToast={showToast} />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 items-start [&>section]:mb-0">
         <LeagueDisciplineSettings league={series} canWrite={canWrite} showToast={showToast} />
-        <LeagueTeamFoulThresholdSettings league={series} canWrite={canWrite} showToast={showToast} />
+        {series.sportCode === 'football' ? null : <LeagueTeamFoulThresholdSettings league={series} canWrite={canWrite} showToast={showToast} />}
       </div>
       {!hasShellToast && <AdminToasts toasts={toasts} />}
     </div>

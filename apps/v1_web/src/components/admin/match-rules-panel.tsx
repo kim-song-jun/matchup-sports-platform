@@ -8,7 +8,7 @@ import { periodLabels, switchPeriodCount } from '@/lib/tournament-period-phases'
 import type { V1LineupSizeOptions, V1SubstitutionMode } from '@/types/api';
 
 type DeciderForm = ReturnType<typeof deciderFormOf>;
-type Overrides = { sportId: string; size?: number; mode?: V1SubstitutionMode; maxSubs?: string };
+type Overrides = { sportId: string; size?: number; mode?: V1SubstitutionMode; maxSubs?: string; windows?: string; halftimeFree?: boolean };
 export type MatchRulesInitial = Overrides;
 
 /**
@@ -24,19 +24,27 @@ export function useMatchRules(options: V1LineupSizeOptions | undefined, sportId:
   const size = own.size ?? defaultSize;
   const mode = own.mode ?? defaultMode;
   const maxSubs = own.maxSubs ?? defaultSubs;
-  const substitutionChanged = mode !== defaultMode || (mode === 'limited' && maxSubs !== defaultSubs);
+  const windows = own.windows ?? '';
+  const halftimeFree = own.halftimeFree ?? false;
+  const useWindows = mode === 'limited' && windows !== '';
+  const substitutionChanged = mode !== defaultMode || (mode === 'limited' && maxSubs !== defaultSubs) || useWindows;
   const error = substitutionChanged && mode === 'limited' && !(/^\d+$/.test(maxSubs) && Number(maxSubs) <= 50)
-    ? '허용 교체 횟수는 0~50 사이로 입력해 주세요.'
-    : null;
+    ? '교체 선수 수는 0~50 사이로 입력해 주세요.'
+    : useWindows && !(Number(windows) >= 1 && Number(windows) <= 50)
+      ? '교체 기회는 1~50 사이로 입력하거나 비워 주세요.'
+      : null;
   return {
     size,
     mode,
     maxSubs,
+    windows,
+    halftimeFree,
     error,
     set: (next: Omit<Overrides, 'sportId'>) => setOverrides({ ...own, ...next }),
     payload: {
       ...(size !== null && size !== defaultSize ? { lineupMaxPlayers: size } : {}),
       ...(substitutionChanged ? { substitutionMode: mode, ...(mode === 'limited' ? { maxSubstitutions: Number(maxSubs) } : {}) } : {}),
+      ...(useWindows ? { maxSubstitutionWindows: Number(windows), ...(halftimeFree ? { halftimeSubstitutionFree: true } : {}) } : {}),
     },
   };
 }
@@ -72,9 +80,11 @@ function Chips<T extends string | number>({ legend, options, value, onChange, di
 }
 
 /** 출전 인원 + 교체. 만들기 화면의 묶음과 리그 경기 규칙 카드가 같이 쓴다. */
-export function LineupRuleFields({ options, rules, idPrefix, disabled }: {
+export function LineupRuleFields({ options, rules, idPrefix, disabled, windowRules }: {
   options: V1LineupSizeOptions;
-  rules: Pick<ReturnType<typeof useMatchRules>, 'size' | 'mode' | 'maxSubs' | 'error' | 'set'>;
+  rules: Pick<ReturnType<typeof useMatchRules>, 'size' | 'mode' | 'maxSubs' | 'error' | 'set'> & Partial<Pick<ReturnType<typeof useMatchRules>, 'windows' | 'halftimeFree'>>;
+  /** 교체 기회·하프타임 칸 — 대회만 쓴다(리그 API 는 받지 않는다). */
+  windowRules?: boolean;
   idPrefix: string;
   disabled?: boolean;
 }) {
@@ -96,7 +106,7 @@ export function LineupRuleFields({ options, rules, idPrefix, disabled }: {
       >
         {rules.mode === 'limited' ? (
           <div className="max-w-40">
-            <label htmlFor={`${idPrefix}-max-subs`} className="mb-1 block tm-text-caption text-[var(--text-muted)]">허용 교체 횟수 (회)</label>
+            <label htmlFor={`${idPrefix}-max-subs`} className="mb-1 block tm-text-caption text-[var(--text-muted)]">교체 선수 수 (명)</label>
             <input
               id={`${idPrefix}-max-subs`}
               inputMode="numeric"
@@ -106,6 +116,25 @@ export function LineupRuleFields({ options, rules, idPrefix, disabled }: {
               aria-invalid={rules.error ? true : undefined}
               className={inputCls}
             />
+            {windowRules ? (
+              <>
+                <label htmlFor={`${idPrefix}-sub-windows`} className="mb-1 mt-2 block tm-text-caption text-[var(--text-muted)]">교체 기회 (비우면 제한 없음)</label>
+                <input
+                  id={`${idPrefix}-sub-windows`}
+                  inputMode="numeric"
+                  value={rules.windows ?? ''}
+                  disabled={disabled}
+                  onChange={(event) => rules.set({ windows: event.target.value.replace(/\D/g, '') })}
+                  className={inputCls}
+                />
+                {rules.windows ? (
+                  <label className="flex min-h-[44px] items-center gap-2 tm-text-body-sm text-[var(--text-strong)]">
+                    <input type="checkbox" className="h-5 w-5" checked={rules.halftimeFree ?? false} disabled={disabled} onChange={(event) => rules.set({ halftimeFree: event.target.checked })} />
+                    하프타임 교체는 기회에서 빼요
+                  </label>
+                ) : null}
+              </>
+            ) : null}
             {rules.error ? <p role="alert" className="mt-1 tm-text-caption text-[var(--red700)]">{rules.error}</p> : null}
           </div>
         ) : null}
@@ -115,7 +144,8 @@ export function LineupRuleFields({ options, rules, idPrefix, disabled }: {
 }
 
 /** 접힌 「경기 규칙」 묶음 — 경기 시간·출전 인원·교체·연장(승부차기). */
-export function MatchRulesPanel({ options, rules, periodMinutes, onPeriodsChange, decider, open, onToggle, idPrefix, disabled }: {
+export function MatchRulesPanel({ options, rules, periodMinutes, onPeriodsChange, decider, open, onToggle, idPrefix, disabled, windowRules }: {
+  windowRules?: boolean;
   options: V1LineupSizeOptions;
   rules: ReturnType<typeof useMatchRules>;
   periodMinutes: string[];
@@ -179,7 +209,7 @@ export function MatchRulesPanel({ options, rules, periodMinutes, onPeriodsChange
               </div>
             </Chips>
           ) : null}
-          <LineupRuleFields options={options} rules={rules} idPrefix={idPrefix} disabled={disabled} />
+          <LineupRuleFields options={options} rules={rules} idPrefix={idPrefix} disabled={disabled} windowRules={windowRules} />
           {decider ? (
             <MatchDeciderFields value={decider.value} onChange={decider.onChange} isLeague={decider.isLeague} disabled={disabled ?? false} invalidFieldId={decider.invalidFieldId} />
           ) : null}

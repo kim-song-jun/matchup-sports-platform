@@ -409,13 +409,28 @@ describe('ActionTargetPicker — SUBSTITUTION (나감 | 들어옴 한 화면)', 
     renderSub({ lineups, onPitchParticipantIds: new Set(['a', 'b']), substitutionPolicy: { mode: 'limited', maxSubstitutions: 1 } });
     for (const name of [/정우진/, /박서준/]) await userEvent.click(outColumn().getByRole('button', { name }));
     for (const name of [/이민호/, /최도윤/]) await userEvent.click(inColumn().getByRole('button', { name }));
-    expect(screen.getByRole('alert')).toHaveTextContent('남은 교체는 1회예요.');
+    expect(screen.getByRole('alert')).toHaveTextContent('남은 교체 선수는 1명이에요.');
     expect(screen.queryByRole('button', { name: '2명 교체 저장' })).toBeNull();
   });
 
   it('substitutions === "limited"이면 남은 교체 횟수를 보여준다', () => {
     renderSub({ substitutionPolicy: { mode: 'limited', maxSubstitutions: 3 } });
-    expect(screen.getByText(/남은 교체 3회/)).toBeInTheDocument();
+    expect(screen.getByText(/남은 교체 3명/)).toBeInTheDocument();
+  });
+
+  // renderSub 의 기록 시각과 같지 않은 시점 하나를 이미 쓴 것으로 둔다.
+  const windowPolicy = { mode: 'limited' as const, maxSubstitutions: 6, maxSubstitutionWindows: 1, halftimeSubstitutionFree: true };
+  const usedUp = { [HOME.id]: new Set(['9:9']) };
+
+  it('교체 기회를 다 쓰면 알리고 저장할 수 없다', () => {
+    renderSub({ substitutionPolicy: windowPolicy, substitutionWindowsBySideId: usedUp });
+    expect(screen.getByRole('alert')).toHaveTextContent('교체 기회를 모두 썼어요');
+  });
+
+  it('하프타임 교체는 기회를 다 써도 막지 않는다', () => {
+    renderSub({ substitutionPolicy: windowPolicy, substitutionWindowsBySideId: usedUp, duringBreak: true });
+    expect(screen.getByText(/지금 교체는 기회를 쓰지 않아요/)).toBeInTheDocument();
+    expect(screen.queryByText('교체 기회를 모두 썼어요')).toBeNull();
   });
 });
 

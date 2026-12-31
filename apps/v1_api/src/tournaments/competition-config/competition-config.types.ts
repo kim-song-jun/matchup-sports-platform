@@ -18,6 +18,9 @@ export type CompetitionConfig = {
     maxPlayers: number;
     substitutions: 'limited' | 'rolling';
     maxSubstitutions: number | null;
+    /** 팀당 교체 기회. 없으면 제한이 없다. 값이 없는 기존 설정의 해시를 바꾸지 않으려고 쓸 때만 키를 둔다. */
+    maxSubstitutionWindows?: number;
+    halftimeSubstitutionFree?: true;
     positions: Array<{
       code: string;
       label: string;

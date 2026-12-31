@@ -69,13 +69,17 @@ export function parseLineupCatalog(
  */
 export function parseLineupLimits(
   value: Prisma.JsonValue | null | undefined,
-): Pick<CompetitionConfig['lineup'], 'minPlayers' | 'maxPlayers' | 'substitutions' | 'maxSubstitutions'> {
+): Pick<CompetitionConfig['lineup'], 'minPlayers' | 'maxPlayers' | 'substitutions' | 'maxSubstitutions' | 'maxSubstitutionWindows' | 'halftimeSubstitutionFree'> {
   const lineup = isRecord(value) ? value : {};
   const minPlayers = typeof lineup.minPlayers === 'number' ? lineup.minPlayers : 1;
   const maxPlayers = typeof lineup.maxPlayers === 'number' ? lineup.maxPlayers : 11;
   const substitutions = lineup.substitutions === 'rolling' ? 'rolling' : 'limited';
   const maxSubstitutions = typeof lineup.maxSubstitutions === 'number' ? lineup.maxSubstitutions : null;
-  return { minPlayers, maxPlayers, substitutions, maxSubstitutions };
+  return {
+    minPlayers, maxPlayers, substitutions, maxSubstitutions,
+    ...(typeof lineup.maxSubstitutionWindows === 'number' ? { maxSubstitutionWindows: lineup.maxSubstitutionWindows } : {}),
+    ...(lineup.halftimeSubstitutionFree === true ? { halftimeSubstitutionFree: true as const } : {}),
+  };
 }
 
 /**

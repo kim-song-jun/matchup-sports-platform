@@ -290,9 +290,9 @@ describe('경기 규칙 섹션 시트 — 출전 인원·교체', () => {
     const substitution = within(view.inSheet().getByRole('group', { name: '교체' }));
 
     expect(substitution.getByRole('button', { name: '자유 교체' })).toHaveAttribute('aria-pressed', 'true');
-    expect(view.inSheet().queryByLabelText('허용 교체 횟수')).toBeNull();
+    expect(view.inSheet().queryByLabelText('교체 선수 수')).toBeNull();
     fireEvent.click(substitution.getByRole('button', { name: '횟수 제한' }));
-    expect(view.inSheet().getByLabelText('허용 교체 횟수')).toHaveValue('5');
+    expect(view.inSheet().getByLabelText('교체 선수 수')).toHaveValue('5');
     view.save();
     await view.saved();
 
@@ -304,7 +304,7 @@ describe('경기 규칙 섹션 시트 — 출전 인원·교체', () => {
     const backend = start({ substitutionMode: 'limited', maxSubstitutions: 3 });
     const view = await open(backend);
 
-    expect(view.inSheet().getByLabelText('허용 교체 횟수')).toHaveValue('3');
+    expect(view.inSheet().getByLabelText('교체 선수 수')).toHaveValue('3');
     fireEvent.click(within(view.inSheet().getByRole('group', { name: '교체' })).getByRole('button', { name: '자유 교체' }));
     view.save();
     await view.saved();
@@ -313,20 +313,54 @@ describe('경기 규칙 섹션 시트 — 출전 인원·교체', () => {
     expect(backend.state.patches[0].substitutionMode).toBe('rolling');
   });
 
-  it('허용 교체 횟수만 바꾸면 그 값만 보내고, 51 은 막는다', async () => {
+  it('교체 선수 수만 바꾸면 그 값만 보내고, 51 은 막는다', async () => {
     const backend = start({ substitutionMode: 'limited', maxSubstitutions: 3 });
     const view = await open(backend);
 
-    type(view, '허용 교체 횟수', '51');
+    type(view, '교체 선수 수', '51');
     view.save();
-    expect(view.inSheet().getByLabelText('허용 교체 횟수')).toHaveAccessibleDescription('허용 교체 횟수는 0~50 사이로 입력해 주세요.');
+    expect(view.inSheet().getByLabelText('교체 선수 수')).toHaveAccessibleDescription('교체 선수 수는 0~50 사이로 입력해 주세요.');
     expect(backend.state.patches).toEqual([]);
 
-    type(view, '허용 교체 횟수', '4');
+    type(view, '교체 선수 수', '4');
     view.save();
     await view.saved();
     expect(view.patchKeys()).toEqual(['maxSubstitutions']);
     expect(backend.state.patches[0].maxSubstitutions).toBe(4);
+  });
+
+  it('축구 대회에는 팀 파울 칸이 없고 풋살 대회에는 있다', async () => {
+    const soccer = renderInfoSheet(rulesSection, start({ sportCode: 'football' }));
+    await soccer.inSheet().findByLabelText('전반');
+    expect(soccer.inSheet().queryByLabelText('팀 파울 기준')).toBeNull();
+    expect(soccer.inSheet().queryByRole('switch', { name: /팀 파울/ })).toBeNull();
+    expect(soccer.sheet().textContent).not.toContain('팀 파울');
+  });
+
+  it('교체 기회와 하프타임 제외를 저장하고, 0 은 막는다', async () => {
+    const backend = start({ substitutionMode: 'limited', maxSubstitutions: 6 });
+    const view = await open(backend);
+
+    type(view, '교체 기회', '0');
+    view.save();
+    expect(view.inSheet().getByLabelText('교체 기회')).toHaveAccessibleDescription(/1~50 사이/);
+    expect(backend.state.patches).toEqual([]);
+
+    type(view, '교체 기회', '4');
+    fireEvent.click(view.inSheet().getByRole('checkbox', { name: '하프타임 교체는 기회에서 빼요' }));
+    view.save();
+    await view.saved();
+    expect(backend.state.patches[0]).toMatchObject({ maxSubstitutionWindows: 4, halftimeSubstitutionFree: true });
+  });
+
+  it('교체 기회를 비우면 제한을 풀고 하프타임 설정도 끈다', async () => {
+    const backend = start({ substitutionMode: 'limited', maxSubstitutions: 6, maxSubstitutionWindows: 4, halftimeSubstitutionFree: true });
+    const view = await open(backend);
+
+    type(view, '교체 기회', '');
+    view.save();
+    await view.saved();
+    expect(backend.state.patches[0]).toMatchObject({ maxSubstitutionWindows: null, halftimeSubstitutionFree: false });
   });
 
   it.each(['in_progress', 'completed'] as const)('%s 대회: 출전 인원·교체는 사유와 함께 잠기고, 팀 파울 기준은 저장된다', async (status) => {
@@ -722,7 +756,7 @@ describe('경기 규칙 섹션 요약 카드', () => {
     expect(rowOf(card, '출전 인원').getByText('5명')).toBeInTheDocument();
     expect(rowOf(card, '경기 시간').getByText('전·후반 15분 / 15분')).toBeInTheDocument();
     expect(rowOf(card, '경기 시간').getByText('조별리그만 다른 시간이에요.')).toBeInTheDocument();
-    expect(rowOf(card, '교체').getByText('횟수 제한 3회')).toBeInTheDocument();
+    expect(rowOf(card, '교체').getByText('교체 선수 3명')).toBeInTheDocument();
     expect(rowOf(card, '순위 정하는 순서').getByText('득실차 우선')).toBeInTheDocument();
     expect(rowOf(card, '징계').getByText('팀 파울 6개')).toBeInTheDocument();
     expect(rowOf(card, '징계').getByText('경고 누적 3장 · 퇴장 1경기 출전정지')).toBeInTheDocument();

@@ -439,3 +439,34 @@ describe('선발·후보를 나누는 경기(starterLimit)', () => {
     expect(attempt([player('a'), player('b')], null)).not.toThrow();
   });
 });
+
+describe('교체 기회 제한', () => {
+  const players = ['a', 'b', 'c', 'd'].map((id) => ({ id, sideId: 'home', lineupId: 'l1', started: id < 'c', position: null, positionX: null, positionY: null }));
+  const prior = (duringBreak: boolean) => [{
+    id: 'e1', sequence: 1, type: 'SUBSTITUTION', sideId: 'home', participantId: 'c', reversesEventId: null,
+    payload: { outParticipantId: 'a', ...(duringBreak ? { duringBreak: true } : {}) }, period: 1, clockMs: 1000,
+  }];
+  const attempt = (at: { period: number; clockMs: number; duringBreak: boolean }, earlierAtBreak = false, halftimeSubstitutionFree = true) => () =>
+    validateSubstitution({
+      sideId: 'home', inParticipantId: 'd', outParticipantId: 'b', participants: players, priorEvents: prior(earlierAtBreak),
+      substitutionMode: 'limited', maxSubstitutions: null, starterLimit: 2,
+      maxSubstitutionWindows: 1, halftimeSubstitutionFree, at,
+    });
+
+  it('같은 시점에 함께 바꾸면 기회 1번이다', () => {
+    expect(attempt({ period: 1, clockMs: 1000, duringBreak: false })).not.toThrow();
+  });
+
+  it('기회를 다 쓰면 다른 시점의 교체는 거절한다', () => {
+    expect(attempt({ period: 1, clockMs: 2000, duringBreak: false })).toThrow('교체 기회가 1번');
+  });
+
+  it('하프타임 교체는 빼기로 하면 기회를 쓰지도, 막히지도 않는다', () => {
+    expect(attempt({ period: 1, clockMs: 2000, duringBreak: true })).not.toThrow();
+    expect(attempt({ period: 2, clockMs: 2000, duringBreak: false }, true)).not.toThrow();
+  });
+
+  it('빼지 않기로 하면 하프타임 교체도 기회로 센다', () => {
+    expect(attempt({ period: 1, clockMs: 2000, duringBreak: true }, false, false)).toThrow('교체 기회');
+  });
+});

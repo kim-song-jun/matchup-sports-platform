@@ -1676,6 +1676,7 @@ export class PublicTournamentRecordsService {
     const targets: { gameId: string; sides: readonly { id: string; sideKey: 'HOME' | 'AWAY' }[]; periodNumber: number; fromPeriod: number }[] = [];
     for (const fixture of fixtures) {
       if (fixture.game === null || (fixture.game.state !== 'LIVE' && fixture.game.state !== 'PAUSED')) continue;
+      if (fixture.game.competitionConfig?.sportCode === 'football') continue;
       const periodNumber = resolveTeamFoulPeriod(fixture.game.periods);
       if (periodNumber === null) continue;
       targets.push({ gameId: fixture.game.id, sides: fixture.game.sides, periodNumber, fromPeriod: teamFoulFromPeriod(periodNumber, fixture.game.competitionConfig) });
@@ -1731,6 +1732,7 @@ export class PublicTournamentRecordsService {
     config: Parameters<typeof teamFoulFromPeriod>[1],
     storedThreshold: number | null,
   ): Promise<PublicTeamFouls | null> {
+    if (config?.sportCode === 'football') return null;
     const periodNumber = resolveTeamFoulPeriod(periods);
     if (periodNumber === null) return null;
     const events = await this.prisma.v1GameEvent.findMany({

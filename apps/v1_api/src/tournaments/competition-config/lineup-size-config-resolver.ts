@@ -81,6 +81,8 @@ export class LineupSizeConfigResolver {
       maxPlayers?: number;
       substitutionMode?: CompetitionConfig['lineup']['substitutions'];
       maxSubstitutions?: number | null;
+      maxSubstitutionWindows?: number | null;
+      halftimeSubstitutionFree?: boolean;
       baseConfig?: CompetitionConfig;
       baseConfigName?: string;
       tournamentId?: string;
@@ -135,6 +137,7 @@ export class LineupSizeConfigResolver {
       buildLineupSizeConfig(source, targetMaxPlayers),
       targetMode,
       targetMaxSubstitutions,
+      { max: overrides.maxSubstitutionWindows, halftimeFree: overrides.halftimeSubstitutionFree },
     );
     return this.findOrCreateVersion(user, normalizedSportCode, targetConfig, overrides.baseConfigName, overrides.tournamentId);
   }

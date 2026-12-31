@@ -557,7 +557,7 @@ describe('AdminLeagueMatchNewPage — 대회처럼 단계로 만든다', () => {
     await toGameSettings();
     fireEvent.click(screen.getByRole('button', { name: '5명' }));
     fireEvent.click(screen.getByRole('button', { name: '횟수 제한' }));
-    fireEvent.change(screen.getByLabelText('허용 교체 횟수 (회)'), { target: { value: '7' } });
+    fireEvent.change(screen.getByLabelText('교체 선수 수 (명)'), { target: { value: '7' } });
     next();
     fireEvent.click(screen.getByRole('button', { name: '리그 만들기' }));
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith(

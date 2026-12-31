@@ -35,13 +35,20 @@ export function buildSubstitutionPolicyConfig(
   config: CompetitionConfig,
   mode: CompetitionConfig['lineup']['substitutions'],
   maxSubstitutions: number | null,
+  // `undefined` 는 지금 값 유지, `null`·`false` 는 끄기. 자유 교체에는 둘 다 없다.
+  windows: { readonly max?: number | null; readonly halftimeFree?: boolean } = {},
 ): CompetitionConfig {
+  const { maxSubstitutionWindows, halftimeSubstitutionFree, ...lineup } = config.lineup;
+  const max = windows.max === undefined ? maxSubstitutionWindows : windows.max;
+  const halftimeFree = windows.halftimeFree ?? halftimeSubstitutionFree === true;
   return {
     ...config,
     lineup: {
-      ...config.lineup,
+      ...lineup,
       substitutions: mode,
       maxSubstitutions: mode === 'rolling' ? null : maxSubstitutions,
+      ...(mode === 'limited' && typeof max === 'number' ? { maxSubstitutionWindows: max } : {}),
+      ...(mode === 'limited' && typeof max === 'number' && halftimeFree ? { halftimeSubstitutionFree: true as const } : {}),
     },
   };
 }

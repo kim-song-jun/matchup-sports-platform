@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Fragment, useEffect, useMemo, useRef, useState, useCallback, type ReactNode } from 'react';
 import { useAdminPushCampaignSummary } from '@/hooks/use-admin-push-campaigns';
-import { useV1AdminHubInbox } from '@/hooks/admin/use-v1-admin-console';
+import { useV1AdminRegistrationsPendingCount } from '@/hooks/admin/use-v1-admin-tournaments';
 import { useV1AdminInquiriesPendingCount, useV1AdminTeamMatchPendingApplicationCount } from '@/hooks/admin/use-v1-admin-moderation';
 import { useOverlayHistory } from '@/components/v1-ui/use-overlay-history';
 import { useTopmostEscape } from '@/components/v1-ui/use-topmost-escape';
@@ -491,12 +491,12 @@ function AdminShellFrame({
   wide = false,
 }: AdminShellProps) {
   const pathname = usePathname();
-  const { data: hubInbox } = useV1AdminHubInbox();
+  const { data: pendingRegistrations } = useV1AdminRegistrationsPendingCount();
   const { data: pendingInquiries } = useV1AdminInquiriesPendingCount();
   const { data: pendingTeamMatchApplications } = useV1AdminTeamMatchPendingApplicationCount();
   const { data: pushSummary } = useAdminPushCampaignSummary();
   const badgeCounts: NavBadgeCounts = {
-    registrations: hubInbox?.pendingRegistrations.total,
+    registrations: pendingRegistrations?.count,
     inquiries: pendingInquiries?.count,
     teamMatchApplications: pendingTeamMatchApplications?.count,
     pushApprovals: pushSummary?.awaitingMyApproval,

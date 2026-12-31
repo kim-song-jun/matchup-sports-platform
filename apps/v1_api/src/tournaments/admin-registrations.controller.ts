@@ -44,6 +44,15 @@ export class AdminRegistrationsController {
   }
 
   /**
+   * GET /admin/registrations/pending-count
+   * 전체 대회·정규 리그 처리 대기 신청 건수(어드민 셸 배지용 경량 엔드포인트).
+   */
+  @Get('admin/registrations/pending-count')
+  pendingCount(@CurrentUser() user: V1AuthUser) {
+    return this.adminRegistrationsService.pendingCount(user);
+  }
+
+  /**
    * GET /admin/tournaments/:tournamentId/registrations
    * 대회별 신청 목록. status 필터 + cursor 페이지네이션.
    * 각 행에 teamId, status, depositorName, payment{method,status,amount}, playerCount 포함.

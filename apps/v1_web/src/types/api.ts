@@ -5108,15 +5108,18 @@ export type V1AdminTournamentRegistrationWithIdempotent =
 
 export type V1AdminGlobalRegistrationItem = V1AdminTournamentRegistration & {
   tournamentTitle: string;
+  tournamentStatus: V1TournamentStatus;
   competitionKind: 'tournament' | 'league';
   tournamentEntryFee: number;
   tournamentTeamCount: number | null;
   tournamentConfirmedCount: number;
+  tournamentReservedCount: number;
   tournamentMinPlayers: number | null;
   tournamentRosterDeadlineAt: string | null;
 };
 
 export type V1AdminGlobalRegistrationSummary = {
+  total: number;
   actionableTotal: number;
   awaitingPayment: number;
   paymentChecking: number;

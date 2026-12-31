@@ -501,6 +501,20 @@ export function useV1AdminTournamentRegistrations(tournamentId: string) {
 }
 
 /**
+ * 전체 대회·정규 리그 처리 대기 신청 건수(어드민 셸 배지용 경량 조회).
+ * `adminGlobalRegistrationsAll()` 접두사 하위라 신청 변경 뮤테이션 시 자동 무효화된다.
+ */
+export function useV1AdminRegistrationsPendingCount() {
+  const { v1Get } = useV1DataSource();
+  return useQuery({
+    queryKey: v1Keys.adminRegistrationsPendingCount(),
+    queryFn: () => v1Get<{ count: number }>('/admin/registrations/pending-count'),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+}
+
+/**
  * 전체 대회·정규 리그 통합 신청·입금·명단 심사함 목록 조회 (`GET /admin/registrations`).
  */
 export function useV1AdminGlobalRegistrations(filters: {

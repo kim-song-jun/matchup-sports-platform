@@ -68,6 +68,10 @@ function competitionRegistrationsHref(item: V1AdminGlobalRegistrationItem): stri
     : `/admin/tournaments/${encodeURIComponent(item.tournamentId)}/registrations`;
 }
 
+function isAdmissionClosed(item: Pick<V1AdminGlobalRegistrationItem, 'tournamentStatus'>): boolean {
+  return item.tournamentStatus === 'completed' || item.tournamentStatus === 'cancelled';
+}
+
 function DrawerMetaRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-4 py-2.5 text-[length:var(--font-size-body-sm)]">
@@ -98,6 +102,7 @@ function RegistrationsInboxContent() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drawerError, setDrawerError] = useState<string | null>(null);
   const [isBatchPending, setIsBatchPending] = useState(false);
+  const [batchConfirmOpen, setBatchConfirmOpen] = useState(false);
 
   const [confirmModalTarget, setConfirmModalTarget] = useState<V1AdminGlobalRegistrationItem | null>(null);
   const [cancelModalTarget, setCancelModalTarget] = useState<V1AdminGlobalRegistrationItem | null>(null);
@@ -124,11 +129,15 @@ function RegistrationsInboxContent() {
     setSelectedKeys([]);
   }, [statusTab, kind, deferredQuery]);
 
+  const currentCursor = cursorStack[cursorStack.length - 1];
+
+  useEffect(() => {
+    setSelectedKeys([]);
+  }, [currentCursor]);
+
   useEffect(() => {
     setDrawerError(null);
   }, [selectedId]);
-
-  const currentCursor = cursorStack[cursorStack.length - 1];
   const { data, isLoading, isError, refetch } = useV1AdminGlobalRegistrations({
     scope: statusTab === 'all' ? 'all' : 'actionable',
     status: statusTab && statusTab !== 'all' ? statusTab : undefined,
@@ -172,10 +181,14 @@ function RegistrationsInboxContent() {
       { value: 'paid', label: '결제 완료', count: summary?.paid },
       { value: 'cancel_requested', label: '취소 요청', count: summary?.cancelRequested },
       { value: 'confirmed', label: '참가 확정', count: summary?.confirmed },
-      { value: 'all', label: '전체' },
+      { value: 'all', label: '전체', count: summary?.total },
     ],
     [summary],
   );
+
+  const pruneSelected = (id: string) => {
+    setSelectedKeys((prev) => (prev.includes(id) ? prev.filter((key) => key !== id) : prev));
+  };
 
   const handleConfirmPayment = (item: V1AdminGlobalRegistrationItem) => {
     const isFree = item.tournamentEntryFee === 0;
@@ -184,6 +197,7 @@ function RegistrationsInboxContent() {
       { registrationId: item.id },
       {
         onSuccess: () => {
+          pruneSelected(item.id);
           if (selectedId === item.id) setSelectedId(null);
           showToast(isFree ? '신청을 확인했어요.' : '입금을 확인했어요.');
         },
@@ -202,6 +216,7 @@ function RegistrationsInboxContent() {
       { registrationId: item.id, decision },
       {
         onSuccess: (res) => {
+          pruneSelected(item.id);
           setConfirmModalTarget(null);
           if (selectedId === item.id) setSelectedId(null);
           showToast(
@@ -228,6 +243,7 @@ function RegistrationsInboxContent() {
       { registrationId: item.id },
       {
         onSuccess: () => {
+          pruneSelected(item.id);
           if (selectedId === item.id) setSelectedId(null);
           showToast('취소 요청을 반려하고 참가를 유지했어요.');
         },
@@ -262,6 +278,7 @@ function RegistrationsInboxContent() {
       { registrationId: target.id, ...(trimmed ? { reason: trimmed } : {}) },
       {
         onSuccess: () => {
+          pruneSelected(target.id);
           setCancelModalTarget(null);
           if (selectedId === target.id) setSelectedId(null);
           showToast(isCancelApproval ? '취소 요청을 승인했어요.' : '신청을 거부했어요.');
@@ -281,31 +298,46 @@ function RegistrationsInboxContent() {
     if (selectedAwaitingPayment.length === 0 || isBatchPending) return;
     setIsBatchPending(true);
     let succeeded = 0;
-    let failed = 0;
+    const failedIds: string[] = [];
+    let firstError: string | null = null;
     try {
       for (const item of selectedAwaitingPayment) {
         try {
           await confirmPayment.mutateAsync({ registrationId: item.id });
           succeeded += 1;
-        } catch {
-          failed += 1;
+        } catch (err) {
+          failedIds.push(item.id);
+          if (!firstError) {
+            firstError = extractOperatorErrorMessage(err, '입금 확인에 실패했어요.');
+          }
         }
       }
-      setSelectedKeys([]);
-      if (failed === 0) {
+      setBatchConfirmOpen(false);
+      setSelectedKeys(failedIds);
+      if (failedIds.length === 0) {
         showToast(`${succeeded}건의 입금·신청 확인을 완료했어요.`);
       } else {
-        showToast(`${succeeded}건 완료, ${failed}건 실패했어요. 실패한 항목을 확인해 주세요.`, 'error');
+        showToast(
+          `${succeeded}건 완료, ${failedIds.length}건 실패했어요.${firstError ? ` (${firstError})` : ''}`,
+          'error',
+        );
       }
     } finally {
       setIsBatchPending(false);
     }
   };
 
+  const confirmTargetHoldsSlot = Boolean(
+    confirmModalTarget &&
+      (confirmModalTarget.status === 'payment_checking' || confirmModalTarget.status === 'paid'),
+  );
+  const confirmEffectiveReserved = confirmModalTarget
+    ? Math.max(0, confirmModalTarget.tournamentReservedCount - (confirmTargetHoldsSlot ? 1 : 0))
+    : 0;
   const confirmModalOverCapacity = Boolean(
     confirmModalTarget &&
       confirmModalTarget.tournamentTeamCount !== null &&
-      confirmModalTarget.tournamentConfirmedCount + 1 > confirmModalTarget.tournamentTeamCount,
+      confirmEffectiveReserved >= confirmModalTarget.tournamentTeamCount,
   );
   const confirmModalShortfall =
     confirmModalTarget &&
@@ -387,7 +419,7 @@ function RegistrationsInboxContent() {
               size="sm"
               variant="accent"
               disabled={isMutating}
-              onClick={() => void handleBatchConfirmPayment()}
+              onClick={() => setBatchConfirmOpen(true)}
             >
               선택 입금 확인 ({selectedAwaitingPayment.length}건)
             </AdminButton>
@@ -523,7 +555,10 @@ function RegistrationsInboxContent() {
               </AdminButton>
             );
           }
-          if (row.status === 'payment_checking' || row.status === 'paid' || row.status === 'waitlisted') {
+          if (
+            (row.status === 'payment_checking' || row.status === 'paid' || row.status === 'waitlisted') &&
+            !isAdmissionClosed(row)
+          ) {
             return (
               <AdminButton
                 size="sm"
@@ -617,6 +652,7 @@ function RegistrationsInboxContent() {
                 </AdminButton>
               ) : null}
               {canWrite &&
+              !isAdmissionClosed(drawerItem) &&
               (drawerItem.status === 'payment_checking' ||
                 drawerItem.status === 'paid' ||
                 drawerItem.status === 'waitlisted') ? (
@@ -686,6 +722,11 @@ function RegistrationsInboxContent() {
             {drawerError}
           </p>
         ) : null}
+        {drawerItem && isAdmissionClosed(drawerItem) ? (
+          <p className="mb-3 rounded-xl bg-[var(--surface-soft)] px-3.5 py-2.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+            종료되거나 취소된 대회·리그라 새 참가 확정을 할 수 없어요.
+          </p>
+        ) : null}
         {drawerItem ? (
           <dl className="divide-y divide-[var(--list-row-border)]">
             <DrawerMetaRow
@@ -729,7 +770,7 @@ function RegistrationsInboxContent() {
               label="정원 현황"
               value={
                 drawerItem.tournamentTeamCount !== null
-                  ? `${drawerItem.tournamentConfirmedCount} / ${drawerItem.tournamentTeamCount}팀 확정`
+                  ? `${drawerItem.tournamentConfirmedCount} / ${drawerItem.tournamentTeamCount}팀 확정 (점유 ${drawerItem.tournamentReservedCount}팀)`
                   : `${drawerItem.tournamentConfirmedCount}팀 확정 · 정원 제한 없음`
               }
             />
@@ -761,7 +802,7 @@ function RegistrationsInboxContent() {
           confirmModalTarget
             ? confirmModalTarget.tournamentTeamCount !== null
               ? confirmModalOverCapacity
-                ? `현재 ${confirmModalTarget.tournamentConfirmedCount}/${confirmModalTarget.tournamentTeamCount}팀이 확정돼 정원을 초과해요. 대신 대기 명단으로 처리할까요?`
+                ? `현재 ${confirmModalTarget.tournamentConfirmedCount}/${confirmModalTarget.tournamentTeamCount}팀 확정(점유 ${confirmEffectiveReserved}팀)으로 정원이 가득 찼어요. 대신 대기 명단으로 처리할까요?`
                 : `현재 ${confirmModalTarget.tournamentConfirmedCount}/${confirmModalTarget.tournamentTeamCount}팀 확정 — ${confirmModalTarget.teamName ?? confirmModalTarget.teamId} 팀을 확정하면 ${confirmModalTarget.tournamentConfirmedCount + 1}/${confirmModalTarget.tournamentTeamCount}팀이 돼요.`
               : `${confirmModalTarget.teamName ?? confirmModalTarget.teamId} 팀의 참가를 확정할까요?`
             : ''
@@ -816,6 +857,18 @@ function RegistrationsInboxContent() {
           setCancelModalError(null);
         }}
         onConfirm={submitCancel}
+      />
+
+      <ConfirmModal
+        topmost
+        open={batchConfirmOpen && selectedAwaitingPayment.length > 0}
+        title="선택한 입금을 일괄 확인할까요?"
+        message={`선택한 입금 대기 ${selectedAwaitingPayment.length}건의 입금·신청 확인을 한 번에 처리해요. 각 팀에 확인 알림이 발송돼요.`}
+        confirmLabel={`${selectedAwaitingPayment.length}건 일괄 확인`}
+        cancelLabel="닫기"
+        busy={isBatchPending}
+        onCancel={() => setBatchConfirmOpen(false)}
+        onConfirm={() => void handleBatchConfirmPayment()}
       />
 
       <AdminToasts toasts={toasts} onDismiss={dismiss} />

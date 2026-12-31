@@ -79,10 +79,12 @@ function makeItem(overrides: Partial<V1AdminGlobalRegistrationItem> = {}): V1Adm
     updatedAt: '2026-12-31T08:00:00.000Z',
     teamName: '성수FC',
     tournamentTitle: '겨울 풋살컵',
+    tournamentStatus: 'open',
     competitionKind: 'tournament',
     tournamentEntryFee: 120000,
     tournamentTeamCount: 8,
     tournamentConfirmedCount: 6,
+    tournamentReservedCount: 6,
     tournamentMinPlayers: 6,
     tournamentRosterDeadlineAt: null,
     ...overrides,
@@ -94,6 +96,7 @@ function mockResponse(items: V1AdminGlobalRegistrationItem[], overrides: Partial
     data: {
       items,
       summary: {
+        total: items.length,
         actionableTotal: items.length,
         awaitingPayment: items.filter((i) => i.status === 'awaiting_payment').length,
         paymentChecking: items.filter((i) => i.status === 'payment_checking').length,
@@ -146,13 +149,14 @@ describe('AdminRegistrationsInboxPage', () => {
     expect(confirmPaymentSpy).toHaveBeenCalledWith({ registrationId: 'reg-1' }, expect.any(Object));
   });
 
-  it('정원 초과 팀 확정 시 대기로 처리 모드로 전환해 waitlist 결정을 전송한다', () => {
+  it('정원 점유(CAPACITY_HOLD_STATUSES)가 찬 상태에서 대기 팀 확정 시 대기로 처리 모드로 전환한다', () => {
     mockResponse([
       makeItem({
         id: 'reg-full',
-        status: 'payment_checking',
+        status: 'waitlisted',
         tournamentTeamCount: 8,
-        tournamentConfirmedCount: 8,
+        tournamentConfirmedCount: 5,
+        tournamentReservedCount: 8,
       }),
     ]);
 
@@ -167,6 +171,21 @@ describe('AdminRegistrationsInboxPage', () => {
       { registrationId: 'reg-full', decision: 'waitlist' },
       expect.any(Object),
     );
+  });
+
+  it('종료된 대회의 신청에는 확정 버튼을 노출하지 않는다', () => {
+    mockResponse([
+      makeItem({
+        id: 'reg-ended',
+        status: 'payment_checking',
+        tournamentStatus: 'completed',
+      }),
+    ]);
+
+    render(<AdminRegistrationsInboxPage />);
+    const table = screen.getByRole('table');
+    expect(within(table).queryByRole('button', { name: '확정' })).not.toBeInTheDocument();
+    expect(within(table).getByRole('button', { name: '상세' })).toBeInTheDocument();
   });
 
   it('행 클릭 시 우측 슬라이드 드로어를 열고, 리그 신청 거부 시 사유를 필수로 요구한다', () => {

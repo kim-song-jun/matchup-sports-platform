@@ -53,7 +53,7 @@ const ADMIN_CONFIRMABLE_STATUSES: V1TournamentRegistration['status'][] = [
   'waitlisted',
 ];
 
-/** 통합 신청·입금 심사함 기본 대기 상태 4종 (hubInbox pendingRegistrations 와 동일). */
+/** 통합 신청·입금 심사함 기본 대기 상태 4종 (대회·정규 리그 전체 대상). */
 const ACTIONABLE_REGISTRATION_STATUSES: V1TournamentRegistration['status'][] = [
   'awaiting_payment',
   'payment_checking',
@@ -69,6 +69,17 @@ export class AdminRegistrationsService {
     private readonly notifications: NotificationsService,
     private readonly slots: TournamentSlotService,
   ) {}
+
+  async pendingCount(user: V1AuthUser) {
+    await this.adminContext.getActiveAdmin(user.id);
+    const count = await this.prisma.v1TournamentRegistration.count({
+      where: {
+        tournament: { deletedAt: null },
+        status: { in: ACTIONABLE_REGISTRATION_STATUSES },
+      },
+    });
+    return { count };
+  }
 
   async listGlobal(user: V1AuthUser, query: AdminGlobalRegistrationListQueryDto) {
     await this.adminContext.getActiveAdmin(user.id);
@@ -119,6 +130,7 @@ export class AdminRegistrationsService {
               id: true,
               title: true,
               kind: true,
+              status: true,
               entryFee: true,
               teamCount: true,
               maxTeams: true,
@@ -140,16 +152,29 @@ export class AdminRegistrationsService {
     const pageItems = hasNext ? rows.slice(0, limit) : rows;
 
     const pageTournamentIds = Array.from(new Set(pageItems.map((row) => row.tournamentId)));
-    const confirmedGroups =
+    const [confirmedGroups, reservedGroups] =
       pageTournamentIds.length > 0
-        ? await this.prisma.v1TournamentRegistration.groupBy({
-            by: ['tournamentId'],
-            where: { tournamentId: { in: pageTournamentIds }, status: 'confirmed' },
-            _count: { _all: true },
-          })
-        : [];
+        ? await Promise.all([
+            this.prisma.v1TournamentRegistration.groupBy({
+              by: ['tournamentId'],
+              where: { tournamentId: { in: pageTournamentIds }, status: 'confirmed' },
+              _count: { _all: true },
+            }),
+            this.prisma.v1TournamentRegistration.groupBy({
+              by: ['tournamentId'],
+              where: {
+                tournamentId: { in: pageTournamentIds },
+                status: { in: [...CAPACITY_HOLD_STATUSES] },
+              },
+              _count: { _all: true },
+            }),
+          ])
+        : [[], []];
     const confirmedCountByTournament = new Map<string, number>(
       confirmedGroups.map((group) => [group.tournamentId, group._count._all]),
+    );
+    const reservedCountByTournament = new Map<string, number>(
+      reservedGroups.map((group) => [group.tournamentId, group._count._all]),
     );
 
     const countOf = (st: V1TournamentRegistration['status']) =>
@@ -160,6 +185,7 @@ export class AdminRegistrationsService {
     const cancelRequested = countOf('cancel_requested');
     const confirmed = countOf('confirmed');
     const waitlisted = countOf('waitlisted');
+    const total = statusGroups.reduce((sum, group) => sum + group._count._all, 0);
 
     return {
       items: pageItems.map((row) => {
@@ -168,15 +194,18 @@ export class AdminRegistrationsService {
           ...this.serialize(row, row.payment ?? null, row._count.players),
           teamName: row.team?.name ?? null,
           tournamentTitle: row.tournament.title,
+          tournamentStatus: row.tournament.status,
           competitionKind: isLeague ? ('league' as const) : ('tournament' as const),
           tournamentEntryFee: row.tournament.entryFee ?? 0,
           tournamentTeamCount: capacityLimitOf(row.tournament),
           tournamentConfirmedCount: confirmedCountByTournament.get(row.tournamentId) ?? 0,
-          tournamentMinPlayers: isLeague ? null : (row.tournament.minPlayers ?? null),
+          tournamentReservedCount: reservedCountByTournament.get(row.tournamentId) ?? 0,
+          tournamentMinPlayers: row.tournament.minPlayers ?? null,
           tournamentRosterDeadlineAt: row.tournament.rosterDeadlineAt?.toISOString() ?? null,
         };
       }),
       summary: {
+        total,
         actionableTotal: awaitingPayment + paymentChecking + paid + cancelRequested,
         awaitingPayment,
         paymentChecking,

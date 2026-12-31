@@ -122,6 +122,8 @@ export const v1Keys = {
   adminGlobalRegistrationsAll: () => [...v1Keys.all, 'admin', 'registrations'] as const,
   adminGlobalRegistrations: (filters?: Record<string, unknown>) =>
     [...v1Keys.adminGlobalRegistrationsAll(), filters ?? {}] as const,
+  adminRegistrationsPendingCount: () =>
+    [...v1Keys.adminGlobalRegistrationsAll(), 'pending-count'] as const,
   adminGlobalSearch: (q: string) => [...v1Keys.all, 'admin', 'search', q] as const,
   adminActionLogs: () => [...v1Keys.all, 'admin', 'action-logs'] as const,
   adminMe: () => [...v1Keys.all, 'admin', 'me'] as const,

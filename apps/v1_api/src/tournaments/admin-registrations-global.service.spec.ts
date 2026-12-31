@@ -83,6 +83,7 @@ function makeGlobalRow(overrides: Record<string, unknown> = {}) {
       id: 'tour-1',
       title: '겨울 풋살컵',
       kind: V1CompetitionKind.regular_tournament,
+      status: 'open',
       entryFee: 120000,
       teamCount: 16,
       maxTeams: null,
@@ -98,7 +99,7 @@ describe('AdminRegistrationsService.listGlobal', () => {
   let service: AdminRegistrationsService;
   let prisma: {
     v1AdminUser: { findUnique: jest.Mock };
-    v1TournamentRegistration: { findMany: jest.Mock; groupBy: jest.Mock };
+    v1TournamentRegistration: { findMany: jest.Mock; groupBy: jest.Mock; count: jest.Mock };
   };
 
   beforeEach(async () => {
@@ -107,6 +108,7 @@ describe('AdminRegistrationsService.listGlobal', () => {
       v1TournamentRegistration: {
         findMany: jest.fn().mockResolvedValue([]),
         groupBy: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
       },
     };
 
@@ -140,7 +142,8 @@ describe('AdminRegistrationsService.listGlobal', () => {
         { status: 'confirmed', _count: { _all: 9 } },
         { status: 'waitlisted', _count: { _all: 1 } },
       ])
-      .mockResolvedValueOnce([{ tournamentId: 'tour-1', _count: { _all: 9 } }]);
+      .mockResolvedValueOnce([{ tournamentId: 'tour-1', _count: { _all: 9 } }])
+      .mockResolvedValueOnce([{ tournamentId: 'tour-1', _count: { _all: 15 } }]);
 
     const res = await service.listGlobal(supportAuth, {});
 
@@ -154,6 +157,7 @@ describe('AdminRegistrationsService.listGlobal', () => {
       }),
     );
     expect(res.summary).toEqual({
+      total: 20,
       actionableTotal: 10,
       awaitingPayment: 3,
       paymentChecking: 2,
@@ -166,17 +170,19 @@ describe('AdminRegistrationsService.listGlobal', () => {
       id: 'reg-1',
       teamName: '성수FC',
       tournamentTitle: '겨울 풋살컵',
+      tournamentStatus: 'open',
       competitionKind: 'tournament',
       tournamentEntryFee: 120000,
       tournamentTeamCount: 16,
       tournamentConfirmedCount: 9,
+      tournamentReservedCount: 15,
       tournamentMinPlayers: 6,
       playerCount: 5,
     });
     expect(res.pageInfo).toEqual({ nextCursor: null, hasNext: false });
   });
 
-  it('filters kind=league, maps capacity via maxTeams, applies q search, and supports cursor pagination', async () => {
+  it('filters kind=league, maps capacity via maxTeams, keeps minPlayers, applies q search, and supports cursor pagination', async () => {
     prisma.v1AdminUser.findUnique.mockResolvedValue(opsAdminRecord);
     const leagueRow1 = makeGlobalRow({
       id: 'reg-l1',
@@ -186,6 +192,7 @@ describe('AdminRegistrationsService.listGlobal', () => {
         id: 'lg-1',
         title: 'TWL 1부 리그',
         kind: V1CompetitionKind.regular_league,
+        status: 'in_progress',
         entryFee: 0,
         teamCount: 8,
         maxTeams: 12,
@@ -197,7 +204,8 @@ describe('AdminRegistrationsService.listGlobal', () => {
     prisma.v1TournamentRegistration.findMany.mockResolvedValue([leagueRow1, leagueRow2]);
     prisma.v1TournamentRegistration.groupBy
       .mockResolvedValueOnce([{ status: 'payment_checking', _count: { _all: 2 } }])
-      .mockResolvedValueOnce([{ tournamentId: 'lg-1', _count: { _all: 5 } }]);
+      .mockResolvedValueOnce([{ tournamentId: 'lg-1', _count: { _all: 5 } }])
+      .mockResolvedValueOnce([{ tournamentId: 'lg-1', _count: { _all: 7 } }]);
 
     const res = await service.listGlobal(opsAuth, {
       kind: 'league',
@@ -227,11 +235,28 @@ describe('AdminRegistrationsService.listGlobal', () => {
     expect(res.items[0]).toMatchObject({
       id: 'reg-l1',
       competitionKind: 'league',
+      tournamentStatus: 'in_progress',
       tournamentTeamCount: 12,
       tournamentConfirmedCount: 5,
-      tournamentMinPlayers: null,
+      tournamentReservedCount: 7,
+      tournamentMinPlayers: 6,
       tournamentRosterDeadlineAt: null,
     });
     expect(res.pageInfo).toEqual({ nextCursor: 'reg-l1', hasNext: true });
+  });
+
+  it('pendingCount returns unified actionable count across both tournaments and leagues', async () => {
+    prisma.v1AdminUser.findUnique.mockResolvedValue(supportAdminRecord);
+    prisma.v1TournamentRegistration.count.mockResolvedValue(7);
+
+    const res = await service.pendingCount(supportAuth);
+
+    expect(prisma.v1TournamentRegistration.count).toHaveBeenCalledWith({
+      where: {
+        tournament: { deletedAt: null },
+        status: { in: ['awaiting_payment', 'payment_checking', 'paid', 'cancel_requested'] },
+      },
+    });
+    expect(res).toEqual({ count: 7 });
   });
 });

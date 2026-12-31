@@ -481,8 +481,12 @@ export default function LeagueMatchFixturesClient({
       const officialStage = stage === 'official';
       actions.push({
         key: 'result',
-        label: officialStage ? '결과 고치기' : '결과 확정',
-        description: officialStage ? '확정된 결과를 고쳐요' : '제출된 결과를 확인하고 확정해요',
+        label: !canMutateRow ? '결과 보기' : officialStage ? '결과 고치기' : '결과 확정',
+        description: !canMutateRow
+          ? '경기 결과를 확인해요'
+          : officialStage
+            ? '확정된 결과를 고쳐요'
+            : '제출된 결과를 확인하고 확정해요',
         href: resultsHref(adminLiveBase(leagueId), row.teamMatchId),
       });
     }

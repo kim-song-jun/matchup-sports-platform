@@ -3414,8 +3414,8 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
   it('목록 뷰에서 읽기 전용(canWrite=false) 어드민은 대진 생성 폼과 행 쓰기 메뉴를 볼 수 없다', () => {
     adminCanWrite.value = false;
     renderClient({ initialView: 'list', fixtures: [] });
-    expect(screen.getByRole('status')).toHaveTextContent('조회 권한으로 접속했어요. 대진을 만들려면 쓰기 권한이 필요해요.');
-    expect(screen.queryByRole('button', { name: '대진 생성' })).not.toBeInTheDocument();
+    expect(screen.getByText('조회 권한으로 접속했어요. 대진을 만들려면 쓰기 권한이 필요해요.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '라운드로빈 대진 생성' })).not.toBeInTheDocument();
 
     cleanup();
     renderClient({
@@ -3440,7 +3440,7 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
   it('목록 뷰에서 끝난 리그는 대진 생성·미리보기와 행 쓰기 액션을 막는다', () => {
     renderClient({ initialView: 'list', state: 'completed', fixtures: [] });
     expect(screen.getByRole('button', { name: '미리보기' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '대진 생성' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '라운드로빈 대진 생성' })).toBeDisabled();
     expect(screen.getByText(/끝난 리그라 대진을 만들 수 없어요/)).toBeInTheDocument();
 
     cleanup();

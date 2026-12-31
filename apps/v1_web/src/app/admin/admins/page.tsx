@@ -91,6 +91,7 @@ function GrantModal({ open, onClose, onGrantSuccess, onShowToast }: GrantModalPr
   const [pickedUser, setPickedUser] = useState<EntityPickerItem | null>(null);
   const [role, setRole] = useState<'ops' | 'support'>('ops');
   const [reason, setReason] = useState('');
+  const [grantError, setGrantError] = useState<string | null>(null);
 
   const grantMutation = useV1GrantAdmin();
 
@@ -114,6 +115,7 @@ function GrantModal({ open, onClose, onGrantSuccess, onShowToast }: GrantModalPr
       setPickedUser(null);
       setRole('ops');
       setReason('');
+      setGrantError(null);
       const t = setTimeout(() => document.getElementById('grant-user-search')?.focus(), 60);
       return () => clearTimeout(t);
     }
@@ -127,6 +129,7 @@ function GrantModal({ open, onClose, onGrantSuccess, onShowToast }: GrantModalPr
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit || !pickedUser) return;
+    setGrantError(null);
     grantMutation.mutate(
       { userId: pickedUser.id, adminRole: role, reason: trimmedReason },
       {
@@ -136,7 +139,7 @@ function GrantModal({ open, onClose, onGrantSuccess, onShowToast }: GrantModalPr
           onClose();
         },
         onError: (err) => {
-          onShowToast(adminErrorMessage(err, '운영자 추가에 실패했어요.'), 'error');
+          setGrantError(adminErrorMessage(err, '운영자 추가에 실패했어요.'));
         },
       },
     );
@@ -237,6 +240,12 @@ function GrantModal({ open, onClose, onGrantSuccess, onShowToast }: GrantModalPr
               </p>
             </div>
           </div>
+
+          {grantError ? (
+            <p role="alert" className="mx-5 mb-3 rounded-xl bg-[var(--tint-red)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--red700)]">
+              {grantError}
+            </p>
+          ) : null}
 
           {/* Footer */}
           <div className="flex items-center gap-2 px-5 pb-5">

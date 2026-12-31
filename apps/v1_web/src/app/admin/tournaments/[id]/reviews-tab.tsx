@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { Star } from 'lucide-react';
 import { isOptimizableImagePath, publicAssetPath } from '@/lib/assets';
@@ -56,6 +56,12 @@ export function ReviewsTab({
   const reviews = data?.items ?? [];
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / REVIEWS_PAGE_SIZE));
+
+  useEffect(() => {
+    if (data && page > totalPages) {
+      setPage(totalPages);
+    }
+  }, [data, page, totalPages]);
 
   const handleVisibilityChange = (nextFilter: VisibilityFilter) => {
     setVisibilityFilter(nextFilter);

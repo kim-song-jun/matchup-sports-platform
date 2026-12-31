@@ -77,6 +77,7 @@ describe('어드민 크기 변수(admin-density.css)', () => {
       'components/admin/admin-shell.tsx',
     ]);
     expect(scopeUsers.sort()).toEqual([
+      'app/admin/live/[id]/layout.tsx',
       'app/tournament-management/layout.tsx',
       'app/tournament-ops/layout.tsx',
       'components/admin/admin-scope-wrapper.tsx',

@@ -108,7 +108,7 @@ function VenueDetailContent({ params }: { params: Promise<{ id: string }> }) {
           >
             {activeTab === 'info' ? (
               /* key: 저장 뒤 서버 값으로 폼을 다시 채운다. */
-              <VenueForm key={JSON.stringify(venue)} venue={venue} />
+              <VenueForm key={JSON.stringify(venue)} venue={venue} onToast={showToast} />
             ) : activeTab === 'courts' ? (
               <VenueCourtsPanel
                 venue={venue}

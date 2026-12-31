@@ -30,10 +30,17 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 /** 구장 등록·수정. 코트는 등록할 때 같이 보내고, 등록 뒤에는 구장 상세의 「코트 관리」·「영업시간·가격」 탭에서 다룬다. */
-export function VenueForm({ venue }: { venue?: RentalVenue }) {
+export function VenueForm({
+  venue,
+  onToast,
+}: {
+  venue?: RentalVenue;
+  onToast?: (message: string, variant?: 'success' | 'error') => void;
+}) {
   const router = useRouter();
   const canWrite = useAdminCanWrite();
-  const { toasts, showToast, dismiss } = useAdminToast();
+  const { toasts, showToast: showLocalToast, dismiss } = useAdminToast();
+  const showToast = onToast ?? showLocalToast;
   const create = useCreateVenue();
   const update = useUpdateVenue();
   const [name, setName] = useState(venue?.name ?? '');
@@ -227,7 +234,7 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
           <AdminButton variant="primary" disabled={!canWrite || pending || left > 0} onClick={() => void save(true)}>구장 공개하기</AdminButton>
         )}
       </aside>
-      <AdminToasts toasts={toasts} onDismiss={dismiss} />
+      {onToast ? null : <AdminToasts toasts={toasts} onDismiss={dismiss} />}
     </div>
   );
 }

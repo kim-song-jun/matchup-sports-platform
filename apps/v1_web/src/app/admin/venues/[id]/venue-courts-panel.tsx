@@ -372,7 +372,7 @@ export function VenueCourtsPanel({
         ) : (
           <ul className="divide-y divide-[var(--border)]">
             {venue.courts.map((court) => {
-              const isEditing = editingId === court.id && editDraft !== null;
+              const isEditing = canWrite && editingId === court.id && editDraft !== null;
               return (
                 <li key={court.id} className="px-4 py-3.5 md:px-5">
                   {isEditing ? (

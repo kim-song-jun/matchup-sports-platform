@@ -67,9 +67,11 @@ export type RentalOpenTimeInput = Pick<
   RentalOpenTime,
   'kind' | 'weekday' | 'date' | 'startMinute' | 'endMinute' | 'priceWon' | 'validFrom' | 'validUntil'
 >;
+export type RentalOpenTimeCreateInput = Pick<RentalOpenTimeInput, 'kind' | 'startMinute' | 'endMinute'> &
+  Partial<Omit<RentalOpenTimeInput, 'kind' | 'startMinute' | 'endMinute'>>;
 
 export const useCreateOpenTime = () =>
-  useWrite((s, v: { courtId: string; body: Partial<RentalOpenTimeInput> }) =>
+  useWrite((s, v: { courtId: string; body: RentalOpenTimeCreateInput }) =>
     s.v1Post<{ openTime: RentalOpenTime }>(`${BASE}/courts/${v.courtId}/open-times`, v.body),
   );
 export const useUpdateOpenTime = () =>

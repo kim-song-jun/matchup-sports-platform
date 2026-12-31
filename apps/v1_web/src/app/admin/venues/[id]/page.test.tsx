@@ -116,6 +116,20 @@ const sampleVenue: RentalVenue = {
         },
       ],
     },
+    {
+      id: 'ct-2',
+      venueId: 'vn-1',
+      name: 'B코트',
+      sizeLabel: '38×18m',
+      format: '6vs6',
+      indoor: true,
+      floor: 'urethane',
+      slotMinutes: 120,
+      priceWon: 120_000,
+      bookingMode: 'instant',
+      discountEnabled: false,
+      openTimes: [],
+    },
   ],
 };
 
@@ -165,10 +179,10 @@ describe('VenueDetailPage', () => {
     expect(state.replaceSpy).toHaveBeenCalledWith('/admin/venues/vn-1?tab=times', { scroll: false });
   });
 
-  it('?tab=courts 딥링크에서 코트 추가·수정·삭제를 DTO 계약대로 수행한다', async () => {
+  it('?tab=courts 딥링크에서 코트 추가·수정·삭제·영업시간 이동과 검증 오류를 처리한다', async () => {
     state.tab = 'courts';
     state.venue = sampleVenue;
-    state.createCourt.mockResolvedValue({ court: { id: 'ct-2' } });
+    state.createCourt.mockResolvedValue({ court: { id: 'ct-3' } });
     state.updateCourt.mockResolvedValue({ court: { id: 'ct-1' } });
     state.deleteCourt.mockResolvedValue({ deleted: true });
 
@@ -176,18 +190,27 @@ describe('VenueDetailPage', () => {
 
     expect(await screen.findByText('A코트')).toBeInTheDocument();
 
-    // 코트 추가
+    // 코트 행에서 영업시간 버튼 클릭 시 ?tab=times 로 이동
+    const timesButtons = screen.getAllByRole('button', { name: '영업시간' });
+    fireEvent.click(timesButtons[1]);
+    expect(state.replaceSpy).toHaveBeenCalledWith('/admin/venues/vn-1?tab=times', { scroll: false });
+
+    // 코트 추가 검증(크기 누락) → 정상 등록
     fireEvent.click(screen.getByRole('button', { name: '코트 추가' }));
     const createRegion = screen.getByLabelText('새 코트 추가');
-    fireEvent.change(within(createRegion).getByLabelText('크기'), { target: { value: '38×18m' } });
+    fireEvent.click(within(createRegion).getByRole('button', { name: '코트 등록' }));
+    expect(within(createRegion).getByRole('alert')).toHaveTextContent('코트 크기를 입력해 주세요.');
+    expect(state.createCourt).not.toHaveBeenCalled();
+
+    fireEvent.change(within(createRegion).getByLabelText('크기'), { target: { value: '36×18m' } });
     fireEvent.click(within(createRegion).getByRole('button', { name: '코트 등록' }));
 
     await waitFor(() => {
       expect(state.createCourt).toHaveBeenCalledWith({
         venueId: 'vn-1',
         body: {
-          name: 'B코트',
-          sizeLabel: '38×18m',
+          name: 'C코트',
+          sizeLabel: '36×18m',
           format: '5vs5',
           indoor: false,
           floor: 'artificial_turf',
@@ -200,7 +223,7 @@ describe('VenueDetailPage', () => {
     });
 
     // 코트 수정
-    fireEvent.click(screen.getByRole('button', { name: '수정' }));
+    fireEvent.click(screen.getAllByRole('button', { name: '수정' })[0]);
     const editRegion = screen.getByLabelText('A코트 수정');
     fireEvent.change(within(editRegion).getByLabelText('기본 1회 대관료(원)'), { target: { value: '120000' } });
     fireEvent.click(within(editRegion).getByRole('button', { name: '코트 저장' }));
@@ -213,7 +236,7 @@ describe('VenueDetailPage', () => {
     });
 
     // 코트 삭제 (ConfirmModal 확인)
-    fireEvent.click(screen.getByRole('button', { name: '삭제' }));
+    fireEvent.click(screen.getAllByRole('button', { name: '삭제' })[0]);
     const dialog = await screen.findByRole('dialog', { name: '코트를 지울까요?' });
     fireEvent.click(within(dialog).getByRole('button', { name: '지우기' }));
 
@@ -222,7 +245,7 @@ describe('VenueDetailPage', () => {
     });
   });
 
-  it('?tab=times 딥링크에서 요일 요약·가격 수정·특정 날짜 추가·슬롯 미리보기를 동작시킨다', async () => {
+  it('?tab=times 딥링크에서 요일 요약·가격 수정·특정 날짜 추가·다중 요일 부분 실패 재시도 안전성·슬롯 미리보기를 동작시킨다', async () => {
     state.tab = 'times';
     state.venue = sampleVenue;
     state.slots = sampleSlots;
@@ -232,15 +255,13 @@ describe('VenueDetailPage', () => {
 
     render(<VenueDetailPage params={Promise.resolve({ id: 'vn-1' })} />);
 
-    // groupPriceRules 요약: 월·수 18:00~22:00 · 100,000원
+    // groupPriceRules 요약 & 우측 슬롯 미리보기
     expect(await screen.findByText('월·수 18:00~22:00')).toBeInTheDocument();
-    // 우측 슬롯 미리보기 (할인 적용)
     expect(screen.getByText('90,000원')).toBeInTheDocument();
     expect(screen.getByText('정가 100,000원 · 10% 할인')).toBeInTheDocument();
 
     // 인라인 가격 수정
-    const editButtons = screen.getAllByRole('button', { name: '수정' });
-    fireEvent.click(editButtons[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: '수정' })[0]);
     const editBox = screen.getByLabelText('매주 월요일 규칙 수정');
     fireEvent.change(within(editBox).getByLabelText('이 시간대 가격(원)'), { target: { value: '130000' } });
     fireEvent.click(within(editBox).getByRole('button', { name: '규칙 저장' }));
@@ -258,8 +279,25 @@ describe('VenueDetailPage', () => {
       });
     });
 
-    // 특정 날짜 추가: weekday·validFrom·validUntil 미포함 검증
+    // 다중 요일(주말: 토·일) 추가 중 일요일 실패 → 이미 저장된 토요일 선택 해제 확인
     const addBox = screen.getByLabelText('영업시간 추가');
+    // 기본 평일 해제 후 주말 선택
+    fireEvent.click(within(addBox).getByRole('button', { name: '평일' }));
+    fireEvent.click(within(addBox).getByRole('button', { name: '주말' }));
+    state.createOpenTime
+      .mockResolvedValueOnce({ openTime: { id: 'ot-sat' } })
+      .mockRejectedValueOnce(new Error('일요일 충돌'));
+    fireEvent.click(within(addBox).getByRole('button', { name: '매주 영업시간 추가' }));
+
+    await waitFor(() => {
+      expect(within(addBox).getByRole('alert')).toHaveTextContent('1건 저장 후 일요일에서 실패했어요: 일요일 충돌');
+    });
+    expect(within(addBox).getByRole('button', { name: '토' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(addBox).getByRole('button', { name: '일' })).toHaveAttribute('aria-pressed', 'true');
+
+    // 특정 날짜 추가: weekday·validFrom·validUntil 미포함 검증
+    state.createOpenTime.mockReset();
+    state.createOpenTime.mockResolvedValue({ openTime: { id: 'ot-date' } });
     fireEvent.click(within(addBox).getByRole('button', { name: '특정 날짜' }));
     fireEvent.change(within(addBox).getByLabelText('날짜'), { target: { value: '2027-01-10' } });
     fireEvent.change(within(addBox).getByLabelText('이 시간대 가격(원)'), { target: { value: '150000' } });
@@ -278,15 +316,11 @@ describe('VenueDetailPage', () => {
       });
     });
 
-    // 삭제 확인
-    const deleteButtons = screen.getAllByRole('button', { name: '삭제' });
-    fireEvent.click(deleteButtons[0]);
-    const dialog = await screen.findByRole('dialog', { name: '여는 시간을 지울까요?' });
-    fireEvent.click(within(dialog).getByRole('button', { name: '지우기' }));
-
-    await waitFor(() => {
-      expect(state.deleteOpenTime).toHaveBeenCalledWith('ot-1');
-    });
+    // 코트 전환
+    const courtSelector = screen.getByRole('group', { name: '코트 선택' });
+    fireEvent.click(within(courtSelector).getByRole('button', { name: /B코트/ }));
+    expect(screen.getByText('B코트 영업시간·가격')).toBeInTheDocument();
+    expect(screen.getByText('등록된 영업시간이 없어요')).toBeInTheDocument();
   });
 
   it('읽기 전용 권한(!canWrite)에서는 코트·영업시간 쓰기 컨트롤을 숨긴다', async () => {

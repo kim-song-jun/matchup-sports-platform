@@ -21,7 +21,7 @@ Status: In Progress
 - [x] **P4 (PR 3)**: 신규 통합 신청·입금·명단 심사함(`/admin/registrations`) 백엔드 집계 API + 프론트 화면 + `docs/api/` 동기화 (`#3067` 머지 및 `alpha` 검증 완료)
 - [x] **P5 (PR 4)**: 대회 ↔ 정규 리그(`LeagueLineupSettings` 포함) 상세 Parity 완성 (`#3068` 머지 및 `alpha` 검증 완료)
 - [x] **P6–P7 (PR 5)**: 회원·팀·신고팀·매치·팀매치·문의 핑퐁 해소, `/admin/reports/teams` 승격, `/admin/live` 컨텍스트 브리지, 모니터링 100건 일괄 확인, 감사 검색/기간/CSV, 콘텐츠 공지 삭제·미저장 가드 (`#3069` 머지 완료)
-- [x] **P8 (PR 6)**: 구장 상세 코트·영업시간 통합(`/rentals/owner` 유틸 공유) + 19개 리다이렉트 쿼리 보존·정비 + `alpha` 전수 `ego-browser` QA
+- [ ] **P8 (PR 6)**: 구장 상세 코트·영업시간 통합(`/rentals/owner` 유틸 공유) + 19개 리다이렉트 쿼리 보존·정비 + `alpha` 전수 `ego-browser` QA (PR `#3070` 구현·리뷰 완료, `dev` 머지 및 `alpha` QA 대기)
 
 ## User Scenarios
 ### Scenario 1: 운영자가 오류·권한 경계에서 막힘 없이 업무를 수행한다 (PR 1)

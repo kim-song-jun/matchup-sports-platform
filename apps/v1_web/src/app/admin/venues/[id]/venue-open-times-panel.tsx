@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AdminButton, AdminEmpty } from '@/components/admin';
 import { groupPriceRules, shiftDate } from '@/components/rentals/owner/price-rules';
 import { lengthLabel, minuteLabel, slotRange, WEEKDAYS, won } from '@/components/rentals/rental-format';
@@ -13,13 +13,15 @@ import {
   useUpdateOpenTime,
 } from '@/hooks/use-v1-rental';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
-import { toKstDateString } from '@/lib/kst-calendar';
+import { DATE_INPUT_MAX, toKstDateString } from '@/lib/kst-calendar';
 import type { RentalCourt, RentalOpenTime, RentalPriceRule, RentalVenue } from '@/types/rental';
 
 const INPUT =
   'h-9 w-full rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] text-[var(--text-strong)]';
-const CARD = 'rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]';
+const CARD = 'min-w-0 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]';
+const FOCUS_RING = 'focus-visible:outline-2 focus-visible:outline-[var(--blue500)] focus-visible:outline-offset-2';
 
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const START_MINUTES = Array.from({ length: 48 }, (_, i) => i * 30); // 00:00 ~ 23:30
 const END_MINUTES = Array.from({ length: 48 }, (_, i) => (i + 1) * 30); // 00:30 ~ 24:00
 const DISPLAY_WEEKDAYS = [1, 2, 3, 4, 5, 6, 0] as const;
@@ -35,6 +37,17 @@ interface EditRuleDraft {
   priceWon: string;
   validFrom: string;
   validUntil: string;
+}
+
+function isValidDateOnly(value: string): boolean {
+  if (!DATE_ONLY_RE.test(value)) return false;
+  const ts = Date.parse(`${value}T12:00:00Z`);
+  return !Number.isNaN(ts) && new Date(ts).toISOString().slice(0, 10) === value;
+}
+
+function optionsWithMinute(base: readonly number[], current: number): number[] {
+  if (base.includes(current)) return [...base];
+  return [...base, current].sort((a, b) => a - b);
 }
 
 function parseOptionalPrice(raw: string): { ok: true; value: number | null } | { ok: false; message: string } {
@@ -73,9 +86,11 @@ function openTimeLabel(item: RentalOpenTime): string {
 function CourtOpenTimesBody({
   court,
   onToast,
+  onBusyChange,
 }: {
   court: RentalCourt;
   onToast: (message: string, variant?: 'success' | 'error') => void;
+  onBusyChange: (busy: boolean) => void;
 }) {
   const canWrite = useAdminCanWrite();
   const createOpenTime = useCreateOpenTime();
@@ -97,13 +112,25 @@ function CourtOpenTimesBody({
   const [validFrom, setValidFrom] = useState('');
   const [validUntil, setValidUntil] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [batchPending, setBatchPending] = useState(false);
+
+  // 다중 요일 순차 저장 중 중복 제출·언마운트 후 잔여 요청을 막는다.
+  const batchPendingRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      onBusyChange(false);
+    };
+  }, [onBusyChange]);
 
   // Inline edit state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<EditRuleDraft | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
 
-  const pending = createOpenTime.isPending || updateOpenTime.isPending || deleteOpenTime.isPending;
+  const pending = batchPending || createOpenTime.isPending || updateOpenTime.isPending || deleteOpenTime.isPending;
 
   const sortedOpenTimes = useMemo(() => sortOpenTimes(court.openTimes), [court.openTimes]);
 
@@ -142,6 +169,7 @@ function CourtOpenTimesBody({
   }
 
   async function submitAdd() {
+    if (batchPendingRef.current) return;
     if (startMinute >= endMinute) {
       setFormError('끝나는 시각은 시작 시각보다 늦어야 해요.');
       return;
@@ -157,46 +185,66 @@ function CourtOpenTimesBody({
         setFormError('요일을 하나 이상 선택해 주세요.');
         return;
       }
+      if ((validFrom && !isValidDateOnly(validFrom)) || (validUntil && !isValidDateOnly(validUntil))) {
+        setFormError('적용 기간 날짜를 YYYY-MM-DD 형식으로 정확히 입력해 주세요.');
+        return;
+      }
       if (validFrom && validUntil && validFrom > validUntil) {
         setFormError('적용 종료일은 시작일보다 빠를 수 없어요.');
         return;
       }
       setFormError(null);
+      batchPendingRef.current = true;
+      setBatchPending(true);
+      onBusyChange(true);
       const orderedDays = [...weekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
       let savedCount = 0;
-      for (const day of orderedDays) {
-        try {
-          await createOpenTime.mutateAsync({
-            courtId: court.id,
-            body: {
-              kind: 'weekly',
-              weekday: day,
-              startMinute,
-              endMinute,
-              priceWon: parsedPrice.value,
-              validFrom: validFrom || null,
-              validUntil: validUntil || null,
-            },
-          });
-          savedCount += 1;
-        } catch (error) {
-          const reason = extractOperatorErrorMessage(error, '영업시간을 저장하지 못했어요.');
-          const msg =
-            savedCount > 0
-              ? `${savedCount}건 저장 후 ${WEEKDAYS[day]}요일에서 실패했어요: ${reason}`
-              : reason;
-          setFormError(msg);
-          onToast(msg, 'error');
-          return;
+      try {
+        for (const day of orderedDays) {
+          if (!mountedRef.current) return;
+          try {
+            await createOpenTime.mutateAsync({
+              courtId: court.id,
+              body: {
+                kind: 'weekly',
+                weekday: day,
+                startMinute,
+                endMinute,
+                priceWon: parsedPrice.value,
+                validFrom: validFrom || null,
+                validUntil: validUntil || null,
+              },
+            });
+            savedCount += 1;
+          } catch (error) {
+            if (!mountedRef.current) return;
+            const reason = extractOperatorErrorMessage(error, '영업시간을 저장하지 못했어요.');
+            const msg =
+              savedCount > 0
+                ? `${savedCount}건 저장 후 ${WEEKDAYS[day]}요일에서 실패했어요: ${reason}`
+                : reason;
+            // 이미 저장된 요일은 선택에서 빼 두어 재시도 시 중복 행이 생기지 않게 한다.
+            if (savedCount > 0) setWeekdays(orderedDays.slice(savedCount));
+            setFormError(msg);
+            onToast(msg, 'error');
+            return;
+          }
+        }
+        if (!mountedRef.current) return;
+        setPriceWon('');
+        onToast(`매주 영업시간 ${savedCount}건을 추가했어요.`);
+      } finally {
+        batchPendingRef.current = false;
+        if (mountedRef.current) {
+          setBatchPending(false);
+          onBusyChange(false);
         }
       }
-      setPriceWon('');
-      onToast(`매주 영업시간 ${savedCount}건을 추가했어요.`);
       return;
     }
 
-    if (!specificDate) {
-      setFormError('날짜를 선택해 주세요.');
+    if (!isValidDateOnly(specificDate)) {
+      setFormError('날짜를 YYYY-MM-DD 형식으로 정확히 선택해 주세요.');
       return;
     }
     setFormError(null);
@@ -211,9 +259,11 @@ function CourtOpenTimesBody({
           priceWon: parsedPrice.value,
         },
       });
+      if (!mountedRef.current) return;
       setPriceWon('');
       onToast(`${specificDate} 영업시간을 추가했어요.`);
     } catch (error) {
+      if (!mountedRef.current) return;
       const msg = extractOperatorErrorMessage(error, '영업시간을 저장하지 못했어요.');
       setFormError(msg);
       onToast(msg, 'error');
@@ -231,9 +281,18 @@ function CourtOpenTimesBody({
       setEditError(parsedPrice.message);
       return;
     }
-    if (item.kind === 'weekly' && editDraft.validFrom && editDraft.validUntil && editDraft.validFrom > editDraft.validUntil) {
-      setEditError('적용 종료일은 시작일보다 빠를 수 없어요.');
-      return;
+    if (item.kind === 'weekly') {
+      if (
+        (editDraft.validFrom && !isValidDateOnly(editDraft.validFrom)) ||
+        (editDraft.validUntil && !isValidDateOnly(editDraft.validUntil))
+      ) {
+        setEditError('적용 기간 날짜를 YYYY-MM-DD 형식으로 정확히 입력해 주세요.');
+        return;
+      }
+      if (editDraft.validFrom && editDraft.validUntil && editDraft.validFrom > editDraft.validUntil) {
+        setEditError('적용 종료일은 시작일보다 빠를 수 없어요.');
+        return;
+      }
     }
     setEditError(null);
     try {
@@ -254,10 +313,12 @@ function CourtOpenTimesBody({
                 priceWon: parsedPrice.value,
               },
       });
+      if (!mountedRef.current) return;
       setEditingId(null);
       setEditDraft(null);
       onToast('영업시간과 가격을 저장했어요.');
     } catch (error) {
+      if (!mountedRef.current) return;
       const msg = extractOperatorErrorMessage(error, '영업시간을 수정하지 못했어요.');
       setEditError(msg);
       onToast(msg, 'error');
@@ -275,18 +336,20 @@ function CourtOpenTimesBody({
     if (!ok) return;
     try {
       await deleteOpenTime.mutateAsync(item.id);
+      if (!mountedRef.current) return;
       if (editingId === item.id) {
         setEditingId(null);
         setEditDraft(null);
       }
       onToast('여는 시간을 지웠어요.');
     } catch (error) {
+      if (!mountedRef.current) return;
       onToast(extractOperatorErrorMessage(error, '여는 시간을 지우지 못했어요.'), 'error');
     }
   }
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
       <div className={CARD}>
         {/* 상시 요일별 가격 요약 (구장주 화면과 동일 grouping) */}
         <div className="border-b border-[var(--border)] px-4 py-3.5 md:px-5">
@@ -313,7 +376,7 @@ function CourtOpenTimesBody({
         </div>
 
         {/* 개별 규칙 목록 */}
-        <div className="px-4 py-3 md:px-5 border-b border-[var(--border)] flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3 md:px-5">
           <h3 className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">
             등록된 규칙 ({sortedOpenTimes.length}건)
           </h3>
@@ -332,7 +395,7 @@ function CourtOpenTimesBody({
         ) : (
           <ul className="divide-y divide-[var(--border)]">
             {sortedOpenTimes.map((item) => {
-              const isEditing = editingId === item.id && editDraft !== null;
+              const isEditing = canWrite && editingId === item.id && editDraft !== null;
               return (
                 <li key={item.id} className="px-4 py-3 md:px-5">
                   {isEditing ? (
@@ -349,7 +412,7 @@ function CourtOpenTimesBody({
                             onChange={(e) => setEditDraft((d) => (d ? { ...d, startMinute: Number(e.target.value) } : d))}
                             disabled={pending}
                           >
-                            {START_MINUTES.map((m) => (
+                            {optionsWithMinute(START_MINUTES, editDraft.startMinute).map((m) => (
                               <option key={m} value={m}>
                                 {minuteLabel(m)}
                               </option>
@@ -364,7 +427,7 @@ function CourtOpenTimesBody({
                             onChange={(e) => setEditDraft((d) => (d ? { ...d, endMinute: Number(e.target.value) } : d))}
                             disabled={pending}
                           >
-                            {END_MINUTES.map((m) => (
+                            {optionsWithMinute(END_MINUTES, editDraft.endMinute).map((m) => (
                               <option key={m} value={m}>
                                 {minuteLabel(m)}
                               </option>
@@ -390,6 +453,7 @@ function CourtOpenTimesBody({
                               적용 시작일 (선택)
                               <input
                                 type="date"
+                                max={DATE_INPUT_MAX}
                                 className={INPUT}
                                 value={editDraft.validFrom}
                                 onChange={(e) => setEditDraft((d) => (d ? { ...d, validFrom: e.target.value } : d))}
@@ -400,6 +464,7 @@ function CourtOpenTimesBody({
                               적용 종료일 (선택)
                               <input
                                 type="date"
+                                max={DATE_INPUT_MAX}
                                 className={INPUT}
                                 value={editDraft.validUntil}
                                 onChange={(e) => setEditDraft((d) => (d ? { ...d, validUntil: e.target.value } : d))}
@@ -475,7 +540,7 @@ function CourtOpenTimesBody({
 
         {/* 새 영업시간 추가 폼 */}
         {canWrite ? (
-          <div className="border-t border-[var(--border)] px-4 py-4 md:px-5 space-y-3" aria-label="영업시간 추가">
+          <div className="space-y-3 border-t border-[var(--border)] px-4 py-4 md:px-5" aria-label="영업시간 추가">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-[length:var(--font-size-label)] font-bold text-[var(--text-strong)]">
                 영업시간 추가
@@ -491,13 +556,14 @@ function CourtOpenTimesBody({
                     key={value}
                     type="button"
                     aria-pressed={kind === value}
+                    disabled={pending}
                     onClick={() => {
                       setKind(value);
                       setFormError(null);
                     }}
-                    className={`h-8 rounded-md px-3 text-[length:var(--font-size-caption)] font-semibold transition-colors ${
+                    className={`tm-admin-hit relative h-8 rounded-md px-3 text-[length:var(--font-size-caption)] font-semibold transition-colors disabled:opacity-50 ${FOCUS_RING} ${
                       kind === value
-                        ? 'bg-[var(--blue500)] text-white'
+                        ? 'bg-[var(--blue50)] text-[var(--blue700)]'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-strong)]'
                     }`}
                   >
@@ -517,10 +583,11 @@ function CourtOpenTimesBody({
                         key={preset.label}
                         type="button"
                         aria-pressed={active}
+                        disabled={pending}
                         onClick={() => toggleDays(preset.days)}
-                        className={`h-8 rounded-lg border px-2.5 text-[length:var(--font-size-caption)] font-semibold transition-colors ${
+                        className={`tm-admin-hit relative h-8 rounded-lg border px-2.5 text-[length:var(--font-size-caption)] font-semibold transition-colors disabled:opacity-50 ${FOCUS_RING} ${
                           active
-                            ? 'border-[var(--blue500)] bg-[var(--blue500)] text-white'
+                            ? 'border-[var(--blue500)] bg-[var(--blue50)] text-[var(--blue700)]'
                             : 'border-[var(--border)] text-[var(--text-body)] hover:border-[var(--text-muted)]'
                         }`}
                       >
@@ -536,10 +603,11 @@ function CourtOpenTimesBody({
                         key={day}
                         type="button"
                         aria-pressed={active}
+                        disabled={pending}
                         onClick={() => toggleDays([day])}
-                        className={`h-8 w-8 rounded-lg border text-[length:var(--font-size-caption)] font-semibold transition-colors ${
+                        className={`tm-admin-hit relative h-8 w-8 rounded-lg border text-[length:var(--font-size-caption)] font-semibold transition-colors disabled:opacity-50 ${FOCUS_RING} ${
                           active
-                            ? 'border-[var(--blue500)] bg-[var(--blue500)] text-white'
+                            ? 'border-[var(--blue500)] bg-[var(--blue50)] text-[var(--blue700)]'
                             : 'border-[var(--border)] text-[var(--text-body)] hover:border-[var(--text-muted)]'
                         }`}
                       >
@@ -555,6 +623,7 @@ function CourtOpenTimesBody({
                   날짜
                   <input
                     type="date"
+                    max={DATE_INPUT_MAX}
                     className={INPUT}
                     value={specificDate}
                     onChange={(e) => setSpecificDate(e.target.value)}
@@ -614,6 +683,7 @@ function CourtOpenTimesBody({
                   적용 시작일 (선택)
                   <input
                     type="date"
+                    max={DATE_INPUT_MAX}
                     className={INPUT}
                     value={validFrom}
                     onChange={(e) => setValidFrom(e.target.value)}
@@ -624,6 +694,7 @@ function CourtOpenTimesBody({
                   적용 종료일 (선택)
                   <input
                     type="date"
+                    max={DATE_INPUT_MAX}
                     className={INPUT}
                     value={validUntil}
                     onChange={(e) => setValidUntil(e.target.value)}
@@ -650,7 +721,7 @@ function CourtOpenTimesBody({
 
       {/* 우측 날짜별 빈 시간·할인 가격 미리보기 */}
       <aside className={CARD} aria-label="날짜별 빈 시간 미리보기">
-        <div className="border-b border-[var(--border)] px-4 py-3.5 space-y-2.5">
+        <div className="space-y-2.5 border-b border-[var(--border)] px-4 py-3.5">
           <div>
             <h2 className="text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
               날짜별 빈 시간 미리보기
@@ -664,24 +735,25 @@ function CourtOpenTimesBody({
               size="sm"
               variant="secondary"
               aria-label="이전 날짜"
-              onClick={() => setPreviewDate((d) => shiftDate(d, -1))}
+              onClick={() => setPreviewDate((d) => (isValidDateOnly(d) ? shiftDate(d, -1) : today))}
             >
               이전
             </AdminButton>
             <input
               type="date"
+              max={DATE_INPUT_MAX}
               aria-label="미리보기 날짜"
-              className={`${INPUT} flex-1 min-w-0`}
+              className={`${INPUT} min-w-0 flex-1`}
               value={previewDate}
               onChange={(e) => {
-                if (e.target.value) setPreviewDate(e.target.value);
+                if (isValidDateOnly(e.target.value)) setPreviewDate(e.target.value);
               }}
             />
             <AdminButton
               size="sm"
               variant="secondary"
               aria-label="다음 날짜"
-              onClick={() => setPreviewDate((d) => shiftDate(d, 1))}
+              onClick={() => setPreviewDate((d) => (isValidDateOnly(d) ? shiftDate(d, 1) : today))}
             >
               다음
             </AdminButton>
@@ -694,7 +766,7 @@ function CourtOpenTimesBody({
               시간표를 불러오는 중이에요…
             </p>
           ) : slots.isError ? (
-            <div role="alert" className="py-4 text-center space-y-2">
+            <div role="alert" className="space-y-2 py-4 text-center">
               <p className="text-[length:var(--font-size-caption)] text-[var(--red700)]">
                 시간표를 불러오지 못했어요.
               </p>
@@ -759,18 +831,22 @@ export function VenueOpenTimesPanel({
   onToast: (message: string, variant?: 'success' | 'error') => void;
   onGoToCourts: () => void;
 }) {
+  const canWrite = useAdminCanWrite();
+  const [batchBusy, setBatchBusy] = useState(false);
   const court = venue.courts.find((c) => c.id === selectedCourtId) ?? venue.courts[0] ?? null;
 
   if (!court) {
     return (
       <div className={`${CARD} max-w-5xl`}>
         <AdminEmpty
-          title="코트를 먼저 등록해 주세요"
+          title={canWrite ? '코트를 먼저 등록해 주세요' : '등록된 코트가 없어요'}
           description="영업시간과 가격은 코트별로 설정해요."
           action={
-            <AdminButton size="sm" variant="primary" onClick={onGoToCourts}>
-              코트 관리로 이동
-            </AdminButton>
+            canWrite ? (
+              <AdminButton size="sm" variant="primary" onClick={onGoToCourts}>
+                코트 관리로 이동
+              </AdminButton>
+            ) : undefined
           }
         />
       </div>
@@ -787,15 +863,20 @@ export function VenueOpenTimesPanel({
               key={c.id}
               type="button"
               aria-pressed={active}
+              disabled={batchBusy}
               onClick={() => onSelectCourt(c.id)}
-              className={`h-9 rounded-lg border px-3 text-[length:var(--font-size-label)] font-semibold transition-colors ${
+              className={`h-9 rounded-lg border px-3 text-[length:var(--font-size-label)] font-semibold transition-colors disabled:opacity-50 ${FOCUS_RING} ${
                 active
-                  ? 'border-[var(--blue500)] bg-[var(--blue500)] text-white'
+                  ? 'border-[var(--blue500)] bg-[var(--blue50)] text-[var(--blue700)]'
                   : 'border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:text-[var(--text-strong)]'
               }`}
             >
               {c.name}
-              <span className={`ml-1.5 text-[length:var(--font-size-caption)] tabular-nums ${active ? 'text-white/85' : 'text-[var(--text-muted)]'}`}>
+              <span
+                className={`ml-1.5 text-[length:var(--font-size-caption)] tabular-nums ${
+                  active ? 'text-[var(--blue700)]' : 'text-[var(--text-muted)]'
+                }`}
+              >
                 {c.openTimes.length}
               </span>
             </button>
@@ -803,7 +884,7 @@ export function VenueOpenTimesPanel({
         })}
       </div>
 
-      <CourtOpenTimesBody key={court.id} court={court} onToast={onToast} />
+      <CourtOpenTimesBody key={court.id} court={court} onToast={onToast} onBusyChange={setBatchBusy} />
     </div>
   );
 }

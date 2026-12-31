@@ -16,6 +16,7 @@ export type CompetitionDiscoveryFilters = {
   /** 시·도 짧은 이름(「경기」). */
   sido?: (typeof SIDO_NAMES)[number];
   genderCategory?: 'mixed' | 'male' | 'female';
+  /** 날짜 줄에서 고른 하루. 서버는 기간을 받으므로 `dateFrom`·`dateTo` 에 같은 날을 넣는다. */
   dateFrom?: string;
   dateTo?: string;
   format?: 'league' | 'knockout' | 'group_knockout' | 'league_knockouts';
@@ -53,6 +54,8 @@ export function readCompetitionDiscovery(params: URLSearchParams, kind: Competit
   const legacyStage = legacy === 'draft' ? 'preparing' : legacy === 'open' ? 'recruiting' : legacy === 'closed' ? 'recruit_closed'
     : legacy === 'in_progress' ? 'ongoing' : legacy === 'completed' ? 'completed' : undefined;
   const stage = choice(params.get('stage'), COMPETITION_STAGES) ?? legacyStage;
+  // 날짜는 하루씩만 고른다. 예전 기간 링크는 화면에 표시할 곳이 없어 날짜를 뺀 목록으로 연다.
+  const day = params.get('dateFrom') === params.get('dateTo') ? date(params.get('dateFrom')) : undefined;
   return {
     kind: effectiveKind,
     query: searchQuery(params.get('query')),
@@ -60,8 +63,8 @@ export function readCompetitionDiscovery(params: URLSearchParams, kind: Competit
     stage: effectiveKind === 'tournament' && stage === 'preparing' ? undefined : stage,
     sportId: params.get('sportId') || undefined,
     sido: choice(params.get('sido'), SIDO_NAMES),
-    dateFrom: date(params.get('dateFrom')),
-    dateTo: date(params.get('dateTo')),
+    dateFrom: day,
+    dateTo: day,
     genderCategory: choice(params.get('genderCategory'), ['male', 'female', 'mixed'] as const),
     ...(effectiveKind === 'tournament' ? {
       format: choice(params.get('format'), ['league', 'knockout', 'group_knockout', 'league_knockouts'] as const),
@@ -97,10 +100,8 @@ export function clearsTypeFilters(filters: CompetitionDiscoveryFilters, kind: Co
   return DISCOVERY_FILTER_KEYS.some((key) => key !== 'stage' && filters[key] !== undefined && next[key] === undefined);
 }
 
-/** 어느 칸의 범위가 틀렸는지 함께 돌려줘 시트가 그 칸 바로 밑에 안내를 띄운다. */
-export function discoveryRangeError(filters: CompetitionDiscoveryFilters): { field: 'date' | 'fee'; message: string } | null {
-  if (filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo) return { field: 'date', message: '종료 날짜는 시작 날짜 이후로 선택해 주세요.' };
-  if (filters.feeMin !== undefined && filters.feeMax !== undefined && filters.feeMin > filters.feeMax) return { field: 'fee', message: '최대 참가비는 최소 참가비 이상으로 입력해 주세요.' };
+export function discoveryRangeError(filters: CompetitionDiscoveryFilters): string | null {
+  if (filters.feeMin !== undefined && filters.feeMax !== undefined && filters.feeMin > filters.feeMax) return '최대 참가비는 최소 참가비 이상으로 입력해 주세요.';
   return null;
 }
 

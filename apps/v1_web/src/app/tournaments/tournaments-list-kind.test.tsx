@@ -43,7 +43,7 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1MasterRegions: () => ({ data: [], isPending: false }),
   useV1Profile: () => ({ data: undefined, isPending: false, isError: false }),
 }));
-vi.mock('@/hooks/use-competition-match-day', () => ({ useCompetitionMatchDay: () => ({ data: undefined }), useCompetitionMatchDates: () => ({ data: undefined }) }));
+vi.mock('@/hooks/use-competition-match-day', () => ({ useCompetitionMatchDay: () => ({ data: undefined }) }));
 vi.mock('@/hooks/use-v1-app-shell', () => ({
   useV1AuthMe: () => ({ data: undefined, isPending: false }),
 }));
@@ -175,7 +175,7 @@ describe('#1516 대회 목록 — 조건에 맞는 정상 빈 결과', () => {
         'href', competitionDiscoveryHref(readCompetitionDiscovery(params, params.get('kind') === 'tournament' ? 'tournament' : 'all'), { filter: true }),
       );
       expect(screen.getByText(withSport ? '조건에 맞는 대회가 없어요' : '조건에 맞는 대회·리그가 없어요')).toBeInTheDocument();
-      expect(screen.getByText('필터를 바꾸거나 모두 지우고 다시 찾아보세요.')).toBeInTheDocument();
+      expect(screen.getByText('날짜나 필터를 바꾸거나 모두 지우고 다시 찾아보세요.')).toBeInTheDocument();
       expect(screen.queryByText(/모집 중인 대회가 없어요|대회 알림/)).not.toBeInTheDocument();
       expect(screen.getByRole('link', { name: '조건 모두 지우기' })).toHaveAttribute(
         'href', withSport ? '/tournaments?kind=tournament' : '/tournaments',

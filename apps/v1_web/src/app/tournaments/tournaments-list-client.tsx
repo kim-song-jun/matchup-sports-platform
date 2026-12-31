@@ -11,6 +11,7 @@ import {
   type CompetitionKind,
 } from '@/components/v1-ui/competition-kind-segment';
 import { CompetitionDiscoveryControls, CompetitionSearchForm, useCompetitionSearch, type CompetitionSearch } from '@/components/v1-ui/competition-discovery-controls';
+import { CompetitionDatePicker } from '@/components/v1-ui/competition-date-picker';
 import { resolveSportIdParam } from '@/components/v1-ui/competition-filter-model';
 import { completedPreviewParam, readCompetitionDiscovery, competitionDiscoveryHref, competitionDiscoverySeedPath, type CompetitionDiscoveryFilters } from '@/lib/competition-discovery';
 import { useCompetitionDiscovery } from '@/hooks/use-competition-discovery';
@@ -128,6 +129,9 @@ export function TournamentsListPageClient({ seed, promoSeed, matchDaySeed }: Tou
   const filters = readCompetitionDiscovery(new URLSearchParams(params.toString()), parseCompetitionKind(params.get('kind'), 'all'));
   // 필터마다 다시 마운트돼도 카드 가림은 목록을 열 때 한 번이다.
   const cardsShown = useRef(false);
+  // 날짜를 고를 때마다 달력이 닫히거나 초점이 풀리지 않게 함께 둔다.
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const datePicked = useRef(false);
   const onExpand = useExpandScroll(params.get('view') === 'matches' ? 'matches' : filters.stage === 'completed' ? 'completed' : null);
   const isDesktop = useMediaQuery(DESKTOP_LIST_MEDIA_QUERY);
   const search = useCompetitionSearch(filters);
@@ -139,12 +143,12 @@ export function TournamentsListPageClient({ seed, promoSeed, matchDaySeed }: Tou
         <CompetitionKindSegment active={filters.kind} filters={{ ...filters, query: search.query }} />
         {params.get('view') === 'matches' ? null : <CompetitionSearchForm search={search} className={styles.search} onSubmitted={isDesktop ? undefined : scrollToList} />}
       </div>
-      <TournamentsListContent key={competitionDiscoveryHref(filters)} search={search} cardsShown={cardsShown} onExpand={onExpand} seed={seed} promoSeed={promoSeed} matchDaySeed={matchDaySeed} />
+      <TournamentsListContent key={competitionDiscoveryHref(filters)} calendarOpen={calendarOpen} onCalendarOpen={setCalendarOpen} datePicked={datePicked} search={search} cardsShown={cardsShown} onExpand={onExpand} seed={seed} promoSeed={promoSeed} matchDaySeed={matchDaySeed} />
     </div>
   );
 }
 
-function TournamentsListContent({ search, cardsShown, onExpand, seed, promoSeed, matchDaySeed }: TournamentListSeeds & { readonly search: CompetitionSearch; readonly cardsShown: { current: boolean }; readonly onExpand: () => void }) {
+function TournamentsListContent({ calendarOpen, onCalendarOpen, datePicked, search, cardsShown, onExpand, seed, promoSeed, matchDaySeed }: TournamentListSeeds & { readonly calendarOpen: boolean; readonly onCalendarOpen: (open: boolean) => void; readonly datePicked: { current: boolean }; readonly search: CompetitionSearch; readonly cardsShown: { current: boolean }; readonly onExpand: () => void }) {
   const isDesktop = useMediaQuery(DESKTOP_LIST_MEDIA_QUERY);
 
   /* 유형 필터(전체/정규 대회/정규 리그)는 **URL 이 소유한다** — 링크로 공유되고 뒤로가기가
@@ -337,6 +341,12 @@ function TournamentsListContent({ search, cardsShown, onExpand, seed, promoSeed,
         {showDayBox ? <CompetitionMatchDayBox day={matchDay.data} allHref={competitionDiscoveryHref(currentFilters, { matches: true })} onOpenAll={whenFollowed(onExpand)} /> : null}
       </div>
 
+      {/* 날짜 줄은 오늘부터라 종료만 볼 때는 두지 않는다. 고른 날의 종료를 펼쳤을 때는 날짜를 풀 수 있게 남긴다. */}
+      {matchesOpen || (filters.stage === 'completed' && !filters.dateFrom) ? null : (
+        <CompetitionDatePicker filters={currentFilters} calendarOpen={calendarOpen} onCalendarOpen={onCalendarOpen} picked={datePicked}
+          onPick={(day) => search.apply({ dateFrom: day, dateTo: day })} />
+      )}
+
       {matchesOpen ? (
         <CompetitionMatchDayAll day={matchDay.data} pending={matchDay.isPending} failed={matchDay.isError} checkedAt={matchDay.dataUpdatedAt}
           onRetry={() => void matchDay.refetch()} listHref={listHref} onBackToList={backToList} />
@@ -361,7 +371,7 @@ function TournamentsListContent({ search, cardsShown, onExpand, seed, promoSeed,
           <EmptyState
             illustration={{ name: 'journey-done' }}
             title={`조건에 맞는 ${activeKind === 'league' ? '리그가' : activeKind === 'tournament' ? '대회가' : '대회·리그가'} 없어요`}
-            sub="필터를 바꾸거나 모두 지우고 다시 찾아보세요."
+            sub="날짜나 필터를 바꾸거나 모두 지우고 다시 찾아보세요."
             cta="조건 모두 지우기"
             ctaHref={competitionDiscoveryHref({ kind: activeKind })}
             ctaTracking={gaClick('filter_reset')}

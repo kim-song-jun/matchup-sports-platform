@@ -205,6 +205,7 @@ import type {
   V1ChatMessage,
 } from '@/types/api';
 import { invalidateLoginMethodQueries } from './use-v1-app-shell';
+import type { CompetitionDiscoveryFilters } from '@/lib/competition-discovery';
 import { TOURNAMENT_PROMO_PAGE_SIZE } from '@/lib/public-list-seed';
 import { useServerSeed } from './use-server-seed';
 import type { ListFilters, QueryOptions, SeedOptions } from './v1-hook-options';
@@ -3495,7 +3496,7 @@ export function useV1Tournaments(params?: TournamentListFilters, options?: { see
   });
 }
 
-type AllTournamentListFilters = Pick<TournamentListFilters, 'status' | 'sportId' | 'kind' | 'promo'>;
+type AllTournamentListFilters = Pick<TournamentListFilters, 'status' | 'sportId' | 'kind' | 'promo'> & Partial<Omit<CompetitionDiscoveryFilters, 'kind' | 'sportId'>>;
 
 /** 홈/목록 홍보 캐러셀은 홍보 우선순위로 다시 정렬하므로 잘린 한 페이지로는 안 된다 — cursor 페이지를
  * 전부 순회해 누적한다(`promo` 로 서버가 거르면 보통 한 번이다). 무한 루프 방지로 cursor 재등장을 감지한다. */

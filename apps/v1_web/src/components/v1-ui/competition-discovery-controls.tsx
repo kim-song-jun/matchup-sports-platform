@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Search, X } from 'lucide-react';
 import { BottomSheet } from './bottom-sheet';
-import { CompetitionPeriodPicker, periodLabel } from './competition-period-picker';
 import { gaClick, trackControl } from '@/lib/click-analytics';
 import { FilterIcon } from './icons';
 import {
@@ -28,8 +27,8 @@ type Props = {
   pending: boolean;
   search: CompetitionSearch;
 };
-/** 시트가 다루는 조건만 지운다. 검색어와 종목 탭은 시트 밖에서 고른 값이라 남긴다. */
-const withoutSheetFilters = ({ kind, query, sportId }: CompetitionDiscoveryFilters): CompetitionDiscoveryFilters => ({ kind, query, sportId });
+/** 시트가 다루는 조건만 지운다. 검색어·종목 탭·날짜 줄은 시트 밖에서 고른 값이라 남긴다. */
+const withoutSheetFilters = ({ kind, query, sportId, dateFrom, dateTo }: CompetitionDiscoveryFilters): CompetitionDiscoveryFilters => ({ kind, query, sportId, dateFrom, dateTo });
 const GENDER_LABELS = { male: '남성부', female: '여성부', mixed: '혼성' };
 const FORMAT_LABELS = { league: '리그 방식', knockout: '토너먼트', group_knockout: '조별+결선', league_knockouts: '정규리그+복수 결선' };
 
@@ -60,8 +59,6 @@ function RangeError({ message }: { message: string }) {
 
 function DiscoveryFilterSheet({ filters, page }: { filters: CompetitionDiscoveryFilters; page?: number }) {
   const [draft, setDraft] = useState(filters);
-  // 달력에서 시작하는 날만 누른 상태. 이대로 결과를 보면 그날 하루다.
-  const [awaitingEnd, setAwaitingEnd] = useState(false);
   const [error, setError] = useState<ReturnType<typeof discoveryRangeError>>(null);
   const router = useRouter();
   const id = useId();
@@ -74,29 +71,18 @@ function DiscoveryFilterSheet({ filters, page }: { filters: CompetitionDiscovery
     <div className="tm-filter-sheet-handle" />
     <form id={`${id}-form`} onSubmit={(event) => {
       event.preventDefault();
-      const next = awaitingEnd ? { ...draft, dateTo: draft.dateFrom } : draft;
-      const rangeError = discoveryRangeError(next);
+      const rangeError = discoveryRangeError(draft);
       if (rangeError) { setError(rangeError); return; }
       trackControl('filter_apply');
-      router.replace(competitionDiscoveryHref(next), { scroll: false });
+      router.replace(competitionDiscoveryHref(draft), { scroll: false });
     }}>
       <div className="tm-filter-sheet-head">
         <div><div className="tm-text-subhead">필터</div><p className="tm-text-caption">조건을 고른 뒤 결과 보기를 눌러 주세요.</p></div>
         <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={() => {
-          setDraft(withoutSheetFilters(filters)); setAwaitingEnd(false); setError(null);
+          setDraft(withoutSheetFilters(filters)); setError(null);
         }} {...gaClick('filter_reset')}>초기화</button>
       </div>
       <div className={styles.sections}>
-        <fieldset className={styles.group}>
-          <legend className="tm-text-label">기간</legend>
-          <CompetitionPeriodPicker kind={filters.kind} past={draft.stage === 'completed'} from={draft.dateFrom} to={draft.dateTo} awaitingEnd={awaitingEnd}
-            onChange={(period) => {
-              setDraft((previous) => ({ ...previous, dateFrom: period.from, dateTo: period.to }));
-              setAwaitingEnd(period.awaitingEnd);
-              setError(null);
-            }} />
-          {error?.field === 'date' && <RangeError message={error.message} />}
-        </fieldset>
         <FilterChoices kind="region" title="지역" value={draft.sido} options={SIDO_NAMES.map((name) => ({ value: name, label: name }))} onChange={(value) => set('sido', value as typeof draft.sido)} />
         {competitionStageRows(filters.kind).map((row) => {
           // 두 줄은 하나의 선택이다 — 이 줄의 값이면 그 값을, 다른 줄의 값이면 이 줄은 '전체'로 보인다.
@@ -104,11 +90,8 @@ function DiscoveryFilterSheet({ filters, page }: { filters: CompetitionDiscovery
           return <FilterChoices key={row.title} kind="status" title={row.title} value={own ? draft.stage : undefined} options={row.options}
             onChange={(value) => {
               if (value === undefined && !own) return;
-              // 종료는 지난 날짜, 나머지는 오늘부터 고른다. 그 경계를 넘으면 고른 기간이 맞지 않는다.
-              if ((value === 'completed') !== (draft.stage === 'completed')) {
-                setDraft((previous) => ({ ...previous, dateFrom: undefined, dateTo: undefined }));
-                setAwaitingEnd(false);
-              }
+              // 날짜 줄은 오늘부터라 끝난 대회와 맞지 않는다.
+              if (value === 'completed') setDraft((previous) => ({ ...previous, dateFrom: undefined, dateTo: undefined }));
               set('stage', value as typeof draft.stage);
             }} />;
         })}
@@ -125,7 +108,7 @@ function DiscoveryFilterSheet({ filters, page }: { filters: CompetitionDiscovery
               <label htmlFor={`${id}-min`}>최소 금액(원)<input id={`${id}-min`} type="number" min="0" max="2147483647" step="1" inputMode="numeric" value={draft.feeMin ?? ''} onChange={(event) => set('feeMin', event.target.value === '' ? undefined : Number(event.target.value))} /></label>
               <label htmlFor={`${id}-max`}>최대 금액(원)<input id={`${id}-max`} type="number" min="0" max="2147483647" step="1" inputMode="numeric" value={draft.feeMax ?? ''} onChange={(event) => set('feeMax', event.target.value === '' ? undefined : Number(event.target.value))} /></label>
             </div>
-            {error?.field === 'fee' && <RangeError message={error.message} />}
+            {error && <RangeError message={error} />}
           </fieldset>
         </>}
       </div>
@@ -182,12 +165,12 @@ export function useCompetitionSearch(filters: CompetitionDiscoveryFilters) {
       setDraft('');
       commit('');
     },
-    /** 아직 주소에 없는 검색어까지 넣어 종목을 바꾼다. */
-    selectSport: (sportId: string | undefined) => {
+    /** 아직 주소에 없는 검색어까지 넣어 시트 밖의 조건(종목·날짜)을 바꾼다. */
+    apply: (patch: Pick<CompetitionDiscoveryFilters, 'sportId'> | Pick<CompetitionDiscoveryFilters, 'dateFrom' | 'dateTo'>) => {
       cancel();
       const query = cleanQuery(draft);
       sentRef.current = query;
-      router.replace(competitionDiscoveryHref({ ...filtersRef.current, query, sportId }), { scroll: false });
+      router.replace(competitionDiscoveryHref({ ...filtersRef.current, query, ...patch }), { scroll: false });
     },
   };
 }
@@ -254,11 +237,10 @@ export function CompetitionDiscoveryControls({
   search,
 }: Props) {
   const reset = withoutSheetFilters(filters);
-  // 검색어와 종목은 시트 밖에서 보이므로 필터 수에 넣지 않는다.
-  const count = [filters.stage !== undefined, filters.sido !== undefined, filters.genderCategory !== undefined, filters.format !== undefined, Boolean(filters.dateFrom || filters.dateTo),
+  // 검색어·종목·날짜는 시트 밖에서 보이므로 필터 수에 넣지 않는다.
+  const count = [filters.stage !== undefined, filters.sido !== undefined, filters.genderCategory !== undefined, filters.format !== undefined,
     filters.feeMin !== undefined || filters.feeMax !== undefined].filter(Boolean).length;
   const summary = [
-    periodLabel(filters.dateFrom, filters.dateTo),
     filters.sido,
     filters.stage ? COMPETITION_STAGE_LABEL[filters.stage] : null,
     filters.genderCategory ? GENDER_LABELS[filters.genderCategory] : null,
@@ -283,7 +265,7 @@ export function CompetitionDiscoveryControls({
                 aria-pressed={active}
                 onClick={() => {
                   if (active) return;
-                  search.selectSport(sport.id || undefined);
+                  search.apply({ sportId: sport.id || undefined });
                 }}
                 {...gaClick('filter_chip', { option: 'sport' })}
               >

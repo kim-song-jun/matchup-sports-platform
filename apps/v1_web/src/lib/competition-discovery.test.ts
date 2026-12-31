@@ -8,10 +8,10 @@ describe('대회·리그 필터 URL 계약', () => {
     expect(read('stage=ongoing', 'league')).toMatchObject({ kind: 'league', stage: 'ongoing' });
   });
   it('대회에서 리그로 이동할 때 공통 조건만 유지한다', () => {
-    const changed = switchCompetitionKind(read('sportId=sport&stage=recruiting&genderCategory=mixed&format=league&feeMax=10000&dateFrom=2026-11-01', 'tournament'), 'league');
+    const changed = switchCompetitionKind(read('sportId=sport&stage=recruiting&genderCategory=mixed&format=league&feeMax=10000&dateFrom=2026-11-01&dateTo=2026-11-01', 'tournament'), 'league');
     const url = new URL(competitionDiscoveryHref(changed), 'https://example.test');
     // 성별은 리그에도 걸리므로 남고, 진행 방식·참가비만 대회 전용이라 해제된다.
-    expect(Object.fromEntries(url.searchParams)).toEqual({ kind: 'league', stage: 'recruiting', sportId: 'sport', genderCategory: 'mixed', dateFrom: '2026-11-01' });
+    expect(Object.fromEntries(url.searchParams)).toEqual({ kind: 'league', stage: 'recruiting', sportId: 'sport', genderCategory: 'mixed', dateFrom: '2026-11-01', dateTo: '2026-11-01' });
   });
   it('리그에서는 대회 전용 필터(진행 방식·참가비)를 요청으로 넘기지 않고 성별은 넘긴다', () => {
     for (const kind of ['league'] as const) {
@@ -55,11 +55,14 @@ describe('대회·리그 필터 URL 계약', () => {
   it('잘못된 날짜·금액·enum을 서버 입력으로 넘기지 않는다', () => {
     const result = read('stage=no&dateFrom=2026-02-30&dateTo=bad&feeMin=-1&feeMax=99999999999&genderCategory=no', 'tournament');
     expect(competitionDiscoveryHref(result)).toBe('/tournaments?kind=tournament');
-    expect(read('dateFrom=0000-01-01').dateFrom).toBeUndefined();
+    expect(read('dateFrom=0000-01-01&dateTo=0000-01-01').dateFrom).toBeUndefined();
   });
-  it('기간과 금액 역전은 적용 전 오류를 표시한다', () => {
-    expect(discoveryRangeError(read('dateFrom=2026-11-30&dateTo=2026-11-01'))).toEqual({ field: 'date', message: expect.stringContaining('종료 날짜') });
-    expect(discoveryRangeError(read('feeMin=100&feeMax=0', 'tournament'))).toEqual({ field: 'fee', message: expect.stringContaining('최대 참가비') });
+  it('날짜는 하루만 읽고, 예전 기간 링크는 날짜를 뺀다', () => {
+    expect(read('dateFrom=2026-11-01&dateTo=2026-11-01')).toMatchObject({ dateFrom: '2026-11-01', dateTo: '2026-11-01' });
+    for (const old of ['dateFrom=2026-11-01&dateTo=2026-11-30', 'dateFrom=2026-11-01', 'dateTo=2026-11-30']) expect(read(old)).toEqual({ kind: 'all' });
+  });
+  it('금액 역전은 적용 전 오류를 표시한다', () => {
+    expect(discoveryRangeError(read('feeMin=100&feeMax=0', 'tournament'))).toContain('최대 참가비');
   });
   it('성별과 무료를 명시적으로 보존한다', () => {
     expect(competitionDiscoveryHref(read('genderCategory=female&feeMax=0', 'tournament'))).toBe('/tournaments?kind=tournament&genderCategory=female&feeMax=0');

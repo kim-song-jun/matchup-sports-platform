@@ -674,6 +674,14 @@ describe('TournamentReviewsService — awards admin gate', () => {
         { awardType: 'mvp', awardLabel: '또 다른 상위 MVP', bracketTrack: 'upper', recipientName: '이영희', recipientUserId: 'user-lee' },
       ],
     } as never)).rejects.toMatchObject({ response: { code: 'DUPLICATE_AWARD_TYPE' } });
+
+    // 직접 추가한 상은 awardType 이 줄마다 달라도 같은 범위의 같은 이름이면 막는다.
+    await expect(service.setAwards(ownerAuthUser, 'tournament-1', {
+      awards: [
+        { awardType: 'custom_a', awardLabel: '감투상', bracketTrack: 'upper', recipientName: '김철수', recipientUserId: 'user-kim' },
+        { awardType: 'custom_b', awardLabel: '감투상 ', bracketTrack: 'upper', recipientName: '이영희', recipientUserId: 'user-lee' },
+      ],
+    } as never)).rejects.toMatchObject({ response: { code: 'DUPLICATE_AWARD_TYPE' } });
     expect(prisma.v1TournamentAward.create).not.toHaveBeenCalled();
   });
 

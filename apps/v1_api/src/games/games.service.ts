@@ -4130,7 +4130,9 @@ export class GamesService {
       orderBy: { createdAt: 'asc' },
     });
     for (const audit of officialAudits) {
-      const after = audit.after as { revisionId?: unknown; revisionState?: unknown } | null;
+      const after = audit.after as { revisionId?: unknown; revisionState?: unknown; eventTimeCorrection?: { supersededRevisionId?: unknown } } | null;
+      // 점수·카드가 아닌 기록(파울·교체)의 시각 정정은 새 리비전 없이 기존 확정 리비전을 가리킨다 — 정정한 사람은 확정한 사람이 아니다.
+      if (after?.eventTimeCorrection?.supersededRevisionId === null) continue;
       if (audit.actorUserId !== null && typeof after?.revisionId === 'string' && after.revisionState === V1GameResultRevisionState.OFFICIAL) {
         officializedByRevisionId.set(after.revisionId, audit.actorUserId);
       }

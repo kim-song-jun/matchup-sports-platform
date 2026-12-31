@@ -93,6 +93,7 @@ export function GameResultCorrectionPanel({
   autoOpen = false,
   isRegularLeague = false,
   onSaved,
+  onReset,
 }: {
   gameId: string;
   tournamentId?: string;
@@ -100,6 +101,7 @@ export function GameResultCorrectionPanel({
   autoOpen?: boolean;
   isRegularLeague?: boolean;
   onSaved?: () => void;
+  onReset?: () => void;
 }) {
   const gameQuery = useTournamentGame(gameId);
   const revisionsQuery = useGameResultRevisions(gameId);
@@ -639,9 +641,11 @@ export function GameResultCorrectionPanel({
           voidRevision.mutate(
             { revisionId: currentOfficial.id, expectedVersion: game.version, reason },
             {
-              onSuccess: () => {
+              onSuccess: (result) => {
                 setVoidRequested(false);
                 setDirectorGateStatus('enabled');
+                // 시작 전으로 복구하면 이 경기가 끝난 경기 목록에서 빠져, 부른 화면이 안내해야 한다.
+                if (result.replacement) onReset?.();
                 onSaved?.();
               },
               onError: (error) => {

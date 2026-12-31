@@ -620,7 +620,11 @@ export class TournamentReviewsService {
       recipientName: a.recipientName.trim(),
       teamName: a.teamName?.trim() || null,
     }));
-    const awardKeys = submittedAwards.map((award) => JSON.stringify([award.bracketTrack, award.awardType]));
+    // 직접 추가한 상은 화면이 줄마다 다른 awardType(custom_<uuid>)을 보내서 이름으로도 견줘야 걸린다.
+    const awardKeys = submittedAwards.flatMap((award) => [
+      JSON.stringify([award.bracketTrack, 'type', award.awardType]),
+      JSON.stringify([award.bracketTrack, 'label', award.awardLabel.trim()]),
+    ]);
     if (awardKeys.some((key, index) => awardKeys.indexOf(key) !== index)) {
       throw new BadRequestException({
         code: 'DUPLICATE_AWARD_TYPE',

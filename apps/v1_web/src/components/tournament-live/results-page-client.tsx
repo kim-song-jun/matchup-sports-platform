@@ -38,6 +38,7 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
   const [phoneShowsPanel, setPhoneShowsPanel] = useState(deepLinkFixtureId !== null);
   const [officializedFixtureId, setOfficializedFixtureId] = useState<string | null>(null);
   const [autoFixtureId, setAutoFixtureId] = useState<string | null>(null);
+  const [showsResetNotice, setShowsResetNotice] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const panelHeadingRef = useRef<HTMLHeadingElement>(null);
 
@@ -47,6 +48,7 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
     setFromDeepLink(deepLinkFixtureId !== null);
     setPhoneShowsPanel(deepLinkFixtureId !== null);
     setOfficializedFixtureId(null);
+    setShowsResetNotice(false);
   }, [deepLinkFixtureId, tournamentId]);
 
   const teamNamesByFixtureId = useMemo(() => {
@@ -111,6 +113,7 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
     setFromDeepLink(false);
     setPhoneShowsPanel(true);
     setOfficializedFixtureId(null);
+    setShowsResetNotice(false);
     setTimeout(() => panelHeadingRef.current?.focus(), 0);
   };
 
@@ -149,6 +152,10 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
             </AdminButton>
           ) : null}
         </div>
+      ) : showsResetNotice ? (
+        <p role="status" className="rounded-xl bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-label)] text-[var(--text-body)]">
+          결과를 무효로 처리하고 시작 전으로 복구했어요.
+        </p>
       ) : pickMissing ? (
         <p role="status" className="text-[length:var(--font-size-label)] text-[var(--text-muted)]">
           전달받은 경기는 지금 목록에 없어요. 아직 끝나지 않았거나 이미 처리됐을 수 있어요.
@@ -239,6 +246,11 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
                 isRegularLeague={tournament.data?.kind === 'regular_league'}
                 autoOpenFix={canAct && fromDeepLink && selected.fixtureId === deepLinkFixtureId}
                 onSaved={() => void ended.refetch()}
+                onReset={() => {
+                  setPickedFixtureId(null);
+                  setFromDeepLink(false);
+                  setShowsResetNotice(true);
+                }}
                 onOfficialized={() => {
                   setPickedFixtureId(selected.fixtureId);
                   setOfficializedFixtureId(selected.fixtureId);

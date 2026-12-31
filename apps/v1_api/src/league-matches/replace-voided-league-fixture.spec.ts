@@ -1,4 +1,5 @@
 import { replaceVoidedLeagueFixture } from './replace-voided-league-fixture';
+import { carryTeamRosterChoices } from '../games/roster/carry-roster-choices';
 import { createLeagueFixture, readLeagueTeamRosters } from './league-fixture-creation';
 import { cascadeCancelTeamMatchSchedulesInTx } from '../team-schedules/team-schedules.service';
 
@@ -8,6 +9,7 @@ jest.mock('../game-operations/game-result-void-projection.service', () => ({
 }));
 jest.mock('./league-fixture-creation', () => ({ createLeagueFixture: jest.fn(), readLeagueTeamRosters: jest.fn() }));
 jest.mock('../team-schedules/team-schedules.service', () => ({ cascadeCancelTeamMatchSchedulesInTx: jest.fn() }));
+jest.mock('../games/roster/carry-roster-choices', () => ({ carryTeamRosterChoices: jest.fn() }));
 
 describe('정규리그 결과 무효 후 경기 교체', () => {
   const match = {
@@ -34,6 +36,8 @@ describe('정규리그 결과 무효 후 경기 교체', () => {
       id: 'old', leagueId: 'league', deletedAt: null, game: { currentOfficialRevisionId: 'void-id', currentOfficialRevision: { state: 'VOID' } },
     });
     expect(cascadeCancelTeamMatchSchedulesInTx).toHaveBeenCalledWith(tx, 'old', 'LEAGUE_RESULT_VOID');
+    expect(carryTeamRosterChoices).toHaveBeenCalledWith(tx, 'new-game', 'new-game');
+    expect(tx.v1Game.findUniqueOrThrow).toHaveBeenCalledWith({ where: { teamMatchId: 'old' }, select: { id: true } });
     expect(mockProject).toHaveBeenCalledWith(tx, 'void-id');
     expect(mockProject.mock.invocationCallOrder[0]).toBeGreaterThan(jest.mocked(createLeagueFixture).mock.invocationCallOrder[0]);
     expect(mockProject.mock.invocationCallOrder[0]).toBeLessThan(tx.v1TeamMatch.update.mock.invocationCallOrder[0]);

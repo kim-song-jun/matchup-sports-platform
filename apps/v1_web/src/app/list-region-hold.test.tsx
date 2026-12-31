@@ -517,7 +517,8 @@ describe('한 번 보여 준 뒤와 다음 화면', () => {
     await settle();
     record.disconnect();
 
-    const filtered = requested.filter((path) => path.includes('stage=recruiting') && !path.includes('promo='));
+    // 배너(promo)와 날짜 줄의 점(dateFrom)은 카드 목록이 아니라 순서가 상관없다.
+    const filtered = requested.filter((path) => path.includes('stage=recruiting') && !/[?&](promo|dateFrom)=/.test(path));
     expect(filtered.length).toBeGreaterThan(0);
     expect(filtered.every((path) => path.includes('preferRegionId=r-seoul'))).toBe(true);
     expect(states).not.toContain('on');

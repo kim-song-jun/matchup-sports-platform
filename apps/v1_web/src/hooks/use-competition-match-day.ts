@@ -19,11 +19,3 @@ export function useCompetitionMatchDay(kind: CompetitionKind, seed?: V1Competiti
     refetchInterval: 30_000,
   });
 }
-
-/** 필터 달력에서 점을 찍을 날(그 달에 경기가 있는 날). */
-export function useCompetitionMatchDates(kind: CompetitionKind, month: string) {
-  return useQuery({
-    queryKey: v1Keys.competitionMatchDates(kind, month),
-    queryFn: () => v1Get<{ dates: string[] }>('/tournaments/match-dates', { kind, month }),
-  });
-}

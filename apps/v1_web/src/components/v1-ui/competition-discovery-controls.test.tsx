@@ -6,7 +6,6 @@ import { CompetitionDiscoveryControls, CompetitionSearchForm, useCompetitionSear
 const trackEvent = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/analytics', () => ({ trackEvent }));
 const navigation = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), back: vi.fn(), prefetch: vi.fn() }));
-vi.mock('@/hooks/use-competition-match-day', () => ({ useCompetitionMatchDates: (_kind: string, month: string) => ({ data: { dates: [`${month}-20`] } }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => navigation, usePathname: () => '/tournaments', useSearchParams: () => new URLSearchParams() }));
 const props = { filters: { kind: 'tournament' as const }, sports: [{ id: 'sport-1', label: '풋살' }], sheetOpen: false, total: 12, pending: false };
 function Controls({ searchHidden = false, ...rest }: Omit<ComponentProps<typeof CompetitionDiscoveryControls>, 'search'> & { searchHidden?: boolean }) {
@@ -39,7 +38,7 @@ describe('필터 선택·적용', () => {
     const kindOf = (title: string) => [...dialog.getByRole('group', { name: title }).querySelectorAll('button')].map((button) => button.getAttribute('data-ga-option'));
     expect(kindOf('모집 상태').every((option) => option === 'status')).toBe(true);
     expect(dialog.queryByRole('group', { name: '종목' })).not.toBeInTheDocument();
-    expect(kindOf('기간').every((option) => option === 'period')).toBe(true);
+    expect(dialog.queryByRole('group', { name: '기간' })).not.toBeInTheDocument();
     expect(kindOf('지역').every((option) => option === 'region')).toBe(true);
     expect(kindOf('성별 부문').every((option) => option === 'gender')).toBe(true);
     expect(kindOf('경기 방식').every((option) => option === 'format')).toBe(true);
@@ -48,7 +47,7 @@ describe('필터 선택·적용', () => {
     expect(dialog.getByRole('button', { name: '결과 보기' })).not.toHaveAttribute('data-ga');
     expect(screen.getAllByRole('link', { name: /필터 열기/ })[0]).toHaveAttribute('data-ga', 'filter_open');
   });
-  it('적용은 기간·금액 검증을 통과해 실제로 이동할 때만 기록한다', () => {
+  it('적용은 금액 검증을 통과해 실제로 이동할 때만 기록한다', () => {
     window.history.replaceState(null, '', '/tournaments');
     render(<Controls {...props} sheetOpen />);
     const dialog = within(screen.getByRole('dialog', { name: '대회·리그 필터' }));
@@ -143,47 +142,17 @@ describe('필터 선택·적용', () => {
     fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
     expect(navigation.replace).toHaveBeenCalledWith('/tournaments?kind=league&sportId=sport-1', { scroll: false });
   });
-  describe('기간 달력', () => {
-    beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-29T03:00:00Z')); });
-    afterEach(() => { vi.useRealTimers(); });
-    const openCalendar = (filters: Parameters<typeof CompetitionDiscoveryControls>[0]['filters'] = props.filters) => {
-      render(<Controls {...props} filters={filters} sheetOpen />);
-      const dialog = within(screen.getByRole('dialog', { name: '대회·리그 필터' }));
-      fireEvent.click(within(dialog.getByRole('group', { name: '기간' })).getByRole('button', { name: /달력에서 고르기|월/ }));
-      return dialog;
-    };
-    const day = (dialog: ReturnType<typeof openCalendar>, name: RegExp) => within(dialog.getByRole('group', { name: '기간 고르기' })).getByRole('button', { name });
-
-    it('오늘부터 고르고, 두 번 눌러 기간을 정하며 경기 있는 날을 알린다', () => {
-      const dialog = openCalendar();
-      expect(dialog.getByRole('button', { name: '이전 달' })).toBeDisabled();
-      expect(day(dialog, /12월 28일/)).toBeDisabled();
-      expect(day(dialog, /12월 29일.*오늘/)).toBeEnabled();
-      fireEvent.click(dialog.getByRole('button', { name: '다음 달' }));
-      expect(day(dialog, /1월 20일.*경기 있음/)).toBeInTheDocument();
-      fireEvent.click(day(dialog, /1월 5일/));
-      expect(dialog.getByRole('status')).toHaveTextContent('끝나는 날을 골라 주세요');
-      fireEvent.click(day(dialog, /1월 10일/));
-      fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
-      expect(navigation.replace).toHaveBeenCalledWith('/tournaments?kind=tournament&dateFrom=2027-01-05&dateTo=2027-01-10', { scroll: false });
-    });
-
-    it('하루만 고르면 그날 하루고, 시작한 날보다 앞을 누르면 시작하는 날이 바뀐다', () => {
-      const dialog = openCalendar();
-      fireEvent.click(day(dialog, /12월 31일/));
-      fireEvent.click(day(dialog, /12월 30일/));
-      fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
-      expect(navigation.replace).toHaveBeenCalledWith('/tournaments?kind=tournament&dateFrom=2026-12-30&dateTo=2026-12-30', { scroll: false });
-    });
-
-    it('종료를 볼 때는 지난 날짜만 고르고, 종료를 풀면 고른 기간도 풀린다', () => {
-      const dialog = openCalendar({ kind: 'tournament', stage: 'completed', dateFrom: '2026-12-01', dateTo: '2026-12-02' });
-      expect(day(dialog, /12월 30일/)).toBeDisabled();
-      expect(day(dialog, /12월 28일/)).toBeEnabled();
-      fireEvent.click(within(dialog.getByRole('group', { name: '진행 상태' })).getByRole('button', { name: '진행 중' }));
-      fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
-      expect(navigation.replace).toHaveBeenCalledWith('/tournaments?kind=tournament&stage=ongoing', { scroll: false });
-    });
+  it('날짜 줄에서 고른 날은 필터 수·요약에 넣지 않고 초기화해도 남긴다', () => {
+    render(<Controls {...props} filters={{ kind: 'tournament', sido: '경기', dateFrom: '2027-01-05', dateTo: '2027-01-05' }} />);
+    expect(screen.getByRole('link', { name: '필터 열기 — 현재 경기' })).toHaveTextContent('필터 1');
+    expect(screen.getByRole('link', { name: '초기화' })).toHaveAttribute('href', '/tournaments?kind=tournament&dateFrom=2027-01-05&dateTo=2027-01-05');
+  });
+  it('종료를 고르면 오늘부터 고르는 날짜를 푼다', () => {
+    render(<Controls {...props} filters={{ kind: 'tournament', dateFrom: '2027-01-05', dateTo: '2027-01-05' }} sheetOpen />);
+    const dialog = within(screen.getByRole('dialog', { name: '대회·리그 필터' }));
+    fireEvent.click(dialog.getByRole('button', { name: '종료' }));
+    fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
+    expect(navigation.replace).toHaveBeenCalledWith('/tournaments?kind=tournament&stage=completed', { scroll: false });
   });
   it('참가비 역전 안내는 참가비 칸 바로 밑에 띄운다', () => {
     render(<Controls {...props} sheetOpen />);
@@ -192,7 +161,6 @@ describe('필터 선택·적용', () => {
     fireEvent.click(screen.getByRole('button', { name: '결과 보기' }));
     expect(navigation.replace).not.toHaveBeenCalled();
     expect(within(screen.getByRole('group', { name: '참가비' })).getByRole('alert')).toHaveTextContent('최대 참가비');
-    expect(within(screen.getByRole('group', { name: '기간' })).queryByRole('alert')).not.toBeInTheDocument();
   });
   it('최소 금액만 고르면 요약을 "N원 이상"으로 보여 준다', () => {
     render(<Controls {...props} filters={{ kind: 'tournament', feeMin: 100000 }} />);

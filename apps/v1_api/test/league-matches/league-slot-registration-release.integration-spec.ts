@@ -98,7 +98,11 @@ describe('등록이 confirmed 를 벗어날 때 자리 해제', () => {
 
     expect(res.body.data.cancelledFixtureCount).toBe(1);
     expect((await h.prisma.v1TeamMatch.findUniqueOrThrow({ where: { id: fixtureId } })).status).toBe('cancelled');
-    expect(notified.mock.calls.filter((call) => call[1] === 'league_fixture_cancelled')).toHaveLength(2);
+    // 단건 취소 알림은 팀 이름을 조회한 뒤, 곧 응답 뒤에 나간다.
+    const cancelNotices = () => notified.mock.calls.filter((call) => call[1] === 'league_fixture_cancelled');
+    const deadline = Date.now() + 8_000;
+    while (cancelNotices().length < 2 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(cancelNotices()).toHaveLength(2);
   });
 
   it('어드민 등록 취소(참가 취소 요청 승인 포함)도 시작 전이면 자리를 비우고, 시작됐으면 자리를 그대로 둔다', async () => {

@@ -1,4 +1,4 @@
-import { bookingNo, canTransition, carve, deadlinesFor, findOpenSlot, overlaps, quotePrice, slotsOn, weeklyStarts, type DiscountRule, type OpenTimeRule } from './rental-rules';
+import { bookingNo, canTransition, carve, deadlinesFor, findOpenSlot, overlaps, planPriceRange, quotePrice, slotsOn, weeklyStarts, type DiscountRule, type OpenTimeRule } from './rental-rules';
 
 const kst = (iso: string) => new Date(`${iso}+09:00`);
 const rule: DiscountRule = { enabled: true, discount24hPercent: 10, discount6hPercent: 20, minPriceWon: 90_000, excludedHours: [20] };
@@ -106,5 +106,40 @@ describe('여는 시간에서 칸 덜어내기', () => {
   it('겹치지 않으면 손대지 않는다', () => {
     expect(carve(evening, 600, 720, 120)).toBeNull();
     expect(carve(evening, 960, 1080, 120)).toBeNull();
+  });
+});
+
+describe('가격 한 번에 넣기 계획', () => {
+  // 09~23시, 2시간 칸: 시작은 9·11·13·15·17·19·21시.
+  const day = [{ id: 'a', startMinute: 540, endMinute: 1380 }];
+  const apply = (rules: { id: string; startMinute: number; endMinute: number }[], from: number, to: number) => {
+    const plan = planPriceRange(rules, from, to, 120);
+    const pieces = [...plan.replace.flatMap((r) => r.pieces), ...plan.open.map((p) => ({ ...p, priced: true }))];
+    const kept = rules.filter((r) => !plan.replace.some((x) => x.id === r.id)).map((r) => ({ ...r, priced: false }));
+    // 칸마다 가격이 붙었는지(true) 아닌지(false).
+    return [...kept, ...pieces].flatMap((p) => Array.from({ length: Math.floor((p.endMinute - p.startMinute) / 120) }, (_, i) => [(p.startMinute + i * 120) / 60, p.priced] as const)).sort((a, b) => a[0] - b[0]);
+  };
+
+  it('열린 칸 위에 18~22시를 넣어도 칸은 그대로고, 시작이 18~22시 안인 19·21시 칸만 가격이 붙는다', () => {
+    expect(apply(day, 1080, 1320)).toEqual([[9, false], [11, false], [13, false], [15, false], [17, false], [19, true], [21, true]]);
+  });
+  it('9~19시만 열려 있으면 17시 칸은 그대로 두고, 닫혀 있던 19시부터만 새로 연다', () => {
+    expect(apply([{ id: 'a', startMinute: 540, endMinute: 1140 }], 1080, 1320)).toEqual([[9, false], [11, false], [13, false], [15, false], [17, false], [19, true]]);
+  });
+  it('열린 칸과 같은 칸에 맞춘 구간이면 그 칸만 정확히 바뀐다', () => {
+    expect(apply(day, 1140, 1380)).toEqual([[9, false], [11, false], [13, false], [15, false], [17, false], [19, true], [21, true]]);
+  });
+  it('닫힌 날에는 고른 구간을 그대로 연다', () => {
+    const plan = planPriceRange([], 1080, 1320, 120);
+    expect(plan.replace).toEqual([]);
+    expect(plan.open).toEqual([{ startMinute: 1080, endMinute: 1320 }]);
+  });
+  it('열린 칸에 이어 닫힌 구간까지 고르면 닫힌 부분만 새로 연다', () => {
+    const plan = planPriceRange([{ id: 'a', startMinute: 540, endMinute: 1140 }], 1020, 1380, 120);
+    expect(plan.replace[0].pieces).toEqual([{ startMinute: 540, endMinute: 1020, priced: false }, { startMinute: 1020, endMinute: 1140, priced: true }]);
+    expect(plan.open).toEqual([{ startMinute: 1140, endMinute: 1380 }]);
+  });
+  it('칸 하나도 안 되는 빈 구간은 열지 않는다', () => {
+    expect(planPriceRange([{ id: 'a', startMinute: 540, endMinute: 1140 }], 1140, 1200, 120).open).toEqual([]);
   });
 });

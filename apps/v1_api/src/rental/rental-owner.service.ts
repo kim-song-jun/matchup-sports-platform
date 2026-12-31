@@ -5,7 +5,7 @@ import { kstCalendarDate, kstDayStart } from '../common/kst-datetime';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CreatePhoneBookingDto, OpenRangeDto, OwnerCourtDto, OwnerDiscountDto, RulePriceDto, ToggleSlotDto } from './dto/rental.dto';
 import { RentalBookingService, isOverdue } from './rental-booking.service';
-import { ALIVE_STATUSES, OPEN_STATUSES, bookingNo, carve, deadlinesFor, rulesOn, slotsOn } from './rental-rules';
+import { ALIVE_STATUSES, OPEN_STATUSES, bookingNo, carve, deadlinesFor, planPriceRange, rulesOn, slotsOn } from './rental-rules';
 import {
   BOOKING_INCLUDE,
   bad,
@@ -212,8 +212,16 @@ export class RentalOwnerService {
         const target = await this.ownedCourt(tx, user, id);
         if (dto.endMinute - dto.startMinute < target.slotMinutes) throw bad('OPEN_TIME_RANGE', `${target.name}은(는) 한 번에 ${target.slotMinutes}분이라 그보다 길게 골라 주세요.`);
         for (const weekday of new Set(dto.weekdays)) {
-          for (const rule of target.openTimes.filter((t) => t.kind === 'weekly' && t.weekday === weekday)) await this.carveRule(tx, rule, dto.startMinute, dto.endMinute, target.slotMinutes);
-          await tx.v1VenueOpenTime.create({ data: { courtId: target.id, kind: 'weekly', weekday, startMinute: dto.startMinute, endMinute: dto.endMinute, priceWon: dto.priceWon } });
+          const weekly = target.openTimes.filter((t) => t.kind === 'weekly' && t.weekday === weekday);
+          const plan = planPriceRange(weekly, dto.startMinute, dto.endMinute, target.slotMinutes);
+          for (const { id: ruleId, pieces } of plan.replace) {
+            const rule = weekly.find((t) => t.id === ruleId)!;
+            await tx.v1VenueOpenTime.update({ where: { id: rule.id }, data: { deletedAt: new Date() } });
+            for (const { startMinute, endMinute, priced } of pieces) {
+              await tx.v1VenueOpenTime.create({ data: { courtId: target.id, kind: 'weekly', weekday, validFrom: rule.validFrom, validUntil: rule.validUntil, startMinute, endMinute, priceWon: priced ? dto.priceWon : rule.priceWon } });
+            }
+          }
+          for (const { startMinute, endMinute } of plan.open) await tx.v1VenueOpenTime.create({ data: { courtId: target.id, kind: 'weekly', weekday, startMinute, endMinute, priceWon: dto.priceWon } });
         }
       }
     });

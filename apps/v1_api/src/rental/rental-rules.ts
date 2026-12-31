@@ -136,6 +136,40 @@ export function carve(rule: { startMinute: number; endMinute: number }, from: nu
   ].filter((piece) => piece.endMinute - piece.startMinute >= slotMinutes);
 }
 
+/**
+ * 한 요일에 [from, to) 의 가격을 넣을 계획. 이미 열린 칸은 지우지 않는다 —
+ * 시작 시각이 [from, to) 안에 있는 칸만 가격을 바꾸고(그 칸은 규칙을 앞·가운데·뒤로 나눈다), 아직 닫힌 부분만 새로 연다.
+ * 칸 시각은 규칙의 시작부터 `slotMinutes` 간격이라, 이렇게 나눠도 다른 칸의 시각은 그대로다.
+ */
+export function planPriceRange(rules: readonly { id: string; startMinute: number; endMinute: number }[], from: number, to: number, slotMinutes: number) {
+  const replace: { id: string; pieces: { startMinute: number; endMinute: number; priced: boolean }[] }[] = [];
+  const taken: [number, number][] = [];
+  for (const rule of rules) {
+    const starts: number[] = [];
+    for (let start = rule.startMinute; start + slotMinutes <= rule.endMinute; start += slotMinutes) {
+      taken.push([start, start + slotMinutes]);
+      if (start >= from && start < to) starts.push(start);
+    }
+    if (!starts.length) continue;
+    const priced = { startMinute: starts[0], endMinute: starts[starts.length - 1] + slotMinutes, priced: true };
+    const pieces = [
+      { startMinute: rule.startMinute, endMinute: priced.startMinute, priced: false },
+      priced,
+      { startMinute: priced.endMinute, endMinute: rule.endMinute, priced: false },
+    ].filter((piece) => piece.priced || piece.endMinute - piece.startMinute >= slotMinutes);
+    replace.push({ id: rule.id, pieces });
+  }
+  const open: { startMinute: number; endMinute: number }[] = [];
+  let cursor = from;
+  for (const [start, end] of taken.sort((a, b) => a[0] - b[0])) {
+    if (start >= to || cursor >= to) break;
+    if (start > cursor) open.push({ startMinute: cursor, endMinute: Math.min(start, to) });
+    cursor = Math.max(cursor, end);
+  }
+  if (cursor < to) open.push({ startMinute: cursor, endMinute: to });
+  return { replace, open: open.filter((gap) => gap.endMinute - gap.startMinute >= slotMinutes) };
+}
+
 /** 한 예약과 정확히 맞는 열린 칸. 날짜를 넘기는 예약과 칸 사이에 걸친 예약은 맞는 칸이 없다. */
 export function findOpenSlot(rules: readonly OpenTimeRule[], slotMinutes: number, startsAt: Date, endsAt: Date): Slot | undefined {
   const date = kstCalendarDate(startsAt);

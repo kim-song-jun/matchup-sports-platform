@@ -62,6 +62,7 @@ import { isTeamMatchRosterDependentEventType } from './core/team-match-lineup-wi
 import { commandConcurrencyConflict, isCommandConcurrencyConflict } from './command-concurrency-error';
 import { requiresDecisiveResult } from './core/knockout-penalties';
 import { readTeamMatchKnockoutFacts } from './knockout-facts';
+import { readGameSubstitutionRule } from '../tournaments/competition-config/substitution-rules';
 import { endLiveGamePeriod, entersExtraTime } from './period-transition';
 import { gameOperationAuditScope } from './game-operation-audit-scope';
 import {
@@ -1282,6 +1283,7 @@ export class GamesService {
       });
       const lineup = config === null ? {} : jsonObject(config.lineup);
       const { teamMatchId, teamMatch, ...gameFields } = game;
+      const substitutionRule = await readGameSubstitutionRule(tx, { gameId: game.id, teamMatchId, lineup });
       // 팀 파울 경고 기준 — 이 경기가 속한 대회·리그의 값이다. 친선 경기(대회·리그 없음)와 값을 비워 둔
       // 대회·리그는 기본값(5개)을 쓴다. 경기마다 config 를 pin 하는 것과 달리 대회·리그 값은 **지금 값**을
       // 읽는다 — 진행 중에 바꾼 기준이 다음 화면 갱신부터 바로 콘솔에 반영돼야 한다.
@@ -1318,9 +1320,7 @@ export class GamesService {
         // of a submit.
         substitutionPolicy: {
           mode: lineup.substitutions === 'rolling' ? 'rolling' : 'limited',
-          maxSubstitutions: typeof lineup.maxSubstitutions === 'number' ? lineup.maxSubstitutions : null,
-          maxSubstitutionWindows: typeof lineup.maxSubstitutionWindows === 'number' ? lineup.maxSubstitutionWindows : null,
-          halftimeSubstitutionFree: lineup.halftimeSubstitutionFree === true,
+          ...substitutionRule,
         } as const,
         // alpha 452′ 사고 대응: 캡처 확인 게이트(`operate-console.tsx`)가 "이
         // 피리어드가 몇 분짜리인지" 를 알아야 비정상 클럭을 판단할 수 있다 —
@@ -1961,12 +1961,20 @@ export class GamesService {
     if (!requiresDecisiveResult(await readTeamMatchKnockoutFacts(tx, game.teamMatchId))) {
       throw new ConflictException({ code: 'EXTRA_TIME_NOT_ALLOWED', message: '이 경기는 연장전 없이 끝나요.' });
     }
+    if (!(await this.isTied(tx, game))) {
+      throw new ConflictException({ code: 'EXTRA_TIME_NOT_TIED', message: '동점일 때만 연장전을 시작할 수 있어요.' });
+    }
+  }
+
+  private async isExtraTimeOpen(tx: Transaction, game: LockedGame) {
+    return requiresDecisiveResult(await readTeamMatchKnockoutFacts(tx, game.teamMatchId)) && (await this.isTied(tx, game));
+  }
+
+  private async isTied(tx: Transaction, game: LockedGame) {
     const sides = await tx.v1GameSide.findMany({ where: { gameId: game.id } });
     const events = await tx.v1GameEvent.findMany({ where: { gameId: game.id }, orderBy: { sequence: 'asc' } });
     const score = this.scoreFromEvents(events, sides);
-    if (score.home !== score.away) {
-      throw new ConflictException({ code: 'EXTRA_TIME_NOT_TIED', message: '동점일 때만 연장전을 시작할 수 있어요.' });
-    }
+    return score.home === score.away;
   }
 
   /**
@@ -6355,8 +6363,13 @@ export class GamesService {
     if (game.state !== V1GameState.LIVE || (dto.type !== V1GameEventType.SUBSTITUTION && !BREAK_RECORDABLE_EVENT_TYPES.has(dto.type))) return false;
     const periods = await tx.v1GamePeriod.findMany({ where: { gameId: game.id }, select: { number: true, state: true } });
     const config = await tx.v1Game.findUnique({ where: { id: game.id }, select: { competitionConfig: { select: { periods: true } } } });
-    const durationMinutes = parsePeriodDurations(config?.competitionConfig.periods)?.[periodNumber - 1]?.durationMinutes;
+    const durations = parsePeriodDurations(config?.competitionConfig.periods);
+    const durationMinutes = durations?.[periodNumber - 1]?.durationMinutes;
+    const extraTimeFollows = dto.type === V1GameEventType.SUBSTITUTION
+      && durations?.[periodNumber]?.extraTime === true && durations[periodNumber - 1]?.extraTime !== true
+      && (await this.isExtraTimeOpen(tx, game));
     return isRecordableDuringBreak({
+      extraTimeFollows,
       gameState: game.state,
       eventType: dto.type,
       periodNumber,
@@ -6588,13 +6601,13 @@ export class GamesService {
     // Fail closed on an unrecognized/missing mode: cap enforcement, not
     // unlimited substitutions, is the safe default for a malformed config.
     const substitutionMode: 'limited' | 'rolling' = lineup.substitutions === 'rolling' ? 'rolling' : 'limited';
-    const maxSubstitutions = typeof lineup.maxSubstitutions === 'number' ? lineup.maxSubstitutions : null;
-    // 하프타임 표시는 그 피리어드가 정말 끝난 뒤일 때만 믿는다 — 아니면 진행 중 교체가 기회를 피해 간다.
+    const rule = await readGameSubstitutionRule(tx, { gameId: game.id, teamMatchId: game.teamMatchId, lineup });
+    // 쉬는 시간 표시는 그 피리어드가 정말 끝난 뒤일 때만 믿는다 — 아니면 진행 중 교체가 기회를 피해 간다.
     const duringBreak = dto.payload.duringBreak === true;
     if (duringBreak) {
       const period = await tx.v1GamePeriod.findFirst({ where: { gameId: game.id, number: dto.period }, select: { state: true } });
       if (period?.state !== V1GamePeriodState.ENDED) {
-        throw new UnprocessableEntityException({ code: 'SUBSTITUTION_INVALID', message: '하프타임이 아니에요. 새로고침한 뒤 다시 기록해 주세요.' });
+        throw new UnprocessableEntityException({ code: 'SUBSTITUTION_INVALID', message: '쉬는 시간이 아니에요. 새로고침한 뒤 다시 기록해 주세요.' });
       }
     }
     try {
@@ -6615,10 +6628,8 @@ export class GamesService {
           clockMs: event.clockMs,
         })),
         substitutionMode,
-        maxSubstitutions,
         starterLimit,
-        maxSubstitutionWindows: typeof lineup.maxSubstitutionWindows === 'number' ? lineup.maxSubstitutionWindows : null,
-        halftimeSubstitutionFree: lineup.halftimeSubstitutionFree === true,
+        ...rule,
         at: { period: dto.period, clockMs: dto.clockMs, duringBreak },
       });
     } catch (error) {

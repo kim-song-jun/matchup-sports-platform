@@ -263,9 +263,9 @@ export class CreateTournamentDto {
   @Max(50, { message: '교체 기회는 50번을 넘을 수 없어요.' })
   maxSubstitutionWindows?: number | null;
 
-  /** 하프타임 교체를 교체 기회에서 뺀다. */
+  /** 쉬는 시간(하프타임·연장 전 휴식) 교체를 교체 기회에서 뺀다. */
   @IsOptional()
-  @IsBoolean({ message: '하프타임 교체 설정은 참/거짓이어야 해요.' })
+  @IsBoolean({ message: '쉬는 시간 교체 설정은 참/거짓이어야 해요.' })
   halftimeSubstitutionFree?: boolean;
 
   @IsOptional()
@@ -674,9 +674,9 @@ export class UpdateTournamentDto {
   @Max(50, { message: '교체 기회는 50번을 넘을 수 없어요.' })
   maxSubstitutionWindows?: number | null;
 
-  /** 하프타임 교체를 교체 기회에서 뺀다. */
+  /** 쉬는 시간(하프타임·연장 전 휴식) 교체를 교체 기회에서 뺀다. */
   @IsOptional()
-  @IsBoolean({ message: '하프타임 교체 설정은 참/거짓이어야 해요.' })
+  @IsBoolean({ message: '쉬는 시간 교체 설정은 참/거짓이어야 해요.' })
   halftimeSubstitutionFree?: boolean;
 
   @IsOptional()

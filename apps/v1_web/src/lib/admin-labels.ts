@@ -234,6 +234,7 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   'tournament.stage_period_settings.change': '단계 경기 시간 변경',
   'tournament.stage_period_settings.inherit': '단계 경기 시간 기본값 따르기',
   'tournament.composition_period_settings.change': '단계 구성 경기 시간 변경',
+  'tournament.substitution_rules.change': '교체 규칙 변경',
   'tournament.group_period_settings.change': '조 경기 시간 변경',
   'tournament.group_period_settings.inherit': '조 경기 시간 기본값 따르기',
   'tournament.match_period_settings.change': '경기별 경기 시간 변경',

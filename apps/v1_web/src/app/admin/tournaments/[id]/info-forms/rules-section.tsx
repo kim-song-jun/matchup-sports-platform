@@ -28,10 +28,19 @@ import {
   tieBreakOrderName,
   tieBreakOrderOf,
 } from '@/lib/tournament-tie-break';
-import type { V1SixTeamCriterion, V1SubstitutionMode, V1Tournament, V1TournamentTieBreakOrder, V1UpdateTournamentPayload } from '@/types/api';
+import type { V1SixTeamCriterion, V1SubstitutionMode, V1SubstitutionRule, V1SubstitutionStage, V1Tournament, V1TournamentTieBreakOrder, V1UpdateTournamentPayload } from '@/types/api';
 import { useTournamentAdmin } from '../tournament-admin-context';
 import { substitutionPolicyLabel } from '../tournament-detail-shared';
 import { ChoiceButtons, DEFAULT_BADGE, FormGroup, SPORT_DEFAULT_BADGE, TextField, infoFieldId, useSectionDraft } from './form-kit';
+import {
+  SUBSTITUTION_STAGE_LABEL,
+  SubstitutionRuleFields,
+  parseRuleDraft,
+  sameRule,
+  substitutionRuleFieldIds,
+  toRuleDraft,
+  type SubstitutionRuleDraft,
+} from './substitution-rule-fields';
 import type { InfoSectionDefinition, InfoSectionFormProps, InfoSummaryRow } from './types';
 
 const SUSPENSION_ERROR = '출전정지 기준은 1~20 사이의 정수로 적어 주세요.';
@@ -55,6 +64,9 @@ interface RulesDraft {
   maxSubstitutions: string;
   maxSubstitutionWindows: string;
   halftimeSubstitutionFree: boolean;
+  /** 단계마다 따로 정한 규칙. `null` 이면 위 공통 값을 따른다. */
+  groupSubstitution: SubstitutionRuleDraft | null;
+  knockoutSubstitution: SubstitutionRuleDraft | null;
   tieBreakOrder: V1TournamentTieBreakOrder;
   sixTeamMode: boolean;
   sixTeamOrder: V1SixTeamCriterion[];
@@ -71,6 +83,8 @@ const toDraft = (tournament: V1Tournament): RulesDraft => ({
   maxSubstitutions: numberText(tournament.maxSubstitutions),
   maxSubstitutionWindows: numberText(tournament.maxSubstitutionWindows),
   halftimeSubstitutionFree: tournament.halftimeSubstitutionFree ?? false,
+  groupSubstitution: tournament.substitutionStageRules?.group ? toRuleDraft(tournament.substitutionStageRules.group) : null,
+  knockoutSubstitution: tournament.substitutionStageRules?.knockout ? toRuleDraft(tournament.substitutionStageRules.knockout) : null,
   tieBreakOrder: tieBreakOrderOf(tournament),
   sixTeamMode: tournament.sixTeamMode ?? false,
   sixTeamOrder: [...(tournament.sixTeamDirectFinalOrder ?? DEFAULT_SIX_TEAM_DIRECT_FINAL_ORDER)],
@@ -100,9 +114,24 @@ function RulesForm({ base, disabled, ref, onDirtyChange, leaveLinkClick }: InfoS
   const started = isStarted(base);
   const sixTeamEligible = isSixTeamEligible(base);
   const showTieBreak = base.format !== 'knockout';
+  // 저장된 방식이 횟수 제한이면 교체 규칙은 따로 저장한다(대회가 시작된 뒤에도 바꿀 수 있다).
+  const savedLimited = base.substitutionMode === 'limited';
+  const editRules = savedLimited && draft.substitutionMode === 'limited';
+  const stages: V1SubstitutionStage[] = [
+    ...(base.format === 'knockout' ? [] : ['group' as const]),
+    ...(base.format === 'league' ? [] : ['knockout' as const]),
+  ];
+  const defaultRuleDraft: SubstitutionRuleDraft = {
+    maxSubstitutions: draft.maxSubstitutions,
+    maxSubstitutionWindows: draft.maxSubstitutionWindows,
+    halftimeSubstitutionFree: draft.halftimeSubstitutionFree,
+  };
+  const setDefaultRule = (next: SubstitutionRuleDraft) => {
+    if (next.maxSubstitutions !== draft.maxSubstitutions) set('maxSubstitutions', next.maxSubstitutions);
+    if (next.maxSubstitutionWindows !== draft.maxSubstitutionWindows) set('maxSubstitutionWindows', next.maxSubstitutionWindows);
+    if (next.halftimeSubstitutionFree !== draft.halftimeSubstitutionFree) set('halftimeSubstitutionFree', next.halftimeSubstitutionFree);
+  };
   const ids = {
-    maxSubstitutions: infoFieldId('maxSubstitutions'),
-    maxSubstitutionWindows: infoFieldId('maxSubstitutionWindows'),
     yellowLimit: infoFieldId('yellowAccumulationLimit'),
     redSuspension: infoFieldId('redCardSuspensionMatches'),
     teamFoulThreshold: infoFieldId('teamFoulThreshold'),
@@ -120,21 +149,37 @@ function RulesForm({ base, disabled, ref, onDirtyChange, leaveLinkClick }: InfoS
         if (draft.substitutionMode !== null && draft.substitutionMode !== base.substitutionMode) {
           changes.substitutionMode = draft.substitutionMode;
         }
-        // 자유 교체에는 횟수가 없다 — 함께 보내면 서버가 거절한다.
-        if (draft.substitutionMode === 'limited') {
-          const count = Number(draft.maxSubstitutions);
-          if (!/^\d+$/.test(draft.maxSubstitutions) || count > 50) {
-            return fail(ids.maxSubstitutions, '교체 선수 수는 0~50 사이로 입력해 주세요.');
+        // 자유 교체에서 횟수 제한으로 바꿀 때만 방식과 함께 보낸다. 자유 교체에는 횟수가 없다 — 보내면 서버가 거절한다.
+        if (!savedLimited && draft.substitutionMode === 'limited') {
+          const parsed = parseRuleDraft(defaultRuleDraft, substitutionRuleFieldIds('default'));
+          if (!parsed.ok) return fail(parsed.fieldId, parsed.message);
+          const { rule } = parsed;
+          if (rule.maxSubstitutions !== base.maxSubstitutions) changes.maxSubstitutions = rule.maxSubstitutions ?? undefined;
+          if (rule.maxSubstitutionWindows !== (base.maxSubstitutionWindows ?? null)) changes.maxSubstitutionWindows = rule.maxSubstitutionWindows;
+          if (rule.halftimeSubstitutionFree !== (base.halftimeSubstitutionFree ?? false)) changes.halftimeSubstitutionFree = rule.halftimeSubstitutionFree;
+        }
+      }
+
+      const ruleSaves: Array<{ scope: 'default' | V1SubstitutionStage; rule?: V1SubstitutionRule }> = [];
+      if (editRules) {
+        const parsedDefault = parseRuleDraft(defaultRuleDraft, substitutionRuleFieldIds('default'));
+        if (!parsedDefault.ok) return fail(parsedDefault.fieldId, parsedDefault.message);
+        const savedDefault: V1SubstitutionRule = {
+          maxSubstitutions: base.maxSubstitutions,
+          maxSubstitutionWindows: base.maxSubstitutionWindows ?? null,
+          halftimeSubstitutionFree: base.halftimeSubstitutionFree ?? false,
+        };
+        if (!sameRule(parsedDefault.rule, savedDefault)) ruleSaves.push({ scope: 'default', rule: parsedDefault.rule });
+        for (const stage of stages) {
+          const saved = base.substitutionStageRules?.[stage] ?? null;
+          const edited = draft[`${stage}Substitution`];
+          if (edited === null) {
+            if (saved) ruleSaves.push({ scope: stage });
+            continue;
           }
-          if (count !== base.maxSubstitutions) changes.maxSubstitutions = count;
-          const raw = draft.maxSubstitutionWindows.trim();
-          const windows = raw === '' ? null : Number(raw);
-          if (windows !== null && !(/^\d+$/.test(raw) && windows >= 1 && windows <= 50)) {
-            return fail(ids.maxSubstitutionWindows, '교체 기회는 1~50 사이로 입력하거나 비워 주세요.');
-          }
-          if (windows !== (base.maxSubstitutionWindows ?? null)) changes.maxSubstitutionWindows = windows;
-          const halftimeFree = windows !== null && draft.halftimeSubstitutionFree;
-          if (halftimeFree !== (base.halftimeSubstitutionFree ?? false)) changes.halftimeSubstitutionFree = halftimeFree;
+          const parsed = parseRuleDraft(edited, substitutionRuleFieldIds(stage));
+          if (!parsed.ok) return fail(parsed.fieldId, parsed.message);
+          if (!saved || !sameRule(parsed.rule, saved)) ruleSaves.push({ scope: stage, rule: parsed.rule });
         }
       }
 
@@ -164,6 +209,10 @@ function RulesForm({ base, disabled, ref, onDirtyChange, leaveLinkClick }: InfoS
       if (draft.showTeamFouls !== (base.showTeamFouls ?? false)) changes.showTeamFouls = draft.showTeamFouls;
 
       const steps = periods.buildSteps(ctx.patchPeriods);
+      for (const change of ruleSaves) {
+        const label = change.scope === 'default' ? '교체' : `${SUBSTITUTION_STAGE_LABEL[change.scope]} 교체`;
+        steps.push(saveStep(`substitution-${change.scope}`, label, change, () => ctx.patchSubstitutionRules(change)));
+      }
       if (Object.keys(changes).length > 0) {
         steps.push(saveStep('rules', '경기 규칙', changes, () => ctx.patchTournament(changes)));
       }
@@ -223,10 +272,10 @@ function RulesForm({ base, disabled, ref, onDirtyChange, leaveLinkClick }: InfoS
       </FormGroup>
 
       <FormGroup title="교체" hint="자유 교체는 나간 선수도 다시 들어갈 수 있어요.">
-        {substitutionNote ? (
-          <p className={`text-[length:var(--font-size-caption)] ${noteToneCls[substitutionNote.tone]}`}>{substitutionNote.text}</p>
-        ) : (
-          <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3">
+          {substitutionNote ? (
+            <p className={`text-[length:var(--font-size-caption)] ${noteToneCls[substitutionNote.tone]}`}>{substitutionNote.text}</p>
+          ) : (
             <ChoiceButtons
               label="교체"
               options={(options.data?.substitutionModes ?? []).map((mode) => ({ value: mode, label: SUBSTITUTION_LABEL[mode] }))}
@@ -239,45 +288,48 @@ function RulesForm({ base, disabled, ref, onDirtyChange, leaveLinkClick }: InfoS
               }}
               disabled={disabled}
             />
-            {draft.substitutionMode === 'limited' ? (
-              <>
-                <TextField
-                  id={ids.maxSubstitutions}
-                  label="교체 선수 수"
-                  unit="명"
-                  inputMode="numeric"
-                  value={draft.maxSubstitutions}
-                  onChange={(value) => set('maxSubstitutions', value)}
-                  disabled={disabled}
-                  error={errorFor(ids.maxSubstitutions)}
-                />
-                <TextField
-                  id={ids.maxSubstitutionWindows}
-                  label="교체 기회"
-                  unit="번"
-                  inputMode="numeric"
-                  hint="비우면 제한이 없어요. 같은 때 함께 바꾸면 1번이에요."
-                  value={draft.maxSubstitutionWindows}
-                  onChange={(value) => set('maxSubstitutionWindows', value)}
-                  disabled={disabled}
-                  error={errorFor(ids.maxSubstitutionWindows)}
-                />
-                {draft.maxSubstitutionWindows.trim() !== '' ? (
-                  <label className="flex min-h-[44px] items-center gap-2 text-[length:var(--font-size-label)] text-[var(--text-strong)]">
-                    <input
-                      type="checkbox"
-                      className="h-5 w-5"
-                      checked={draft.halftimeSubstitutionFree}
-                      onChange={(event) => set('halftimeSubstitutionFree', event.target.checked)}
-                      disabled={disabled}
-                    />
-                    하프타임 교체는 기회에서 빼요
-                  </label>
-                ) : null}
-              </>
-            ) : null}
-          </div>
-        )}
+          )}
+          {editRules || (!substitutionNote && draft.substitutionMode === 'limited') ? (
+            <SubstitutionRuleFields scope="default" value={defaultRuleDraft} onChange={setDefaultRule} disabled={disabled} errorFor={errorFor} />
+          ) : null}
+          {editRules ? (
+            <div className="flex flex-col">
+              {stages.map((stage) => {
+                const edited = draft[`${stage}Substitution`];
+                const name = SUBSTITUTION_STAGE_LABEL[stage];
+                return (
+                  <div key={stage} role="group" aria-label={`${name} 교체`} className="flex flex-col gap-3 border-t border-[var(--border)] py-2">
+                    <div className="flex min-h-[44px] items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">{name}</p>
+                        <p className={noteCls}>{edited === null ? '위 값 그대로' : '따로 정함'}</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="min-h-[44px] rounded-lg px-3 text-[length:var(--font-size-label)] font-semibold text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue500)] disabled:cursor-not-allowed"
+                        aria-label={edited === null ? `${name} 교체 바꾸기` : `${name} 교체 위 값 따르기`}
+                        onClick={() => set(`${stage}Substitution`, edited === null ? { ...defaultRuleDraft } : null)}
+                        disabled={disabled}
+                      >
+                        {edited === null ? '바꾸기' : '위 값 따르기'}
+                      </button>
+                    </div>
+                    {edited !== null ? (
+                      <SubstitutionRuleFields
+                        scope={stage}
+                        value={edited}
+                        onChange={(next) => set(`${stage}Substitution`, next)}
+                        disabled={disabled}
+                        errorFor={errorFor}
+                      />
+                    ) : null}
+                  </div>
+                );
+              })}
+              {started ? <p className={noteCls}>바꾼 값은 아직 시작하지 않은 경기부터 적용돼요.</p> : null}
+            </div>
+          ) : null}
+        </div>
       </FormGroup>
 
       {showTieBreak ? (
@@ -368,7 +420,7 @@ function RulesForm({ base, disabled, ref, onDirtyChange, leaveLinkClick }: InfoS
           )}
         </div>
       </FormGroup>
-      {started ? null : <p className={`pt-2 ${noteCls}`}>첫 경기가 시작되면 출전 인원과 교체는 바꿀 수 없어요.</p>}
+      {started ? null : <p className={`pt-2 ${noteCls}`}>첫 경기가 시작되면 출전 인원과 교체 방식은 바꿀 수 없어요. 교체 횟수는 시작한 뒤에도 바꿀 수 있어요.</p>}
     </div>
   );
 }
@@ -380,6 +432,18 @@ function samePeriodMinutes(
   return Boolean(
     periods?.length && defaults?.length === periods.length && periods.every((period, index) => period.durationMinutes === defaults[index].durationMinutes),
   );
+}
+
+/** 단계마다 따로 정한 교체가 있으면 요약 줄 아래에 적는다. */
+function stageSubstitutionNote(tournament: V1Tournament): { note?: string } {
+  if (tournament.substitutionMode !== 'limited') return {};
+  const parts = (['group', 'knockout'] as const).flatMap((stage) => {
+    const rule = tournament.substitutionStageRules?.[stage];
+    if (!rule) return [];
+    const label = substitutionPolicyLabel('limited', rule.maxSubstitutions, rule.maxSubstitutionWindows, rule.halftimeSubstitutionFree);
+    return [`${SUBSTITUTION_STAGE_LABEL[stage]}: ${label}`];
+  });
+  return parts.length > 0 ? { note: parts.join(' / ') } : {};
 }
 
 export const rulesSection: InfoSectionDefinition = {
@@ -418,6 +482,7 @@ export const rulesSection: InfoSectionDefinition = {
       label: '교체',
       value: substitutionPolicyLabel(tournament.substitutionMode, tournament.maxSubstitutions, tournament.maxSubstitutionWindows, tournament.halftimeSubstitutionFree),
       ...(substitutionIsDefault ? { badge: SPORT_DEFAULT_BADGE } : {}),
+      ...stageSubstitutionNote(tournament),
     });
 
     if (tournament.format !== 'knockout') {

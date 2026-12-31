@@ -4514,6 +4514,8 @@ export type V1Tournament = {
   maxSubstitutions: number | null;
   maxSubstitutionWindows?: number | null;
   halftimeSubstitutionFree?: boolean;
+  /** 단계마다 따로 정한 교체 규칙. `null` 인 단계는 위 공통 값을 따른다. */
+  substitutionStageRules?: Record<V1SubstitutionStage, V1SubstitutionRule | null>;
   sportCode?: string | null;
   /** 선택 가능한 교체 방식 — 종목·pin 여부와 무관하게 항상 ['limited','rolling'] 두 값
    *  (TournamentsAdminService#loadLineupInfo). 출전 인원 후보와 달리 빈 배열이 되지 않는다. */
@@ -5537,6 +5539,15 @@ export type V1LineupSizeOptions = {
 };
 
 /** "교체 방식" — 후보→주전 교체를 제한할지(limited), 무제한 롤링으로 둘지(rolling). */
+/** 제한 교체의 규칙 한 벌. `null` 은 제한이 없다는 뜻이다. */
+export interface V1SubstitutionRule {
+  maxSubstitutions: number | null;
+  maxSubstitutionWindows: number | null;
+  halftimeSubstitutionFree: boolean;
+}
+
+export type V1SubstitutionStage = 'group' | 'knockout';
+
 export type V1SubstitutionMode = 'limited' | 'rolling';
 
 export type V1CreateTournamentPayload = {

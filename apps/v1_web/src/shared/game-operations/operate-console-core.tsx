@@ -256,10 +256,10 @@ const COMMAND_LABEL: Record<
  * "N피리어드 종료"를 만든다(이슈 #375: 구 `nextPeriodCommandLabel` 하나가
  * 종료+시작 라벨을 겸했던 것을 명령이 둘로 나뉜 만큼 함수도 나눈다). */
 /** 경기 종료 전 쉬는 구간(하프타임·정규 시간 종료)에도 늦게 기록할 수 있는 사건 — 서버의
- * `BREAK_RECORDABLE_EVENT_TYPES`(골·자책골·카드·파울)와 같아야 한다. 교체는 뺀다. */
-function isBreakRecordableAction(type: string, halftime: boolean): boolean {
-  // 교체는 하프타임에만 받는다(서버 `isRecordableDuringBreak` 와 같다).
-  return type === 'GOAL' || type === 'OWN_GOAL' || type === 'CARD' || type === 'FOUL' || (halftime && type === 'SUBSTITUTION');
+ * `BREAK_RECORDABLE_EVENT_TYPES`(골·자책골·카드·파울)와 같아야 한다. 교체는 다음 기간이 이어지는 휴식(하프타임·연장 직전)에만 받는다. */
+function isBreakRecordableAction(type: string, periodFollows: boolean): boolean {
+  // 서버 `isRecordableDuringBreak` 와 같다.
+  return type === 'GOAL' || type === 'OWN_GOAL' || type === 'CARD' || type === 'FOUL' || (periodFollows && type === 'SUBSTITUTION');
 }
 
 function endPeriodCommandLabel(currentPeriodNumber: number, periodCount: number | null, singleExtra: boolean): string {
@@ -1266,7 +1266,7 @@ export function OperateConsoleCore({
     (button: (typeof ACTION_BUTTONS)[number]) => {
       if (commandBlocked || reverseInFlightRef.current !== null) return;
       // 뛰는 경기 시간이 없으면 기록 시각을 고정할 서버 기준이 없다 — 쉬는 구간에 허용된 기록만 직전 구간 끝 시각으로 받는다.
-      if (currentPeriod === null && breakEndCapture !== null && isBreakRecordableAction(button.type, halftimePeriod !== null)) {
+      if (currentPeriod === null && breakEndCapture !== null && isBreakRecordableAction(button.type, halftimePeriod !== null || extraTimeStartable)) {
         setPendingAction({
           actionType: button.type,
           actionLabel: button.label,
@@ -1277,7 +1277,7 @@ export function OperateConsoleCore({
             clockMs: breakEndCapture.clockMs,
             occurredAt: new Date(serverAlignedNowMs(Date.now(), ops.clockOffsetMs)).toISOString(),
           },
-          duringBreak: halftimePeriod !== null,
+          duringBreak: halftimePeriod !== null || extraTimeStartable,
         });
         return;
       }
@@ -1301,7 +1301,7 @@ export function OperateConsoleCore({
         frozen,
       });
     },
-    [commandBlocked, ops.clockOffsetMs, currentPeriod, breakEndCapture, halftimePeriod],
+    [commandBlocked, ops.clockOffsetMs, currentPeriod, breakEndCapture, halftimePeriod, extraTimeStartable],
   );
 
   const { toasts, showToast, dismiss, pause, resume } = useEventToast();
@@ -2456,7 +2456,7 @@ export function OperateConsoleCore({
         !canOperate ||
         commandBlocked ||
         undoPhase === 'sending' ||
-        (currentPeriod === null && !(breakEndCapture !== null && isBreakRecordableAction(button.type, halftimePeriod !== null))),
+        (currentPeriod === null && !(breakEndCapture !== null && isBreakRecordableAction(button.type, halftimePeriod !== null || extraTimeStartable))),
     })),
     ...(substitutionTracked ? [] : [{ key: 'MORE' as const, label: '더보기' }]),
   ];

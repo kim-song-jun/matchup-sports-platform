@@ -38,6 +38,7 @@ import { untouchedGameWhere } from './competition-config/tournament-competition-
 import { normalizeCompetitionSportCode, tryNormalizeCompetitionSportCode, validateCompetitionConfig } from './competition-config/competition-config';
 import { parseLineupLimits } from './competition-config/competition-config.parse';
 import { LineupSizeConfigResolver } from './competition-config/lineup-size-config-resolver';
+import { parseSubstitutionRules } from './competition-config/substitution-rules';
 import { lockCompetitionFixtureRows, lockTournamentForConfigChange, TournamentCompetitionConfig } from './competition-config/tournament-competition-config';
 import { normalizeSixTeamDirectFinalOrderForStorage, normalizeTieBreakOrderForStorage, resolveSixTeamDirectFinalOrder, resolveTieBreakOrder, sameTieBreakOrder } from './competition-config/tournament-tie-break-order';
 import { loadStageTieBreakView } from './stages/stage-tie-break';
@@ -772,6 +773,16 @@ export class TournamentsAdminService {
       }
       if (sportChanged) await this.assertSportChangeAllowed(tx, tournamentId, existing.status);
       let casBaseline = existing.updatedAt;
+      // 이 길로 교체 설정을 다시 정하면 대회에 따로 둔 공통 규칙은 지운다 — 남아 있으면 새 값이 가려진다.
+      const { default: overriddenDefault, ...stageSubstitutionRules } = parseSubstitutionRules(existing.substitutionRules);
+      const substitutionChangeRequested = dto.substitutionMode !== undefined || dto.maxSubstitutions !== undefined
+        || dto.maxSubstitutionWindows !== undefined || dto.halftimeSubstitutionFree !== undefined;
+      // 종목을 바꾸거나 자유 교체로 바꾸면 단계별 규칙까지 뜻이 없어진다 — 되돌렸을 때 옛 값이 살아나지 않게 지운다.
+      if (existing.substitutionRules && (sportChanged || dto.substitutionMode === 'rolling')) {
+        data.substitutionRules = {};
+      } else if (substitutionChangeRequested && overriddenDefault) {
+        data.substitutionRules = stageSubstitutionRules as Prisma.InputJsonValue;
+      }
       if (lineupConfigChangeRequested) {
         const sport = await tx.v1Sport.findUnique({ where: { id: existing.sportId } });
         if (!sport) throw new NotFoundException({ code: 'SPORT_NOT_FOUND', message: '종목을 찾을 수 없어요.' });
@@ -796,9 +807,11 @@ export class TournamentsAdminService {
             baseConfigName: pinnedVersion?.name,
             maxPlayers: dto.lineupMaxPlayers ?? pinnedLineup?.maxPlayers,
             substitutionMode: dto.substitutionMode ?? pinnedLineup?.substitutions,
-            maxSubstitutions: dto.maxSubstitutions !== undefined ? dto.maxSubstitutions : pinnedLineup?.maxSubstitutions,
-            maxSubstitutionWindows: dto.maxSubstitutionWindows,
-            halftimeSubstitutionFree: dto.halftimeSubstitutionFree,
+            maxSubstitutions: dto.maxSubstitutions !== undefined ? dto.maxSubstitutions : (overriddenDefault ?? pinnedLineup)?.maxSubstitutions,
+            maxSubstitutionWindows: dto.maxSubstitutionWindows !== undefined || !substitutionChangeRequested
+              ? dto.maxSubstitutionWindows
+              : overriddenDefault?.maxSubstitutionWindows,
+            halftimeSubstitutionFree: dto.halftimeSubstitutionFree ?? (substitutionChangeRequested ? overriddenDefault?.halftimeSubstitutionFree : undefined),
           },
         );
         if (resolved.id !== existing.competitionConfigVersionId) {
@@ -1881,9 +1894,16 @@ export class TournamentsAdminService {
       // 함께 저장되지만 다른 관심사(경기 중 후보→주전 교체를 몇 번까지 허용할지)다.
       // pin된 값이 없으면(미지원 종목/레거시 대회) 둘 다 null.
       substitutionMode: lineup?.pinned?.substitutionMode ?? null,
-      maxSubstitutions: lineup?.pinned?.maxSubstitutions ?? null,
-      maxSubstitutionWindows: lineup?.pinned?.maxSubstitutionWindows ?? null,
-      halftimeSubstitutionFree: lineup?.pinned?.halftimeSubstitutionFree ?? false,
+      // 대회 중에 바꾼 공통 규칙이 있으면 경기 설정 버전의 값보다 앞선다.
+      ...(parseSubstitutionRules(row.substitutionRules).default ?? {
+        maxSubstitutions: lineup?.pinned?.maxSubstitutions ?? null,
+        maxSubstitutionWindows: lineup?.pinned?.maxSubstitutionWindows ?? null,
+        halftimeSubstitutionFree: lineup?.pinned?.halftimeSubstitutionFree ?? false,
+      }),
+      substitutionStageRules: {
+        group: parseSubstitutionRules(row.substitutionRules).group ?? null,
+        knockout: parseSubstitutionRules(row.substitutionRules).knockout ?? null,
+      },
       substitutionModeOptions: lineup?.substitutionModes ?? [],
       genderCategory: row.genderCategory,
       genderMinMale: row.genderMinMale,

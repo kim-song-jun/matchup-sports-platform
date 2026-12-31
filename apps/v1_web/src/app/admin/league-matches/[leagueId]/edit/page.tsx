@@ -11,7 +11,7 @@ export default async function EditLeaguePage({ params }: { params: Promise<{ lea
       <section
         id="rules"
         aria-labelledby="league-rules-heading"
-        className="mt-8 max-w-5xl border-t border-[var(--list-row-border)] pt-6"
+        className="mt-8 max-w-5xl scroll-mt-[calc(var(--admin-sticky-top,0px)+var(--admin-tab-nav-h,0px)+1rem)] border-t border-[var(--list-row-border)] pt-6"
       >
         <div className="mb-4">
           <h2

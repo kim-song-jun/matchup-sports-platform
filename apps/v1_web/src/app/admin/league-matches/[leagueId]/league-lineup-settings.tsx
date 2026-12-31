@@ -65,8 +65,8 @@ function LineupCard({ league, canWrite, showToast, settings, options }: Props & 
   };
 
   return (
-    <section aria-label="출전 인원·교체" className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-5 py-4">
-      <h2 className="text-[length:var(--font-size-label)] font-bold text-[var(--text-strong)]">출전 인원·교체</h2>
+    <section aria-label="출전 인원·교체" className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] px-5 py-4">
+      <h3 className="text-[length:var(--font-size-label)] font-bold text-[var(--text-strong)]">출전 인원·교체</h3>
       {locked || !canWrite ? (
         <p className="tm-text-body-sm text-[var(--text-muted)]">
           {rules.size}명 · {substitutionText(rules.mode, rules.maxSubs)}

@@ -47,7 +47,7 @@ export function LeagueDisciplineSettings({ league, canWrite, showToast }: {
     <section aria-label="출전정지 규정" className="mb-6 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] px-5 py-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-[length:var(--font-size-label)] font-bold text-[var(--text-strong)]">출전정지 규정</h2>
+          <h3 className="text-[length:var(--font-size-label)] font-bold text-[var(--text-strong)]">출전정지 규정</h3>
           {!editing && <p className="mt-1 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
             {loaded
               ? `경고 누적 ${league.yellowAccumulationLimit == null ? '미적용' : `${league.yellowAccumulationLimit}장마다 1경기`} · 퇴장 ${league.redCardSuspensionMatches == null ? '미적용' : `${league.redCardSuspensionMatches}경기`}`

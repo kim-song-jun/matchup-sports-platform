@@ -490,7 +490,7 @@ export function TournamentPeriodSettingsEditor({ tournamentId, canWrite, showToa
     <section aria-label="경기 시간" className={cardCls}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-[length:var(--font-size-label)] font-bold text-[var(--text-strong)]">경기 시간</h2>
+          <h3 className="text-[length:var(--font-size-label)] font-bold text-[var(--text-strong)]">경기 시간</h3>
           <p className="mt-1 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
             {query.isPending
               ? '경기 시간을 불러오는 중이에요.'

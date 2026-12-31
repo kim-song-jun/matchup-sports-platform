@@ -70,7 +70,7 @@ export function LeagueTeamFoulThresholdSettings({ league, canWrite, showToast }:
     <section aria-label="팀 파울 기준" className="mb-6 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] px-5 py-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-[length:var(--font-size-label)] font-bold text-[var(--text-strong)]">팀 파울 기준</h2>
+          <h3 className="text-[length:var(--font-size-label)] font-bold text-[var(--text-strong)]">팀 파울 기준</h3>
           {!editing && <p className="mt-1 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
             {loaded
               ? league.teamFoulThreshold == null

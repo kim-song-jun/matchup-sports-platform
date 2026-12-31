@@ -138,10 +138,10 @@ describe('실제 어드민을 사용하는 공개 대회 체험', () => {
     expect(await screen.findByRole('heading', { name: 'Teameet 파트너컵 · 샘플' })).toBeInTheDocument();
     const menu = screen.getByRole('navigation', { name: '대회 관리 섹션' });
     const tabs = within(menu).getAllByRole('link');
-    expect(tabs).toHaveLength(5);
+    expect(tabs).toHaveLength(6);
     await userEvent.click(within(menu).getByRole('button', { name: /더보기/ }));
     const more = within(await screen.findByRole('dialog', { name: '더보기' })).getAllByRole('link');
-    expect(more).toHaveLength(6);
+    expect(more).toHaveLength(5);
     for (const link of [...tabs, ...more]) expect(link.getAttribute('href')).toMatch(/^\/tournament-ops-demo\//);
     expect(within(menu).getByRole('link', { name: '신청 4' })).toHaveAttribute('href', '/tournament-ops-demo/registrations');
     expect(network).not.toHaveBeenCalled();

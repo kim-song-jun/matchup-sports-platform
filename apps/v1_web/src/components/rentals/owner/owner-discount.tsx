@@ -5,7 +5,7 @@ import { useToast } from '@/components/v1-ui/toast';
 import { useOwnerCourt, useOwnerDiscount } from '@/hooks/use-v1-rental';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { RentalOwnerVenue } from '@/types/rental';
-import { won } from '../rental-format';
+import { lengthLabel, won } from '../rental-format';
 import styles from '../rentals.module.css';
 import { Stepper } from './owner-times';
 import { discountedPrice } from './discount-price';
@@ -56,10 +56,10 @@ export function OwnerDiscount({ venue }: { venue: RentalOwnerVenue }) {
             </tr>
           </tbody>
         </table>
-        <div className={styles.panelBody}>
+        <div className={styles.formActions}>
           <button
             type="button"
-            className="tm-btn tm-btn-md tm-btn-primary tm-btn-block"
+            className="tm-btn tm-btn-lg tm-btn-primary"
             disabled={save.isPending}
             onClick={() => save.mutate({ venueId: venue.id, body: { discount24hPercent: d24, discount6hPercent: d6, minPriceWon: min || null, discountExcludedHours: excluded } }, { onSuccess: () => showToast('할인 설정을 저장했어요.'), onError: fail })}
           >
@@ -68,18 +68,18 @@ export function OwnerDiscount({ venue }: { venue: RentalOwnerVenue }) {
         </div>
       </section>
       <section className={styles.panel}>
-        <header>적용 결과<span>기본 가격 기준</span></header>
+        <header>적용 결과<span>{venue.courts.every((c) => c.slotMinutes === venue.courts[0]?.slotMinutes) && venue.courts[0] ? `${lengthLabel(venue.courts[0].slotMinutes)} ` : ''}기본 가격 기준</span></header>
         <div className={styles.scroll}>
           <table className={styles.table}>
-            <thead><tr><th>남은 시간</th><th>할인율</th>{venue.courts.map((c) => <th key={c.id}>{c.name}</th>)}</tr></thead>
+            <thead><tr><th>남은 시간</th><th className={styles.num}>할인율</th>{venue.courts.map((c) => <th key={c.id} className={styles.num}>{c.name}</th>)}</tr></thead>
             <tbody>
               {([['24시간 넘게', 0], ['24시간 안', d24], ['6시간 안', d6]] as const).map(([label, percent]) => (
                 <tr key={label}>
                   <td><b>{label}</b></td>
-                  <td>{percent ? `${percent}%` : '-'}</td>
+                  <td className={styles.num}>{percent ? `${percent}%` : '-'}</td>
                   {venue.courts.map((c) => {
                     const { amount, floored } = discountedPrice(c.priceWon, c.discountEnabled ? percent : 0, min);
-                    return <td key={c.id}>{won(amount)}{floored ? <small>가장 낮은 가격</small> : null}</td>;
+                    return <td key={c.id} className={styles.num}>{won(amount)}{floored ? <small>가장 낮은 가격</small> : null}</td>;
                   })}
                 </tr>
               ))}

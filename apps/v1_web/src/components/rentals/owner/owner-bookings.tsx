@@ -8,7 +8,7 @@ import { extractErrorMessage } from '@/lib/error-message';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { formatPhone } from '@/shared/lib/format-phone';
 import type { RentalOwnerBooking, RentalOwnerVenue } from '@/types/rental';
-import { clock, dayLabel, useCountdown, WEEKDAYS, won } from '../rental-format';
+import { clock, dayLabel, slotRange, useCountdown, WEEKDAYS, won } from '../rental-format';
 import styles from '../rentals.module.css';
 import { PhoneBookingDetail } from './phone-booking';
 
@@ -24,12 +24,14 @@ const contact = (b: RentalOwnerBooking) => {
     </small>
   );
 };
+// 시안의 좁은 표는 「20시」. 정각이 아니면 시각 그대로.
+const hourLabel = (iso: string) => (clock(iso).endsWith(':00') ? `${Number(clock(iso).slice(0, 2))}시` : clock(iso));
 const kindLabel = (b: RentalOwnerBooking) => (b.source === 'phone' ? '전화' : b.teamName ? '팀' : '개인');
 
 function Deadline({ until }: { until: string | null }) {
   const left = useCountdown(until);
   if (!left) return null;
-  return <small><b className={styles.deadline}>{left}</b> {left === '00:00' ? '시간이 지났어요' : '안에 답하기'}</small>;
+  return <small><b className={styles.deadline}>{left}</b>{left === '00:00' ? '시간이 지났어요' : '안에 답하기'}</small>;
 }
 
 export function OwnerBookings({ venue }: { venue: RentalOwnerVenue }) {
@@ -93,7 +95,7 @@ export function OwnerBookings({ venue }: { venue: RentalOwnerVenue }) {
                       <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" aria-expanded={openId === b.id} onClick={() => setOpenId(openId === b.id ? null : b.id)}>자세히</button>
                     ) : (
                       <div className={styles.actions}>
-                        {b.bookerPhone ? <a className="tm-btn tm-btn-sm tm-btn-neutral" href={`tel:${b.bookerPhone}`} aria-label={`${bookerName(b)}에게 전화하기`}>전화하기</a> : null}
+                        {b.bookerPhone ? <a className="tm-btn tm-btn-sm tm-btn-neutral" href={`tel:${b.bookerPhone}`} aria-label={`${bookerName(b)}에게 연락하기`}>연락하기</a> : null}
                         <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" disabled={Boolean(b.overlapNotifiedAt) || Date.parse(b.startsAt) <= Date.now() || action.isPending} onClick={() => void overlap(b)}>{b.overlapNotifiedAt ? '알림 보냈어요' : '겹쳤다고 알리기'}</button>
                       </div>
                     )}
@@ -103,7 +105,7 @@ export function OwnerBookings({ venue }: { venue: RentalOwnerVenue }) {
             </tbody>
           </table>
         </div>
-        {opened ? <div className={styles.panelBody}><PhoneBookingDetail booking={opened} onDone={() => setOpenId(null)} /></div> : null}
+        {opened ? <PhoneBookingDetail booking={opened} named onDone={() => setOpenId(null)} /> : null}
       </>
     );
   };
@@ -121,7 +123,7 @@ export function OwnerBookings({ venue }: { venue: RentalOwnerVenue }) {
         {requests.length ? (
           <div className={styles.scroll}>
             <table className={styles.table}>
-              <thead><tr><th>팀<span className={styles.compactOnly}> · 일시</span></th><th className={styles.wide}>이용 일시</th><th className={styles.wide}>코트</th><th>금액</th><th className={styles.wide}>대기 팀</th><th className={styles.wide}>답 기한</th><th>처리</th></tr></thead>
+              <thead><tr><th>팀<span className={styles.compactOnly}> · 일시</span></th><th className={styles.wide}>이용 일시</th><th className={styles.wide}>코트</th><th className={styles.num}>금액</th><th className={`${styles.wide} ${styles.num}`}>대기 팀</th><th className={styles.wide}>답 기한</th><th>처리</th></tr></thead>
               <tbody>
                 {requests.map((b) => (
                   <tr key={b.id}>
@@ -129,15 +131,15 @@ export function OwnerBookings({ venue }: { venue: RentalOwnerVenue }) {
                       <b>{bookerName(b)}</b>
                       {contact(b)}
                       <span className={styles.compactOnly}>
-                        <small>{dayLabel(b.startsAt)} {clock(b.startsAt)} · {b.court.name}</small>
+                        <small>{dayLabel(b.startsAt)} {hourLabel(b.startsAt)} · {b.court.name}</small>
                         {b.waitingCount ? <small>대기 {b.waitingCount}팀</small> : null}
                         {b.status === 'requested' ? <Deadline until={b.respondByAt} /> : null}
                       </span>
                     </td>
-                    <td className={styles.wide}>{dayLabel(b.startsAt)}<small>{clock(b.startsAt)}~{clock(b.endsAt)}</small></td>
+                    <td className={styles.wide}>{dayLabel(b.startsAt)}<small>{slotRange(b.startsAt, b.endsAt)}</small></td>
                     <td className={styles.wide}>{b.court.name}</td>
-                    <td className={styles.nowrap}>{won(b.amountWon)}</td>
-                    <td className={styles.wide}>{b.waitingCount ? `${b.waitingCount}팀` : '-'}</td>
+                    <td className={`${styles.nowrap} ${styles.num}`}>{won(b.amountWon)}</td>
+                    <td className={`${styles.wide} ${styles.num}`}>{b.waitingCount ? `${b.waitingCount}팀` : '-'}</td>
                     <td className={styles.wide}>{b.status === 'requested' ? <Deadline until={b.respondByAt} /> : '-'}</td>
                     <td>
                       {b.status === 'requested' ? (

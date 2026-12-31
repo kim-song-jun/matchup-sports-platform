@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { CheckIcon, XIcon } from 'lucide-react';
 import { DateStrip } from '@/components/browse/date-strip';
-import { PlaceCard } from '@/components/v1-ui/place-card';
 import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { SportIllustration } from '@/components/v1-ui/sport-illustration';
 import { useToast } from '@/components/v1-ui/toast';
@@ -18,7 +17,8 @@ import { toKstDateString } from '@/lib/kst-calendar';
 import { getLoginPathForRedirect } from '@/lib/session-storage';
 import { normalizeMyTeamsResponse } from '@/lib/team-role';
 import { AMENITY_OPTIONS } from '@/types/rental';
-import { clock, dayLabel, won } from './rental-format';
+import { dayLabel, slotRange, won } from './rental-format';
+import { RentalLocation } from './rental-location';
 import styles from './rentals.module.css';
 
 const FLOOR = { artificial_turf: '인조잔디', urethane: '우레탄' } as const;
@@ -168,8 +168,7 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
                           aria-pressed={selected?.court.id === court.id && selected.slot.startsAt === slot.startsAt}
                           onClick={() => setPicked({ courtId: court.id, startsAt: slot.startsAt })}
                         >
-                          {/* 자정에 끝나는 시간은 00:00 이 아니라 24:00 으로 적는다. */}
-                          <span>{clock(slot.startsAt)} ~ {clock(slot.endsAt) === '00:00' ? '24:00' : clock(slot.endsAt)}</span>
+                          <span>{slotRange(slot.startsAt, slot.endsAt)}</span>
                           <small>
                             {slot.state !== 'free' ? '예약됨' : (
                               <>
@@ -225,8 +224,12 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
               {v.parkingFee ? <div className={styles.kv}><span>요금</span><span>{v.parkingFee}</span></div> : null}
               {v.parkingNote ? <p className={styles.note}>{v.parkingNote}</p> : null}
             </div>
-            <h2 className={styles.heading}>위치</h2>
-            <PlaceCard place={{ name: v.name, address: v.address, latitude: v.latitude, longitude: v.longitude, provider: null, providerPlaceId: null }} />
+            <h2 className={`${styles.heading} ${styles.headingNext}`}>위치</h2>
+            <RentalLocation name={v.name} latitude={v.latitude} longitude={v.longitude} map />
+            <div>
+              <div className={styles.kv}><span>주소</span><span>{v.address}</span></div>
+              {v.phone ? <div className={styles.kv}><span>전화</span><span>{v.phone}</span></div> : null}
+            </div>
           </section>
 
           <section id="rules" className={`${styles.section} ${styles.band}`}>
@@ -243,7 +246,7 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
           {selected ? (
             <>
               <h2 className={styles.heading}>{selected.court.name}</h2>
-              <p className={styles.note}>{dayLabel(date)} {clock(selected.slot.startsAt)}</p>
+              <p className={styles.note}>{dayLabel(date)} {slotRange(selected.slot.startsAt, selected.slot.endsAt)}</p>
               {summary}
               {consent}
               {submitButton}
@@ -255,9 +258,6 @@ export function RentalVenueClient({ venueId }: { venueId: string }) {
       </div>
 
       <div className={`tm-fixed-cta ${styles.mobileCta}`}>
-        {selected ? (
-          <p className={styles.ctaLine}><span>{selected.court.name} · {clock(selected.slot.startsAt)}</span><b>{won(selected.slot.amountWon)}</b></p>
-        ) : null}
         {selected ? consent : null}
         {submitButton}
       </div>

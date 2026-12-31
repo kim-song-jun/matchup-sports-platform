@@ -9,7 +9,9 @@ const dayFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', mon
 export const clock = (iso: string) => clockFormat.format(new Date(iso));
 /** ISO 시각이나 `YYYY-MM-DD` 를 「12월 31일 (목)」 모양으로. */
 export const dayLabel = (value: string) => dayFormat.format(new Date(value.length === 10 ? `${value}T12:00:00+09:00` : value));
-export const whenLabel = (startsAt: string, endsAt: string) => `${dayLabel(startsAt)} ${clock(startsAt)}~${clock(endsAt)}`;
+/** 「18:00 ~ 20:00」. 자정에 끝나는 시간은 00:00 이 아니라 24:00 으로 적는다. */
+export const slotRange = (startsAt: string, endsAt: string) => `${clock(startsAt)} ~ ${clock(endsAt) === '00:00' ? '24:00' : clock(endsAt)}`;
+export const whenLabel = (startsAt: string, endsAt: string) => `${dayLabel(startsAt)} ${slotRange(startsAt, endsAt)}`;
 /** 자정부터의 분. 1440 은 24:00 이다. */
 export const minuteLabel = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
 export const lengthLabel = (minutes: number) => (minutes % 60 === 0 ? `${minutes / 60}시간` : `${minutes}분`);

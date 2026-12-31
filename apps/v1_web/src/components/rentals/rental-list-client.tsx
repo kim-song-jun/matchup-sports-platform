@@ -53,7 +53,16 @@ export function RentalListClient() {
   return (
     <div className={styles.find}>
       <h1 className="sr-only">대관</h1>
-      <MatchTypeSegment active="rental" />
+      {/* 시안의 날짜 줄은 검색창 바로 아래다. 내 예약·구장 관리는 탭 줄 오른쪽에 둔다. */}
+      <div className={`tm-browse-tabs-row ${styles.tabsRow}`}>
+        <MatchTypeSegment active="rental" />
+        {signedIn ? (
+          <div className={styles.links}>
+            <Link href="/rentals/bookings">내 예약</Link>
+            {owned.data?.items.length ? <Link href="/rentals/owner">구장 관리</Link> : null}
+          </div>
+        ) : null}
+      </div>
       <div className={styles.search}>
         <form className="tm-list-search-form" onSubmit={(event) => event.preventDefault()}>
           <div className="tm-list-search-input tm-list-search-input-field">
@@ -65,12 +74,6 @@ export function RentalListClient() {
           <FilterIcon size={22} strokeWidth={2} />
         </button>
       </div>
-      {signedIn ? (
-        <div className={styles.links}>
-          <Link className="tm-btn tm-btn-sm tm-btn-neutral" href="/rentals/bookings">내 예약</Link>
-          {owned.data?.items.length ? <Link className="tm-btn tm-btn-sm tm-btn-neutral" href="/rentals/owner">구장 관리</Link> : null}
-        </div>
-      ) : null}
       <DateStrip value={date} onChange={(next) => setDate(next ?? today)} />
       {showHours ? (
         <div className={`${styles.chips} ${styles.mobileOnly}`}>
@@ -113,7 +116,8 @@ export function RentalListClient() {
                   </Link>
                   <div className={styles.venInfo}>
                     <h2><Link href={venueHref(card.venue.id)}>{card.venue.name}</Link></h2>
-                    <p className={styles.note}>{[card.formats.join(' · '), card.venue.address.split(' ').slice(0, 3).join(' ')].join(' · ')}</p>
+                    <p className={styles.note}>{[...card.formats, ...card.traits].join(' · ')}</p>
+                    <p className={styles.note}>{card.venue.address.split(' ').slice(0, 3).join(' ')}</p>
                     <div className={styles.slots}>
                       {card.slots.map((slot) => (
                         <Link key={slot.startsAt} className={styles.slot} href={`${venueHref(card.venue.id)}&court=${slot.court.id}&start=${encodeURIComponent(slot.startsAt)}`}>

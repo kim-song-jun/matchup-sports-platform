@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { ChevronLeftIcon } from 'lucide-react';
 import { DateStrip } from '@/components/browse/date-strip';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useToast } from '@/components/v1-ui/toast';
@@ -11,6 +12,7 @@ import type { RentalOwnerCourt, RentalOwnerVenue, RentalPriceRule, RentalWeek, R
 import { dayLabel, lengthLabel, minuteLabel, WEEKDAYS, won } from '../rental-format';
 import styles from '../rentals.module.css';
 import { PhoneBookingDetail, PhoneBookingForm, type PhoneSlot } from './phone-booking';
+import { basisDate } from './owner-shell';
 import { groupPriceRules, shiftDate } from './price-rules';
 
 type Mode = 'weekly' | 'date' | 'phone';
@@ -39,7 +41,7 @@ export function OwnerTimes({ venue }: { venue: RentalOwnerVenue }) {
   if (!court) return <p className={styles.note}>등록된 코트가 없어요. 팀밋에 문의해 주세요.</p>;
   return (
     <>
-      <div className={styles.tabs} role="group" aria-label="코트">
+      <div className={`${styles.tabs} ${styles.courtTabs}`} role="group" aria-label="코트">
         {venue.courts.map((c) => (
           <button key={c.id} type="button" aria-pressed={c.id === court.id} onClick={() => setCourtId(c.id)}>{c.name}</button>
         ))}
@@ -80,7 +82,7 @@ function CourtTimes({ venue, court }: { venue: RentalOwnerVenue; court: RentalOw
     setDetailId(null);
     if (cell.state === 'phone') return setDetailId(cell.bookingId);
     if (cell.state === 'booked') return showToast(mode === 'phone' ? '이미 앱 예약이 있는 시간이에요.' : '예약이 있는 시간은 닫을 수 없어요.', 'info');
-    if (mode === 'phone') return setForm({ courtId: court.id, courtName: court.name, date, weekday, startMinute: cell.startMinute });
+    if (mode === 'phone') return setForm({ courtId: court.id, courtName: court.name, date, weekday, startMinute: cell.startMinute, slotMinutes: court.slotMinutes });
     toggle.mutate({ courtId: court.id, date, startMinute: cell.startMinute, repeat: mode }, { onError: fail('시간을 바꾸지 못했어요.') });
   };
 
@@ -104,12 +106,38 @@ function CourtTimes({ venue, court }: { venue: RentalOwnerVenue; court: RentalOw
   const data = week.data;
   const shown = data?.days.find((d) => d.date === day) ?? data?.days[0];
 
+  // 시안: 전화 예약은 시간표 아래에 덧붙이지 않고 따로 보여 준다.
+  if (form || detail) {
+    const close = () => { setForm(null); setDetailId(null); };
+    return (
+      <div className={styles.phoneView}>
+        <button type="button" className={styles.back} onClick={close}><ChevronLeftIcon size={18} strokeWidth={2.2} aria-hidden="true" />시간표</button>
+        <header className={styles.ownerHead}>
+          <h1 className={styles.title}>전화 예약</h1>
+          <span className="tm-text-caption">{venue.name} · {basisDate()} 기준</span>
+        </header>
+        {form ? (
+          <PhoneBookingForm key={`${form.date}-${form.startMinute}`} slot={form} onDone={() => { close(); showToast('전화 예약을 넣었어요.'); }} />
+        ) : (
+          <>
+            <section className={styles.panel}>
+              <header>{detail!.guest?.name ?? '전화 예약'}</header>
+              <PhoneBookingDetail booking={detail!} onDone={() => { close(); showToast('전화 예약을 취소했어요.'); }} />
+            </section>
+            <p className={styles.note}>이용자에게는 이름 없이 예약됨으로만 보여요.</p>
+          </>
+        )}
+        {toast}
+      </div>
+    );
+  }
+
   return (
     <div className={styles.columns}>
-      <div className={styles.section}>
+      <div className={styles.box}>
         <div className={styles.modes}>
           {MODES.map(([value, label]) => (
-            <button key={value} type="button" className={styles.slot} aria-pressed={mode === value} onClick={() => { setMode(value); setForm(null); setDetailId(null); }}>{label}</button>
+            <button key={value} type="button" className={styles.choice} aria-pressed={mode === value} onClick={() => { setMode(value); setForm(null); setDetailId(null); }}>{label}</button>
           ))}
         </div>
         <p className={styles.note}>{MODES.find(([value]) => value === mode)![2]}</p>
@@ -129,8 +157,8 @@ function CourtTimes({ venue, court }: { venue: RentalOwnerVenue; court: RentalOw
               <table className={styles.week}>
                 <thead>
                   <tr>
-                    <td style={{ width: 52 }} />
-                    {data.days.map((d) => <th key={d.date} scope="col" className={d.weekday === 6 ? styles.sat : d.weekday === 0 ? styles.sun : undefined}>{WEEKDAYS[d.weekday]}<br />{Number(d.date.slice(8))}</th>)}
+                    <td style={{ width: 56 }} />
+                    {data.days.map((d) => <th key={d.date} scope="col" className={d.weekday === 6 ? styles.sat : d.weekday === 0 ? styles.sun : undefined}>{WEEKDAYS[d.weekday]}<b>{Number(d.date.slice(8))}</b></th>)}
                   </tr>
                 </thead>
                 <tbody>
@@ -153,18 +181,6 @@ function CourtTimes({ venue, court }: { venue: RentalOwnerVenue; court: RentalOw
             </div>
           </>
         )}
-        {form ? (
-          <section className={styles.panel}>
-            <header>전화로 받은 예약<button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={() => setForm(null)}>닫기</button></header>
-            <div className={styles.panelBody}><PhoneBookingForm key={`${form.date}-${form.startMinute}`} slot={form} onDone={() => { setForm(null); showToast('전화 예약을 넣었어요.'); }} /></div>
-          </section>
-        ) : null}
-        {detail ? (
-          <section className={styles.panel}>
-            <header>전화 예약<button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={() => setDetailId(null)}>닫기</button></header>
-            <div className={styles.panelBody}><PhoneBookingDetail booking={detail} onDone={() => { setDetailId(null); showToast('전화 예약을 취소했어요.'); }} /></div>
-          </section>
-        ) : null}
       </div>
       <PriceSettings court={court} fail={fail} done={showToast} courtCount={venue.courts.length} />
       {toast}
@@ -195,38 +211,31 @@ function PriceSettings({ court, courtCount, fail, done }: { court: RentalOwnerCo
 
   return (
     <aside className={styles.section}>
-      <section className={styles.panel}>
-        <header>예약 받는 방식</header>
-        <div className={styles.panelBody}>
+      <section className={styles.box}>
+          <h2 className={styles.boxTitle}>예약 받는 방식</h2>
           <div className={styles.two}>
             {([['instant', '바로 결제'], ['approval', '확인 후 결제']] as const).map(([value, label]) => (
-              <button key={value} type="button" className={styles.slot} aria-pressed={court.bookingMode === value} disabled={update.isPending} onClick={() => setCourt({ bookingMode: value })}>{label}</button>
+              <button key={value} type="button" className={styles.choice} aria-pressed={court.bookingMode === value} disabled={update.isPending} onClick={() => setCourt({ bookingMode: value })}>{label}</button>
             ))}
           </div>
           <p className={styles.note}>{court.bookingMode === 'instant' ? '먼저 신청한 팀이 승인 없이 바로 결제해요.' : '요청을 보고 승인하면 그 팀에 결제 창이 열려요.'}</p>
-        </div>
       </section>
-      <section className={styles.panel}>
-        <header>{lengthLabel(court.slotMinutes)} 대관료</header>
-        <div className={styles.panelBody}>
-          <div className={styles.line}>
+      <section className={styles.box}>
+          <h2 className={styles.boxTitle}>{lengthLabel(court.slotMinutes)} 대관료</h2>
+          <div className={styles.priceRow}>
             <b>기본 가격</b>
             <Stepper value={court.priceWon} label="기본 가격" format={won} step={PRICE_STEP} onChange={(v) => setCourt({ priceWon: v })} />
           </div>
           {groupPriceRules(court.priceRules).map((group) => (
-            <div key={group.key} className={styles.line}>
-              <span>
-                <b>{group.label}</b>{' '}
+            <div key={group.key} className={styles.priceRow}>
+              <span className={styles.line}>
+                <b>{group.label}</b>
                 <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" disabled={rulePrice.isPending} onClick={() => setRule(group.rules, null)}>빼기</button>
               </span>
               <Stepper value={group.priceWon} label={`${group.label} 가격`} format={won} step={PRICE_STEP} onChange={(v) => setRule(group.rules, v)} />
             </div>
           ))}
-        </div>
-      </section>
-      <section className={styles.panel}>
-        <header>가격 한 번에 넣기</header>
-        <div className={styles.panelBody}>
+          <h2 className={styles.boxTitle}>가격 한 번에 넣기</h2>
           <div className={styles.actions} role="group" aria-label="요일">
             {([['평일', [1, 2, 3, 4, 5]], ['주말', [6, 0]]] as const).map(([label, days]) => (
               <button key={label} type="button" className={`tm-chip${days.every((d) => weekdays.includes(d)) ? ' tm-chip-active' : ''}`} onClick={() => flip([...days])}>{label}</button>
@@ -243,7 +252,7 @@ function PriceSettings({ court, courtCount, fail, done }: { court: RentalOwnerCo
               <select className="tm-input tm-input-select" value={end} onChange={(e) => setEnd(Number(e.target.value))}>{hours.slice(1).map((m) => <option key={m} value={m}>{minuteLabel(m)}</option>)}</select>
             </label>
           </div>
-          <div className={styles.line}>
+          <div className={styles.priceRow}>
             <b>고른 요일에 넣을 가격</b>
             <Stepper value={price} label="일괄 가격" format={won} step={PRICE_STEP} onChange={setPrice} />
           </div>
@@ -254,15 +263,14 @@ function PriceSettings({ court, courtCount, fail, done }: { court: RentalOwnerCo
           ) : null}
           <button
             type="button"
-            className="tm-btn tm-btn-md tm-btn-primary tm-btn-block"
+            className={`tm-btn tm-btn-md tm-btn-neutral tm-btn-block ${styles.fullButton}`}
             disabled={!weekdays.length || end <= start || openRange.isPending}
             onClick={() => openRange.mutate({ courtId: court.id, weekdays, startMinute: start, endMinute: end, priceWon: price, allCourts }, { onSuccess: () => { done('넣었어요.'); setWeekdays([]); }, onError: fail('넣지 못했어요.') })}
           >
             {weekdays.length ? `${weekdays.length}개 요일에 ${won(price)} 넣기` : '요일을 골라 주세요'}
           </button>
-          {courtCount > 1 ? <button type="button" className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" disabled={copy.isPending} onClick={() => void copyAll()}>이 코트 가격표를 다른 코트에 복사</button> : null}
+          {courtCount > 1 ? <button type="button" className={`tm-btn tm-btn-md tm-btn-neutral tm-btn-block ${styles.fullButton}`} disabled={copy.isPending} onClick={() => void copyAll()}>이 코트 가격표를 다른 코트에 복사</button> : null}
           <p className={styles.note}>겹치는 시간은 새로 넣은 가격을 써요. 이미 확정된 예약의 가격은 바뀌지 않아요.</p>
-        </div>
       </section>
       {ConfirmModal}
     </aside>

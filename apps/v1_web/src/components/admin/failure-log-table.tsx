@@ -50,24 +50,21 @@ export function FailureLogTable<T extends { id: string; acknowledgedAt: string |
     () => rows.filter((row) => !row.acknowledgedAt).map((row) => row.id),
     [rows],
   );
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
 
   useEffect(() => {
     const valid = new Set(unackedIds);
     setSelectedKeys((prev) => {
-      if (prev.size === 0) return prev;
-      const next = new Set<string>();
-      for (const id of prev) {
-        if (valid.has(id)) next.add(id);
-      }
-      return next.size === prev.size ? prev : next;
+      if (prev.length === 0) return prev;
+      const next = prev.filter((id) => valid.has(id));
+      return next.length === prev.length ? prev : next;
     });
   }, [unackedIds]);
 
-  const selectedUnackedIds = useMemo(
-    () => unackedIds.filter((id) => selectedKeys.has(id)),
-    [unackedIds, selectedKeys],
-  );
+  const selectedUnackedIds = useMemo(() => {
+    const selectedSet = new Set(selectedKeys);
+    return unackedIds.filter((id) => selectedSet.has(id));
+  }, [unackedIds, selectedKeys]);
   const showBulkControls = canWrite && unackedIds.length >= 2;
 
   const renderAckControl = (row: T) =>
@@ -139,28 +136,17 @@ export function FailureLogTable<T extends { id: string; acknowledgedAt: string |
         selectedKeys={showBulkControls ? selectedKeys : undefined}
         onSelectionChange={showBulkControls ? setSelectedKeys : undefined}
         isRowSelectable={showBulkControls ? (row) => !row.acknowledgedAt : undefined}
-        bulkBar={
+        bulkActions={
           showBulkControls && selectedBatch.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <AdminButton
-                type="button"
-                variant="primary"
-                size="sm"
-                disabled={ackPending}
-                onClick={() => onAck(selectedBatch)}
-              >
-                선택 {selectedBatch.length}건 확인
-              </AdminButton>
-              <AdminButton
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={ackPending}
-                onClick={() => setSelectedKeys(new Set())}
-              >
-                선택 해제
-              </AdminButton>
-            </div>
+            <AdminButton
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={ackPending}
+              onClick={() => onAck(selectedBatch)}
+            >
+              선택 {selectedBatch.length}건 확인
+            </AdminButton>
           ) : undefined
         }
         renderMobileCard={

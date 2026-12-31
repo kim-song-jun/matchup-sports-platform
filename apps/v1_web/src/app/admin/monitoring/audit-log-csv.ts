@@ -2,7 +2,7 @@ import { adminActionLabel, adminTargetTypeLabel } from '@/lib/admin-labels';
 import { formatAdminDateTimeShort } from '@/lib/date-utils';
 import type { V1AdminLog, V1AdminStatusChangeLog } from '@/types/api';
 
-const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+const FORMULA_PREFIX = /^[ \t\r\n]*[=+\-@]|^[\t\r]/;
 
 /** RFC 4180 CSV 이스케이프 + 엑셀 수식 인젝션 방어. */
 export function escapeCsvCell(value: string | number | null | undefined): string {

@@ -9,6 +9,7 @@ describe('audit-log-csv', () => {
     expect(escapeCsvCell('+SUM(A1:A2)')).toBe("'+SUM(A1:A2)");
     expect(escapeCsvCell('-1+1')).toBe("'-1+1");
     expect(escapeCsvCell('@evil')).toBe("'@evil");
+    expect(escapeCsvCell(' =CMD|calc')).toBe("' =CMD|calc");
   });
 
   it('prefixes UTF-8 BOM and builds action/status CSV rows cleanly', () => {

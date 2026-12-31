@@ -232,10 +232,7 @@ function AdminBridgeFooter({
     <div role="group" aria-label="어드민 바로가기" className="flex flex-col gap-0.5">
       <button
         type="button"
-        onClick={() => {
-          onNavigate?.();
-          onOpenPalette();
-        }}
+        onClick={onOpenPalette}
         className={`${linkClass} w-full justify-between`}
       >
         <span className="inline-flex items-center gap-3">
@@ -352,16 +349,19 @@ function MenuSheet({
   const isActive = useIsActive(pathname);
   const panelRef = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
+  const skipFocusRestoreRef = useRef(false);
 
   useEffect(() => {
     if (open) {
       wasOpen.current = true;
+      skipFocusRestoreRef.current = false;
       const id = setTimeout(() => panelRef.current?.querySelector<HTMLElement>('a[href], button:not([disabled])')?.focus(), 50);
       return () => clearTimeout(id);
     }
     if (wasOpen.current) {
       wasOpen.current = false;
-      triggerRef.current?.focus();
+      if (!skipFocusRestoreRef.current) triggerRef.current?.focus();
+      skipFocusRestoreRef.current = false;
     }
   }, [open, triggerRef]);
 
@@ -458,7 +458,11 @@ function MenuSheet({
               tournamentKind={tournamentKind}
               isFixtureConsole={isFixtureConsole}
               pathname={pathname}
-              onOpenPalette={onOpenPalette}
+              onOpenPalette={() => {
+                skipFocusRestoreRef.current = true;
+                onClose();
+                requestAnimationFrame(() => onOpenPalette());
+              }}
               onNavigate={onClose}
             />
           </div>

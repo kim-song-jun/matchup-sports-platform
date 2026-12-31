@@ -97,6 +97,25 @@ describe('PushFailureTable', () => {
     expect(ackMutate.mock.calls[0][0][99]).toBe('fail-100');
   });
 
+  it('체크박스로 특정 미확인 행만 골라 선택 일괄 확인을 실행하고 이미 확인된 행은 선택 비활성화된다', async () => {
+    state.failures = [
+      oneFailure,
+      { ...oneFailure, id: 'fail-2', userIdHash: 'efgh5678', acknowledgedAt: null },
+      { ...oneFailure, id: 'fail-3', userIdHash: 'zzzz9999', acknowledgedAt: '2026-07-19T01:00:00Z' },
+    ];
+    const user = userEvent.setup();
+    render(<PushFailureTable />);
+
+    expect(screen.getAllByRole('checkbox', { name: 'fail-3 선택' })[0]).toBeDisabled();
+    await user.click(screen.getAllByRole('checkbox', { name: 'fail-2 선택' })[0]);
+    await user.click(screen.getByRole('button', { name: '선택 1건 확인' }));
+
+    expect(ackMutate).toHaveBeenCalledWith(
+      ['fail-2'],
+      expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) }),
+    );
+  });
+
   it('읽기 전용(support)에서는 미확인 건이 여러 건이어도 일괄 확인 버튼을 숨긴다', () => {
     canWriteState.value = false;
     state.failures = [

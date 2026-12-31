@@ -183,7 +183,8 @@ export function NoticesView() {
   }
 
   async function startEdit(row: V1AdminNoticeRow) {
-    if (editingNotice?.noticeId !== row.noticeId && isDirty && !(await confirmLeave())) return;
+    if (editingNotice?.noticeId === row.noticeId) return;
+    if (isDirty && !(await confirmLeave())) return;
     void contentAssets.discard();
     setEditingNotice(row);
     setTitle(row.title);

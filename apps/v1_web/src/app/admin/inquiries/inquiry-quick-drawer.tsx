@@ -55,7 +55,7 @@ interface InquiryQuickDrawerProps {
 
 export function InquiryQuickDrawer({ inquiryId, open, onClose, onToast }: InquiryQuickDrawerProps) {
   const canWrite = useAdminCanWrite();
-  const { data: inquiry, isPending, isError, error, refetch } = useV1AdminInquiry(inquiryId);
+  const { data: inquiry, isPending, isError, error, refetch } = useV1AdminInquiry(open ? inquiryId : '');
   const replyMutation = useV1ReplyAdminInquiry(inquiryId);
   const statusMutation = useV1ChangeAdminInquiryStatus(inquiryId);
 
@@ -68,6 +68,10 @@ export function InquiryQuickDrawer({ inquiryId, open, onClose, onToast }: Inquir
     setPostReplyStatus('answered');
     setActionError(null);
   }, [inquiryId]);
+
+  useEffect(() => {
+    if (!open) setActionError(null);
+  }, [open]);
 
   const busy = replyMutation.isPending || statusMutation.isPending;
   const purged = Boolean(inquiry?.purgedAt);
@@ -94,7 +98,12 @@ export function InquiryQuickDrawer({ inquiryId, open, onClose, onToast }: Inquir
       { status: nextStatus },
       {
         onSuccess: () => {
-          onToast(`문의 상태를 ${STATUS_LABEL[nextStatus]}으로 변경했어요.`, 'success');
+          onToast(
+            nextStatus === 'closed'
+              ? '문의 상태를 종결로 변경했어요.'
+              : '문의 상태를 검토중으로 변경했어요.',
+            'success',
+          );
           void refetch();
         },
         onError: (err) => {
@@ -128,12 +137,8 @@ export function InquiryQuickDrawer({ inquiryId, open, onClose, onToast }: Inquir
                   void refetch();
                 },
                 onError: (err) => {
-                  setActionError(
-                    extractOperatorErrorMessage(
-                      err,
-                      '답변은 등록됐지만 종결 처리에 실패했어요. 아래에서 다시 시도해 주세요.',
-                    ),
-                  );
+                  const detail = extractOperatorErrorMessage(err, '상태 변경에서 다시 시도해 주세요.');
+                  setActionError(`답변은 등록됐지만 종결 처리에 실패했어요. (${detail})`);
                   void refetch();
                 },
               },
@@ -154,9 +159,10 @@ export function InquiryQuickDrawer({ inquiryId, open, onClose, onToast }: Inquir
     <AdminSlideDrawer
       open={open}
       onClose={onClose}
+      pending={busy}
       title={inquiry?.title ?? '문의 빠른 처리'}
-      description={inquiry ? `${CATEGORY_LABEL[inquiry.category]} · ${requesterName}` : undefined}
-      width="lg"
+      subtitle={inquiry ? `${CATEGORY_LABEL[inquiry.category]} · ${requesterName}` : undefined}
+      size="lg"
       footer={
         <div className="flex items-center justify-between gap-2">
           {canEdit && inquiry ? (

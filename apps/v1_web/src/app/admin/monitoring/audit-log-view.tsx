@@ -323,7 +323,7 @@ function ActionLogPanel({
           variant="secondary"
           size="sm"
           icon={<Download size={14} aria-hidden="true" />}
-          disabled={rows.length === 0}
+          disabled={rows.length === 0 || isFetching}
           onClick={handleExportCsv}
         >
           CSV 내보내기
@@ -474,7 +474,7 @@ function StatusLogPanel({
           variant="secondary"
           size="sm"
           icon={<Download size={14} aria-hidden="true" />}
-          disabled={rows.length === 0}
+          disabled={rows.length === 0 || isFetching}
           onClick={handleExportCsv}
         >
           CSV 내보내기

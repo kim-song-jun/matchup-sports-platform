@@ -100,5 +100,15 @@ describe('NoticesView 공지 쓰기 칸 설명', () => {
     await user.click(within(dialog).getByRole('button', { name: '계속 작성' }));
     expect(screen.getByRole('region', { name: '공지 작성' })).toBeInTheDocument();
     expect(screen.getByDisplayValue('임시 초안 제목')).toBeInTheDocument();
+
+    // 한 번 나가기를 승인해 전환한 뒤 다시 수정해도 가드가 재무장돼야 한다.
+    await user.click(screen.getAllByRole('button', { name: /수정/ })[0]);
+    const leaveDialog = await screen.findByRole('dialog', { name: '작성 중인 내용이 사라져요. 나갈까요?' });
+    await user.click(within(leaveDialog).getByRole('button', { name: '나가기' }));
+    expect(screen.getByRole('region', { name: '공지 수정' })).toBeInTheDocument();
+
+    await user.type(screen.getByPlaceholderText('공지 제목'), ' (재수정)');
+    await user.click(screen.getByRole('button', { name: '취소' }));
+    expect(await screen.findByRole('dialog', { name: '작성 중인 내용이 사라져요. 나갈까요?' })).toBeInTheDocument();
   });
 });

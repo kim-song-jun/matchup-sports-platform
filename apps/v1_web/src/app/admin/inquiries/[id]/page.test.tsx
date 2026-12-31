@@ -351,6 +351,6 @@ describe('AdminInquiryDetailPage — 신고 대상 팀 롤업/조치', () => {
     await user.click(screen.getByRole('button', { name: '답변 등록 및 종결' }));
 
     expect(textarea).toHaveValue('');
-    expect(await screen.findByText('종결 실패')).toBeInTheDocument();
+    expect(await screen.findByText('답변은 등록됐지만 종결 처리에 실패했어요. (종결 실패)')).toBeInTheDocument();
   });
 });

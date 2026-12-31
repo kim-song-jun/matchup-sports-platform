@@ -371,13 +371,8 @@ export default function AdminInquiryDetailPage() {
                   showToast('답변을 등록하고 문의를 종결했어요.', 'success');
                 },
                 onError: (err) => {
-                  showToast(
-                    extractOperatorErrorMessage(
-                      err,
-                      '답변은 등록됐지만 종결 처리에 실패했어요. 상태 변경에서 다시 시도해 주세요.',
-                    ),
-                    'error',
-                  );
+                  const detail = extractOperatorErrorMessage(err, '상태 변경에서 다시 시도해 주세요.');
+                  showToast(`답변은 등록됐지만 종결 처리에 실패했어요. (${detail})`, 'error');
                 },
               },
             );

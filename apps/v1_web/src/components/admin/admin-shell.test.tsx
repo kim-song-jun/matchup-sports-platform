@@ -176,13 +176,14 @@ describe('AdminShell nav', () => {
     }
   });
 
-  it('keeps the 지표 item out of the nav unless canViewMetrics is set (support 는 지표를 볼 수 없다)', () => {
+  it('keeps the 지표 and 경기 운영 플래그 items out of the nav unless canViewMetrics is set (support 는 접근 불가)', () => {
     render(
       <AdminShell canViewMetrics={false}>
         <div>content</div>
       </AdminShell>,
     );
     expect(screen.queryByRole('link', { name: '지표' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '경기 운영 플래그' })).toBeNull();
   });
 
   it('places the 지표 item in the 운영 group, ahead of 모니터링, when canViewMetrics is true', () => {
@@ -216,7 +217,7 @@ describe('AdminShell nav', () => {
   // 구획을 하나 더 만들면 사이드바 세로가 더 넘치므로, '운영' 안에서 소구획으로 가른다.
   it("'운영' 안에서 모니터링과 제어·발송을 갈라 놓는다", () => {
     render(
-      <AdminShell>
+      <AdminShell canViewMetrics>
         <div>content</div>
       </AdminShell>,
     );

@@ -322,7 +322,13 @@ function AdminTeamsPageContent() {
               header: '팀장',
               width: 'w-[132px]',
               render: (row) => (
-                <Link href={`/admin/users/${encodeURIComponent(row.ownerUserId)}`} className="block truncate text-[var(--blue700)]">{row.ownerName ?? '회원 상세'}</Link>
+                <Link
+                  href={`/admin/users/${encodeURIComponent(row.ownerUserId)}`}
+                  onClick={(e) => e.stopPropagation()}
+                  className="block truncate text-[var(--blue700)] hover:underline"
+                >
+                  {row.ownerName ?? '회원 상세'}
+                </Link>
               ),
             },
             { key: 'region', header: '지역', render: (row) => <span className="text-[var(--text-muted)]">{row.regionName ?? '미등록'}</span> },

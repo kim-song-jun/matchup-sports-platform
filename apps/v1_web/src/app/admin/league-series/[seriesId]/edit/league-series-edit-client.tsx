@@ -41,10 +41,10 @@ export default function LeagueSeriesEditClient({ seriesId }: { seriesId: string 
     }
   }, [series, initialized]);
 
-  if (isPending || !initialized) {
+  if (isPending) {
     return <AdminPageSkeleton />;
   }
-  if (isError || series === undefined || promotionRule === null) {
+  if (isError || series === undefined) {
     return (
       <AdminEmpty
         title="리그 체계를 불러오지 못했어요"
@@ -56,6 +56,9 @@ export default function LeagueSeriesEditClient({ seriesId }: { seriesId: string 
         }
       />
     );
+  }
+  if (!initialized || promotionRule === null) {
+    return <AdminPageSkeleton />;
   }
 
   const sportName = sports?.find((s) => s.id === series.sportId)?.name ?? series.sportId;
@@ -70,7 +73,11 @@ export default function LeagueSeriesEditClient({ seriesId }: { seriesId: string 
       { title: title.trim(), tierCount, promotionRule },
       {
         onSuccess: () => {
-          showToast('리그 체계를 수정했어요.', 'success');
+          try {
+            window.sessionStorage.setItem('teameet.admin.leagueSeries.flashToast', '리그 체계를 수정했어요.');
+          } catch {
+            // 프라이빗 브라우징 등 sessionStorage 비활성 환경에서는 이동만 계속 진행한다.
+          }
           router.push(`/admin/league-series/${seriesId}`);
         },
         // 서버가 티어 축소 시 고아 리그를 검증해 이미 해요체 문구를 내려준다

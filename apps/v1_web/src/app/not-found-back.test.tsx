@@ -26,6 +26,8 @@ const APP = resolve(process.cwd(), 'src/app');
 const ROOT_BOUNDARY = join(APP, 'not-found.tsx');
 // 루트 not-found 를 그대로 쓰는 화면과 그 이유.
 const ROOT_BOUNDARY_ROUTES: Record<string, string> = {
+  // 개발 전용 임시 화면이라 운영(production)에서는 루트 404 로 차단한다.
+  'admin/rental-test': 'dev-only route blocked in production',
   // 레이아웃(TournamentOpsDemo)이 "체험 종료" 링크를 따로 가진다.
   'tournament-ops-demo/[section]': 'own navigation',
   // dynamicParams=false 라 목록 밖 slug 는 라우트 매칭 단계에서 루트 404 가 되고, 이 화면의 notFound() 에는 닿지 않는다.

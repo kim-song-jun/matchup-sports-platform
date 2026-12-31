@@ -43,6 +43,14 @@ export class ListTournamentReviewsQueryDto {
   search?: string;
 }
 
+export type AdminReviewVisibility = 'all' | 'visible' | 'hidden';
+
+export class ListAdminTournamentReviewsQueryDto extends ListTournamentReviewsQueryDto {
+  @IsOptional()
+  @IsIn(['all', 'visible', 'hidden'])
+  visibility?: AdminReviewVisibility;
+}
+
 export class SubmitTournamentReviewDto {
   @IsInt()
   @Min(1)
@@ -139,11 +147,17 @@ export class TournamentReviewsService {
   private buildReviewWhere(
     tournamentId: string,
     search?: string,
-    onlyVisible = true,
+    visibility: AdminReviewVisibility = 'visible',
   ): Prisma.V1TournamentReviewWhereInput {
+    const hiddenFilter =
+      visibility === 'visible'
+        ? { hiddenAt: null }
+        : visibility === 'hidden'
+          ? { hiddenAt: { not: null } }
+          : {};
     return {
       tournamentId,
-      ...(onlyVisible ? { hiddenAt: null } : {}),
+      ...hiddenFilter,
       ...(search
         ? {
             OR: [
@@ -228,12 +242,12 @@ export class TournamentReviewsService {
   private async queryReviews(
     tournamentId: string,
     query: ListTournamentReviewsQueryDto,
-    onlyVisible: boolean,
+    visibility: AdminReviewVisibility,
   ) {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 10;
     const search = query.search?.trim();
-    const where = this.buildReviewWhere(tournamentId, search, onlyVisible);
+    const where = this.buildReviewWhere(tournamentId, search, visibility);
 
     const [rows, total] = await Promise.all([
       this.prisma.v1TournamentReview.findMany({
@@ -261,7 +275,7 @@ export class TournamentReviewsService {
     if (tournament === null) {
       throw new NotFoundException({ code: 'TOURNAMENT_NOT_FOUND', message: '대회를 찾을 수 없어요.' });
     }
-    const { rows, total, page, pageSize } = await this.queryReviews(tournamentId, query, true);
+    const { rows, total, page, pageSize } = await this.queryReviews(tournamentId, query, 'visible');
     return {
       items: rows.map((r) => this.mapReviewRow(r)),
       total,
@@ -448,9 +462,13 @@ export class TournamentReviewsService {
   // ───────────────────── 리뷰 숨김 모더레이션 (어드민 전용) ─────────────────────
 
   /** 어드민 리뷰 목록 — 숨김 포함 전체 조회. active admin이면 조회 가능 (읽기 전용). */
-  async listReviewsAdmin(user: V1AuthUser, tournamentId: string, query: ListTournamentReviewsQueryDto = {}) {
+  async listReviewsAdmin(user: V1AuthUser, tournamentId: string, query: ListAdminTournamentReviewsQueryDto = {}) {
     await this.adminContext.getTournamentAdmin(user.id, { tournamentId });
-    const { rows, total, page, pageSize } = await this.queryReviews(tournamentId, query, false);
+    const { rows, total, page, pageSize } = await this.queryReviews(
+      tournamentId,
+      query,
+      query.visibility ?? 'all',
+    );
     return {
       items: rows.map((r) => ({
         ...this.mapReviewRow(r),

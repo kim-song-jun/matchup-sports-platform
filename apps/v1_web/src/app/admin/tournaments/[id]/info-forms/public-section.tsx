@@ -19,7 +19,7 @@ import { formatAmountNumber } from '@/lib/date-utils';
 import { finalRankingDisplayLimit, parsePrizeRows, prizeCategoryOf } from '@/lib/prize-breakdown';
 import { saveStep } from '@/lib/sequential-save';
 import type { V1ScoreboardDisplayOptions, V1Tournament, V1UpdateTournamentPayload } from '@/types/api';
-import { DEFAULT_BADGE, Field, FormGroup, OPTIONAL_BADGE, fieldBorderCls, fieldTextareaCls, infoFieldId, textOrNull, useSectionDraft } from './form-kit';
+import { DEFAULT_BADGE, Field, FormGroup, OPTIONAL_BADGE, fieldBorderCls, fieldInputCls, fieldTextareaCls, infoFieldId, textOrNull, useSectionDraft } from './form-kit';
 import type { InfoSectionDefinition, InfoSectionFormProps, InfoSummaryRow } from './types';
 
 const RULES_TEXT_MAX_LENGTH = 10_000;
@@ -128,19 +128,47 @@ function PublicForm({ base, disabled, ref, onDirtyChange, onBusyChange }: InfoSe
             onPrizePoolChange={(value) => set('prizePool', value)}
             disabled={disabled}
           />
-          <label>최종 시상대 표시 범위
-            <select className={fieldBorderCls(false)} disabled={disabled} value={draft.rankingLimit === null ? 'awards' : 'manual'}
-              onChange={e => set('rankingLimit', e.target.value === 'awards' ? null : '3')}>
-              <option value="awards">팀 시상에 맞춰 표시</option>
-              <option value="manual">직접 지정</option>
-            </select>
-          </label>
-          {draft.rankingLimit !== null && <label>표시할 마지막 순위
-            <input id="final-ranking-limit" type="number" min={1} step={1} disabled={disabled} value={draft.rankingLimit}
-              onChange={e => set('rankingLimit', e.target.value)} className={fieldBorderCls(false)} />
-          </label>}
-          {draft.rankingLimit === null && <p className="tm-text-caption">팀 순위 시상이 없으면 3위까지 표시해요. 결선별 시상이 있으면 각 결선의 시상을 기준으로 해요.</p>}
-          <p className="tm-text-caption">전체 대회 기준 {draft.rankingLimit ?? finalRankingDisplayLimit(null, draft.prizeRows.map(row => ({ ...row, amount: row.value })))}위까지 확정된 팀을 표시해요.</p>
+          <Field
+            id={infoFieldId('finalRankingMode')}
+            label="최종 시상대 표시 범위"
+            hint={
+              draft.rankingLimit === null
+                ? '팀 순위 시상이 없으면 3위까지 표시해요. 결선별 시상이 있으면 각 결선의 시상을 기준으로 해요.'
+                : undefined
+            }
+          >
+            {(control) => (
+              <select
+                {...control}
+                className={`${fieldInputCls} ${fieldBorderCls(false)}`}
+                disabled={disabled}
+                value={draft.rankingLimit === null ? 'awards' : 'manual'}
+                onChange={(e) => set('rankingLimit', e.target.value === 'awards' ? null : '3')}
+              >
+                <option value="awards">팀 시상에 맞춰 표시</option>
+                <option value="manual">직접 지정</option>
+              </select>
+            )}
+          </Field>
+          {draft.rankingLimit !== null ? (
+            <Field id="final-ranking-limit" label="표시할 마지막 순위">
+              {(control) => (
+                <input
+                  {...control}
+                  type="number"
+                  min={1}
+                  step={1}
+                  disabled={disabled}
+                  value={draft.rankingLimit ?? ''}
+                  onChange={(e) => set('rankingLimit', e.target.value)}
+                  className={`${fieldInputCls} ${fieldBorderCls(false)}`}
+                />
+              )}
+            </Field>
+          ) : null}
+          <p className="tm-text-caption text-[var(--text-muted)]">
+            전체 대회 기준 {draft.rankingLimit ?? finalRankingDisplayLimit(null, draft.prizeRows.map((row) => ({ ...row, amount: row.value })))}위까지 확정된 팀을 표시해요.
+          </p>
           <Field id={infoFieldId('prizeSummary')} label="상금과 시상 요약">
             {(control) => (
               <textarea

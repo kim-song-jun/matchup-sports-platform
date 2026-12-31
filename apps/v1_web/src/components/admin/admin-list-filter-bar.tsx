@@ -57,7 +57,23 @@ export function AdminDetailFilterRow({ label, children }: { label: string; child
  */
 export function AdminListFilterBar({ inline, panel, detailLabel, tags, hasAnyFilter, onReset, panelNote, ...bar }: AdminListFilterBarProps) {
   const wide = useMediaQuery(MD_UP_MEDIA_QUERY);
-  if (wide && inline !== undefined) return <AdminFilterBar {...bar} rightSlot={inline} />;
+  if (wide && inline !== undefined) {
+    return (
+      <AdminFilterBar
+        {...bar}
+        rightSlot={
+          <div className="flex flex-wrap items-center gap-1.5">
+            {inline}
+            {hasAnyFilter ? (
+              <AdminButton variant="ghost" size="sm" onClick={onReset}>
+                필터 초기화
+              </AdminButton>
+            ) : null}
+          </div>
+        }
+      />
+    );
+  }
   return <DetailFilterBar {...bar} detailLabel={detailLabel} panel={panel} tags={tags} hasAnyFilter={hasAnyFilter} onReset={onReset} panelNote={panelNote} />;
 }
 

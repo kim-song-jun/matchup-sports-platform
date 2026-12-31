@@ -10,12 +10,21 @@ import { V1ApiError } from '@/lib/api-client';
 import { AdminGate } from './_gate';
 
 const { hooks } = vi.hoisted(() => ({
-  hooks: { pathname: '/admin/users', adminMe: {} as Record<string, unknown> },
+  hooks: {
+    pathname: '/admin/users',
+    adminMe: {} as Record<string, unknown>,
+    adminMeCalls: [] as Array<{ enabled?: boolean } | undefined>,
+  },
 }));
 
 vi.mock('next/navigation', () => ({ usePathname: () => hooks.pathname }));
 vi.mock('@/hooks/use-v1-api', () => ({}));
-vi.mock('@/hooks/admin/use-v1-admin-console', () => ({ useV1AdminMe: () => hooks.adminMe }));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
+  useV1AdminMe: (options?: { enabled?: boolean }) => {
+    hooks.adminMeCalls.push(options);
+    return hooks.adminMe;
+  },
+}));
 vi.mock('@/components/admin/admin-shell', () => ({
   AdminShell: ({ children, canViewMetrics }: { children: React.ReactNode; canViewMetrics?: boolean }) => (
     <div data-testid="admin-shell" data-can-view-metrics={String(canViewMetrics)}>
@@ -35,6 +44,7 @@ const forbidden = new V1ApiError({
 function renderGate(pathname: string, adminMe: Record<string, unknown>) {
   hooks.pathname = pathname;
   hooks.adminMe = adminMe;
+  hooks.adminMeCalls = [];
   return render(<AdminGate><div data-testid="page">본문</div></AdminGate>);
 }
 
@@ -64,6 +74,7 @@ describe('AdminGate', () => {
     // 통과가 아니라 **위임**이다 — 실제 판정은 /admin/live/[id]/layout.tsx 의
     // TournamentLiveGate 가 하고, 화면이 부르는 모든 API 는 서버에서 다시 인가된다.
     renderGate('/admin/live/t-1/operations', DENIED);
+    expect(hooks.adminMeCalls).toEqual([{ enabled: false }]);
     expect(screen.getByTestId('page')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: '운영자 권한이 필요해요' })).not.toBeInTheDocument();
     // 어드민 셸도 씌우지 않는다 — 현장 콘솔은 자기 셸을 쓴다.

@@ -104,4 +104,36 @@ describe('SeasonSeedPanel', () => {
       ],
     });
   });
+
+  it('시즌 시작일과 종료일을 브라우저 시간대와 무관하게 KST(+09:00) 경계 ISO로 직렬화한다', () => {
+    const onSeed = vi.fn();
+    render(
+      <SeasonSeedPanel
+        seriesTitle="서울 리그"
+        tierCount={1}
+        sportId="sport-1"
+        submitting={false}
+        onSeed={onSeed}
+      />,
+    );
+
+    const pick = (teamName: string) => {
+      const input = screen.getByLabelText('1부 참가 팀 추가');
+      fireEvent.focus(input);
+      const menu = document.getElementById('seed-picker-1-menu')!;
+      fireEvent.click(within(menu).getByRole('option', { name: new RegExp(teamName) }));
+    };
+    pick('알파FC');
+    pick('브라보FC');
+
+    fireEvent.change(screen.getByLabelText('시즌 시작일'), { target: { value: '2027-01-10' } });
+    fireEvent.change(screen.getByLabelText('시즌 종료일'), { target: { value: '2027-02-28' } });
+    fireEvent.click(screen.getByRole('button', { name: '1시즌 만들기' }));
+
+    expect(onSeed).toHaveBeenCalledWith({
+      tiers: [{ tier: 1, title: '서울 리그 1시즌 1부', teamIds: ['t-1', 't-2'] }],
+      startsOn: '2027-01-09T15:00:00.000Z',
+      endsOn: '2027-02-28T14:59:59.999Z',
+    });
+  });
 });

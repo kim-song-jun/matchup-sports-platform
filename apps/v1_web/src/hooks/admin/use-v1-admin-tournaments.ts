@@ -111,7 +111,7 @@ export function useV1SetTournamentAwardSets(tournamentId: string) {
 /** 어드민: 리뷰 모더레이션 목록 조회 */
 export function useV1AdminTournamentReviews(
   tournamentId: string,
-  params?: { page?: number; pageSize?: number; search?: string },
+  params?: { page?: number; pageSize?: number; search?: string; visibility?: 'all' | 'visible' | 'hidden' },
 ) {
   const { v1Get } = useV1DataSource();
   return useQuery({

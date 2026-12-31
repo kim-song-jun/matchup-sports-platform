@@ -10,7 +10,7 @@ const listHolder = vi.hoisted(() => ({
   empty: false,
   items: null as V1AdminTournamentReview[] | null,
   total: null as number | null,
-  lastParams: undefined as { page?: number; pageSize?: number; search?: string } | undefined,
+  lastParams: undefined as { page?: number; pageSize?: number; search?: string; visibility?: 'all' | 'visible' | 'hidden' } | undefined,
 }));
 
 const review: V1AdminTournamentReview = {
@@ -29,13 +29,18 @@ const review: V1AdminTournamentReview = {
 
 vi.mock('@/hooks/use-v1-api', () => ({}));
 vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
-  useV1AdminTournamentReviews: (_id: string, params?: { page?: number; pageSize?: number; search?: string }) => {
+  useV1AdminTournamentReviews: (_id: string, params?: { page?: number; pageSize?: number; search?: string; visibility?: 'all' | 'visible' | 'hidden' }) => {
     listHolder.lastParams = params;
-    const items = listHolder.items ?? [review];
+    const rawItems = listHolder.items ?? [review];
+    const filtered = rawItems.filter((item) => {
+      if (params?.visibility === 'visible') return !item.hiddenAt;
+      if (params?.visibility === 'hidden') return Boolean(item.hiddenAt);
+      return true;
+    });
     return {
       data: listHolder.empty
         ? { items: [], total: 0, page: params?.page ?? 1, pageSize: 10 }
-        : { items, total: listHolder.total ?? items.length, page: params?.page ?? 1, pageSize: 10 },
+        : { items: filtered, total: listHolder.total ?? filtered.length, page: params?.page ?? 1, pageSize: 10 },
       isPending: false,
       isError: false,
       error: null,
@@ -106,7 +111,7 @@ describe('ReviewsTab permissions', () => {
     expect(unhideMutate).toHaveBeenCalledWith({ reviewId: 'review-2' }, expect.any(Object));
   });
 
-  it('현재 페이지가 필터 결과 0건이어도 다음 페이지가 있으면 페이지네이션을 유지하고 필터 변경 시 1페이지로 초기화한다', async () => {
+  it('공개 상태 필터를 바꾸면 1페이지로 초기화하고 서버 쿼리에 visibility 파라미터를 전달한다', async () => {
     listHolder.items = [review];
     listHolder.total = 15;
     const user = userEvent.setup();
@@ -114,13 +119,13 @@ describe('ReviewsTab permissions', () => {
 
     await user.click(screen.getByRole('button', { name: '2페이지' }));
     expect(listHolder.lastParams?.page).toBe(2);
+    expect(listHolder.lastParams?.visibility).toBeUndefined();
 
     const group = screen.getByRole('group', { name: '리뷰 공개 상태 필터' });
     await user.click(within(group).getByRole('button', { name: '숨김' }));
 
     expect(listHolder.lastParams?.page).toBe(1);
-    expect(screen.getByText('현재 페이지에서 조건에 맞는 리뷰가 없어요')).toBeInTheDocument();
-    expect(screen.getByText('다른 페이지를 확인해 보세요.')).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: '리뷰 목록 페이지' })).toBeInTheDocument();
+    expect(listHolder.lastParams?.visibility).toBe('hidden');
+    expect(screen.getByText('조건에 맞는 리뷰가 없어요')).toBeInTheDocument();
   });
 });

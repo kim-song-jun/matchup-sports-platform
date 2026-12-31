@@ -312,13 +312,16 @@ describe('AwardsTab 추천 근거 chip (STATS-3)', () => {
     rosterHolder.error = false;
   });
 
-  it('결선 시상(awardSetDrafts)을 수정하면 저장하지 않은 변경사항 상태에 반영된다', async () => {
+  it('결선 시상(awardSetDrafts)을 수정하면 팀 시상 안내 영역의 저장하지 않은 변경사항 상태에만 반영된다', async () => {
     const user = userEvent.setup();
     render(<AwardsTab tournamentId="tournament-1" canWrite allowSplitAwards showToast={vi.fn()} />);
 
     expect(screen.queryByText('저장하지 않은 변경사항이 있어요.')).not.toBeInTheDocument();
     await user.type(screen.getByLabelText('총상금'), '500000');
-    expect(screen.getByText('저장하지 않은 변경사항이 있어요.')).toBeInTheDocument();
+    const teamAwardRegion = screen.getByRole('region', { name: '팀 시상 안내' });
+    expect(within(teamAwardRegion).getByText('저장하지 않은 변경사항이 있어요.')).toBeInTheDocument();
+    // 개인 어워드 저장 영역에는 중복 dirty 문구가 뜨지 않는다.
+    expect(screen.getAllByText('저장하지 않은 변경사항이 있어요.')).toHaveLength(1);
   });
 
   it('동점이면 공동 순위로 표시하고, 같은 순위 선수를 3명에서 자르지 않는다', () => {

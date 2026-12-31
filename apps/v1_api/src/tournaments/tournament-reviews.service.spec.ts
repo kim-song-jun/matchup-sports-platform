@@ -1061,6 +1061,42 @@ describe('TournamentReviewsService — review hide moderation', () => {
     });
   });
 
+  it('listReviewsAdmin: visibility=visible 이면 hiddenAt: null 조건으로 서버 필터링한다', async () => {
+    prisma.v1AdminUser.findUnique.mockResolvedValue(supportAdminRecord);
+    prisma.v1TournamentReview.findMany.mockResolvedValue([reviewRow()]);
+    prisma.v1TournamentReview.count.mockResolvedValue(1);
+
+    const result = await service.listReviewsAdmin(supportAuthUser, 'tournament-1', { visibility: 'visible' });
+
+    expect(prisma.v1TournamentReview.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tournamentId: 'tournament-1', hiddenAt: null },
+      }),
+    );
+    expect(result.total).toBe(1);
+  });
+
+  it('listReviewsAdmin: visibility=hidden 이면 hiddenAt: { not: null } 조건으로 서버 필터링한다', async () => {
+    prisma.v1AdminUser.findUnique.mockResolvedValue(supportAdminRecord);
+    const hidden = reviewRow({
+      id: 'review-hidden',
+      hiddenAt: new Date('2026-07-13T00:00:00.000Z'),
+      hiddenReason: '숨김 테스트',
+    });
+    prisma.v1TournamentReview.findMany.mockResolvedValue([hidden]);
+    prisma.v1TournamentReview.count.mockResolvedValue(1);
+
+    const result = await service.listReviewsAdmin(supportAuthUser, 'tournament-1', { visibility: 'hidden' });
+
+    expect(prisma.v1TournamentReview.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tournamentId: 'tournament-1', hiddenAt: { not: null } },
+      }),
+    );
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].id).toBe('review-hidden');
+  });
+
   // ─── hideReview ─────────────────────────────────────────────────────────
 
   it('hideReview: non-admin authenticated user → 403, no mutation', async () => {

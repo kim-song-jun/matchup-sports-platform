@@ -44,7 +44,6 @@ export default function VenuesPage() {
             {chip.label} {(data?.items ?? []).filter((v) => !chip.value || v.status === chip.value).length}
           </button>
         ))}
-        <Link href="/admin/rental-test" className="ml-auto text-[length:var(--font-size-caption)] text-[var(--text-muted)] underline">대관 테스트 화면</Link>
       </div>
       <AdminDataTable
         rows={rows}

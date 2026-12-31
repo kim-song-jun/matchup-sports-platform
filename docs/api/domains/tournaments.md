@@ -228,7 +228,7 @@ requiring the tournament-only admin detail endpoint:
 
 | Method | Path | Permission |
 |---|---|---|
-| `GET` | `/api/v1/admin/tournaments/:tournamentId/reviews` | active `owner`, `ops` or `support` administrator |
+| `GET` | `/api/v1/admin/tournaments/:tournamentId/reviews` | active `owner`, `ops` or `support` administrator (supports `page`, `pageSize`, `search`, `visibility=all\|visible\|hidden`) |
 | `PATCH` | `/api/v1/admin/tournaments/:tournamentId/reviews/:reviewId/hide` | active `owner` or `ops` administrator |
 | `PATCH` | `/api/v1/admin/tournaments/:tournamentId/reviews/:reviewId/unhide` | active `owner` or `ops` administrator |
 

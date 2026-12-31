@@ -2897,12 +2897,12 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     resultStage: 'not_entered', gameState: 'SCHEDULED', game: null, homeScore: null, awayScore: null,
   };
 
-  function renderClient(options: { fixtures?: Fixture[]; slots?: unknown[]; initialView?: 'board' | 'list'; teams?: unknown[]; teamsQuery?: Record<string, unknown>; host?: boolean } = {}) {
-    const { fixtures = [EMPTY_FIXTURE], slots = SLOTS, initialView, teams = TEAMS, teamsQuery, host = false } = options;
+  function renderClient(options: { fixtures?: Fixture[]; slots?: unknown[]; initialView?: 'board' | 'list'; teams?: unknown[]; teamsQuery?: Record<string, unknown>; host?: boolean; state?: 'draft' | 'active' | 'completed' | 'on_hold' } = {}) {
+    const { fixtures = [EMPTY_FIXTURE], slots = SLOTS, initialView, teams = TEAMS, teamsQuery, host = false, state = 'active' } = options;
     useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
     useV1AdminLeagueMatchMock.mockReturnValue({
       data: {
-        leagueId: 'league-1', isPublic: true, title: '마포 주말 리그', state: 'active', teamIds: ['t1', 't2'],
+        leagueId: 'league-1', isPublic: true, title: '마포 주말 리그', state, teamIds: ['t1', 't2'],
         startsOn: '2030-01-07T00:00:00.000Z', recentVenues: [], fixtures, slots,
       },
       isPending: false,
@@ -3409,5 +3409,58 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     expect(await screen.findByText('마포 FC 불참')).toBeInTheDocument();
     expect(screen.getByText('합정 유나이티드 불참')).toBeInTheDocument();
     expect(useV1AdminTeamMock.mock.calls.every(([id]) => id === '')).toBe(true);
+  });
+
+  it('목록 뷰에서 읽기 전용(canWrite=false) 어드민은 대진 생성 폼과 행 쓰기 메뉴를 볼 수 없다', () => {
+    adminCanWrite.value = false;
+    renderClient({ initialView: 'list', fixtures: [] });
+    expect(screen.getByText('조회 권한으로 접속했어요. 대진을 만들려면 쓰기 권한이 필요해요.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '라운드로빈 대진 생성' })).not.toBeInTheDocument();
+
+    cleanup();
+    renderClient({
+      initialView: 'list',
+      fixtures: [
+        {
+          teamMatchId: 'tm-ro',
+          title: '가을 풋살 리그 1주차',
+          homeTeamId: 't1',
+          awayTeamId: 't2',
+          startAt: '2030-01-07T10:00:00.000Z',
+          placeName: '장소 미정',
+          status: 'matched',
+          resultStage: 'not_entered',
+        },
+      ],
+    });
+    const row = within(screen.getByRole('table')).getByText('가을 풋살 리그 1주차 · ', { exact: false }).closest('tr');
+    expect(within(row as HTMLElement).queryByRole('button', { name: /더보기$/ })).not.toBeInTheDocument();
+  });
+
+  it('목록 뷰에서 끝난 리그는 대진 생성·미리보기와 행 쓰기 액션을 막는다', () => {
+    renderClient({ initialView: 'list', state: 'completed', fixtures: [] });
+    expect(screen.getByRole('button', { name: '미리보기' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '라운드로빈 대진 생성' })).toBeDisabled();
+    expect(screen.getByText(/끝난 리그라 대진을 만들 수 없어요/)).toBeInTheDocument();
+
+    cleanup();
+    renderClient({
+      initialView: 'list',
+      state: 'completed',
+      fixtures: [
+        {
+          teamMatchId: 'tm-done',
+          title: '가을 풋살 리그 1주차',
+          homeTeamId: 't1',
+          awayTeamId: 't2',
+          startAt: '2030-01-07T10:00:00.000Z',
+          placeName: '장소 미정',
+          status: 'matched',
+          resultStage: 'not_entered',
+        },
+      ],
+    });
+    const row = within(screen.getByRole('table')).getByText('가을 풋살 리그 1주차 · ', { exact: false }).closest('tr');
+    expect(within(row as HTMLElement).queryByRole('button', { name: /더보기$/ })).not.toBeInTheDocument();
   });
 });

@@ -108,11 +108,12 @@ export function useV1AdminOperationAudits(filters?: ListFilters, enabled = true)
 // Admin — Wave-1 hooks
 // ---------------------------------------------------------------------------
 
-export function useV1AdminMe() {
+export function useV1AdminMe(options?: { enabled?: boolean }) {
   const { v1Get } = useV1DataSource();
   return useQuery({
     queryKey: v1Keys.adminMe(),
     queryFn: () => v1Get<V1AdminMe>('/admin/me'),
+    enabled: options?.enabled ?? true,
   });
 }
 

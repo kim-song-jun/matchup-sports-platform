@@ -83,16 +83,17 @@ interface GrantModalProps {
   open: boolean;
   onClose: () => void;
   onGrantSuccess: () => void;
+  onShowToast: (message: string, variant?: 'success' | 'error') => void;
 }
 
-function GrantModal({ open, onClose, onGrantSuccess }: GrantModalProps) {
+function GrantModal({ open, onClose, onGrantSuccess, onShowToast }: GrantModalProps) {
   const [query, setQuery] = useState('');
   const [pickedUser, setPickedUser] = useState<EntityPickerItem | null>(null);
   const [role, setRole] = useState<'ops' | 'support'>('ops');
   const [reason, setReason] = useState('');
+  const [grantError, setGrantError] = useState<string | null>(null);
 
   const grantMutation = useV1GrantAdmin();
-  const { toasts, showToast } = useAdminToast();
 
   // ESC 닫기 · Tab focus trap · body 스크롤 잠금 · 닫힐 때 포커스 복원은
   // 공용 훅으로 이관. panelRef → dialogRef.
@@ -114,6 +115,7 @@ function GrantModal({ open, onClose, onGrantSuccess }: GrantModalProps) {
       setPickedUser(null);
       setRole('ops');
       setReason('');
+      setGrantError(null);
       const t = setTimeout(() => document.getElementById('grant-user-search')?.focus(), 60);
       return () => clearTimeout(t);
     }
@@ -127,16 +129,17 @@ function GrantModal({ open, onClose, onGrantSuccess }: GrantModalProps) {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit || !pickedUser) return;
+    setGrantError(null);
     grantMutation.mutate(
       { userId: pickedUser.id, adminRole: role, reason: trimmedReason },
       {
         onSuccess: () => {
-          showToast('운영자를 추가했어요.', 'success');
+          onShowToast('운영자를 추가했어요.', 'success');
           onGrantSuccess();
           onClose();
         },
         onError: (err) => {
-          showToast(adminErrorMessage(err, '운영자 추가에 실패했어요.'), 'error');
+          setGrantError(adminErrorMessage(err, '운영자 추가에 실패했어요.'));
         },
       },
     );
@@ -238,6 +241,12 @@ function GrantModal({ open, onClose, onGrantSuccess }: GrantModalProps) {
             </div>
           </div>
 
+          {grantError ? (
+            <p role="alert" className="mx-5 mb-3 rounded-xl bg-[var(--tint-red)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--red700)]">
+              {grantError}
+            </p>
+          ) : null}
+
           {/* Footer */}
           <div className="flex items-center gap-2 px-5 pb-5">
             <AdminButton
@@ -260,9 +269,6 @@ function GrantModal({ open, onClose, onGrantSuccess }: GrantModalProps) {
           </div>
         </form>
       </div>
-
-      {/* Inline toasts (inside modal) */}
-      <AdminToasts toasts={toasts} />
     </div>
   );
 }
@@ -581,6 +587,7 @@ export default function AdminAdminsPage() {
         onGrantSuccess={() => {
           void refetch();
         }}
+        onShowToast={showToast}
       />
 
       {/* Role-change / revoke / reactivate modal */}

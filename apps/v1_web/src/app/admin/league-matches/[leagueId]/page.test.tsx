@@ -15,17 +15,26 @@ async function open(searchParams: Record<string, string | string[] | undefined> 
 describe('리그 상세 기본 진입', () => {
   beforeEach(() => redirect.mockClear());
 
-  it('주소는 그대로 두고 일정 섹션으로 보낸다 — 목록·시리즈·팀매치·운영 콘솔이 이 주소로 링크한다', async () => {
+  it('기본 진입은 대회 상세와 동일하게 개요(/overview) 섹션으로 보낸다', async () => {
     const target = await open();
 
-    expect(target.pathname).toBe('/admin/league-matches/league-1/schedule');
+    expect(target.pathname).toBe('/admin/league-matches/league-1/overview');
     expect(target.search).toBe('');
   });
 
-  it('목록 출처(from)와 보기(view)를 그대로 이어 준다', async () => {
+  it('목록 출처(from) 쿼리를 개요(/overview)로 그대로 이어 준다', async () => {
+    const from = '/admin/league-matches?seriesId=series-1&from=%2Fadmin';
+    const target = await open({ from });
+
+    expect(target.pathname).toBe('/admin/league-matches/league-1/overview');
+    expect(target.searchParams.get('from')).toBe(from);
+  });
+
+  it('일정 보기(view) 쿼리가 명시된 기존 딥링크는 일정(/schedule)으로 이어 준다', async () => {
     const from = '/admin/league-matches?seriesId=series-1&from=%2Fadmin';
     const target = await open({ from, view: 'list' });
 
+    expect(target.pathname).toBe('/admin/league-matches/league-1/schedule');
     expect(target.searchParams.get('from')).toBe(from);
     expect(target.searchParams.get('view')).toBe('list');
   });

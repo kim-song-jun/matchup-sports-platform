@@ -1,5 +1,6 @@
 'use client';
 
+import { AdminButton } from '@/components/admin';
 import { LineupRuleFields, substitutionText, useMatchRules } from '@/components/admin/match-rules-panel';
 import { useV1LineupSizeOptions } from '@/hooks/admin/use-v1-admin-tournaments';
 import { useLeagueSettings, useUpdateLeagueSettings } from '@/hooks/use-league-settings';
@@ -65,7 +66,7 @@ function LineupCard({ league, canWrite, showToast, settings, options }: Props & 
 
   return (
     <section aria-label="출전 인원·교체" className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] px-5 py-4">
-      <h2 className="text-[length:var(--font-size-label)] font-bold text-[var(--text-strong)]">출전 인원·교체</h2>
+      <h3 className="text-[length:var(--font-size-label)] font-bold text-[var(--text-strong)]">출전 인원·교체</h3>
       {locked || !canWrite ? (
         <p className="tm-text-body-sm text-[var(--text-muted)]">
           {rules.size}명 · {substitutionText(rules.mode, rules.maxSubs)}
@@ -74,9 +75,14 @@ function LineupCard({ league, canWrite, showToast, settings, options }: Props & 
       ) : (
         <>
           <LineupRuleFields options={options} rules={rules} idPrefix="league-rules" disabled={update.isPending} />
-          <button type="button" onClick={() => void save()} disabled={!changed || invalid || update.isPending} className="tm-btn tm-btn-sm tm-btn-primary min-h-[44px]">
+          <AdminButton
+            size="sm"
+            variant="primary"
+            onClick={() => void save()}
+            disabled={!changed || invalid || update.isPending}
+          >
             {update.isPending ? '저장 중…' : '저장'}
-          </button>
+          </AdminButton>
         </>
       )}
     </section>

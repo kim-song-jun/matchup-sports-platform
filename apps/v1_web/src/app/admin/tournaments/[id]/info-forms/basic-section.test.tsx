@@ -330,4 +330,16 @@ describe('기본 섹션 요약 카드', () => {
 
     expect(screen.getByText('채워야 해요')).toBeInTheDocument();
   });
+
+  it('스태프 면(basePath)에서는 대진표 전환 링크가 스태프 경로를 따른다', () => {
+    const backend = start({ status: 'open' });
+    const view = renderInfoSheet(basicSection, backend, {
+      basePath: '/tournament-management/tournaments/t-staff',
+    });
+
+    expect(view.inSheet().getByRole('link', { name: /대진표에서 전환하기/ })).toHaveAttribute(
+      'href',
+      '/tournament-management/tournaments/t-staff/bracket?switch=1',
+    );
+  });
 });

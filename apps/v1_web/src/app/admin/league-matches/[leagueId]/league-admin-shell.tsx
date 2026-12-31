@@ -30,10 +30,8 @@ import { LeagueStateModal } from './league-state-modal';
 import type { ActionSheetAction } from '@/components/v1-ui/action-sheet';
 import { ErrorState } from '@/components/v1-ui/primitives';
 
-/** 탭 줄에 두는 섹션 수 — 넓은 데스크톱(1280+)에서는 사후 섹션까지 바로 펼친다. */
+/** 대회 상세(고정 6탭)와 동일하게 화면 폭에 따라 탭 수가 흔들리지 않는 고정 6탭. */
 const LEAGUE_TAB_LIMIT = 6;
-const LEAGUE_WIDE_TAB_LIMIT = 8;
-const DESKTOP_WIDE_MEDIA_QUERY = '(min-width: 1280px)';
 
 const HEADER_SECONDARY_BUTTON =
   'tm-admin-hit relative inline-flex h-[var(--admin-control-h,40px)] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-[var(--blue500)] focus-visible:outline-offset-2';
@@ -70,7 +68,6 @@ function LeagueStatusMenu({ state, lifecycleStatus, isPublic, isOnHold, items }:
 export function LeagueAdminShell({ leagueId, children }: { leagueId: string; children: ReactNode }) {
   const { data: series, isPending, isError, error, refetch } = useV1AdminLeagueMatch(leagueId);
   const canWrite = useAdminCanWrite();
-  const wideTabs = useMediaQuery(DESKTOP_WIDE_MEDIA_QUERY);
   // 태블릿·데스크톱(768+)은 펼친 버튼 + ⋯, 폰은 주 버튼 + 「설정」이다.
   const expanded = useMediaQuery(MD_UP_MEDIA_QUERY);
   const { toasts, showToast } = useAdminToast();
@@ -107,27 +104,24 @@ export function LeagueAdminShell({ leagueId, children }: { leagueId: string; chi
 
   const navGroups: AdminTabNavGroup[] = [
     {
-      label: '운영',
+      label: '핵심',
       items: [
         { slug: 'overview', label: '개요' },
         { slug: 'schedule', label: '일정', count: series.fixtures.length },
         { slug: 'registrations', label: '신청 관리' },
-        { slug: 'discipline', label: '징계 현황' },
-      ],
-    },
-    {
-      label: '설정',
-      items: [
-        // 경로는 예전 "리그 수정" 그대로 — 이미 걸려 있는 링크를 깨지 않는다.
+        // 경로는 예전 "리그 수정" 그대로 — 기본 정보·대표 이미지·기본 장소·경기 규칙을 한 화면에서 관리한다.
         { slug: 'edit', label: '리그 정보' },
-        { slug: 'rules', label: '경기 규칙' },
-      ],
-    },
-    {
-      label: '사후',
-      items: [
         { slug: 'videos', label: '경기 영상' },
         { slug: 'reviews', label: '리뷰 관리' },
+      ],
+    },
+    {
+      label: '운영',
+      items: [{ slug: 'discipline', label: '징계 현황' }],
+    },
+    {
+      label: '시즌',
+      items: [
         // 끝난 독립 리그를 이어 가는 길은 둘이고 둘 중 하나만 한다(2026-11-03 사용자 선택): 다음 시즌을 이었으면 전환을,
         // 전환했으면 다음 시즌 메뉴를 숨긴다. 다음 시즌은 진행 중에도 미리 만들거나 이을 수 있다.
         // 메뉴 하나('다음 시즌 관리')에서 새로 만들기와 이미 만든 리그 잇기를 둘 다 한다(2026-11-19 사용자 요청) —
@@ -144,7 +138,7 @@ export function LeagueAdminShell({ leagueId, children }: { leagueId: string; chi
     },
   ];
 
-  const nav = splitTabGroups(navGroups, wideTabs ? LEAGUE_WIDE_TAB_LIMIT : LEAGUE_TAB_LIMIT);
+  const nav = splitTabGroups(navGroups, LEAGUE_TAB_LIMIT);
   const isOnHold = series.state === 'on_hold';
 
   const handleToggleVisibility = (nextPublic: boolean) => {

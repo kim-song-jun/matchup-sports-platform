@@ -377,4 +377,16 @@ describe('참가 섹션 요약 카드', () => {
     expect(rowOf(card, '혼성 쿼터').getByText('제한 없음')).toBeInTheDocument();
     expect(rowOf(card, '혼성 쿼터').getByText('기본값')).toBeInTheDocument();
   });
+
+  it('스태프 면(basePath)에서는 여러 단계 팀 수 변경 링크가 스태프 경로를 따른다', () => {
+    const backend = start(staged);
+    const view = renderInfoSheet(entrySection, backend, {
+      basePath: '/tournament-management/tournaments/t-staff',
+    });
+
+    expect(view.inSheet().getByRole('link', { name: /변경하기/ })).toHaveAttribute(
+      'href',
+      '/tournament-management/tournaments/t-staff/bracket?switch=1',
+    );
+  });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { AdminButton, AdminEmpty, AdminPageSkeleton, AdminToasts } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
@@ -64,9 +64,10 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
   const canWrite = useAdminCanWrite();
   const regions = useV1MasterRegions();
   const regionOptions = toDistrictRegionOptions(regions.data ?? []);
-  // Keep the exact snapshot/version until an explicit reload; cache updates must not overwrite a draft.
-  const [snapshot] = useState(initial);
-  const [original] = useState(() => draftOf(initial));
+  // Keep the exact snapshot/version while dirty so cache updates never clobber a draft;
+  // when clean, resync if a sibling card on /edit (#rules) updated the same tournament record.
+  const [snapshot, setSnapshot] = useState(initial);
+  const [original, setOriginal] = useState(() => draftOf(initial));
   const [draft, setDraft] = useState(original);
   const [error, setError] = useState<string | null>(null);
   const [reloading, setReloading] = useState(false);
@@ -74,6 +75,13 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
   const lock = useRef(false);
   const { confirm, ConfirmModal } = useConfirm();
   const dirty = JSON.stringify(draft) !== JSON.stringify(original);
+  useEffect(() => {
+    if (dirty || initial.updatedAt === snapshot.updatedAt) return;
+    const next = draftOf(initial);
+    setSnapshot(initial);
+    setOriginal(next);
+    setDraft(next);
+  }, [dirty, initial, snapshot.updatedAt]);
   const { UnsavedChangesModal } = useUnsavedChangesGuard(dirty);
   const ended = snapshot.status === 'completed' || snapshot.status === 'cancelled';
   const busy = save.isPending || reloading;

@@ -556,7 +556,7 @@ describe('현장 운영 (머리 ↔ 설정 패널)', () => {
 });
 
 describe('탭', () => {
-  it('탭은 개요·신청·대진·공지·대회 정보 + 더보기이고 링크는 대회 경로를 가리킨다', () => {
+  it('탭은 고정 6개(개요·신청·대진·공지·대회 정보·시상) + 더보기이고 링크는 대회 경로를 가리킨다', () => {
     renderPlatform();
 
     const nav = tabNav();
@@ -566,21 +566,21 @@ describe('탭', () => {
     expect(hrefOf('대진 4')).toBe('/admin/tournaments/tournament-1/bracket');
     expect(hrefOf('공지 1')).toBe('/admin/tournaments/tournament-1/announcements');
     expect(hrefOf('대회 정보')).toBe('/admin/tournaments/tournament-1/info');
+    expect(hrefOf('시상')).toBe('/admin/tournaments/tournament-1/awards');
     expect(within(nav).getByRole('link', { name: '개요' })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('button', { name: /더보기/ })).toBeInTheDocument();
-    expect(within(nav).queryByRole('link', { name: '시상' })).not.toBeInTheDocument();
   });
 
-  it('진행 중은 시상·리뷰 관리·통계가 탭이고 대회 정보는 더보기에 있다', () => {
+  it('진행 중에도 대회 정보가 탭 자리에 그대로 남고 리뷰 관리·통계는 더보기에 있다', () => {
     setTournament({ status: 'in_progress' });
     renderPlatform();
 
     const nav = tabNav();
-    for (const name of ['시상', '리뷰 관리', '통계']) {
-      expect(within(nav).getByRole('link', { name })).toBeInTheDocument();
-    }
-    expect(within(nav).queryByRole('link', { name: '대회 정보' })).not.toBeInTheDocument();
-    expect(moreLink(openMore(), /대회 정보/)).toHaveAttribute('href', '/admin/tournaments/tournament-1/info');
+    expect(within(nav).getByRole('link', { name: '대회 정보' })).toHaveAttribute('href', '/admin/tournaments/tournament-1/info');
+    expect(within(nav).getByRole('link', { name: '시상' })).toHaveAttribute('href', '/admin/tournaments/tournament-1/awards');
+    const more = openMore();
+    expect(moreLink(more, /리뷰 관리/)).toHaveAttribute('href', '/admin/tournaments/tournament-1/reviews');
+    expect(moreLink(more, /통계/)).toHaveAttribute('href', '/admin/tournaments/tournament-1/statistics');
   });
 
   it('플랫폼 어드민 더보기에는 팝업(전역 팝업 링크)·징계 현황이 있다', () => {

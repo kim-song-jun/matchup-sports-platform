@@ -23,11 +23,10 @@ function item(slug: string, label: string, count?: number): AdminTabNavItem {
 }
 
 /**
- * 자주 쓰는 탭 몇 개와 더보기 묶음. 대회가 시작되면 시상·리뷰·통계가 탭으로 올라오고
- * 대회 정보는 더보기「운영」으로 내려간다.
+ * 상태가 바뀌어도 위치가 흔들리지 않는 고정 6탭 + 더보기 묶음(Task 206 PR 4).
+ * 정규 리그 상세의 고정 6탭과 대칭을 이루며, 대회 시작 후에도「대회 정보」가 더보기로 밀려나지 않는다.
  */
 export function buildTournamentNav(input: TournamentNavInput): TournamentNavModel {
-  const afterStart = input.status === 'in_progress' || input.status === 'completed';
   const counts = input.counts;
 
   const tabs: AdminTabNavItem[] = [
@@ -35,9 +34,8 @@ export function buildTournamentNav(input: TournamentNavInput): TournamentNavMode
     item('registrations', '신청', counts?.registrations),
     item('bracket', '대진', counts?.fixtures),
     item('announcements', '공지', counts?.announcements),
-    ...(afterStart
-      ? [item('awards', '시상'), item('reviews', '리뷰 관리'), item('statistics', '통계')]
-      : [item('info', '대회 정보')]),
+    item('info', '대회 정보'),
+    item('awards', '시상'),
   ];
 
   const popups: AdminTabNavItem | null = input.staffSurface
@@ -56,11 +54,11 @@ export function buildTournamentNav(input: TournamentNavInput): TournamentNavMode
     { label: '홍보', items: [item('sponsors', '협찬'), item('campaign', '캠페인'), popups] },
     {
       label: '운영',
-      items: [afterStart ? item('info', '대회 정보') : null, hasDiscipline ? item('discipline', '징계 현황') : null],
+      items: [hasDiscipline ? item('discipline', '징계 현황') : null],
     },
     {
       label: '대회 후',
-      items: afterStart ? [] : [item('reviews', '리뷰 관리'), item('awards', '시상'), item('statistics', '통계')],
+      items: [item('reviews', '리뷰 관리'), item('statistics', '통계')],
     },
   ];
 

@@ -120,13 +120,13 @@ function QuickActionsRow({
     },
     {
       key: 'registrations',
-      href: '/admin/tournaments',
+      href: '/admin/registrations',
       icon: ClipboardCheck,
       label: '신청 승인 처리',
       desc:
         typeof pendingRegistrations === 'number'
           ? `미승인 대회 신청 ${pendingRegistrations}건 검토`
-          : '대회별 참가 신청 목록 보기',
+          : '대회·리그 참가 신청 통합 심사',
     },
     {
       key: 'leagues',

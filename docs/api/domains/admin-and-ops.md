@@ -40,6 +40,8 @@
 | `GET` | `/api/v1/admin/me` | - | active admin | 내 운영자 역할·capability·실명(`displayName`)·이메일(`email`) |
 | `GET` | `/api/v1/admin/search` | `AdminGlobalSearchQueryDto` (`q`) | active admin | 어드민 전역 검색(⌘K) — 회원·팀·대회·리그·매치·팀매치·구장·대관 예약(`TM-XXXX` 포함)·문의 도메인별 최대 5건 |
 | `GET` | `/api/v1/admin/hub/inbox` | - | active admin | 처리할 대회 신청·결과 검토·문의·진행 중 대회 집계 |
+| `GET` | `/api/v1/admin/registrations` | `AdminGlobalRegistrationListQueryDto` (`scope?`, `status?`, `kind?`, `tournamentId?`, `q?`, `cursor?`, `limit?`) | active admin | 전체 대회·정규 리그 통합 신청·입금·명단 심사함 목록 및 상태별 집계(`summary`). 상세 계약은 [Tournaments](./tournaments.md) |
+| `GET` | `/api/v1/admin/registrations/pending-count` | - | active admin | 전체 대회·정규 리그 처리 대기 신청 건수(`{ count }`, 어드민 셸 배지용) |
 | `GET` | `/api/v1/admin/monitoring/summary` | - | active admin | 모니터링 허브 신호 스트립 `{ errorsLast24h, server5xxToday, lastServerErrorAt, lastClientErrorAt, pushUnacked, smsUnacked, auditToday, loginAnomalies }`. `server5xxToday`는 KST 자정 이후 저장된 서버 5xx 발생 횟수 합계. 최근 서버·브라우저 수신 시각은 ISO 문자열 또는 null. `loginAnomalies = { last24hCount, latest }` — 최근 24시간에 시작된 로그인 실패 급증(password spray) 감지 수와, 시점과 무관한 가장 최근 1건 `{ startedAt, lastDetectedAt, failedCount, accountCount, ipCount, active }`(없으면 `null`). `active` 는 마지막 감지 후 30분 안 = 지금 모든 이메일 로그인이 추가 인증을 요구하는 중. 상세는 [Auth](./auth.md#email-login-step-up) |
 | `GET` | `/api/v1/admin/overview` | `AdminOverviewQueryDto` | active admin | 운영 현황 요약 |
 | `GET` | `/api/v1/admin/action-logs` | `AdminLogsQueryDto` | active admin | 관리자 액션 로그 |

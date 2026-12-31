@@ -5106,6 +5106,38 @@ export type V1AdminTournamentRegistration = Omit<
 export type V1AdminTournamentRegistrationWithIdempotent =
   V1AdminTournamentRegistration & { alreadyProcessed: boolean };
 
+export type V1AdminGlobalRegistrationItem = V1AdminTournamentRegistration & {
+  tournamentTitle: string;
+  tournamentStatus: V1TournamentStatus;
+  competitionKind: 'tournament' | 'league';
+  tournamentEntryFee: number;
+  tournamentTeamCount: number | null;
+  tournamentConfirmedCount: number;
+  tournamentReservedCount: number;
+  tournamentMinPlayers: number | null;
+  tournamentRosterDeadlineAt: string | null;
+};
+
+export type V1AdminGlobalRegistrationSummary = {
+  total: number;
+  actionableTotal: number;
+  awaitingPayment: number;
+  paymentChecking: number;
+  paid: number;
+  cancelRequested: number;
+  confirmed: number;
+  waitlisted: number;
+};
+
+export type V1AdminGlobalRegistrationListResponse = {
+  items: V1AdminGlobalRegistrationItem[];
+  summary: V1AdminGlobalRegistrationSummary;
+  pageInfo: {
+    nextCursor: string | null;
+    hasNext: boolean;
+  };
+};
+
 /** Serialized by TournamentPlayersService.serializePlayer */
 export type V1TournamentPlayer = {
   id: string;

@@ -7,6 +7,7 @@ import {
   AdminCancelRegistrationDto,
   AdminConfirmPaymentDto,
   AdminConfirmRegistrationDto,
+  AdminGlobalRegistrationListQueryDto,
   AdminRegistrationListQueryDto,
   AdminRosterLockDto,
 } from './dto/admin-registration.dto';
@@ -29,6 +30,27 @@ import { AdminRegistrationsService } from './admin-registrations.service';
 @UseGuards(V1AuthGuard)
 export class AdminRegistrationsController {
   constructor(private readonly adminRegistrationsService: AdminRegistrationsService) {}
+
+  /**
+   * GET /admin/registrations
+   * 전체 대회·정규 리그 통합 신청·입금·명단 심사함 목록.
+   */
+  @Get('admin/registrations')
+  listGlobal(
+    @CurrentUser() user: V1AuthUser,
+    @Query() query: AdminGlobalRegistrationListQueryDto,
+  ) {
+    return this.adminRegistrationsService.listGlobal(user, query);
+  }
+
+  /**
+   * GET /admin/registrations/pending-count
+   * 전체 대회·정규 리그 처리 대기 신청 건수(어드민 셸 배지용 경량 엔드포인트).
+   */
+  @Get('admin/registrations/pending-count')
+  pendingCount(@CurrentUser() user: V1AuthUser) {
+    return this.adminRegistrationsService.pendingCount(user);
+  }
 
   /**
    * GET /admin/tournaments/:tournamentId/registrations

@@ -31,6 +31,40 @@ export class AdminRegistrationListQueryDto {
   limit?: number;
 }
 
+export class AdminGlobalRegistrationListQueryDto {
+  @IsOptional()
+  @IsIn(['actionable', 'all'])
+  scope?: 'actionable' | 'all';
+
+  @IsOptional()
+  @IsIn(ADMIN_REGISTRATION_STATUSES)
+  status?: AdminRegistrationStatus;
+
+  @IsOptional()
+  @IsIn(['tournament', 'league'])
+  kind?: 'tournament' | 'league';
+
+  @IsOptional()
+  @IsUUID('all')
+  tournamentId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  q?: string;
+
+  @IsOptional()
+  @IsString()
+  cursor?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+}
+
 /** PATCH confirm-payment — 입금 확인 시작. 추가 body 없음(registrationId로 충분). */
 export class AdminConfirmPaymentDto {
   /** 운영 메모 옵션 */

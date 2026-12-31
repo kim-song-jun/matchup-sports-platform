@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Fragment, useEffect, useMemo, useRef, useState, useCallback, type ReactNode } from 'react';
 import { useAdminPushCampaignSummary } from '@/hooks/use-admin-push-campaigns';
+import { useV1AdminRegistrationsPendingCount } from '@/hooks/admin/use-v1-admin-tournaments';
 import { useV1AdminInquiriesPendingCount, useV1AdminTeamMatchPendingApplicationCount } from '@/hooks/admin/use-v1-admin-moderation';
 import { useOverlayHistory } from '@/components/v1-ui/use-overlay-history';
 import { useTopmostEscape } from '@/components/v1-ui/use-topmost-escape';
@@ -33,6 +34,7 @@ import {
   MapPin,
   BarChart3,
   CalendarCheck,
+  ClipboardCheck,
   Flag,
   Star,
 } from 'lucide-react';
@@ -101,8 +103,14 @@ const BASE_NAV_CATEGORIES: NavCategory[] = [
   {
     id: 'intake',
     label: '신청·예약',
-    defaultHref: '/admin/venues/bookings',
+    defaultHref: '/admin/registrations',
     items: [
+      {
+        label: '신청·입금 심사',
+        href: '/admin/registrations',
+        icon: <ClipboardCheck size={17} />,
+        keywords: '입금 확인 참가 확정 명단 심사 취소 요청',
+      },
       { label: '대관 예약', href: '/admin/venues/bookings', icon: <CalendarCheck size={17} />, keywords: '대관 승인 거절 취소 예약' },
       { label: '팀매치', href: '/admin/team-matches', icon: <Trophy size={17} />, keywords: '팀 매칭 신청 대기' },
     ],
@@ -142,7 +150,7 @@ const OWNER_NAV_ITEM: NavItem = {
 };
 
 const OPS_ONLY_HREFS = new Set(['/admin/metrics', '/admin/ops/operation-flags']);
-const DEFAULT_PINNED_HREFS = ['/admin/tournaments', '/admin/venues/bookings', '/admin/inquiries', '/admin/monitoring'];
+const DEFAULT_PINNED_HREFS = ['/admin/registrations', '/admin/tournaments', '/admin/venues/bookings', '/admin/inquiries'];
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'teameet.admin.sidebarCollapsed';
 const PINNED_NAV_STORAGE_KEY = 'teameet.admin.pinnedNav';
 
@@ -161,7 +169,12 @@ interface AdminShellProps {
   wide?: boolean;
 }
 
-type NavBadgeCounts = { inquiries?: number; teamMatchApplications?: number; pushApprovals?: number };
+type NavBadgeCounts = {
+  registrations?: number;
+  inquiries?: number;
+  teamMatchApplications?: number;
+  pushApprovals?: number;
+};
 type NavAccess = { canManageAdmins: boolean; canViewMetrics: boolean };
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -179,6 +192,7 @@ function matchesNavItem(pathname: string, item: NavItem): boolean {
 
 function buildNavCategories({ canManageAdmins, canViewMetrics }: NavAccess, counts: NavBadgeCounts = {}): NavCategory[] {
   const badges: Record<string, { count?: number; label: (count: number) => string }> = {
+    '/admin/registrations': { count: counts.registrations, label: (n) => `미승인 신청 ${n}건` },
     '/admin/inquiries': { count: counts.inquiries, label: (n) => `미확인 문의 ${n}건` },
     '/admin/team-matches': { count: counts.teamMatchApplications, label: (n) => `대기 신청 ${n}건` },
     '/admin/ops/push-send': { count: counts.pushApprovals, label: (n) => `내 승인 대기 ${n}건` },
@@ -477,10 +491,12 @@ function AdminShellFrame({
   wide = false,
 }: AdminShellProps) {
   const pathname = usePathname();
+  const { data: pendingRegistrations } = useV1AdminRegistrationsPendingCount();
   const { data: pendingInquiries } = useV1AdminInquiriesPendingCount();
   const { data: pendingTeamMatchApplications } = useV1AdminTeamMatchPendingApplicationCount();
   const { data: pushSummary } = useAdminPushCampaignSummary();
   const badgeCounts: NavBadgeCounts = {
+    registrations: pendingRegistrations?.count,
     inquiries: pendingInquiries?.count,
     teamMatchApplications: pendingTeamMatchApplications?.count,
     pushApprovals: pushSummary?.awaitingMyApproval,

@@ -14,12 +14,15 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 
-const badgeCounts = vi.hoisted(() => ({ inquiries: 0, teamMatches: 0, pushApprovals: 0 }));
+const badgeCounts = vi.hoisted(() => ({ registrations: 0, inquiries: 0, teamMatches: 0, pushApprovals: 0 }));
 
 vi.mock('@/hooks/use-v1-api', () => ({}));
 vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   // CommandPalette(전역 검색)가 셸에 포함되면서 필요해졌다
   useV1AdminGlobalSearch: () => ({ data: undefined, isFetching: false }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
+  useV1AdminRegistrationsPendingCount: () => ({ data: { count: badgeCounts.registrations } }),
 }));
 vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
   useV1AdminInquiriesPendingCount: () => ({ data: { count: badgeCounts.inquiries } }),
@@ -32,6 +35,7 @@ vi.mock('@/hooks/use-admin-push-campaigns', () => ({
 
 describe('AdminShell pending badges', () => {
   afterEach(() => {
+    badgeCounts.registrations = 0;
     badgeCounts.inquiries = 0;
     badgeCounts.teamMatches = 0;
     badgeCounts.pushApprovals = 0;
@@ -39,17 +43,21 @@ describe('AdminShell pending badges', () => {
   });
 
   it('attaches each count to its own menu item and aggregates counts onto top GNB categories', () => {
+    badgeCounts.registrations = 4;
     badgeCounts.inquiries = 2;
     badgeCounts.teamMatches = 5;
     render(<AdminShell><div>content</div></AdminShell>);
 
-    // 상단 5대분류 GNB에 카테고리 합산 배지가 붙는다
+    // 상단 5대분류 GNB에 카테고리 합산 배지가 붙는다 (신청·입금 심사 4 + 팀매치 5 = 9)
     const topNav = screen.getByRole('navigation', { name: '업무 대분류' });
-    expect(within(topNav).getByRole('link', { name: '신청·예약 (5건)' })).toHaveAttribute('href', '/admin/venues/bookings');
+    expect(within(topNav).getByRole('link', { name: '신청·예약 (9건)' })).toHaveAttribute('href', '/admin/registrations');
     expect(within(topNav).getByRole('link', { name: '민원·관제·설정 (2건)' })).toHaveAttribute('href', '/admin/inquiries');
 
     // 모바일 드로어를 열면 전체 5대분류의 개별 항목에도 각 건수가 붙는다
     fireEvent.click(screen.getByRole('button', { name: '메뉴 열기' }));
+    const regLinks = screen.getAllByRole('link', { name: '신청·입금 심사 (미승인 신청 4건)' });
+    expect(regLinks.length).toBeGreaterThan(0);
+    for (const link of regLinks) expect(link).toHaveAttribute('href', '/admin/registrations');
     const teamMatchLinks = screen.getAllByRole('link', { name: '팀매치 (대기 신청 5건)' });
     expect(teamMatchLinks.length).toBeGreaterThan(0);
     for (const link of teamMatchLinks) expect(link).toHaveAttribute('href', '/admin/team-matches');

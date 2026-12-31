@@ -172,9 +172,9 @@ describe('SimpleModal 제목 아래 선', () => {
 describe('substitutionPolicyLabel', () => {
   it.each([
     ['rolling' as const, null, '자유 교체'],
-    ['limited' as const, 3, '횟수 제한 3회'],
-    ['limited' as const, 0, '횟수 제한 0회'],
-    ['limited' as const, null, '횟수 제한 (횟수 미설정)'],
+    ['limited' as const, 3, '교체 선수 3명'],
+    ['limited' as const, 0, '교체 선수 0명'],
+    ['limited' as const, null, '횟수 제한 (선수 수 미설정)'],
     [null, null, '정하지 않음'],
   ])('%s · %s → %s', (mode, max, label) => {
     expect(substitutionPolicyLabel(mode, max)).toBe(label);

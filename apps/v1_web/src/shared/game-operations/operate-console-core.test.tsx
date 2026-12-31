@@ -1545,6 +1545,16 @@ describe('OperateConsole — 피리어드 생명주기 (T1-0)', () => {
       expect(screen.getByText(/빠진 기록은 지금 남겨도 전반 끝 시각이에요/)).toBeInTheDocument();
     });
 
+    it('축구는 팀 파울 안내를 보여주지 않는다', () => {
+      gameAtHalftime();
+      const current = testFixtures.game();
+      testFixtures.game.mockReturnValue({ ...current, data: { ...current.data, teamFoulsTracked: false } });
+      render(<CoreHarness />);
+
+      expect(screen.getByRole('banner')).toHaveTextContent('빠진 기록은 지금 남겨도');
+      expect(screen.getByRole('banner')).not.toHaveTextContent('팀 파울');
+    });
+
     it('하프타임에 누른 골은 전반이 실제로 뛴 시간(20:00)에 고정해 기록한다', async () => {
       gameAtHalftime();
       render(<CoreHarness />);
@@ -2154,11 +2164,12 @@ describe('OperateConsole — 선수 교체', () => {
   });
 
   function gameWithSubstitutionPolicy(
-    substitutionPolicy: { mode: 'limited' | 'rolling'; maxSubstitutions: number | null },
+    substitutionPolicy: { mode: 'limited' | 'rolling'; maxSubstitutions: number | null; maxSubstitutionWindows?: number; halftimeSubstitutionFree?: boolean },
     liveEvents: GameEventRecord[] = [],
+    periods: unknown[] = [LIVE_PERIOD],
   ) {
     testFixtures.game.mockReturnValue({
-      data: { id: 'game-1', state: 'LIVE', version: 2, lastSequence: 1, periods: [LIVE_PERIOD], sides: SUB_SIDES, lineups: [], substitutionPolicy },
+      data: { id: 'game-1', state: 'LIVE', version: 2, lastSequence: 1, periods, sides: SUB_SIDES, lineups: [], substitutionPolicy },
       isLoading: false,
       isError: false,
       refetch: vi.fn(),
@@ -2209,6 +2220,27 @@ describe('OperateConsole — 선수 교체', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(await screen.findByText('1명 교체 기록을 저장했어요')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '되돌리기' })).toBeInTheDocument();
+  });
+
+  it('하프타임에도 교체를 기록할 수 있고, 하프타임 표시를 함께 보낸다', async () => {
+    gameWithSubstitutionPolicy({ mode: 'limited', maxSubstitutions: 5, maxSubstitutionWindows: 1, halftimeSubstitutionFree: true }, [], [
+      { number: 1, state: 'ENDED', startedAt: '2026-08-07T00:00:00.000Z', endedAt: '2026-08-07T00:20:00.000Z' },
+      { number: 2, state: 'HALFTIME', startedAt: null, endedAt: null },
+    ]);
+    render(<CoreHarness />);
+
+    fireEvent.click(screen.getByRole('button', { name: /^교체/ }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText(/지금 교체는 기회를 쓰지 않아요/)).toBeInTheDocument();
+    fireEvent.click(within(dialog.getByRole('group', { name: '나감' })).getByRole('button', { name: /정우진/ }));
+    fireEvent.click(within(dialog.getByRole('group', { name: '들어옴' })).getByRole('button', { name: /이민호/ }));
+    fireEvent.click(dialog.getByRole('button', { name: '1명 교체 저장' }));
+
+    await waitFor(() =>
+      expect(testFixtures.operations().submitEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'SUBSTITUTION', period: 1, payload: { outParticipantId: 'p-1', duringBreak: true } }),
+      ),
+    );
   });
 
   it('롤링 교체 종목에서는 "교체" 액션 버튼이 아예 없다 (Task 166 BE-3)', () => {

@@ -26,12 +26,14 @@ export interface SubstitutionSheetProps {
   /** 선발·후보를 나누는 경기의 선발 상한. 나누지 않으면 `null`. */
   readonly starterLimit?: number | null;
   readonly onChooseStarters?: (sideId: string) => void;
+  /** 교체 기회. `null` 이면 제한이 없다. */
+  readonly windowOf?: (sideId: string) => { readonly left: number; readonly free: boolean; readonly blocked: boolean } | null;
 }
 
 /** 나감·들어옴을 한 화면에서 여러 명 고른다. 누른 순서대로 짝이 된다. */
 export function SubstitutionSheet({
   sides, lineups, onPitchParticipantIds, substitutedParticipantIds, sentOffParticipantIds, remainingOf, remainingLabelOf, onSubmit,
-  starterLimit = null, onChooseStarters,
+  starterLimit = null, onChooseStarters, windowOf,
 }: SubstitutionSheetProps) {
   const [sideId, setSideId] = useState(sides[0]?.id ?? '');
   const [outIds, setOutIds] = useState<readonly string[]>([]);
@@ -60,7 +62,8 @@ export function SubstitutionSheet({
   );
   const remaining = remainingOf(sideId);
   const over = remaining !== null && Math.max(outIds.length, inIds.length) > remaining;
-  const ready = outIds.length > 0 && outIds.length === inIds.length && !over;
+  const chance = windowOf?.(sideId) ?? null;
+  const ready = outIds.length > 0 && outIds.length === inIds.length && !over && !chance?.blocked;
   const nameOf = (id: string) => {
     const participant = roster.find((row) => row.id === id);
     return participant === undefined ? '' : formatPlayerLabel(participant.jerseyNumber, participantIdentityName(participant));
@@ -99,7 +102,12 @@ export function SubstitutionSheet({
         </div>
       ) : (
         <>
-          {remainingLabel !== null ? (
+          {chance !== null ? (
+        <p className={`text-[length:var(--font-size-caption)] font-semibold ${chance.blocked ? 'text-[var(--orange700)]' : 'text-[var(--text-muted)]'}`} role={chance.blocked ? 'alert' : undefined}>
+          {chance.free ? `남은 교체 기회 ${chance.left}번 · 지금 교체는 기회를 쓰지 않아요` : chance.blocked ? '교체 기회를 모두 썼어요' : `남은 교체 기회 ${chance.left}번`}
+        </p>
+      ) : null}
+      {remainingLabel !== null ? (
             <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">{remainingLabel}</p>
           ) : null}
           <TwoColumnPicker
@@ -119,7 +127,7 @@ export function SubstitutionSheet({
             ) : null}
             {over ? (
               <p role="alert" className="text-[length:var(--font-size-caption)] font-semibold text-[var(--orange700)]">
-                남은 교체는 {remaining}회예요.
+                남은 교체 선수는 {remaining}명이에요.
               </p>
             ) : null}
             <Button

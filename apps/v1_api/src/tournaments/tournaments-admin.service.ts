@@ -105,9 +105,12 @@ export function lineupLockedFieldLabel(dto: {
   lineupMaxPlayers?: unknown;
   substitutionMode?: unknown;
   maxSubstitutions?: unknown;
+  maxSubstitutionWindows?: unknown;
+  halftimeSubstitutionFree?: unknown;
 }): string {
   const sizeRequested = dto.lineupMaxPlayers !== undefined;
-  const substitutionRequested = dto.substitutionMode !== undefined || dto.maxSubstitutions !== undefined;
+  const substitutionRequested = dto.substitutionMode !== undefined || dto.maxSubstitutions !== undefined
+    || dto.maxSubstitutionWindows !== undefined || dto.halftimeSubstitutionFree !== undefined;
   if (sizeRequested && substitutionRequested) return '출전 인원·교체 설정';
   if (substitutionRequested) return '교체 설정';
   return '출전 인원';
@@ -291,9 +294,12 @@ export class TournamentsAdminService {
       minPlayers: number;
       substitutionMode: 'limited' | 'rolling';
       maxSubstitutions: number | null;
+      maxSubstitutionWindows?: number;
+      halftimeSubstitutionFree?: true;
     } | null;
     sizeOptions: number[];
     substitutionModes: ReadonlyArray<'limited' | 'rolling'>;
+    sportCode?: string | null;
   }> {
     const normalizedSportCode = tryNormalizeCompetitionSportCode(sportCode);
     const sizeOptions = normalizedSportCode
@@ -304,14 +310,14 @@ export class TournamentsAdminService {
     // 여기서는 그냥 상수를 그대로 내려준다.
     const substitutionModes = this.lineupSizeConfigResolver.selectableSubstitutionModes();
     if (!competitionConfigVersionId) {
-      return { pinned: null, sizeOptions, substitutionModes };
+      return { pinned: null, sizeOptions, substitutionModes, sportCode };
     }
     const config = await this.prisma.v1CompetitionConfigVersion.findUnique({
       where: { id: competitionConfigVersionId },
       select: { lineup: true },
     });
     if (!config) {
-      return { pinned: null, sizeOptions, substitutionModes };
+      return { pinned: null, sizeOptions, substitutionModes, sportCode };
     }
     const limits = parseLineupLimits(config.lineup);
     return {
@@ -320,9 +326,12 @@ export class TournamentsAdminService {
         minPlayers: limits.minPlayers,
         substitutionMode: limits.substitutions,
         maxSubstitutions: limits.maxSubstitutions,
+        maxSubstitutionWindows: limits.maxSubstitutionWindows,
+        halftimeSubstitutionFree: limits.halftimeSubstitutionFree,
       },
       sizeOptions,
       substitutionModes,
+      sportCode,
     };
   }
 
@@ -384,6 +393,8 @@ export class TournamentsAdminService {
       maxPlayers: dto.lineupMaxPlayers,
       substitutionMode: dto.substitutionMode,
       maxSubstitutions: dto.maxSubstitutions,
+      maxSubstitutionWindows: dto.maxSubstitutionWindows,
+      halftimeSubstitutionFree: dto.halftimeSubstitutionFree,
     });
     // Read the immutable config before the write transaction. A read failure must not return an
     // error after the tournament and audit row have already committed.
@@ -532,7 +543,9 @@ export class TournamentsAdminService {
     const lineupConfigChangeRequested =
       dto.lineupMaxPlayers !== undefined ||
       dto.substitutionMode !== undefined ||
-      dto.maxSubstitutions !== undefined;
+      dto.maxSubstitutions !== undefined ||
+      dto.maxSubstitutionWindows !== undefined ||
+      dto.halftimeSubstitutionFree !== undefined;
     // 잠금 메시지는 **운영자가 실제로 바꾸려던 것**을 말해야 한다. 출전 인원과 교체 설정은
     // 같은 config 버전에 함께 pin 되어 한 게이트를 공유하는데, 메시지가 늘 "출전 인원"이라고
     // 하면 교체 방식만 건드린 운영자는 자기가 손대지도 않은 필드 얘기를 듣는다
@@ -784,6 +797,8 @@ export class TournamentsAdminService {
             maxPlayers: dto.lineupMaxPlayers ?? pinnedLineup?.maxPlayers,
             substitutionMode: dto.substitutionMode ?? pinnedLineup?.substitutions,
             maxSubstitutions: dto.maxSubstitutions !== undefined ? dto.maxSubstitutions : pinnedLineup?.maxSubstitutions,
+            maxSubstitutionWindows: dto.maxSubstitutionWindows,
+            halftimeSubstitutionFree: dto.halftimeSubstitutionFree,
           },
         );
         if (resolved.id !== existing.competitionConfigVersionId) {
@@ -1640,13 +1655,17 @@ export class TournamentsAdminService {
       maxPlayers?: number;
       substitutionMode?: 'limited' | 'rolling';
       maxSubstitutions?: number | null;
+      maxSubstitutionWindows?: number | null;
+      halftimeSubstitutionFree?: boolean;
     },
   ): Promise<string | null> {
     const normalizedSportCode = tryNormalizeCompetitionSportCode(sportCode);
     const anyOverrideGiven =
       overrides.maxPlayers !== undefined ||
       overrides.substitutionMode !== undefined ||
-      overrides.maxSubstitutions !== undefined;
+      overrides.maxSubstitutions !== undefined ||
+      overrides.maxSubstitutionWindows !== undefined ||
+      overrides.halftimeSubstitutionFree !== undefined;
     if (normalizedSportCode === null) {
       // 관리자가 명시적으로 출전 인원/교체 정책을 지정했는데 종목이 카탈로그에 없다면
       // 진짜 오류다 — normalizeCompetitionSportCode()의 표준 에러
@@ -1806,9 +1825,12 @@ export class TournamentsAdminService {
         minPlayers: number;
         substitutionMode: 'limited' | 'rolling';
         maxSubstitutions: number | null;
+        maxSubstitutionWindows?: number;
+        halftimeSubstitutionFree?: true;
       } | null;
       sizeOptions: number[];
       substitutionModes: ReadonlyArray<'limited' | 'rolling'>;
+      sportCode?: string | null;
     },
   ) {
     return {
@@ -1848,6 +1870,8 @@ export class TournamentsAdminService {
       // 없이 노출한다. lineupMaxPlayers/lineupMinPlayers와 교체 설정은 pinned config 조인이
       // 필요해 상세 및 생성 응답에서만 채우고, 그 외 응답은 null/[]로 둔다.
       competitionConfigVersionId: row.competitionConfigVersionId,
+      // 상세·생성 응답에서만 채운다 — 축구는 팀 파울 설정을 숨긴다.
+      sportCode: lineup?.sportCode ?? null,
       // 공개 여부 — false 면 일반 사용자 화면에서 숨겨져 있다(관리 화면의 공개 설정이 읽는다).
       isPublic: row.isPublic,
       lineupMaxPlayers: lineup?.pinned?.maxPlayers ?? null,
@@ -1858,6 +1882,8 @@ export class TournamentsAdminService {
       // pin된 값이 없으면(미지원 종목/레거시 대회) 둘 다 null.
       substitutionMode: lineup?.pinned?.substitutionMode ?? null,
       maxSubstitutions: lineup?.pinned?.maxSubstitutions ?? null,
+      maxSubstitutionWindows: lineup?.pinned?.maxSubstitutionWindows ?? null,
+      halftimeSubstitutionFree: lineup?.pinned?.halftimeSubstitutionFree ?? false,
       substitutionModeOptions: lineup?.substitutionModes ?? [],
       genderCategory: row.genderCategory,
       genderMinMale: row.genderMinMale,

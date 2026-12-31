@@ -4512,6 +4512,9 @@ export type V1Tournament = {
   substitutionMode: V1SubstitutionMode | null;
   /** substitutionMode가 'rolling'이면 항상 null(무제한). */
   maxSubstitutions: number | null;
+  maxSubstitutionWindows?: number | null;
+  halftimeSubstitutionFree?: boolean;
+  sportCode?: string | null;
   /** 선택 가능한 교체 방식 — 종목·pin 여부와 무관하게 항상 ['limited','rolling'] 두 값
    *  (TournamentsAdminService#loadLineupInfo). 출전 인원 후보와 달리 빈 배열이 되지 않는다. */
   substitutionModeOptions: V1SubstitutionMode[];
@@ -5571,6 +5574,9 @@ export type V1CreateTournamentPayload = {
   /** "교체 횟수" — substitutionMode가 'limited'일 때만 의미가 있다. 'rolling'과 함께 보내면
    * 400으로 거절된다. */
   maxSubstitutions?: number;
+  /** 교체 기회. `null` 은 제한 없음. */
+  maxSubstitutionWindows?: number | null;
+  halftimeSubstitutionFree?: boolean;
   genderCategory?: V1TournamentGenderCategory;
   genderMinMale?: number | null;
   genderMaxMale?: number | null;

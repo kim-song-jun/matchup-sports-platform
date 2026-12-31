@@ -95,7 +95,10 @@ export function validateCompetitionConfig(
     Number(lineup.minPlayers) > Number(lineup.maxPlayers) ||
     !['limited', 'rolling'].includes(String(lineup.substitutions)) ||
     (lineup.maxSubstitutions !== null &&
-      (!Number.isInteger(lineup.maxSubstitutions) || Number(lineup.maxSubstitutions) < 0))
+      (!Number.isInteger(lineup.maxSubstitutions) || Number(lineup.maxSubstitutions) < 0)) ||
+    (lineup.maxSubstitutionWindows !== undefined &&
+      (!Number.isInteger(lineup.maxSubstitutionWindows) || Number(lineup.maxSubstitutionWindows) < 1)) ||
+    (lineup.halftimeSubstitutionFree !== undefined && typeof lineup.halftimeSubstitutionFree !== 'boolean')
   ) {
     invalidConfig('lineup의 인원 또는 교체 규칙이 올바르지 않아요.');
   }

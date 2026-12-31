@@ -175,6 +175,9 @@ export interface FixtureLineupResponse {
 export interface GameSubstitutionPolicy {
   mode: 'limited' | 'rolling';
   maxSubstitutions: number | null;
+  /** 팀당 교체 기회(같은 시점에 함께 바꾸면 1번). 없으면 제한이 없다. */
+  maxSubstitutionWindows?: number | null;
+  halftimeSubstitutionFree?: boolean;
 }
 
 /** One configured period's `{durationMinutes, extraTime}`, index-aligned with
@@ -244,6 +247,8 @@ export interface GameDetail {
   teamFoulThreshold?: number;
   /** 카드를 기록할 때 팀 파울에 넣을지 묻는가(풋살). 이 필드가 없던 서버 응답에서는 묻지 않고 전처럼 센다. */
   cardTeamFoulChoice?: boolean;
+  /** 팀 파울을 세는 종목인가 — 축구는 false. */
+  teamFoulsTracked?: boolean;
   /** 정규 시간 뒤에도 추가시간이 흐르고 운영자가 눌러야 끝나는가(축구). */
   stoppageTime?: boolean;
   /** 한 팀 선발 인원. 선발·후보를 나누는 종목(축구)만 값이 있다. */

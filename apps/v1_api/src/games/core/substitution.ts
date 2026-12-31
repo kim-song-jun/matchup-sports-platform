@@ -50,6 +50,8 @@ export interface SubstitutionPriorEvent {
   readonly participantId: string | null;
   readonly reversesEventId: string | null;
   readonly payload: Record<string, unknown>;
+  readonly period?: number;
+  readonly clockMs?: number;
 }
 
 function outParticipantIdOf(event: SubstitutionPriorEvent): string | null {
@@ -147,6 +149,21 @@ export function countActiveSubstitutions(
   ).length;
 }
 
+/** 쓴 교체 기회 — 같은 시점(피리어드·시각)에 함께 바꾼 선수들은 1번이다. */
+export function substitutionWindowKeys(
+  sideId: string,
+  priorEvents: readonly SubstitutionPriorEvent[],
+  halftimeFree: boolean,
+): ReadonlySet<string> {
+  const reversedIds = new Set(priorEvents.map((event) => event.reversesEventId));
+  return new Set(
+    priorEvents
+      .filter((event) => event.type === 'SUBSTITUTION' && event.sideId === sideId && !reversedIds.has(event.id))
+      .filter((event) => !(halftimeFree && event.payload.duringBreak === true))
+      .map((event) => `${event.period}:${event.clockMs}`),
+  );
+}
+
 /** Everyone named by an active SUBSTITUTION, going off or coming on. There is no
  * starter/bench split (roster = appearances), so "who may come on" is "who has
  * not been used in a substitution yet" — not "who is off the pitch". */
@@ -186,6 +203,12 @@ export interface ValidateSubstitutionInput {
   readonly maxSubstitutions: number | null;
   /** 선발·후보를 나누는 경기(축구)의 한 팀 선발 상한. 나누지 않는 경기는 `null`. */
   readonly starterLimit?: number | null;
+  /** 팀당 교체 기회(같은 시점에 함께 바꾸면 1번). `null` 이면 제한이 없다. */
+  readonly maxSubstitutionWindows?: number | null;
+  /** 참이면 하프타임에 한 교체는 기회로 세지 않는다. */
+  readonly halftimeSubstitutionFree?: boolean;
+  /** 이번에 적는 교체의 시각 — 기회를 셀 때만 쓴다. */
+  readonly at?: { readonly period: number; readonly clockMs: number; readonly duringBreak: boolean };
 }
 
 /** Throws `GameContractError` on the first violated invariant; returns the
@@ -273,8 +296,20 @@ export function validateSubstitution(input: ValidateSubstitutionInput): {
     if (used >= input.maxSubstitutions) {
       throw new GameContractError(
         'SUBSTITUTION_LIMIT_REACHED',
-        `이 대회는 팀당 교체를 ${input.maxSubstitutions}회까지만 허용해요`,
+        `이 대회는 팀당 교체 선수를 ${input.maxSubstitutions}명까지만 허용해요`,
         { maxSubstitutions: input.maxSubstitutions, used },
+      );
+    }
+  }
+  const windowLimit = input.maxSubstitutionWindows ?? null;
+  const halftimeFree = input.halftimeSubstitutionFree ?? false;
+  if (input.substitutionMode === 'limited' && windowLimit !== null && input.at !== undefined && !(halftimeFree && input.at.duringBreak)) {
+    const used = substitutionWindowKeys(input.sideId, input.priorEvents, halftimeFree);
+    if (!used.has(`${input.at.period}:${input.at.clockMs}`) && used.size >= windowLimit) {
+      throw new GameContractError(
+        'SUBSTITUTION_WINDOW_LIMIT_REACHED',
+        `이 대회는 팀당 교체 기회가 ${windowLimit}번이에요`,
+        { maxSubstitutionWindows: windowLimit, used: used.size },
       );
     }
   }

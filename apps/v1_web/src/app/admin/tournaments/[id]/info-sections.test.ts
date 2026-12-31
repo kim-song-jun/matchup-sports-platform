@@ -152,7 +152,7 @@ describe('tournamentInfoNeeds', () => {
     expect(draft({})?.section).toBe('rules');
     expect(draft({})?.label).toBe('경기 규칙');
     expect(draft({})?.detail).toBe('종목 기본값이에요. 출전 6명, 자유 교체.');
-    expect(draft({ substitutionMode: 'limited', maxSubstitutions: 3 })?.detail).toBe('종목 기본값이에요. 출전 6명, 교체 3회 제한.');
+    expect(draft({ substitutionMode: 'limited', maxSubstitutions: 3 })?.detail).toBe('종목 기본값이에요. 출전 6명, 교체 3명.');
     expect(draft({ substitutionMode: 'limited', maxSubstitutions: null })?.detail).toBe('종목 기본값이에요. 출전 6명, 교체 횟수 제한.');
     expect(draft({ lineupMaxPlayers: null, substitutionMode: null, maxSubstitutions: null })?.detail).toBe('종목 기본값이에요.');
     expect(draft({ substitutionMode: null, maxSubstitutions: null })?.detail).toBe('종목 기본값이에요. 출전 6명.');

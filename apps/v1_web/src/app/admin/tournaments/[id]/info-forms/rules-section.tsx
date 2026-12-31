@@ -52,6 +52,8 @@ interface RulesDraft {
   lineupMaxPlayers: number | null;
   substitutionMode: V1SubstitutionMode | null;
   maxSubstitutions: string;
+  maxSubstitutionWindows: string;
+  halftimeSubstitutionFree: boolean;
   tieBreakOrder: V1TournamentTieBreakOrder;
   sixTeamMode: boolean;
   sixTeamOrder: V1SixTeamCriterion[];
@@ -66,6 +68,8 @@ const toDraft = (tournament: V1Tournament): RulesDraft => ({
   lineupMaxPlayers: tournament.lineupMaxPlayers,
   substitutionMode: tournament.substitutionMode,
   maxSubstitutions: numberText(tournament.maxSubstitutions),
+  maxSubstitutionWindows: numberText(tournament.maxSubstitutionWindows),
+  halftimeSubstitutionFree: tournament.halftimeSubstitutionFree ?? false,
   tieBreakOrder: tieBreakOrderOf(tournament),
   sixTeamMode: tournament.sixTeamMode ?? false,
   sixTeamOrder: [...(tournament.sixTeamDirectFinalOrder ?? DEFAULT_SIX_TEAM_DIRECT_FINAL_ORDER)],
@@ -97,6 +101,7 @@ function RulesForm({ base, disabled, ref, onDirtyChange, leaveLinkClick }: InfoS
   const showTieBreak = base.format !== 'knockout';
   const ids = {
     maxSubstitutions: infoFieldId('maxSubstitutions'),
+    maxSubstitutionWindows: infoFieldId('maxSubstitutionWindows'),
     yellowLimit: infoFieldId('yellowAccumulationLimit'),
     redSuspension: infoFieldId('redCardSuspensionMatches'),
     teamFoulThreshold: infoFieldId('teamFoulThreshold'),
@@ -118,9 +123,17 @@ function RulesForm({ base, disabled, ref, onDirtyChange, leaveLinkClick }: InfoS
         if (draft.substitutionMode === 'limited') {
           const count = Number(draft.maxSubstitutions);
           if (!/^\d+$/.test(draft.maxSubstitutions) || count > 50) {
-            return fail(ids.maxSubstitutions, '허용 교체 횟수는 0~50 사이로 입력해 주세요.');
+            return fail(ids.maxSubstitutions, '교체 선수 수는 0~50 사이로 입력해 주세요.');
           }
           if (count !== base.maxSubstitutions) changes.maxSubstitutions = count;
+          const raw = draft.maxSubstitutionWindows.trim();
+          const windows = raw === '' ? null : Number(raw);
+          if (windows !== null && !(/^\d+$/.test(raw) && windows >= 1 && windows <= 50)) {
+            return fail(ids.maxSubstitutionWindows, '교체 기회는 1~50 사이로 입력하거나 비워 주세요.');
+          }
+          if (windows !== (base.maxSubstitutionWindows ?? null)) changes.maxSubstitutionWindows = windows;
+          const halftimeFree = windows !== null && draft.halftimeSubstitutionFree;
+          if (halftimeFree !== (base.halftimeSubstitutionFree ?? false)) changes.halftimeSubstitutionFree = halftimeFree;
         }
       }
 
@@ -178,7 +191,7 @@ function RulesForm({ base, disabled, ref, onDirtyChange, leaveLinkClick }: InfoS
   const substitutionNote = optionsNote(
     '교체',
     base.substitutionMode !== null
-      ? josa(substitutionPolicyLabel(base.substitutionMode, base.maxSubstitutions), ['이에요', '예요'])
+      ? josa(substitutionPolicyLabel(base.substitutionMode, base.maxSubstitutions, base.maxSubstitutionWindows, base.halftimeSubstitutionFree), ['이에요', '예요'])
       : null,
   );
   const lineupIsDefault = options.data?.defaultMaxPlayers != null && draft.lineupMaxPlayers === options.data.defaultMaxPlayers;
@@ -226,16 +239,41 @@ function RulesForm({ base, disabled, ref, onDirtyChange, leaveLinkClick }: InfoS
               disabled={disabled}
             />
             {draft.substitutionMode === 'limited' ? (
-              <TextField
-                id={ids.maxSubstitutions}
-                label="허용 교체 횟수"
-                unit="회"
-                inputMode="numeric"
-                value={draft.maxSubstitutions}
-                onChange={(value) => set('maxSubstitutions', value)}
-                disabled={disabled}
-                error={errorFor(ids.maxSubstitutions)}
-              />
+              <>
+                <TextField
+                  id={ids.maxSubstitutions}
+                  label="교체 선수 수"
+                  unit="명"
+                  inputMode="numeric"
+                  value={draft.maxSubstitutions}
+                  onChange={(value) => set('maxSubstitutions', value)}
+                  disabled={disabled}
+                  error={errorFor(ids.maxSubstitutions)}
+                />
+                <TextField
+                  id={ids.maxSubstitutionWindows}
+                  label="교체 기회"
+                  unit="번"
+                  inputMode="numeric"
+                  hint="비우면 제한이 없어요. 같은 때 함께 바꾸면 1번이에요."
+                  value={draft.maxSubstitutionWindows}
+                  onChange={(value) => set('maxSubstitutionWindows', value)}
+                  disabled={disabled}
+                  error={errorFor(ids.maxSubstitutionWindows)}
+                />
+                {draft.maxSubstitutionWindows.trim() !== '' ? (
+                  <label className="flex min-h-[44px] items-center gap-2 text-[length:var(--font-size-label)] text-[var(--text-strong)]">
+                    <input
+                      type="checkbox"
+                      className="h-5 w-5"
+                      checked={draft.halftimeSubstitutionFree}
+                      onChange={(event) => set('halftimeSubstitutionFree', event.target.checked)}
+                      disabled={disabled}
+                    />
+                    하프타임 교체는 기회에서 빼요
+                  </label>
+                ) : null}
+              </>
             ) : null}
           </div>
         )}
@@ -310,19 +348,23 @@ function RulesForm({ base, disabled, ref, onDirtyChange, leaveLinkClick }: InfoS
             hint="퇴장 1번에 쉬는 경기 수예요. 비우면 적용하지 않아요."
             error={errorFor(ids.redSuspension)}
           />
-          <TextField
-            id={ids.teamFoulThreshold}
-            label="팀 파울 기준"
-            unit="개"
-            inputMode="numeric"
-            value={draft.teamFoulThreshold}
-            onChange={(value) => set('teamFoulThreshold', value)}
-            disabled={disabled}
-            placeholder={String(DEFAULT_TEAM_FOUL_THRESHOLD)}
-            hint={`${TEAM_FOUL_THRESHOLD_HINT} 비우면 ${DEFAULT_TEAM_FOUL_THRESHOLD}개예요.`}
-            error={errorFor(ids.teamFoulThreshold)}
-          />
-          <TeamFoulPublicSwitch checked={draft.showTeamFouls} onChange={(checked) => set('showTeamFouls', checked)} disabled={disabled} />
+          {base.sportCode === 'football' ? null : (
+            <>
+              <TextField
+                id={ids.teamFoulThreshold}
+                label="팀 파울 기준"
+                unit="개"
+                inputMode="numeric"
+                value={draft.teamFoulThreshold}
+                onChange={(value) => set('teamFoulThreshold', value)}
+                disabled={disabled}
+                placeholder={String(DEFAULT_TEAM_FOUL_THRESHOLD)}
+                hint={`${TEAM_FOUL_THRESHOLD_HINT} 비우면 ${DEFAULT_TEAM_FOUL_THRESHOLD}개예요.`}
+                error={errorFor(ids.teamFoulThreshold)}
+              />
+              <TeamFoulPublicSwitch checked={draft.showTeamFouls} onChange={(checked) => set('showTeamFouls', checked)} disabled={disabled} />
+            </>
+          )}
         </div>
       </FormGroup>
       {started ? null : <p className={`pt-2 ${noteCls}`}>첫 경기가 시작되면 출전 인원과 교체는 바꿀 수 없어요.</p>}
@@ -369,11 +411,11 @@ export const rulesSection: InfoSectionDefinition = {
     const substitutionIsDefault =
       tournament.substitutionMode !== null &&
       tournament.substitutionMode === lineupOptions?.defaultSubstitutionMode &&
-      (tournament.substitutionMode === 'rolling' || tournament.maxSubstitutions === lineupOptions.defaultMaxSubstitutions);
+      (tournament.substitutionMode === 'rolling' || (tournament.maxSubstitutions === lineupOptions.defaultMaxSubstitutions && tournament.maxSubstitutionWindows == null));
     rows.push({
       key: 'substitution',
       label: '교체',
-      value: substitutionPolicyLabel(tournament.substitutionMode, tournament.maxSubstitutions),
+      value: substitutionPolicyLabel(tournament.substitutionMode, tournament.maxSubstitutions, tournament.maxSubstitutionWindows, tournament.halftimeSubstitutionFree),
       ...(substitutionIsDefault ? { badge: SPORT_DEFAULT_BADGE } : {}),
     });
 
@@ -394,6 +436,14 @@ export const rulesSection: InfoSectionDefinition = {
     const yellow = tournament.yellowAccumulationLimit;
     const red = tournament.redCardSuspensionMatches;
     const suspension = [yellow != null ? `경고 누적 ${yellow}장` : null, red != null ? `퇴장 ${red}경기` : null].filter(Boolean);
+    if (tournament.sportCode === 'football') {
+      rows.push({
+        key: 'discipline',
+        label: '징계',
+        value: suspension.length > 0 ? `${suspension.join(' · ')} 출전정지` : '출전정지 정하지 않음',
+      });
+      return rows;
+    }
     rows.push({
       key: 'discipline',
       label: '징계',

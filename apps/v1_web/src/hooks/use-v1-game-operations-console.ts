@@ -1612,7 +1612,9 @@ export function gameOperationsErrorMessage(code: string): string {
     case 'SUBSTITUTION_STARTERS_REQUIRED':
       return '선발을 먼저 정해야 교체할 수 있어요. 선발을 정한 뒤 다시 기록해 주세요.';
     case 'SUBSTITUTION_LIMIT_REACHED':
-      return '이 대회의 교체 횟수를 모두 사용했어요.';
+      return '교체할 수 있는 선수 수를 모두 썼어요.';
+    case 'SUBSTITUTION_WINDOW_LIMIT_REACHED':
+      return '교체 기회를 모두 썼어요.';
     // 롤링(자유) 교체 종목은 교체를 기록하지 않는다(정본 §3). 콘솔은 그 종목에서 교체
     // 버튼 자체를 숨기지만, **대기열에 남아 있던 재전송**과 **옛 클라이언트**는 여전히
     // 이 커맨드를 보낸다 — 그때 여기 없으면 기본 문구가 뜨고, 아래 non-retryable 목록에도
@@ -1716,6 +1718,7 @@ const NON_RETRYABLE_GAME_OPERATIONS_ERROR_CODES = new Set<string>([
   'SUBSTITUTION_IN_ALREADY_ON_PITCH',
   'SUBSTITUTION_LIMIT_REACHED',
   'SUBSTITUTION_STARTERS_REQUIRED',
+  'SUBSTITUTION_WINDOW_LIMIT_REACHED',
   'SUBSTITUTION_NOT_TRACKED',
   'COMMAND_IDEMPOTENCY_KEY_MISMATCH',
   'IDEMPOTENCY_PAYLOAD_CONFLICT',

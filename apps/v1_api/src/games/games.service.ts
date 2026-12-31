@@ -472,6 +472,7 @@ export function toGameHttpException(error: GameContractError): HttpException {
     error.code === 'SUBSTITUTION_IN_ALREADY_ON_PITCH' ||
     error.code === 'SUBSTITUTION_LIMIT_REACHED' ||
     error.code === 'SUBSTITUTION_STARTERS_REQUIRED' ||
+    error.code === 'SUBSTITUTION_WINDOW_LIMIT_REACHED' ||
     // Task 166 BE-3: 롤링 종목의 교체 기록 거부. 뜻은 위 넷과 조금 다르지만
     // ("이 요청 내용이 틀렸다" 가 아니라 "이 경기엔 그 명령이 없다") **같은 422 로
     // 맞춘다** — 교체 실패 하나만 상태 코드가 갈리면 클라이언트가 두 매핑을 갖게
@@ -1318,6 +1319,8 @@ export class GamesService {
         substitutionPolicy: {
           mode: lineup.substitutions === 'rolling' ? 'rolling' : 'limited',
           maxSubstitutions: typeof lineup.maxSubstitutions === 'number' ? lineup.maxSubstitutions : null,
+          maxSubstitutionWindows: typeof lineup.maxSubstitutionWindows === 'number' ? lineup.maxSubstitutionWindows : null,
+          halftimeSubstitutionFree: lineup.halftimeSubstitutionFree === true,
         } as const,
         // alpha 452′ 사고 대응: 캡처 확인 게이트(`operate-console.tsx`)가 "이
         // 피리어드가 몇 분짜리인지" 를 알아야 비정상 클럭을 판단할 수 있다 —
@@ -1336,6 +1339,8 @@ export class GamesService {
         teamFoulThreshold: resolveTeamFoulThreshold(
           competitionId === null ? teamMatch?.teamFoulThreshold : competition?.teamFoulThreshold,
         ),
+        // 팀 파울은 풋살 규칙이다 — 축구 콘솔은 합계·안내를 보여주지 않는다.
+        teamFoulsTracked: config?.sportCode !== 'football',
         // 카드를 기록할 때 팀 파울에 넣을지 물을지 — 풋살 규칙이라 풋살 경기에서만 묻는다.
         cardTeamFoulChoice: teamMatch?.sport?.code.toLowerCase() === 'futsal',
         // 정규 시간 뒤에도 시계가 추가시간으로 흐르고 자동으로 끝나지 않는가(축구). `GameClockExpiryService` 와 같은 조건이다.
@@ -6347,7 +6352,7 @@ export class GamesService {
     periodNumber: number,
   ): Promise<boolean> {
     // 종류·상태로 먼저 걸러 대부분의 거절 경로가 추가 조회 없이 끝나게 한다.
-    if (game.state !== V1GameState.LIVE || !BREAK_RECORDABLE_EVENT_TYPES.has(dto.type)) return false;
+    if (game.state !== V1GameState.LIVE || (dto.type !== V1GameEventType.SUBSTITUTION && !BREAK_RECORDABLE_EVENT_TYPES.has(dto.type))) return false;
     const periods = await tx.v1GamePeriod.findMany({ where: { gameId: game.id }, select: { number: true, state: true } });
     const config = await tx.v1Game.findUnique({ where: { id: game.id }, select: { competitionConfig: { select: { periods: true } } } });
     const durationMinutes = parsePeriodDurations(config?.competitionConfig.periods)?.[periodNumber - 1]?.durationMinutes;
@@ -6571,7 +6576,7 @@ export class GamesService {
       }),
       tx.v1GameEvent.findMany({
         where: { gameId: game.id },
-        select: { id: true, sequence: true, type: true, sideId: true, participantId: true, reversesEventId: true, payload: true },
+        select: { id: true, sequence: true, type: true, sideId: true, participantId: true, reversesEventId: true, payload: true, period: true, clockMs: true },
       }),
       tx.v1CompetitionConfigVersion.findUnique({
         where: { id: game.competitionConfigVersionId },
@@ -6584,6 +6589,14 @@ export class GamesService {
     // unlimited substitutions, is the safe default for a malformed config.
     const substitutionMode: 'limited' | 'rolling' = lineup.substitutions === 'rolling' ? 'rolling' : 'limited';
     const maxSubstitutions = typeof lineup.maxSubstitutions === 'number' ? lineup.maxSubstitutions : null;
+    // 하프타임 표시는 그 피리어드가 정말 끝난 뒤일 때만 믿는다 — 아니면 진행 중 교체가 기회를 피해 간다.
+    const duringBreak = dto.payload.duringBreak === true;
+    if (duringBreak) {
+      const period = await tx.v1GamePeriod.findFirst({ where: { gameId: game.id, number: dto.period }, select: { state: true } });
+      if (period?.state !== V1GamePeriodState.ENDED) {
+        throw new UnprocessableEntityException({ code: 'SUBSTITUTION_INVALID', message: '하프타임이 아니에요. 새로고침한 뒤 다시 기록해 주세요.' });
+      }
+    }
     try {
       return validateSubstitution({
         sideId: dto.sideId,
@@ -6598,10 +6611,15 @@ export class GamesService {
           participantId: event.participantId,
           reversesEventId: event.reversesEventId,
           payload: jsonObject(event.payload),
+          period: event.period,
+          clockMs: event.clockMs,
         })),
         substitutionMode,
         maxSubstitutions,
         starterLimit,
+        maxSubstitutionWindows: typeof lineup.maxSubstitutionWindows === 'number' ? lineup.maxSubstitutionWindows : null,
+        halftimeSubstitutionFree: lineup.halftimeSubstitutionFree === true,
+        at: { period: dto.period, clockMs: dto.clockMs, duringBreak },
       });
     } catch (error) {
       if (error instanceof GameContractError) {

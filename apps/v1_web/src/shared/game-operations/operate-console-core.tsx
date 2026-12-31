@@ -257,8 +257,9 @@ const COMMAND_LABEL: Record<
  * 종료+시작 라벨을 겸했던 것을 명령이 둘로 나뉜 만큼 함수도 나눈다). */
 /** 경기 종료 전 쉬는 구간(하프타임·정규 시간 종료)에도 늦게 기록할 수 있는 사건 — 서버의
  * `BREAK_RECORDABLE_EVENT_TYPES`(골·자책골·카드·파울)와 같아야 한다. 교체는 뺀다. */
-function isBreakRecordableAction(type: string): boolean {
-  return type === 'GOAL' || type === 'OWN_GOAL' || type === 'CARD' || type === 'FOUL';
+function isBreakRecordableAction(type: string, halftime: boolean): boolean {
+  // 교체는 하프타임에만 받는다(서버 `isRecordableDuringBreak` 와 같다).
+  return type === 'GOAL' || type === 'OWN_GOAL' || type === 'CARD' || type === 'FOUL' || (halftime && type === 'SUBSTITUTION');
 }
 
 function endPeriodCommandLabel(currentPeriodNumber: number, periodCount: number | null, singleExtra: boolean): string {
@@ -319,6 +320,8 @@ interface PendingAction {
    * 명시적인 익명 payload로 저장되어 누락 경고와 구분된다. */
   readonly allowTeamOnly: boolean;
   readonly frozen: FrozenEventCapture;
+  /** 하프타임에 연 교체 — 기회 계산에서 빠질 수 있다. */
+  readonly duringBreak?: boolean;
 }
 
 /** 되돌릴 기록을 찾은 결과. `absent` 는 서버가 없다고 확인한 것, `unknown` 은 확인하지 못한 것이다. */
@@ -1051,6 +1054,7 @@ export function OperateConsoleCore({
 
   /** 풋살 — 카드를 기록할 때 팀 파울에 넣을지 묻고, "고치기"에서 바꿀 수 있다. */
   const cardTeamFoulChoice = gameDetail.data?.cardTeamFoulChoice === true;
+  const teamFoulsTracked = gameDetail.data?.teamFoulsTracked !== false;
   // 풋살 연장은 후반 팀 파울을 이어 센다 — 화면·카드 질문·고치기가 같은 첫 피리어드를 쓴다.
   const foulFromPeriod = (period: number) => teamFoulFromPeriod(period, periodCount, cardTeamFoulChoice);
   const foulPeriod = periodForDisplay?.number ?? 1;
@@ -1084,6 +1088,19 @@ export function OperateConsoleCore({
     return new Set(ops.liveEvents.flatMap((event) =>
       event.type === 'SUBSTITUTION' && !reversed.has(event.id) && event.sideId ? [event.sideId] : []));
   }, [ops.liveEvents]);
+
+  // 쓴 교체 기회의 시점들 — 서버 `substitutionWindowKeys` 와 같은 계산이다.
+  const substitutionWindowsBySideId = useMemo(() => {
+    const halftimeFree = gameDetail.data?.substitutionPolicy?.halftimeSubstitutionFree === true;
+    const reversed = new Set(ops.liveEvents.map((event) => event.reversesEventId));
+    const bySide: Record<string, Set<string>> = {};
+    for (const event of ops.liveEvents) {
+      if (event.type !== 'SUBSTITUTION' || reversed.has(event.id) || !event.sideId) continue;
+      if (halftimeFree && event.payload.duringBreak === true) continue;
+      (bySide[event.sideId] ??= new Set()).add(`${event.period}:${event.clockMs}`);
+    }
+    return bySide;
+  }, [gameDetail.data?.substitutionPolicy?.halftimeSubstitutionFree, ops.liveEvents]);
 
   const substitutionUsedBySideId = useMemo(() => {
     const bySide: Record<string, number> = {};
@@ -1249,7 +1266,7 @@ export function OperateConsoleCore({
     (button: (typeof ACTION_BUTTONS)[number]) => {
       if (commandBlocked || reverseInFlightRef.current !== null) return;
       // 뛰는 경기 시간이 없으면 기록 시각을 고정할 서버 기준이 없다 — 쉬는 구간에 허용된 기록만 직전 구간 끝 시각으로 받는다.
-      if (currentPeriod === null && breakEndCapture !== null && isBreakRecordableAction(button.type)) {
+      if (currentPeriod === null && breakEndCapture !== null && isBreakRecordableAction(button.type, halftimePeriod !== null)) {
         setPendingAction({
           actionType: button.type,
           actionLabel: button.label,
@@ -1260,6 +1277,7 @@ export function OperateConsoleCore({
             clockMs: breakEndCapture.clockMs,
             occurredAt: new Date(serverAlignedNowMs(Date.now(), ops.clockOffsetMs)).toISOString(),
           },
+          duringBreak: halftimePeriod !== null,
         });
         return;
       }
@@ -1283,7 +1301,7 @@ export function OperateConsoleCore({
         frozen,
       });
     },
-    [commandBlocked, ops.clockOffsetMs, currentPeriod, breakEndCapture],
+    [commandBlocked, ops.clockOffsetMs, currentPeriod, breakEndCapture, halftimePeriod],
   );
 
   const { toasts, showToast, dismiss, pause, resume } = useEventToast();
@@ -2438,7 +2456,7 @@ export function OperateConsoleCore({
         !canOperate ||
         commandBlocked ||
         undoPhase === 'sending' ||
-        (currentPeriod === null && !(breakEndCapture !== null && isBreakRecordableAction(button.type))),
+        (currentPeriod === null && !(breakEndCapture !== null && isBreakRecordableAction(button.type, halftimePeriod !== null))),
     })),
     ...(substitutionTracked ? [] : [{ key: 'MORE' as const, label: '더보기' }]),
   ];
@@ -2503,10 +2521,15 @@ export function OperateConsoleCore({
       <p className={STAGE_CAPTION_CLASS}>
         <span className="block sm:inline">
           빠진 기록은 지금 남겨도 {periodLabel(halftimePeriod.number - 1, periodCount, singleExtra)} 끝 시각이에요.
-        </span>{' '}
-        <span className="block sm:inline">
-          {periodLabel(halftimePeriod.number, periodCount, singleExtra)} 팀 파울은 {foulFromPeriod(halftimePeriod.number) < halftimePeriod.number ? '이어서' : '0부터'} 세요.
         </span>
+        {teamFoulsTracked ? (
+          <>
+            {' '}
+            <span className="block sm:inline">
+              {periodLabel(halftimePeriod.number, periodCount, singleExtra)} 팀 파울은 {foulFromPeriod(halftimePeriod.number) < halftimePeriod.number ? '이어서' : '0부터'} 세요.
+            </span>
+          </>
+        ) : null}
       </p>
     );
   } else if (regulationEnded) {
@@ -2805,7 +2828,7 @@ export function OperateConsoleCore({
           scoreBySideId={headerScoreBySideId}
           foulCounts={foulCounts}
           foulThreshold={resolveTeamFoulThreshold(gameDetail.data?.teamFoulThreshold)}
-          foulLabel={matchInPlay ? '팀 파울' : null}
+          foulLabel={matchInPlay && teamFoulsTracked ? '팀 파울' : null}
           stateLabel={stateBadge}
           clock={clockSlot}
           penaltyChip={penaltyChip}
@@ -2967,6 +2990,8 @@ export function OperateConsoleCore({
           substitutedParticipantIds={substitutedParticipantIds}
           substitutionPolicy={gameDetail.data?.substitutionPolicy ?? null}
           substitutionUsedBySideId={substitutionUsedBySideId}
+          substitutionWindowsBySideId={substitutionWindowsBySideId}
+          duringBreak={pendingAction.duringBreak}
           sentOffParticipantIds={sentOffParticipantIds}
           sentOffRedCards={sentOffRedCards}
           teamFoulChoice={

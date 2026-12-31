@@ -143,6 +143,7 @@ export function LeagueCreateWizard({
   // 다음 시즌은 지난 시즌과 같은 종목이어야 한다(서버도 막는다) — 처음부터 잠근다.
   const isSportLocked = prefill !== undefined || (selectedTeams.length > 0 && sportId !== '');
   const selectedSport = sports?.find((s) => s.id === sportId);
+  const tracksTeamFouls = selectedSport?.code !== 'football';
   const teamItems: EntityPickerItem[] = (teamsQuery.data?.items ?? [])
     .filter((team) => !selectedTeams.some((selected) => selected.id === team.id))
     .map((team) => {
@@ -536,12 +537,16 @@ export function LeagueCreateWizard({
                 />
               )}
 
-              <LeagueTeamFoulThresholdField
-                value={teamFoulThreshold}
-                onChange={setTeamFoulThreshold}
-                disabled={locked}
-              />
-              <TeamFoulPublicSwitch checked={showTeamFouls} onChange={setShowTeamFouls} disabled={locked} />
+              {tracksTeamFouls ? (
+                <>
+                  <LeagueTeamFoulThresholdField
+                    value={teamFoulThreshold}
+                    onChange={setTeamFoulThreshold}
+                    disabled={locked}
+                  />
+                  <TeamFoulPublicSwitch checked={showTeamFouls} onChange={setShowTeamFouls} disabled={locked} />
+                </>
+              ) : null}
 
               <div className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-3 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
                 순위 규칙: {formatTieBreakRule(LEAGUE_TIE_BREAK_ORDER)} (고정값 — 리그별 변경 미지원)
@@ -568,8 +573,9 @@ export function LeagueCreateWizard({
                 ['총 경기 수', plannedFixtureCount.trim() === '' ? '정하지 않음' : `${plannedFixtureCount}경기`],
                 ['경기 시간', periodMinutes.length === 0 ? '종목 기본값' : periodMinutes.map((value, index) => `${periodNames[index]} ${value}분`).join(' · ')],
                 ...(periodMinutes.length > 0 ? [['무승부일 때', deciderSummaryText(deciderPayloadOf(decider, true), true)]] : []),
-                ['팀 파울 기준', teamFoulThreshold.trim() === '' ? '기본 5개' : `${teamFoulThreshold.trim()}개`],
-                ['관전 화면 팀 파울', showTeamFouls ? '보여줌' : '보여주지 않음'],
+                ...(tracksTeamFouls
+                  ? [['팀 파울 기준', teamFoulThreshold.trim() === '' ? '기본 5개' : `${teamFoulThreshold.trim()}개`], ['관전 화면 팀 파울', showTeamFouls ? '보여줌' : '보여주지 않음']]
+                  : []),
               ].map(([label, value]) => (
                 <div key={label} className="flex flex-col gap-1 py-3 sm:flex-row sm:gap-4">
                   <dt className="shrink-0 text-[var(--text-muted)] sm:w-28">{label}</dt>
@@ -662,9 +668,9 @@ export function LeagueCreateWizard({
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[var(--text-muted)]">팀별 파울·시간</span>
+              <span className="text-[var(--text-muted)]">{tracksTeamFouls ? '팀별 파울·시간' : '경기 시간'}</span>
               <span className="font-medium tabular-nums text-[var(--text-body)]">
-                {`${teamFoulThreshold.trim() || '5'}개 기준 · ${periodMinutes.length > 0 ? periodMinutes.map((v, i) => `${periodNames[i]} ${v}분`).join(' / ') : '종목 기본'}`}
+                {`${tracksTeamFouls ? `${teamFoulThreshold.trim() || '5'}개 기준 · ` : ''}${periodMinutes.length > 0 ? periodMinutes.map((v, i) => `${periodNames[i]} ${v}분`).join(' / ') : '종목 기본'}`}
               </span>
             </div>
           </div>

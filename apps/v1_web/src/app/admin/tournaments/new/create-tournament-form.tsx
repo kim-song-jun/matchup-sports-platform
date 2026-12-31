@@ -569,6 +569,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
           {lineupSizeOptions?.supported ? (
             <div className="border-t border-[var(--list-row-border)] pt-5">
               <MatchRulesPanel
+                windowRules
                 options={lineupSizeOptions}
                 rules={rules}
                 idPrefix="create"

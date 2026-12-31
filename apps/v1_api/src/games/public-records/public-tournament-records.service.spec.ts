@@ -104,6 +104,7 @@ function buildFakePrisma(options: {
   teamFoulThreshold?: number | null;
   /** 대회의 관전 화면 팀 파울 표시 여부(`V1Tournament.showTeamFouls`). 테스트 헬퍼의 기본값 undefined = 켜짐(저장소의 새 대회 기본값 꺼짐과는 별개). */
   showTeamFouls?: boolean;
+  sportCode?: string;
   /** Issue #377 -- this fixture's assigned field, for the staff-bypass scope tests below. */
   fieldId?: string | null;
   /**
@@ -212,7 +213,9 @@ function buildFakePrisma(options: {
               currentOfficialRevision: options.officialRevision ?? null,
               periods: options.periods ?? [],
               competitionConfig:
-                options.configPeriods === undefined ? undefined : { periods: options.configPeriods, lineup: options.configLineup },
+                options.configPeriods === undefined && options.sportCode === undefined
+                  ? undefined
+                  : { periods: options.configPeriods, lineup: options.configLineup, sportCode: options.sportCode },
             },
           },
         };
@@ -1191,6 +1194,7 @@ describe('PublicTournamentRecordsService.getMatch -- teamFouls (라이브 전용
     visibilityMode?: string;
     teamFoulThreshold?: number | null;
     showTeamFouls?: boolean;
+    sportCode?: string;
   }) => {
     const prisma = buildFakePrisma({
       scheduledAt: kickoff,
@@ -1255,6 +1259,12 @@ describe('PublicTournamentRecordsService.getMatch -- teamFouls (라이브 전용
     const base = { periods: [live(1)], events: [foul('side-home', 1)] };
     expect(await teamFoulsFor({ ...base, showTeamFouls: false })).toBeNull();
     expect((await teamFoulsFor({ ...base, showTeamFouls: true }))?.home).toBe(1);
+  });
+
+  it('축구 경기에는 싣지 않는다 — 팀 파울은 풋살 규칙이다', async () => {
+    const base = { periods: [live(1)], events: [foul('side-home', 1)] };
+    expect(await teamFoulsFor({ ...base, sportCode: 'football' })).toBeNull();
+    expect((await teamFoulsFor({ ...base, sportCode: 'futsal' }))?.home).toBe(1);
   });
 
   it('상태만 공개하는 경기(status_only)에는 싣지 않는다', async () => {

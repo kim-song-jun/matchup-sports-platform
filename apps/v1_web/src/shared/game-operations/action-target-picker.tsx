@@ -105,6 +105,9 @@ export interface ActionTargetPickerProps {
   /** SUBSTITUTION 전용 — 선발·후보를 나누는 경기의 선발 상한과, 선발을 안 고른 팀의 「선발 정하기」. */
   readonly starterLimit?: number | null;
   readonly onChooseStarters?: (sideId: string) => void;
+  /** SUBSTITUTION 전용 — 팀별로 이미 쓴 교체 기회의 시점, 그리고 지금이 하프타임인지. */
+  readonly substitutionWindowsBySideId?: Readonly<Record<string, ReadonlySet<string>>>;
+  readonly duringBreak?: boolean;
 }
 
 const TARGET_QUESTION: Partial<Record<GameEventType, string>> = {
@@ -147,6 +150,8 @@ export function ActionTargetPicker({
   substitutionUsedBySideId,
   starterLimit,
   onChooseStarters,
+  substitutionWindowsBySideId,
+  duringBreak,
   sentOffParticipantIds,
   sentOffRedCards,
   teamFoulChoice,
@@ -298,7 +303,17 @@ export function ActionTargetPicker({
     }
     const used = substitutionUsedBySideId?.[sideId] ?? 0;
     const remaining = Math.max(0, substitutionPolicy.maxSubstitutions - used);
-    return `남은 교체 ${remaining}회 (${used}/${substitutionPolicy.maxSubstitutions} 사용)`;
+    return `남은 교체 ${remaining}명 (${used}/${substitutionPolicy.maxSubstitutions} 사용)`;
+  };
+
+  // 교체 기회 — 제한이 없으면 null. 같은 시점에 이미 바꿨거나 빼 주는 하프타임이면 기회를 더 쓰지 않는다.
+  const substitutionWindow = (sideId: string) => {
+    const limit = substitutionPolicy?.mode === 'limited' ? substitutionPolicy.maxSubstitutionWindows ?? null : null;
+    if (limit === null) return null;
+    const used = substitutionWindowsBySideId?.[sideId] ?? new Set<string>();
+    const free = duringBreak === true && substitutionPolicy?.halftimeSubstitutionFree === true;
+    const left = Math.max(0, limit - used.size);
+    return { left, free, blocked: !free && left === 0 && !used.has(`${frozen.period}:${frozen.clockMs}`) };
   };
 
   const remainingSubstitutions = (sideId: string): number | null =>
@@ -476,6 +491,7 @@ export function ActionTargetPicker({
                 sentOffParticipantIds={sentOffParticipantIds}
                 remainingOf={remainingSubstitutions}
                 remainingLabelOf={remainingSubstitutionsLabel}
+                windowOf={substitutionWindow}
                 starterLimit={starterLimit}
                 onChooseStarters={onChooseStarters}
                 onSubmit={(pairs) =>
@@ -487,7 +503,7 @@ export function ActionTargetPicker({
                       period: frozen.period,
                       clockMs: frozen.clockMs,
                       occurredAt: frozen.occurredAt,
-                      payload: { outParticipantId: pair.outParticipantId },
+                      payload: { outParticipantId: pair.outParticipantId, ...(duringBreak === true ? { duringBreak: true } : {}) },
                     })),
                   )
                 }

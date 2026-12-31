@@ -48,9 +48,12 @@ describe('isRecordableDuringBreak — 쉬는 구간의 사건 기록', () => {
       }
     });
 
-    it('교체와 그 밖의 사건 종류는 계속 막는다', () => {
+    it('하프타임 교체는 받는다', () => {
+      expect(isRecordableDuringBreak(input({ eventType: V1GameEventType.SUBSTITUTION }))).toBe(true);
+    });
+
+    it('그 밖의 사건 종류는 계속 막는다', () => {
       for (const eventType of [
-        V1GameEventType.SUBSTITUTION,
         V1GameEventType.CORRECTION,
         V1GameEventType.PERIOD_START,
         V1GameEventType.PERIOD_END,
@@ -98,7 +101,7 @@ describe('isRecordableDuringBreak — 쉬는 구간의 사건 기록', () => {
       expect(isRecordableDuringBreak(input({ periodNumber: 1, periods }))).toBe(false);
     });
 
-    it('교체는 막는다', () => {
+    it('정규 시간이 끝난 뒤의 교체는 막는다', () => {
       expect(
         isRecordableDuringBreak(
           input({ periods: AT_REGULATION_END, periodNumber: 2, eventType: V1GameEventType.SUBSTITUTION }),

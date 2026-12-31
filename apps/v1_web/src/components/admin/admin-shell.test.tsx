@@ -174,7 +174,8 @@ describe('AdminShell KRDS 5-Group Top GNB & Contextual LNB nav', () => {
     const topNav = screen.getByRole('navigation', { name: '업무 대분류' });
     expect(within(topNav).getByRole('link', { name: '신청·예약' })).toHaveAttribute('aria-current', 'true');
     const sidebar = screen.getByRole('complementary', { name: '관리자 사이드바' });
-    expect(within(sidebar).getByRole('link', { name: '대관 예약' })).toHaveAttribute('aria-current', 'page');
+    const intakeGroup = within(sidebar).getByRole('group', { name: '신청·예약' });
+    expect(within(intakeGroup).getByRole('link', { name: '대관 예약' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('renders a reachable sidebar link to the monitoring hub and keeps retired links out', () => {

@@ -459,16 +459,16 @@ export function AdminDataTable<T>({
           </div>
         </div>
       ) : (
-        <div className="md:hidden">
+        <>
           {selectionEnabled && (
-            <div className="mb-2 flex items-center justify-between px-1">
+            <div className="md:hidden mb-2 flex items-center justify-between px-1">
               <label className="inline-flex min-h-[44px] items-center gap-2 cursor-pointer text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">
                 <SelectAllCheckbox allSelected={allSelected} someSelected={someSelected} onToggle={toggleAll} />
                 <span>현재 목록 전체 선택</span>
               </label>
             </div>
           )}
-          <ul className="flex flex-col gap-2" role="list">
+          <ul className="md:hidden flex flex-col gap-2" role="list">
           {rows.map((row) => {
             const rowKey = keyExtractor(row);
             const isSelected = selectionEnabled && selectedSet.has(rowKey);
@@ -547,7 +547,7 @@ export function AdminDataTable<T>({
             );
           })}
           </ul>
-        </div>
+        </>
       )}
 
       {pagination && pagination.totalPages > 1 && (

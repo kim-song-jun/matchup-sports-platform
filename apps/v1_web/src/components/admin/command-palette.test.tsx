@@ -197,7 +197,7 @@ describe('CommandPalette', () => {
       vi.advanceTimersByTime(300);
     });
     expect(screen.getByRole('option', { name: /강서 팀매치/ })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: /케이풋살파크/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /케이풋살파크.*수원시/ })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: /TM-1015/ })).toBeInTheDocument();
     const inquiryOption = screen.getByRole('option', { name: /대관 환불 문의/ });
     expect(inquiryOption).toBeInTheDocument();

@@ -5,12 +5,13 @@ import { useState } from 'react';
 import { AdminButton, AdminToasts, useAdminToast } from '@/components/admin';
 import { PlacePicker } from '@/components/v1-ui/place-picker';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useCreateVenue, useUpdateVenue } from '@/hooks/use-v1-rental';
+import { useAdminNearby, useCreateVenue, useUpdateVenue } from '@/hooks/use-v1-rental';
 import { V1ApiError } from '@/lib/api-client';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { placeFromView, type PlaceValue } from '@/lib/place';
 import { AMENITY_OPTIONS, type RentalCourtInput, type RentalVenue } from '@/types/rental';
 import { OwnerPicker } from './owner-picker';
+import { VenueAdPanel } from './venue-ad-panel';
 import { VenuePhotos } from './venue-photos';
 
 const INPUT = 'h-10 w-full rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] text-[var(--text-strong)]';
@@ -58,6 +59,9 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
   const [photoUrls, setPhotoUrls] = useState<string[]>(venue?.photoUrls ?? []);
   const [parkingSpaces, setParkingSpaces] = useState(venue?.parkingSpaces?.toString() ?? '');
   const [parkingFee, setParkingFee] = useState(venue?.parkingFee ?? '');
+  const [nearbyStation, setNearbyStation] = useState(venue?.nearbyStation ?? '');
+  const [nearbyParking, setNearbyParking] = useState(venue?.nearbyParking ?? '');
+  const lookupNearby = useAdminNearby();
   const [amenities, setAmenities] = useState<string[]>(venue?.amenities ?? []);
   const [rules, setRules] = useState((venue?.usageRules ?? []).join('\n'));
   const [d24, setD24] = useState(String(venue?.discount24hPercent ?? 0));
@@ -104,6 +108,7 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
         : { latitude: null, longitude: null, placeProvider: null, placeProviderId: null }),
       photoUrls,
       parkingSpaces: parkingSpaces === '' ? null : Number(parkingSpaces), parkingFee: parkingFee || null,
+      nearbyStation: nearbyStation.trim() || null, nearbyParking: nearbyParking.trim() || null,
       amenities, usageRules: rules.split('\n').map((r) => r.trim()).filter(Boolean),
       discount24hPercent: Number(d24) || 0, discount6hPercent: Number(d6) || 0,
       minPriceWon: minPrice === '' ? null : Number(minPrice), ownerUserId: ownerUserId.trim() || null,
@@ -149,6 +154,13 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
               onChange={(next) => {
                 setPlace(next);
                 if (next?.kind === 'picked' && next.address) setAddress(next.address);
+                // 장소를 고르면 가까운 역·주차장을 찾아 두 칸을 채운다. 못 찾거나 실패해도 직접 적을 수 있다.
+                if (next?.kind === 'picked') {
+                  void lookupNearby(next.latitude, next.longitude).then((found) => {
+                    if (found.station) setNearbyStation(found.station);
+                    if (found.parking) setNearbyParking(found.parking);
+                  }).catch(() => undefined);
+                }
               }}
               manualHint="검색에서 고른 장소만 「지도로 보기」에 표시돼요."
             />
@@ -199,7 +211,9 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
         <h2 className="mb-3 font-bold text-[var(--text-strong)]">주차와 시설</h2>
         <div className="grid gap-3 md:grid-cols-2">
           <Field label="주차 가능 대수"><input className={INPUT} inputMode="numeric" value={parkingSpaces} onChange={(e) => setParkingSpaces(e.target.value.replace(/\D/g, ''))} /></Field>
-          <Field label="주차 요금"><input className={INPUT} value={parkingFee} onChange={(e) => setParkingFee(e.target.value)} /></Field>
+          <Field label="주차 요금"><input className={INPUT} placeholder="예: 무료, 시간당 1,000원" value={parkingFee} onChange={(e) => setParkingFee(e.target.value)} /></Field>
+          <Field label="가까운 지하철역"><input className={INPUT} placeholder="장소를 고르면 채워져요" value={nearbyStation} onChange={(e) => setNearbyStation(e.target.value)} /></Field>
+          <Field label="가까운 주차장"><input className={INPUT} placeholder="장소를 고르면 채워져요" value={nearbyParking} onChange={(e) => setNearbyParking(e.target.value)} /></Field>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {AMENITY_OPTIONS.map((a) => {
@@ -223,6 +237,8 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
           <Field label="최저가(원)"><input className={INPUT} inputMode="numeric" value={minPrice} onChange={(e) => setMinPrice(e.target.value.replace(/\D/g, ''))} /></Field>
         </div>
       </section>
+
+      {venue ? <VenueAdPanel venue={venue} canWrite={canWrite} onDone={(message, tone) => showToast(message, tone)} /> : null}
 
       <section className={CARD}>
         <h2 className="mb-3 font-bold text-[var(--text-strong)]">구장주 계정</h2>

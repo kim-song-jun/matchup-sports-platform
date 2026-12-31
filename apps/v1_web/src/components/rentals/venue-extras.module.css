@@ -1,0 +1,30 @@
+/* 구장 상세에 덧붙는 줄: 날씨, 후기, 홈구장, 상대 구하는 팀, 광고 표시. 대관 기본 스타일은 rentals.module.css 를 그대로 쓴다. */
+.weather { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; padding: 12px 16px; border-radius: var(--radius-control); background: var(--grey50); color: var(--text); font-size: var(--font-size-body-sm); }
+.weather b { color: var(--text-strong); font-size: var(--font-size-body); }
+.rain { background: var(--yellow50); }
+
+.homeButton { flex: none; min-height: 44px; padding: 0 16px; border-radius: var(--radius-control); background: var(--grey100); color: var(--text-strong); font-weight: 700; font-size: var(--font-size-body-sm); }
+.homeButton[aria-pressed='true'] { background: var(--blue50); color: var(--blue700); }
+.headRow { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+
+.bars { display: grid; gap: 4px; }
+.bar { display: grid; grid-template-columns: minmax(96px, 150px) minmax(0, 1fr) 34px; align-items: center; gap: 12px; min-height: 36px; }
+.bar i { display: block; height: 10px; border-radius: var(--radius-chip); background: var(--grey100); overflow: hidden; }
+.bar u { display: block; height: 100%; border-radius: var(--radius-chip); background: var(--blue500); }
+.bar b { text-align: right; color: var(--text-strong); font-variant-numeric: tabular-nums; }
+
+.matchList { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.matchList a { display: grid; gap: 2px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-control); color: var(--text-strong); font-weight: 700; }
+.matchList small { color: var(--text-muted); font-size: var(--font-size-label); font-weight: 600; }
+
+.adTag { display: inline-flex; align-items: center; margin-right: 8px; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--grey100); color: var(--text-muted); font-size: var(--font-size-caption); font-weight: 700; vertical-align: middle; }
+.homeTag { color: var(--blue700); font-size: var(--font-size-label); font-weight: 700; }
+.tagRow { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+
+.reviewBox { display: grid; gap: 12px; padding: 16px; border-radius: var(--radius-container); background: var(--grey50); }
+.reviewBox p { margin: 0; color: var(--text); font-size: var(--font-size-body-sm); }
+.tagChoices { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.adPanel { display: grid; gap: 12px; }
+.adState { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.adChoices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

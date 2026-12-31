@@ -34,6 +34,15 @@ export interface RentalCourt extends RentalCourtInput {
   openTimes: RentalOpenTime[];
 }
 
+/** 대관 목록 맨 위 광고. 신청(requested) → 어드민이 승인하면 기간 동안 active. */
+export interface RentalAd {
+  state: 'none' | 'requested' | 'active';
+  requestedDays: number | null;
+  requestedAt?: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+}
+
 export interface RentalVenue {
   id: string;
   name: string;
@@ -47,6 +56,9 @@ export interface RentalVenue {
   parkingSpaces: number | null;
   parkingFee: string | null;
   parkingNote: string | null;
+  nearbyStation: string | null;
+  nearbyParking: string | null;
+  ad: RentalAd;
   amenities: string[];
   usageRules: string[];
   infoCheckedOn: string | null;
@@ -73,6 +85,8 @@ export interface RentalVenueInput {
   parkingSpaces?: number | null;
   parkingFee?: string | null;
   parkingNote?: string | null;
+  nearbyStation?: string | null;
+  nearbyParking?: string | null;
   amenities?: string[];
   usageRules?: string[];
   discount24hPercent?: number;
@@ -117,6 +131,14 @@ export interface RentalBooking {
   createdAt: string;
 }
 
+/** 후기로 고르는 「이런 점이 좋았어요」. 서버(rental-rules.ts)의 REVIEW_TAGS 와 같다. */
+export const REVIEW_TAGS = [
+  '잔디 상태가 좋아요', '조명이 밝아요', '주차가 편해요', '샤워실이 깨끗해요', '비 와도 할 수 있어요',
+  '구장이 조용해요', '시설이 깨끗해요', '예약이 쉬워요', '위치가 찾기 쉬워요', '관리가 잘 돼요',
+] as const;
+export const REVIEW_MAX_TAGS = 3;
+export const AD_DAYS = [7, 30] as const;
+
 export const AMENITY_OPTIONS = ['화장실', '샤워실', '탈의실', '조명', '조끼 대여', '공 대여', '풋살화 대여', '음료'] as const;
 
 export const BOOKING_STATUS_LABEL: Record<RentalBookingStatus, string> = {
@@ -143,7 +165,7 @@ export const BOOKING_NEXT: Record<RentalBookingStatus, RentalBookingStatus[]> = 
 // ── 이용자·구장주 ─────────────────────────────────────────────────────────
 
 export interface RentalSlotItem extends RentalSlot {
-  venue: { id: string; name: string; address: string; latitude: number | null; longitude: number | null; photoUrl: string | null; amenities: string[] };
+  venue: { id: string; name: string; address: string; latitude: number | null; longitude: number | null; photoUrl: string | null; amenities: string[]; isAd: boolean };
   court: { id: string; name: string; format: RentalCourtInput['format']; slotMinutes: number; indoor: boolean };
 }
 
@@ -160,11 +182,18 @@ export interface RentalPublicVenue {
   parkingSpaces: number | null;
   parkingFee: string | null;
   parkingNote: string | null;
+  nearbyStation: string | null;
+  nearbyParking: string | null;
+  isAd: boolean;
+  reviews: { count: number; tags: { tag: string; count: number }[] };
   amenities: string[];
   usageRules: string[];
   infoCheckedOn: string | null;
   courts: RentalPublicCourt[];
 }
+
+export interface RentalWeather { label: string; temperatureC: number; rainMm: number }
+export interface RentalVenueTeamMatch { id: string; title: string; startsAt: string; hostTeamName: string | null }
 
 export interface RentalUserBooking {
   id: string;
@@ -183,6 +212,10 @@ export interface RentalUserBooking {
   overlapNotifiedAt: string | null;
   /** 기다리는 예약 앞에 있는 신청 수. 상세에서만 온다. */
   waitingAhead: number | null;
+  /** 남긴 후기(말머리). 아직 안 남겼으면 null. */
+  review: { tags: string[] } | null;
+  /** 이용을 마친 확정 예약이고 후기를 아직 안 남겼으면 true. */
+  canReview: boolean;
 }
 
 export interface RentalPriceRule {
@@ -212,6 +245,7 @@ export interface RentalOwnerVenue {
   discount6hPercent: number;
   minPriceWon: number | null;
   discountExcludedHours: number[];
+  ad: RentalAd;
   openHours: number[];
   courts: RentalOwnerCourt[];
 }

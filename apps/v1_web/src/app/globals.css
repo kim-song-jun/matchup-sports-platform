@@ -15729,6 +15729,7 @@ a.tm-rank-sheet-name {
 .tm-home-feed-body { display: grid; gap: 4px; align-content: start; justify-items: start; min-width: 0; }
 .tm-home-feed-title { overflow-wrap: anywhere; }
 .tm-home-feed-cost { font-weight: 700; color: var(--text-strong); }
+.tm-home-feed-list-price { color: var(--text-muted); font-weight: 400; }
 .tm-home-feed-skeleton { height: 96px; border-radius: var(--radius-field); }
 .tm-home-feed-expand { width: 100%; margin-top: 8px; min-height: 44px; }
 .tm-home-feed-more { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }

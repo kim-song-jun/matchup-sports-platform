@@ -15,6 +15,8 @@ import type {
   RentalUserBooking,
   RentalVenue,
   RentalVenueInput,
+  RentalVenueTeamMatch,
+  RentalWeather,
   RentalWeek,
 } from '@/types/rental';
 
@@ -57,6 +59,12 @@ function useWrite<V, R>(run: (api: ReturnType<typeof useV1DataSource>, vars: V) 
   });
 }
 
+/** 장소를 고른 좌표 가까이의 지하철역·주차장 한 줄. 못 찾으면 둘 다 null. */
+export function useAdminNearby() {
+  const { v1Get } = useV1DataSource();
+  return (latitude: number, longitude: number) => v1Get<{ station: string | null; parking: string | null }>(`${BASE}/nearby`, { lat: latitude, lng: longitude });
+}
+export const useVenueAdAction = () => useWrite((s, v: { id: string; action: 'approve' | 'reject' | 'stop'; days?: number }) => s.v1Post<{ venue: RentalVenue }>(`${BASE}/venues/${v.id}/ad`, { action: v.action, ...(v.days ? { days: v.days } : {}) }));
 export const useCreateVenue = () => useWrite((s, body: RentalVenueInput) => s.v1Post<{ venue: RentalVenue }>(`${BASE}/venues`, body));
 export const useUpdateVenue = () => useWrite((s, v: { id: string; body: RentalVenueInput }) => s.v1Patch<{ venue: RentalVenue }>(`${BASE}/venues/${v.id}`, v.body));
 export const useDeleteVenue = () => useWrite((s, id: string) => s.v1Delete(`${BASE}/venues/${id}`));
@@ -101,6 +109,28 @@ export function useRentalVenueSlots(id: string, date: string) {
   });
 }
 
+/** 그날의 구장 날씨. `indoor` 면 실내 구장이고, 위치·예보가 없으면 weather 가 null 이다. 못 읽어도 화면은 이 줄만 뺀다. */
+export function useRentalVenueWeather(id: string, date: string) {
+  const { v1Get } = useV1DataSource();
+  return useQuery({
+    queryKey: [...v1Keys.rentalAll(), 'weather', id, date],
+    queryFn: () => v1Get<{ indoor: boolean; weather: RentalWeather | null }>(`${PUBLIC}/venues/${id}/weather`, { date }),
+    retry: false,
+    staleTime: 10 * 60_000,
+  });
+}
+
+export function useRentalVenueTeamMatches(id: string) {
+  const { v1Get } = useV1DataSource();
+  return useQuery({ queryKey: [...v1Keys.rentalAll(), 'team-matches', id], queryFn: () => v1Get<{ items: RentalVenueTeamMatch[] }>(`${PUBLIC}/venues/${id}/team-matches`), retry: false });
+}
+
+/** 내가 속한 팀마다 홈구장. */
+export function useMyHomeVenues(enabled = true) {
+  const { v1Get } = useV1DataSource();
+  return useQuery({ queryKey: [...v1Keys.rentalAll(), 'home-venues'], queryFn: () => v1Get<{ items: { teamId: string; homeVenueId: string | null }[] }>(`${PUBLIC}/my-home-venues`), enabled, retry: false });
+}
+
 export function useMyRentalBookings(enabled = true) {
   const { v1Get } = useV1DataSource();
   return useQuery({ queryKey: [...v1Keys.rentalAll(), 'mine'], queryFn: () => v1Get<{ items: RentalUserBooking[] }>(`${PUBLIC}/bookings`), enabled });
@@ -127,6 +157,8 @@ function useRentalWrite<V, R>(run: (api: ReturnType<typeof useV1DataSource>, var
 
 export const useRequestRental = () => useRentalWrite((s, body: { courtId: string; startsAt: string; teamId?: string; shareContactConsent: true }) => s.v1Post<{ booking: RentalUserBooking }>(`${PUBLIC}/bookings`, body));
 export const usePayRental = () => useRentalWrite((s, id: string) => s.v1Post<{ booking: RentalUserBooking }>(`${PUBLIC}/bookings/${id}/pay`, {}));
+export const useSetHomeVenue = () => useRentalWrite((s, v: { teamId: string; venueId: string | null }) => s.v1Put<{ teamId: string; homeVenueId: string | null }>(`${PUBLIC}/teams/${v.teamId}/home-venue`, { venueId: v.venueId }));
+export const useReviewRental = () => useRentalWrite((s, v: { id: string; tags: string[] }) => s.v1Post<{ review: { tags: string[] } }>(`${PUBLIC}/bookings/${v.id}/review`, { tags: v.tags }));
 export const useCancelRental = () => useRentalWrite((s, id: string) => s.v1Post<{ booking: RentalUserBooking }>(`${PUBLIC}/bookings/${id}/cancel`, {}));
 
 // ── 구장주 ─────────────────────────────────────────────────────────────────
@@ -159,5 +191,7 @@ export const useOpenRange = () => useRentalWrite((s, v: { courtId: string; weekd
   const { courtId, ...body } = v;
   return s.v1Post(`${OWNER}/courts/${courtId}/open-range`, body);
 });
+export const useRequestVenueAd = () => useRentalWrite((s, v: { venueId: string; days: number }) => s.v1Post<{ venue: RentalOwnerVenue }>(`${OWNER}/venues/${v.venueId}/ad`, { days: v.days }));
+export const useStopVenueAd = () => useRentalWrite((s, venueId: string) => s.v1Delete<{ venue: RentalOwnerVenue }>(`${OWNER}/venues/${venueId}/ad`));
 export const useRulePrice = () => useRentalWrite((s, body: { openTimeIds: string[]; priceWon: number | null }) => s.v1Patch(`${OWNER}/price-rules`, body));
 export const useCopyPrices = () => useRentalWrite((s, courtId: string) => s.v1Post<{ copied: number }>(`${OWNER}/courts/${courtId}/copy-prices`, {}));

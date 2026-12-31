@@ -1,20 +1,23 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { AdminButton, AdminDataTable, AdminLinkButton, AdminPageHeader, AdminToasts, useAdminToast } from '@/components/admin';
+import {
+  AdminButton,
+  AdminDataTable,
+  AdminFilterBar,
+  AdminLinkButton,
+  AdminPageHeader,
+  AdminStatusPill,
+  AdminToasts,
+  useAdminToast,
+} from '@/components/admin';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useDeleteVenue, useRentalVenues } from '@/hooks/use-v1-rental';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { RentalVenue, RentalVenueStatus } from '@/types/rental';
-
-const CHIPS: Array<{ value: '' | RentalVenueStatus; label: string }> = [
-  { value: '', label: '전체' },
-  { value: 'published', label: '공개 중' },
-  { value: 'draft', label: '준비 중' },
-];
 
 export default function VenuesPage() {
   const canWrite = useAdminCanWrite();
@@ -22,11 +25,32 @@ export default function VenuesPage() {
   const remove = useDeleteVenue();
   const { toasts, showToast, dismiss } = useAdminToast();
   const [status, setStatus] = useState<'' | RentalVenueStatus>('');
+  const [query, setQuery] = useState('');
   const [target, setTarget] = useState<RentalVenue | null>(null);
-  const rows = (data?.items ?? []).filter((v) => !status || v.status === status);
+
+  const items = useMemo(() => data?.items ?? [], [data?.items]);
+  const statusOptions = useMemo(
+    () => [
+      { value: '', label: '전체', count: items.length },
+      { value: 'published', label: '공개 중', count: items.filter((v) => v.status === 'published').length },
+      { value: 'draft', label: '준비 중', count: items.filter((v) => v.status === 'draft').length },
+    ],
+    [items],
+  );
+
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return items.filter((v) => {
+      if (status && v.status !== status) return false;
+      if (!q) return true;
+      return [v.name, v.address, v.owner?.name ?? '', v.owner?.email ?? ''].some((field) =>
+        field.toLowerCase().includes(q),
+      );
+    });
+  }, [items, query, status]);
 
   return (
-    <>
+    <div className="space-y-4">
       <AdminPageHeader
         title="구장"
         description="대관할 구장과 코트를 등록해요. 공개한 구장만 대관을 받을 수 있어요."
@@ -37,30 +61,55 @@ export default function VenuesPage() {
           </div>
         }
       />
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        {CHIPS.map((chip) => (
-          <button key={chip.value} type="button" aria-pressed={status === chip.value} onClick={() => setStatus(chip.value)}
-            className={`h-9 rounded-full px-3.5 text-[length:var(--font-size-caption)] font-semibold ${status === chip.value ? 'bg-[var(--blue500)] text-white' : 'bg-[var(--surface-soft)] text-[var(--text-body)]'}`}>
-            {chip.label} {(data?.items ?? []).filter((v) => !chip.value || v.status === chip.value).length}
-          </button>
-        ))}
-      </div>
+      <AdminFilterBar
+        searchLabel="구장 검색"
+        searchPlaceholder="구장 이름·주소·구장주 검색"
+        searchValue={query}
+        onSearchChange={setQuery}
+        statusOptions={statusOptions}
+        statusGroupLabel="구장 공개 상태 필터"
+        activeStatus={status}
+        onStatusChange={(next) => setStatus(next as '' | RentalVenueStatus)}
+      />
       <AdminDataTable
         rows={rows}
         keyExtractor={(v) => v.id}
         loading={isLoading}
         error={isError ? '구장을 불러오지 못했어요.' : undefined}
         onRetry={() => void refetch()}
+        fitContainer
+        stickyActions
         columns={[
-          { key: 'name', header: '구장', render: (v) => <Link href={`/admin/venues/${v.id}`} className="font-semibold text-[var(--text-strong)] hover:underline">{v.name}<span className="block text-[length:var(--font-size-caption)] font-normal text-[var(--text-muted)]">{v.address}</span></Link> },
+          {
+            key: 'name',
+            header: '구장',
+            className: 'min-w-[220px]',
+            render: (v) => (
+              <Link href={`/admin/venues/${v.id}`} className="font-semibold text-[var(--text-strong)] hover:underline">
+                {v.name}
+                <span className="block text-[length:var(--font-size-caption)] font-normal text-[var(--text-muted)]">
+                  {v.address}
+                </span>
+              </Link>
+            ),
+          },
           { key: 'courts', header: '코트', width: 'w-[72px]', render: (v) => `${v.courts.length}개` },
-          { key: 'owner', header: '구장주', render: (v) => v.owner?.name ?? v.owner?.email ?? '—' },
-          { key: 'status', header: '상태', width: 'w-[96px]', render: (v) => <span className={v.status === 'published' ? 'font-semibold text-[var(--blue700)]' : 'text-[var(--text-muted)]'}>{v.status === 'published' ? '공개 중' : '준비 중'}</span> },
+          { key: 'owner', header: '구장주', className: 'min-w-[140px]', render: (v) => v.owner?.name ?? v.owner?.email ?? '—' },
+          {
+            key: 'status',
+            header: '상태',
+            width: 'w-[96px]',
+            render: (v) => (
+              <AdminStatusPill status={v.status} label={v.status === 'published' ? '공개 중' : '준비 중'} />
+            ),
+          },
         ]}
-        actionsHeader=""
+        actionsHeader="작업"
         renderActions={(v) => (
           <span className="flex justify-end gap-1">
-            <AdminLinkButton size="sm" variant={v.status === 'published' ? 'secondary' : 'primary'} href={`/admin/venues/${v.id}`}>{v.status === 'published' ? '정보 고치기' : '이어서 등록'}</AdminLinkButton>
+            <AdminLinkButton size="sm" variant={v.status === 'published' ? 'secondary' : 'primary'} href={`/admin/venues/${v.id}`}>
+              {v.status === 'published' ? '정보 고치기' : '이어서 등록'}
+            </AdminLinkButton>
             {canWrite ? <AdminButton size="sm" variant="ghost" onClick={() => setTarget(v)}>삭제</AdminButton> : null}
           </span>
         )}
@@ -78,6 +127,6 @@ export default function VenuesPage() {
         })}
       />
       <AdminToasts toasts={toasts} onDismiss={dismiss} />
-    </>
+    </div>
   );
 }

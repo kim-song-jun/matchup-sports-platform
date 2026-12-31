@@ -2,45 +2,91 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarDays, ListOrdered, Medal, Search, Shield, User } from 'lucide-react';
+import {
+  CalendarCheck,
+  CalendarDays,
+  Compass,
+  ListOrdered,
+  MapPin,
+  Medal,
+  MessageSquareText,
+  Search,
+  Shield,
+  Trophy,
+  User,
+} from 'lucide-react';
 import { useV1AdminGlobalSearch } from '@/hooks/admin/use-v1-admin-console';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { closeOverlayThenNavigate } from '@/lib/overlay-history';
 import { tournamentStatusLabel } from '@/lib/v1-status-labels';
-import { AdminLeagueStatePill, AdminStatusPill } from './admin-status-pill';
+import { BOOKING_STATUS_LABEL, type RentalBookingStatus } from '@/types/rental';
+import { AdminInquiryStatusPill, AdminLeagueStatePill, AdminStatusPill } from './admin-status-pill';
+import type { V1InquiryStatus } from '@/types/api';
 
 /**
- * 어드민 전역 검색 팔레트 (⌘K / Ctrl+K) — 회원·팀·대회·리그·매치를 한 입력에서 찾아 바로 이동한다.
- * 다섯 종류 모두 상세 페이지로 딥링크한다.
+ * 어드민 전역 검색 팔레트 (⌘K / Ctrl+K) —
+ * 메뉴 바로가기(즉시 필터) + 회원·팀·대회·리그·매치·팀매치·구장·대관 예약·문의를 한 입력에서 찾는다.
  */
+
+export interface CommandPaletteMenuItem {
+  label: string;
+  href: string;
+  category: string;
+  keywords?: string;
+}
 
 interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
+  menuItems?: ReadonlyArray<CommandPaletteMenuItem>;
 }
+
+type PaletteGroup =
+  | '메뉴'
+  | '회원'
+  | '팀'
+  | '대회'
+  | '리그'
+  | '매치'
+  | '팀매치'
+  | '구장'
+  | '대관 예약'
+  | '문의';
 
 interface PaletteItem {
   key: string;
-  group: '회원' | '팀' | '대회' | '리그' | '매치';
+  group: PaletteGroup;
   label: string;
   sublabel: string | null;
-  status: string;
-  /** 상태 알약 기본 말과 다를 때만(대회 `closed` = '접수 마감') */
+  status?: string;
+  /** 상태 알약 기본 말과 다를 때만(대회 `closed` = '접수 마감', 대관 예약 등) */
   statusLabel?: string;
   href: string;
 }
 
 const SEARCH_DEBOUNCE_MS = 300;
 
-const GROUP_ICON = {
+const INQUIRY_STATUS_LABELS: Record<V1InquiryStatus, string> = {
+  received: '접수',
+  reviewing: '검토 중',
+  answered: '답변 완료',
+  closed: '종결',
+};
+
+const GROUP_ICON: Record<PaletteGroup, typeof User> = {
+  메뉴: Compass,
   회원: User,
   팀: Shield,
   대회: Medal,
   리그: ListOrdered,
   매치: CalendarDays,
-} as const;
+  팀매치: Trophy,
+  구장: MapPin,
+  '대관 예약': CalendarCheck,
+  문의: MessageSquareText,
+};
 
-export function CommandPalette({ open, onClose }: CommandPaletteProps) {
+export function CommandPalette({ open, onClose, menuItems = [] }: CommandPaletteProps) {
   const router = useRouter();
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
@@ -73,9 +119,30 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     return () => clearTimeout(timer);
   }, [input, open]);
 
+  const trimmedInput = input.trim().toLowerCase();
+
   const items = useMemo<PaletteItem[]>(() => {
-    if (!data) return [];
+    const matchedMenus: PaletteItem[] =
+      trimmedInput.length > 0
+        ? menuItems
+            .filter((item) => {
+              const haystack = `${item.label} ${item.category} ${item.keywords ?? ''} ${item.href}`.toLowerCase();
+              return haystack.includes(trimmedInput);
+            })
+            .slice(0, 6)
+            .map((item) => ({
+              key: `menu-${item.href}`,
+              group: '메뉴',
+              label: item.label,
+              sublabel: item.category,
+              href: item.href,
+            }))
+        : [];
+
+    if (!data) return matchedMenus;
+
     return [
+      ...matchedMenus,
       ...data.users.map((hit) => ({
         key: `user-${hit.userId}`,
         group: '회원' as const,
@@ -118,13 +185,47 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         status: hit.status,
         href: `/admin/matches/${encodeURIComponent(hit.matchId)}`,
       })),
+      ...(data.teamMatches ?? []).map((hit) => ({
+        key: `team-match-${hit.teamMatchId}`,
+        group: '팀매치' as const,
+        label: hit.label,
+        sublabel: hit.sublabel,
+        status: hit.status,
+        href: `/admin/team-matches/${encodeURIComponent(hit.teamMatchId)}`,
+      })),
+      ...(data.venues ?? []).map((hit) => ({
+        key: `venue-${hit.venueId}`,
+        group: '구장' as const,
+        label: hit.label,
+        sublabel: hit.sublabel,
+        status: hit.status,
+        statusLabel: hit.status === 'published' ? '공개 중' : '준비 중',
+        href: `/admin/venues/${encodeURIComponent(hit.venueId)}`,
+      })),
+      ...(data.rentalBookings ?? []).map((hit) => ({
+        key: `booking-${hit.bookingId}`,
+        group: '대관 예약' as const,
+        label: hit.label,
+        sublabel: hit.sublabel,
+        status: hit.status,
+        statusLabel: BOOKING_STATUS_LABEL[hit.status as RentalBookingStatus] ?? hit.status,
+        href: `/admin/venues/bookings?q=${encodeURIComponent(hit.bookingNo)}`,
+      })),
+      ...(data.inquiries ?? []).map((hit) => ({
+        key: `inquiry-${hit.inquiryId}`,
+        group: '문의' as const,
+        label: hit.label,
+        sublabel: hit.sublabel,
+        status: hit.status,
+        href: `/admin/inquiries/${encodeURIComponent(hit.inquiryId)}`,
+      })),
     ];
-  }, [data]);
+  }, [data, menuItems, trimmedInput]);
 
   // 결과가 바뀌면 첫 항목으로
   useEffect(() => {
     setActiveIndex(0);
-  }, [items.length, query]);
+  }, [items.length, query, trimmedInput]);
 
   const navigate = (item: PaletteItem) => {
     void closeOverlayThenNavigate(onClose, () => router.push(item.href));
@@ -169,7 +270,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         role="dialog"
         aria-modal="true"
         aria-label="전역 검색"
-        className="w-full max-w-[560px] rounded-2xl bg-[var(--card-surface)] border border-[var(--border)] shadow-xl overflow-hidden"
+        className="w-full max-w-[580px] rounded-2xl bg-[var(--card-surface)] border border-[var(--border)] shadow-xl overflow-hidden"
         onKeyDown={handleKeyDown}
       >
         {/* 입력 */}
@@ -180,7 +281,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="회원 닉네임·이메일, 팀명, 대회명, 리그명, 매치명 검색"
+            placeholder="메뉴, 회원·팀·대회·리그·매치·구장·예약·문의 검색"
             aria-label="회원·팀·대회·리그·매치 전역 검색"
             className="flex-1 min-h-[52px] bg-transparent text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] outline-none"
             role="combobox"
@@ -194,13 +295,13 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         </div>
 
         {/* 결과 */}
-        <div className="max-h-[50vh] overflow-y-auto overscroll-contain">
-          {query.length === 0 && (
+        <div className="max-h-[52vh] overflow-y-auto overscroll-contain">
+          {trimmedInput.length === 0 && (
             <p className="px-4 py-8 text-center text-[length:var(--font-size-label)] text-[var(--text-muted)]">
-              검색어를 입력하면 회원·팀·대회·리그·매치를 한 번에 찾아요.
+              검색어를 입력하면 메뉴·회원·팀·대회·리그·매치·구장·예약·문의를 한 번에 찾아요.
             </p>
           )}
-          {isFetching && query.length > 0 && (
+          {isFetching && query.length > 0 && items.length === 0 && (
             <p className="px-4 py-8 text-center text-[length:var(--font-size-label)] text-[var(--text-muted)]" role="status">
               검색 중…
             </p>
@@ -210,7 +311,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               &ldquo;{query}&rdquo;에 맞는 결과가 없어요.
             </p>
           )}
-          {!isFetching && items.length > 0 && (
+          {items.length > 0 && (
             <ul ref={listRef} id="command-palette-results" role="listbox" aria-label="검색 결과" className="py-2">
               {items.map((item, index) => {
                 const showGroupHeader = item.group !== lastGroup;
@@ -247,18 +348,32 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                           </span>
                         )}
                       </span>
-                      {item.group === '리그' ? (
+                      {item.group === '메뉴' ? (
+                        <span className="text-[length:var(--font-size-micro)] text-[var(--text-muted)]">이동</span>
+                      ) : item.group === '리그' && item.status ? (
                         // state 는 저장 상태를 줄 때 쓰이지 않는다 — 글자·색은 status 가 정한다.
                         <AdminLeagueStatePill state="draft" status={item.status} />
-                      ) : (
+                      ) : item.group === '문의' && item.status ? (
+                        <AdminInquiryStatusPill
+                          status={item.status as V1InquiryStatus}
+                          label={INQUIRY_STATUS_LABELS[item.status as V1InquiryStatus] ?? item.status}
+                        />
+                      ) : item.status ? (
                         <AdminStatusPill status={item.status} label={item.statusLabel} />
-                      )}
+                      ) : null}
                     </button>
                   </li>
                 );
               })}
             </ul>
           )}
+        </div>
+
+        {/* 하단 키보드 단축키 안내 */}
+        <div className="hidden sm:flex items-center gap-4 px-4 py-2 border-t border-[var(--border)] bg-[var(--surface-soft)]/50 text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+          <span>↑↓ 이동</span>
+          <span>↵ 열기</span>
+          <span>ESC 닫기</span>
         </div>
       </div>
     </div>

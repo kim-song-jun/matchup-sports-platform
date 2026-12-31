@@ -29,4 +29,20 @@ describe('AdminInquiryStatusPill', () => {
 
     expect(screen.getByText('마감')).toHaveClass('text-[var(--orange700)]');
   });
+
+  it('대관 예약 전용 상태 키(requested, waiting, rejected, expired)를 한국어 라벨과 시맨틱 톤으로 표시한다', () => {
+    render(
+      <>
+        <AdminStatusPill status="requested" />
+        <AdminStatusPill status="waiting" />
+        <AdminStatusPill status="rejected" />
+        <AdminStatusPill status="expired" />
+      </>,
+    );
+
+    expect(screen.getByText('구장 확인 중')).toHaveClass('text-[var(--orange700)]');
+    expect(screen.getByText('기다림')).toHaveClass('text-[var(--text-muted)]');
+    expect(screen.getByText('거절')).toHaveClass('text-[var(--red700)]');
+    expect(screen.getByText('기한 지남')).toHaveClass('text-[var(--text-muted)]');
+  });
 });

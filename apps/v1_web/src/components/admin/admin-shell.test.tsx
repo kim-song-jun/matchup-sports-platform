@@ -38,21 +38,32 @@ describe('AdminShell pending badges', () => {
     pathnameState.current = '/admin';
   });
 
-  it('attaches each count to its own menu item', () => {
+  it('attaches each count to its own menu item and aggregates counts onto top GNB categories', () => {
     badgeCounts.inquiries = 2;
     badgeCounts.teamMatches = 5;
     render(<AdminShell><div>content</div></AdminShell>);
 
+    // 상단 5대분류 GNB에 카테고리 합산 배지가 붙는다
+    const topNav = screen.getByRole('navigation', { name: '업무 대분류' });
+    expect(within(topNav).getByRole('link', { name: '신청·예약 (5건)' })).toHaveAttribute('href', '/admin/venues/bookings');
+    expect(within(topNav).getByRole('link', { name: '민원·관제·설정 (2건)' })).toHaveAttribute('href', '/admin/inquiries');
+
+    // 모바일 드로어를 열면 전체 5대분류의 개별 항목에도 각 건수가 붙는다
+    fireEvent.click(screen.getByRole('button', { name: '메뉴 열기' }));
     const teamMatchLinks = screen.getAllByRole('link', { name: '팀매치 (대기 신청 5건)' });
+    expect(teamMatchLinks.length).toBeGreaterThan(0);
     for (const link of teamMatchLinks) expect(link).toHaveAttribute('href', '/admin/team-matches');
     const inquiryLinks = screen.getAllByRole('link', { name: '문의 (미확인 문의 2건)' });
+    expect(inquiryLinks.length).toBeGreaterThan(0);
     for (const link of inquiryLinks) expect(link).toHaveAttribute('href', '/admin/inquiries');
   });
 
   it('shows how many sends wait for this admin on the push menu item, and nothing at zero', () => {
+    pathnameState.current = '/admin/ops/push-send';
     badgeCounts.pushApprovals = 2;
     const { unmount } = render(<AdminShell><div>content</div></AdminShell>);
     const links = screen.getAllByRole('link', { name: '푸시 발송 (내 승인 대기 2건)' });
+    expect(links.length).toBeGreaterThan(0);
     for (const link of links) expect(link).toHaveAttribute('href', '/admin/ops/push-send');
     unmount();
 
@@ -63,6 +74,7 @@ describe('AdminShell pending badges', () => {
   });
 
   it('hides a badge whose count is 0 without hiding the other', () => {
+    pathnameState.current = '/admin/team-matches';
     badgeCounts.teamMatches = 3;
     render(<AdminShell><div>content</div></AdminShell>);
 
@@ -71,206 +83,155 @@ describe('AdminShell pending badges', () => {
   });
 });
 
-describe('AdminShell nav', () => {
+describe('AdminShell KRDS 5-Group Top GNB & Contextual LNB nav', () => {
   afterEach(() => {
     pathnameState.current = '/admin';
+    window.localStorage.removeItem('teameet.admin.sidebarCollapsed');
+    window.localStorage.removeItem('teameet.admin.pinnedNav');
   });
 
-  it('renders a reachable sidebar link to the monitoring hub (감시 4화면 통합, 2026-08-25)', () => {
-    render(
-      <AdminShell>
-        <div>content</div>
-      </AdminShell>,
-    );
+  it('renders 5 KRDS top-level categories in desktop GNB and highlights active category', () => {
+    pathnameState.current = '/admin/tournaments';
+    render(<AdminShell><div>content</div></AdminShell>);
 
-    // Desktop sidebar renders inside `nav[aria-label="주 메뉴"]`; there are two
-    // (desktop sidebar + mobile drawer), so assert at least one reachable link exists.
+    const topNav = screen.getByRole('navigation', { name: '업무 대분류' });
+    const labels = Array.from(topNav.querySelectorAll('a')).map((a) => a.textContent?.trim());
+    expect(labels).toEqual(['업무 홈', '대회·리그', '신청·예약', '회원·팀·경기', '민원·관제·설정']);
+    expect(within(topNav).getByRole('link', { name: '대회·리그' })).toHaveAttribute('aria-current', 'true');
+    expect(within(topNav).getByRole('link', { name: '업무 홈' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('renders contextual LNB items for the active category and pinned shortcuts', () => {
+    pathnameState.current = '/admin/tournaments';
+    render(<AdminShell><div>content</div></AdminShell>);
+
+    const sidebar = screen.getByRole('complementary', { name: '관리자 사이드바' });
+    const group = within(sidebar).getByRole('group', { name: '대회·리그' });
+    expect(within(group).getByRole('link', { name: '대회' })).toHaveAttribute('href', '/admin/tournaments');
+    expect(within(group).getByRole('link', { name: '정규 리그' })).toHaveAttribute('href', '/admin/league-matches');
+    expect(within(group).getByRole('link', { name: '대회·리그 현장 운영' })).toHaveAttribute('href', '/admin/ops/tournaments');
+    expect(within(group).getByRole('link', { name: '구장' })).toHaveAttribute('href', '/admin/venues');
+
+    // 자주 찾는 업무 고정 메뉴가 사이드바 하단에 보인다
+    expect(within(sidebar).getByRole('group', { name: '자주 찾는 업무' })).toBeInTheDocument();
+  });
+
+  it('allows pinning and unpinning the current page into 자주 찾는 업무', () => {
+    pathnameState.current = '/admin/users';
+    render(<AdminShell><div>content</div></AdminShell>);
+
+    const sidebar = screen.getByRole('complementary', { name: '관리자 사이드바' });
+    const pinGroup = within(sidebar).getByRole('group', { name: '자주 찾는 업무' });
+    fireEvent.click(within(pinGroup).getByRole('button', { name: '현재 고정' }));
+
+    expect(within(pinGroup).getByRole('link', { name: '회원' })).toHaveAttribute('href', '/admin/users');
+    expect(within(pinGroup).getByRole('button', { name: '고정 해제' })).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem('teameet.admin.pinnedNav') ?? '[]')).toContain('/admin/users');
+  });
+
+  it('promotes /admin/reports/teams in 회원·팀·경기 and highlights 정규 리그 on /admin/league-series/*', () => {
+    pathnameState.current = '/admin/users';
+    const { unmount } = render(<AdminShell><div>content</div></AdminShell>);
+    const sidebar = screen.getByRole('complementary', { name: '관리자 사이드바' });
+    expect(within(sidebar).getByRole('link', { name: '신고 누적 팀' })).toHaveAttribute('href', '/admin/reports/teams');
+    unmount();
+
+    pathnameState.current = '/admin/league-series/series-1';
+    render(<AdminShell><div>content</div></AdminShell>);
+    const nextSidebar = screen.getByRole('complementary', { name: '관리자 사이드바' });
+    expect(within(nextSidebar).getByRole('link', { name: '정규 리그' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('does not highlight 구장 when visiting /admin/venues/bookings (belongs to 신청·예약)', () => {
+    pathnameState.current = '/admin/venues/bookings';
+    render(<AdminShell><div>content</div></AdminShell>);
+
+    const topNav = screen.getByRole('navigation', { name: '업무 대분류' });
+    expect(within(topNav).getByRole('link', { name: '신청·예약' })).toHaveAttribute('aria-current', 'true');
+    const sidebar = screen.getByRole('complementary', { name: '관리자 사이드바' });
+    expect(within(sidebar).getByRole('link', { name: '대관 예약' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('renders a reachable sidebar link to the monitoring hub and keeps retired links out', () => {
+    pathnameState.current = '/admin/monitoring';
+    render(<AdminShell><div>content</div></AdminShell>);
+
+    const sidebar = screen.getByRole('complementary', { name: '관리자 사이드바' });
+    expect(within(sidebar).getByRole('group', { name: '민원·관제·설정' })).toBeInTheDocument();
     const links = screen.getAllByRole('link', { name: /^모니터링$/ });
     expect(links.length).toBeGreaterThan(0);
-    for (const link of links) {
-      expect(link).toHaveAttribute('href', '/admin/monitoring');
-    }
-  });
+    for (const link of links) expect(link).toHaveAttribute('href', '/admin/monitoring');
 
-  it('renders a reachable sidebar link to the tournament-ops picker page (T6-3)', () => {
-    render(
-      <AdminShell>
-        <div>content</div>
-      </AdminShell>,
-    );
-    const links = screen.getAllByRole('link', { name: /대회·리그 현장 운영/ });
-    expect(links.length).toBeGreaterThan(0);
-    for (const link of links) expect(link).toHaveAttribute('href', '/admin/ops/tournaments');
-  });
-
-  it('keeps the retired standalone monitoring links out of the nav (모니터링 허브로 통합)', () => {
-    // 에러 로그·웹 푸시 실패·SMS·감사 로그는 /admin/monitoring 탭이 됐다 — 사이드바에
-    // 남아 있으면 같은 화면으로 가는 입구가 두 벌이 된다.
-    render(
-      <AdminShell>
-        <div>content</div>
-      </AdminShell>,
-    );
-    for (const name of [/에러 로그/, /웹 푸시 실패/, /SMS · 인증 실패/, /감사 로그/]) {
+    fireEvent.click(screen.getByRole('button', { name: '메뉴 열기' }));
+    for (const name of [/에러 로그/, /웹 푸시 실패/, /SMS · 인증 실패/, /감사 로그/, /리그 체계/, /연동 설정/, /후기 정책/, /공지사항/, /^팝업$/, /^약관$/]) {
       expect(screen.queryByRole('link', { name })).toBeNull();
     }
   });
 
-  it('keeps the retired 리그 체계 link out of the nav (리그 허브로 흡수, 2026-08-25)', () => {
-    render(
-      <AdminShell>
-        <div>content</div>
-      </AdminShell>,
-    );
-    expect(screen.queryByRole('link', { name: /리그 체계/ })).toBeNull();
-    // 정규 리그 입구는 그대로 산다 — 허브가 두 목록을 다 품는다.
-    expect(screen.getAllByRole('link', { name: /정규 리그/ }).length).toBeGreaterThan(0);
-  });
+  it('groups all 5 categories inside the mobile drawer', () => {
+    render(<AdminShell><div>content</div></AdminShell>);
+    fireEvent.click(screen.getByRole('button', { name: '메뉴 열기' }));
+    const drawer = screen.getByRole('dialog', { name: '관리자 메뉴' });
 
-  it('keeps the retired settings/content links out of the nav (허브로 흡수, 2026-08-25)', () => {
-    render(
-      <AdminShell>
-        <div>content</div>
-      </AdminShell>,
-    );
-    for (const name of [/연동 설정/, /후기 정책/, /공지사항/, /^팝업$/, /^약관$/]) {
-      expect(screen.queryByRole('link', { name })).toBeNull();
-    }
-    // 새 입구와, 인박스 성격이라 독립 유지한 문의는 산다.
-    expect(screen.getAllByRole('link', { name: /^설정$/ }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('link', { name: /^콘텐츠$/ }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('link', { name: /문의/ }).length).toBeGreaterThan(0);
-  });
-
-  it('groups nav items under 플랫폼 / 콘텐츠 / 운영 / 설정 headings', () => {
-    render(
-      <AdminShell>
-        <div>content</div>
-      </AdminShell>,
-    );
-    for (const label of ['플랫폼', '콘텐츠', '운영', '설정']) {
-      expect(screen.getAllByRole('group', { name: label }).length).toBeGreaterThan(0);
+    for (const label of ['업무 홈', '대회·리그', '신청·예약', '회원·팀·경기', '민원·관제·설정']) {
+      expect(within(drawer).getByRole('group', { name: label })).toBeInTheDocument();
     }
   });
 
-  it('keeps the owner-only 관리자 item out of the nav when canManageAdmins is false', () => {
-    render(
-      <AdminShell canManageAdmins={false}>
-        <div>content</div>
-      </AdminShell>,
-    );
+  it('keeps the owner-only 관리자 item out of the nav when canManageAdmins is false, and shows it in 민원·관제·설정 when true', () => {
+    pathnameState.current = '/admin/settings';
+    const { unmount } = render(<AdminShell canManageAdmins={false}><div>content</div></AdminShell>);
     expect(screen.queryByRole('link', { name: '관리자' })).toBeNull();
+    unmount();
+
+    render(<AdminShell canManageAdmins><div>content</div></AdminShell>);
+    const group = screen.getByRole('group', { name: '민원·관제·설정' });
+    const link = within(group).getByRole('link', { name: '관리자' });
+    expect(link).toHaveAttribute('href', '/admin/admins');
   });
 
-  it('places the owner-only 관리자 item in the 설정 group when canManageAdmins is true', () => {
-    render(
-      <AdminShell canManageAdmins>
-        <div>content</div>
-      </AdminShell>,
-    );
-    const settingsGroups = screen.getAllByRole('group', { name: '설정' });
-    expect(settingsGroups.length).toBeGreaterThan(0);
-    for (const group of settingsGroups) {
-      const link = within(group).getByRole('link', { name: '관리자' });
-      expect(link).toHaveAttribute('href', '/admin/admins');
-    }
-  });
-
-  it('keeps the 지표 and 경기 운영 플래그 items out of the nav unless canViewMetrics is set (support 는 접근 불가)', () => {
-    render(
-      <AdminShell canViewMetrics={false}>
-        <div>content</div>
-      </AdminShell>,
-    );
+  it('keeps 지표 and 경기 운영 플래그 out of the nav unless canViewMetrics is set (support 는 접근 불가)', () => {
+    render(<AdminShell canViewMetrics={false}><div>content</div></AdminShell>);
+    fireEvent.click(screen.getByRole('button', { name: '메뉴 열기' }));
     expect(screen.queryByRole('link', { name: '지표' })).toBeNull();
     expect(screen.queryByRole('link', { name: '경기 운영 플래그' })).toBeNull();
   });
 
-  it('places the 지표 item in the 운영 group, ahead of 모니터링, when canViewMetrics is true', () => {
-    render(
-      <AdminShell canViewMetrics>
-        <div>content</div>
-      </AdminShell>,
-    );
-    const opsGroups = screen.getAllByRole('group', { name: '운영' });
-    expect(opsGroups.length).toBeGreaterThan(0);
-    for (const group of opsGroups) {
-      const links = Array.from(group.querySelectorAll('a'));
-      const names = links.map((link) => link.textContent?.trim());
-      expect(links[names.indexOf('지표')]).toHaveAttribute('href', '/admin/metrics');
-      expect(names.indexOf('지표')).toBeLessThan(names.indexOf('모니터링'));
-    }
-  });
+  it('shows 지표 in 업무 홈 when canViewMetrics is true and separates 제어 · 발송 in 민원·관제·설정', () => {
+    pathnameState.current = '/admin';
+    const { unmount } = render(<AdminShell canViewMetrics><div>content</div></AdminShell>);
+    const homeGroup = screen.getByRole('group', { name: '업무 홈' });
+    expect(within(homeGroup).getByRole('link', { name: '지표' })).toHaveAttribute('href', '/admin/metrics');
+    unmount();
 
-  it('keeps the 지표 title in the mobile appbar when someone opens /admin/metrics without the menu item', () => {
-    pathnameState.current = '/admin/metrics';
-    render(
-      <AdminShell canViewMetrics={false}>
-        <div>content</div>
-      </AdminShell>,
-    );
-    expect(screen.getAllByText('지표').length).toBeGreaterThan(0);
-    expect(screen.queryByRole('link', { name: '지표' })).toBeNull();
-  });
-
-  // 살펴보는 화면과 누르면 사용자에게 즉시 영향이 가는 화면이 같은 무게로 붙어 있었다.
-  // 구획을 하나 더 만들면 사이드바 세로가 더 넘치므로, '운영' 안에서 소구획으로 가른다.
-  it("'운영' 안에서 모니터링과 제어·발송을 갈라 놓는다", () => {
-    render(
-      <AdminShell canViewMetrics>
-        <div>content</div>
-      </AdminShell>,
-    );
-
-    const ops = screen.getAllByRole('group', { name: '운영' })[0];
-    expect(within(ops).getByText('모니터링')).toBeInTheDocument();
-    expect(within(ops).getByText('제어 · 발송')).toBeInTheDocument();
-
-    // 순서: 읽기 항목이 먼저, 그다음 경계, 그다음 쓰기 항목.
-    const texts = Array.from(ops.querySelectorAll('a, p')).map((el) => el.textContent?.trim());
+    pathnameState.current = '/admin/monitoring';
+    render(<AdminShell canViewMetrics><div>content</div></AdminShell>);
+    const opsGroup = screen.getByRole('group', { name: '민원·관제·설정' });
+    expect(within(opsGroup).getByText('제어 · 발송')).toBeInTheDocument();
+    const texts = Array.from(opsGroup.querySelectorAll('a, p')).map((el) => el.textContent?.trim());
     const boundary = texts.indexOf('제어 · 발송');
     expect(boundary).toBeGreaterThan(-1);
-    expect(texts.indexOf('감사 로그')).toBeLessThan(boundary);
+    expect(texts.indexOf('모니터링')).toBeLessThan(boundary);
     expect(texts.indexOf('푸시 발송')).toBeGreaterThan(boundary);
     expect(texts.indexOf('경기 운영 플래그')).toBeGreaterThan(boundary);
   });
 
-  it('구획 라벨은 그대로 4개다 — 목적지 이름을 바꾸지 않았다', () => {
-    render(
-      <AdminShell>
-        <div>content</div>
-      </AdminShell>,
-    );
-    for (const label of ['플랫폼', '콘텐츠', '운영', '설정']) {
-      expect(screen.getAllByRole('group', { name: label }).length).toBeGreaterThan(0);
-    }
+  it('keeps the 지표 title in the mobile appbar when someone opens /admin/metrics without the menu item', () => {
+    pathnameState.current = '/admin/metrics';
+    render(<AdminShell canViewMetrics={false}><div>content</div></AdminShell>);
+    expect(screen.getAllByText('지표').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('link', { name: '지표' })).toBeNull();
   });
 
-  it('사이드바 내비게이션은 tab 그룹으로 등록돼 있다(MOTION-2 — 어드민 사이드바 이동은 스택 push 가 아니라 병렬 뷰 전환)', () => {
-    // 이 테스트가 실제로 잡는 것: navigation-tab-selectors.ts 의 TAB_GROUPS 에서
-    // 어드민 그룹이 빠지거나, admin-shell.tsx 에서 그 클래스가 누락되면 use-navigation-intent.ts
-    // 의 `anchor.closest(TAB_CONTAINER_SELECTOR)` 가 매칭에 실패해 어드민 사이드바 클릭이
-    // 다시 'push' 로 떨어진다(전체 페이지 슬라이드+페이드 회귀). CSS 선택자를 직접
-    // `container.querySelector` 에 넣어 실제 DOM 위에서 매칭되는지까지 확인한다 — 클래스
-    // 문자열이 우연히 같아 보여도 셀렉터 형태가 어긋나면(예: 자손결합자 대신 자식결합자)
-    // 이 테스트가 잡는다.
-    const { container } = render(
-      <AdminShell>
-        <div>content</div>
-      </AdminShell>,
-    );
+  it('사이드바와 상단 GNB 내비게이션은 tab 그룹으로 등록돼 있다(MOTION-2)', () => {
+    const { container } = render(<AdminShell><div>content</div></AdminShell>);
 
-    // nav[aria-label="주 메뉴"] 자체가 TAB_CONTAINER_SELECTOR 에 매칭돼야 한다 — 그래야
-    // 그 안의 <a> 클릭이 anchor.closest(TAB_CONTAINER_SELECTOR) 로 잡힌다.
     const navs = container.querySelectorAll(TAB_CONTAINER_SELECTOR);
-    expect(navs.length).toBeGreaterThan(0); // 데스크톱 사이드바 + 모바일 드로어, 최소 1개(드로어는 닫힘 상태일 수 있음)
+    expect(navs.length).toBeGreaterThanOrEqual(2);
     for (const nav of navs) {
-      expect(nav.getAttribute('aria-label')).toBe('주 메뉴');
+      expect(['업무 대분류', '주 메뉴']).toContain(nav.getAttribute('aria-label'));
     }
 
-    // 실제 사이드바 링크(예: 대시보드)가 TAB_LINK_SELECTOR 에도 매칭돼야 스크롤 복원이
-    // 'tab' 취급을 받는다(scroll-restoration.tsx — 병렬 뷰 전환이므로 보던 자리로 돌아간다,
-    // 지금까지는 매번 0으로 리셋됐다).
     const dashboardLinks = screen.getAllByRole('link', { name: '대시보드' });
     expect(dashboardLinks.length).toBeGreaterThan(0);
     for (const link of dashboardLinks) {
@@ -281,15 +242,10 @@ describe('AdminShell nav', () => {
 });
 
 describe('AdminShell 사이드바 선택 표시', () => {
-  // 선택 표시는 테두리가 아니라 배경이다 — 링크에 border 계열 클래스가 하나도 없어야 한다.
   const borderClasses = (className: string) => className.split(/\s+/).filter((token) => token.startsWith('border'));
 
   it('선택된 항목과 나머지 모두 왼쪽 색 띠 클래스가 없고, 선택은 aria-current 와 옅은 배경으로 표시한다', () => {
-    render(
-      <AdminShell>
-        <div>content</div>
-      </AdminShell>,
-    );
+    render(<AdminShell><div>content</div></AdminShell>);
     fireEvent.click(screen.getByRole('button', { name: '메뉴 열기' }));
 
     const selected = screen.getAllByRole('link', { name: '대시보드' });
@@ -300,24 +256,27 @@ describe('AdminShell 사이드바 선택 표시', () => {
       expect(link.className).toContain('bg-[var(--blue50)]');
     }
 
-    const others = screen.getAllByRole('link', { name: '모니터링' });
-    expect(others.length).toBeGreaterThanOrEqual(2);
-    for (const link of others) {
-      expect(link).not.toHaveAttribute('aria-current');
-      expect(borderClasses(link.className)).toEqual([]);
-      expect(link.className).not.toContain('bg-[var(--blue50)]');
-    }
+    const drawer = screen.getByRole('dialog', { name: '관리자 메뉴' });
+    const other = within(drawer).getByRole('link', { name: '모니터링' });
+    expect(other).not.toHaveAttribute('aria-current');
+    expect(borderClasses(other.className)).toEqual([]);
+    expect(other.className).not.toContain('bg-[var(--blue50)]');
   });
 });
 
 describe('AdminShell 가 하위 탭 줄에 내려 주는 고정 기준', () => {
+  afterEach(() => {
+    pathnameState.current = '/admin';
+    window.localStorage.removeItem('teameet.admin.sidebarCollapsed');
+  });
+
   const ancestorClasses = (element: HTMLElement) => {
     const classes: string[] = [];
     for (let node = element.parentElement; node; node = node.parentElement) classes.push(node.className);
     return classes.join(' ');
   };
 
-  it('모바일 앱바 높이를 고정 오프셋으로, 본문 좌우 패딩을 여백으로 내려 준다', () => {
+  it('상단 GNB 높이와 224px 컨텍스트 사이드바 폭 토큰을 내려 준다', () => {
     render(
       <AdminShell>
         <AdminTabNav ariaLabel="섹션" tabs={[{ slug: 'overview', label: '개요' }]} basePath="/admin/things/1" pathname="/admin/things/1/overview" />
@@ -325,10 +284,9 @@ describe('AdminShell 가 하위 탭 줄에 내려 주는 고정 기준', () => {
     );
 
     const hosts = ancestorClasses(screen.getByRole('navigation', { name: '섹션' }));
-    // 하위 탭 줄이 붙는 고정 오프셋은 Topbar 높이 토큰과 같은 값이어야 한다.
     expect(hosts).toContain('[--admin-sticky-top:var(--admin-topbar-h)]');
     expect(hosts).not.toContain('lg:[--admin-sticky-top:0px]');
-    expect(hosts).toContain('[--admin-sidebar-width:208px]');
+    expect(hosts).toContain('[--admin-sidebar-width:224px]');
     expect(hosts).toContain('[--admin-gutter:1.25rem]');
     expect(hosts).toContain('xl:[--admin-gutter:1.5rem]');
     expect(screen.getByRole('banner').className).toContain('h-[var(--admin-topbar-h)]');
@@ -336,7 +294,6 @@ describe('AdminShell 가 하위 탭 줄에 내려 주는 고정 기준', () => {
   });
 
   it('사이드바 접기 버튼을 누르면 데스크톱 사이드바 폭 토큰이 64px 아이콘 레일로 줄어든다', () => {
-    window.localStorage.removeItem('teameet.admin.sidebarCollapsed');
     render(<AdminShell><div>content</div></AdminShell>);
 
     const collapseBtn = screen.getByRole('button', { name: '사이드바 접기' });

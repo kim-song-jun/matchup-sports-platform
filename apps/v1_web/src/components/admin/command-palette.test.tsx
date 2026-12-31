@@ -157,4 +157,48 @@ describe('CommandPalette', () => {
     rerender(<CommandPalette open={false} onClose={onClose} />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
+
+  it('matches menuItems immediately without waiting for search debounce and renders extended domains', async () => {
+    searchMock.mockImplementation((q: string) => ({
+      data: q
+        ? {
+            users: [],
+            teams: [],
+            tournaments: [],
+            leagues: [],
+            matches: [],
+            teamMatches: [{ teamMatchId: 'tm-9', label: '강서 팀매치', sublabel: '강서 구장', status: 'recruiting' }],
+            venues: [{ venueId: 'v-9', label: '케이풋살파크', sublabel: '수원시', status: 'published' }],
+            rentalBookings: [{ bookingId: 'b-9', bookingNo: 'TM-1015', label: 'TM-1015', sublabel: '케이풋살파크 · C코트', status: 'requested' }],
+            inquiries: [{ inquiryId: 'inq-9', label: '대관 환불 문의', sublabel: 'payment', status: 'received' }],
+          }
+        : undefined,
+      isFetching: false,
+    }));
+
+    render(
+      <CommandPalette
+        open
+        onClose={vi.fn()}
+        menuItems={[
+          { label: '대관 예약', href: '/admin/venues/bookings', category: '신청·예약' },
+          { label: '문의', href: '/admin/inquiries', category: '민원·관제·설정' },
+        ]}
+      />,
+    );
+
+    // 디바운스 전에도 메뉴 바로가기가 즉시 표시된다.
+    fireEvent.change(screen.getByRole('combobox', { name: '회원·팀·대회·리그·매치 전역 검색' }), {
+      target: { value: '대관' },
+    });
+    expect(screen.getByRole('option', { name: /대관 예약/ })).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(screen.getByRole('option', { name: /강서 팀매치/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /케이풋살파크/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /TM-1015/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /대관 환불 문의/ })).toBeInTheDocument();
+  });
 });

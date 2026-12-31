@@ -261,6 +261,28 @@ export const STATUS_META: Record<string, StatusMeta> = {
     icon: <CheckCircle2 size={12} aria-hidden="true" />,
   },
 
+  // ── 대관 예약 — 기존 키(awaiting_payment, confirmed, cancelled, published, draft)는 그대로 재사용하고 없는 키만 추가한다 ──
+  requested: {
+    label: '구장 확인 중',
+    tone: 'amber',
+    icon: <Clock size={12} aria-hidden="true" />,
+  },
+  waiting: {
+    label: '기다림',
+    tone: 'gray',
+    icon: <Clock size={12} aria-hidden="true" />,
+  },
+  rejected: {
+    label: '거절',
+    tone: 'red',
+    icon: <XCircle size={12} aria-hidden="true" />,
+  },
+  expired: {
+    label: '기한 지남',
+    tone: 'gray',
+    icon: <Clock size={12} aria-hidden="true" />,
+  },
+
 };
 
 // ── Component ─────────────────────────────────────────────────────────────

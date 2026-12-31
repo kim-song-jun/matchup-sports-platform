@@ -186,6 +186,8 @@ describe('AdminService — list/detail endpoints', () => {
     v1Tournament: { count: jest.Mock; findMany: jest.Mock };
     v1TournamentRegistration: { groupBy: jest.Mock };
     v1PostEventReview: { findMany: jest.Mock };
+    v1Venue: { findMany: jest.Mock };
+    v1VenueBooking: { findMany: jest.Mock };
   };
 
   beforeEach(async () => {
@@ -198,9 +200,9 @@ describe('AdminService — list/detail endpoints', () => {
       v1MatchApplication: { count: jest.fn().mockResolvedValue(0) },
       v1Team: { findMany: jest.fn(), findUnique: jest.fn(), groupBy: jest.fn().mockResolvedValue([]) },
       v1Region: { findMany: jest.fn().mockResolvedValue([{ id: 'parent' }, { id: 'child' }]) },
-      v1TeamMatch: { findMany: jest.fn(), findUnique: jest.fn(), groupBy: jest.fn().mockResolvedValue([]) },
+      v1TeamMatch: { findMany: jest.fn().mockResolvedValue([]), findUnique: jest.fn(), groupBy: jest.fn().mockResolvedValue([]) },
       v1Inquiry: {
-        findMany: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
         findUnique: jest.fn(),
         groupBy: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
@@ -214,6 +216,8 @@ describe('AdminService — list/detail endpoints', () => {
       // getTeam() live-recalculates trustScore via computeRevealedTeamTrustBatch(); default to
       // "no submitted reviews" so tests that don't care about trust reveal math still resolve.
       v1PostEventReview: { findMany: jest.fn().mockResolvedValue([]) },
+      v1Venue: { findMany: jest.fn().mockResolvedValue([]) },
+      v1VenueBooking: { findMany: jest.fn().mockResolvedValue([]) },
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -1399,11 +1403,97 @@ describe('AdminService — list/detail endpoints', () => {
     it('returns empty domains for blank q without touching the DB', async () => {
       prisma.v1AdminUser.findUnique.mockResolvedValue(activeAdminRecord);
       const result = await service.globalSearch(adminAuthUser, { q: '   ' });
-      expect(result).toEqual({ users: [], teams: [], tournaments: [], leagues: [], matches: [] });
+      expect(result).toEqual({
+        users: [],
+        teams: [],
+        tournaments: [],
+        leagues: [],
+        matches: [],
+        teamMatches: [],
+        venues: [],
+        rentalBookings: [],
+        inquiries: [],
+      });
       expect(prisma.v1User.findMany).not.toHaveBeenCalled();
       expect(prisma.v1Team.findMany).not.toHaveBeenCalled();
       expect(prisma.v1Tournament.findMany).not.toHaveBeenCalled();
       expect(prisma.v1Match.findMany).not.toHaveBeenCalled();
+      expect(prisma.v1TeamMatch.findMany).not.toHaveBeenCalled();
+      expect(prisma.v1Venue.findMany).not.toHaveBeenCalled();
+      expect(prisma.v1VenueBooking.findMany).not.toHaveBeenCalled();
+      expect(prisma.v1Inquiry.findMany).not.toHaveBeenCalled();
+    });
+
+    it('searches teamMatches, venues, rentalBookings (including TM-XXXX seq), and inquiries', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(activeAdminRecord);
+      prisma.v1User.findMany.mockResolvedValue([]);
+      prisma.v1Team.findMany.mockResolvedValue([]);
+      prisma.v1Tournament.findMany.mockResolvedValue([]);
+      prisma.v1Match.findMany.mockResolvedValue([]);
+      prisma.v1TeamMatch.findMany.mockResolvedValue([
+        { id: 'tm-1', title: '광교 팀매치', placeName: '케이풋살파크', status: 'recruiting' },
+      ]);
+      prisma.v1Venue.findMany.mockResolvedValue([
+        { id: 'v-1', name: '케이풋살파크 광교점', address: '수원시 영통구', status: 'published' },
+      ]);
+      prisma.v1VenueBooking.findMany.mockResolvedValue([
+        {
+          id: 'b-1',
+          seq: 12,
+          status: 'requested',
+          guestName: null,
+          court: { name: 'C코트', venue: { name: '케이풋살파크 광교점' } },
+        },
+      ]);
+      prisma.v1Inquiry.findMany.mockResolvedValue([
+        { id: 'inq-1', title: 'TM-1012 환불 문의', category: 'payment', status: 'received' },
+      ]);
+
+      const result = await service.globalSearch(adminAuthUser, { q: 'TM-1012' });
+
+      expect(prisma.v1VenueBooking.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            OR: expect.arrayContaining([{ seq: 12 }]),
+          }),
+          take: 5,
+        }),
+      );
+      expect(result.teamMatches).toEqual([
+        { teamMatchId: 'tm-1', label: '광교 팀매치', sublabel: '케이풋살파크', status: 'recruiting' },
+      ]);
+      expect(result.venues).toEqual([
+        { venueId: 'v-1', label: '케이풋살파크 광교점', sublabel: '수원시 영통구', status: 'published' },
+      ]);
+      expect(result.rentalBookings).toEqual([
+        {
+          bookingId: 'b-1',
+          bookingNo: 'TM-1012',
+          label: 'TM-1012',
+          sublabel: '케이풋살파크 광교점 · C코트',
+          status: 'requested',
+        },
+      ]);
+      expect(result.inquiries).toEqual([
+        { inquiryId: 'inq-1', label: 'TM-1012 환불 문의', sublabel: 'payment', status: 'received' },
+      ]);
+    });
+
+    it('me() returns admin displayName from profile realName/nickname and email', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(activeAdminRecord);
+      prisma.v1User.findUnique.mockResolvedValue({
+        email: 'admin@teameet.v1',
+        profile: { realName: '박성준', nickname: '운영닉', displayName: '표시명' },
+      });
+
+      const me = await service.me(adminAuthUser);
+
+      expect(me).toMatchObject({
+        userId: 'admin-user-id',
+        adminRole: 'owner',
+        displayName: '박성준',
+        email: 'admin@teameet.v1',
+      });
     });
 
     it('finds tournaments by title within the admin tournament list scope', async () => {

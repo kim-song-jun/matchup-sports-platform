@@ -195,6 +195,20 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
 
   async me(user: V1AuthUser) {
     const admin = await this.getActiveAdmin(user.id);
+    const userRow = await this.prisma.v1User?.findUnique?.({
+      where: { id: admin.userId },
+      select: {
+        email: true,
+        profile: { select: { realName: true, nickname: true, displayName: true } },
+      },
+    });
+    const profile = userRow?.profile;
+    const displayName =
+      profile?.realName?.trim() ||
+      profile?.nickname?.trim() ||
+      profile?.displayName?.trim() ||
+      userRow?.email?.trim() ||
+      null;
     return {
       userId: admin.userId,
       adminUserId: admin.id,
@@ -202,6 +216,8 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       status: admin.status,
       capabilities: getCapabilities(admin.adminRole),
       lastActiveAt: null,
+      displayName,
+      email: userRow?.email ?? null,
     };
   }
 
@@ -1575,12 +1591,27 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
   async globalSearch(user: V1AuthUser, query: AdminGlobalSearchQueryDto) {
     await this.getActiveAdmin(user.id);
     const q = query.q.trim();
-    if (!q) return { users: [], teams: [], tournaments: [], leagues: [], matches: [] };
+    if (!q) {
+      return {
+        users: [],
+        teams: [],
+        tournaments: [],
+        leagues: [],
+        matches: [],
+        teamMatches: [],
+        venues: [],
+        rentalBookings: [],
+        inquiries: [],
+      };
+    }
 
     const contains = { contains: q, mode: 'insensitive' as const };
     const TAKE = 5;
+    const bookingSeqMatch = /^(?:tm-)?(\d{4,})$/i.exec(q);
+    const bookingSeq = bookingSeqMatch ? Number(bookingSeqMatch[1]) - 1000 : null;
+    const validBookingSeq = bookingSeq !== null && Number.isSafeInteger(bookingSeq) && bookingSeq > 0 ? bookingSeq : null;
 
-    const [users, teams, tournaments, leagues, matches] = await Promise.all([
+    const [users, teams, tournaments, leagues, matches, teamMatches, venues, rentalBookings, inquiries] = await Promise.all([
       this.prisma.v1User.findMany({
         where: {
           OR: [
@@ -1633,6 +1664,50 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
         take: TAKE,
         select: { id: true, title: true, placeName: true, status: true },
       }),
+      this.prisma.v1TeamMatch?.findMany
+        ? this.prisma.v1TeamMatch.findMany({
+            where: { tournamentId: null, OR: [{ title: contains }, { placeName: contains }] },
+            orderBy: { createdAt: 'desc' },
+            take: TAKE,
+            select: { id: true, title: true, placeName: true, status: true },
+          })
+        : Promise.resolve([]),
+      this.prisma.v1Venue?.findMany
+        ? this.prisma.v1Venue.findMany({
+            where: { OR: [{ name: contains }, { address: contains }] },
+            orderBy: { createdAt: 'desc' },
+            take: TAKE,
+            select: { id: true, name: true, address: true, status: true },
+          })
+        : Promise.resolve([]),
+      this.prisma.v1VenueBooking?.findMany
+        ? this.prisma.v1VenueBooking.findMany({
+            where: {
+              OR: [
+                { guestName: contains },
+                { court: { venue: { name: contains } } },
+                ...(validBookingSeq !== null ? [{ seq: validBookingSeq }] : []),
+              ],
+            },
+            orderBy: { createdAt: 'desc' },
+            take: TAKE,
+            select: {
+              id: true,
+              seq: true,
+              status: true,
+              guestName: true,
+              court: { select: { name: true, venue: { select: { name: true } } } },
+            },
+          })
+        : Promise.resolve([]),
+      this.prisma.v1Inquiry?.findMany
+        ? this.prisma.v1Inquiry.findMany({
+            where: { OR: [{ title: contains }, { body: contains }] },
+            orderBy: { createdAt: 'desc' },
+            take: TAKE,
+            select: { id: true, title: true, category: true, status: true },
+          })
+        : Promise.resolve([]),
     ]);
 
     return {
@@ -1659,6 +1734,31 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
         matchId: row.id,
         label: row.title,
         sublabel: row.placeName,
+        status: row.status,
+      })),
+      teamMatches: (teamMatches ?? []).map((row) => ({
+        teamMatchId: row.id,
+        label: row.title,
+        sublabel: row.placeName,
+        status: row.status,
+      })),
+      venues: (venues ?? []).map((row) => ({
+        venueId: row.id,
+        label: row.name,
+        sublabel: row.address,
+        status: row.status,
+      })),
+      rentalBookings: (rentalBookings ?? []).map((row) => ({
+        bookingId: row.id,
+        bookingNo: `TM-${1000 + row.seq}`,
+        label: `TM-${1000 + row.seq}`,
+        sublabel: [row.court?.venue?.name, row.court?.name, row.guestName].filter(Boolean).join(' · ') || null,
+        status: row.status,
+      })),
+      inquiries: (inquiries ?? []).map((row) => ({
+        inquiryId: row.id,
+        label: row.title,
+        sublabel: row.category,
         status: row.status,
       })),
     };

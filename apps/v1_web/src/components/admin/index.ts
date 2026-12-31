@@ -17,7 +17,7 @@ export { AdminDetailRow, AdminSummaryItem } from './admin-detail-row';
 
 // ── Data display ──────────────────────────────────────────────────────────
 export { AdminDataTable } from './admin-data-table';
-export type { AdminTableColumn, AdminTablePagination } from './admin-data-table';
+export type { AdminTableColumn, AdminTablePagination, AdminTableSortDirection } from './admin-data-table';
 export { AdminRankingCard } from './admin-ranking-card';
 export type { AdminRankingRow, AdminRankingBarTone } from './admin-ranking-card';
 export { AdminRowMenu } from './admin-row-menu';
@@ -35,9 +35,11 @@ export { AdminSearchInput } from './admin-search-input';
 export { AdminSelect } from './admin-select';
 export type { AdminSelectOption } from './admin-select';
 
-// ── Modals ────────────────────────────────────────────────────────────────
+// ── Modals & Drawers ──────────────────────────────────────────────────────
 export { AdminDialog } from './admin-dialog';
 export type { AdminDialogProps, AdminDialogSize } from './admin-dialog';
+export { AdminSlideDrawer } from './admin-slide-drawer';
+export type { AdminSlideDrawerProps, AdminSlideDrawerSize } from './admin-slide-drawer';
 export { AdminReasonConfirmDialog } from './admin-reason-confirm-dialog';
 export { AdminReasonModal } from './admin-reason-modal';
 export type { ReasonStatusOption } from './admin-reason-modal';

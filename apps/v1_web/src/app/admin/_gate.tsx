@@ -122,9 +122,8 @@ export function AdminGate({ children }: AdminGateProps) {
   }
 
   const roleLabel = resolveRoleLabel(data.adminRole);
-  // Use the role label as the display name for simplicity
-  // (no separate display name field in V1AdminMe — adminUserId is the identifier)
-  const adminName = `${roleLabel} (${data.adminUserId.slice(0, 8)})`;
+  const resolvedName = data.displayName?.trim() || data.email?.trim() || null;
+  const adminName = resolvedName ? `${resolvedName} · ${roleLabel}` : roleLabel;
 
   return (
     <AdminShell

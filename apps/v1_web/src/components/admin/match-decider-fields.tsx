@@ -18,12 +18,12 @@ const titleCls = 'text-[length:var(--font-size-body-sm)] font-bold text-[var(--t
 const hintCls = 'text-[length:var(--font-size-caption)] text-[var(--text-muted)]';
 const labelCls = 'text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]';
 const inputCls = (invalid: boolean) =>
-  `h-[44px] w-full rounded-xl border bg-[var(--card-surface)] px-3 pr-10 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50 ${
+  `h-[var(--admin-field-h,44px)] w-full rounded-xl border bg-[var(--card-surface)] px-3 pr-10 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] text-[var(--text-strong)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50 ${
     invalid ? 'border-[var(--red700)] focus:border-[var(--red700)]' : 'border-[var(--border)] focus:border-blue-500'
   }`;
 const unitCls = 'pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[length:var(--font-size-label)] text-[var(--text-muted)]';
 const stepperCls =
-  'inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:opacity-40';
+  'relative tm-admin-hit inline-flex h-[var(--admin-control-h,44px)] w-[var(--admin-control-h,44px)] shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:opacity-40';
 
 /** 동점일 때 승부를 가리는 설정 — 경기 시간 아래에 놓는다. 값은 호출부가 갖고 저장한다. */
 export function MatchDeciderFields({

@@ -121,6 +121,16 @@ describe('PushCampaignsService', () => {
       ]);
     });
 
+    it('최고운영자는 자기가 만든 발송을 승인할 수 있지만 반려는 다른 운영자만 한다', async () => {
+      const ctx = setup();
+      const row = await draft(ctx, notice(), ownerA);
+      await ctx.service.submit(row.id, { expectedVersion: 1 }, ownerA);
+      expect(await code(ctx.service.reject(row.id, { expectedVersion: row.version, reason: '사유' }, ownerA))).toBe('CAMPAIGN_SELF_APPROVAL');
+
+      await ctx.service.approve(row.id, { expectedVersion: row.version }, ownerA);
+      expect(row).toMatchObject({ status: 'sending', approvedByAdminUserId: ownerA.id });
+    });
+
     it('승인자가 본 판이 아니면 막고, 승인 뒤 내용을 고치면 승인이 풀린다', async () => {
       const ctx = setup();
       const row = await draft(ctx, notice({ requestedSendAt: kst('2026-12-19T18:00:00').toISOString() }), opsA);
@@ -150,6 +160,7 @@ describe('PushCampaignsService', () => {
       const row = await draft(ctx, ad(), ownerA);
       await ctx.service.submit(row.id, { expectedVersion: 1 }, ownerA);
       expect(await code(ctx.service.approve(row.id, { expectedVersion: row.version }, opsA))).toBe('CAMPAIGN_AD_OWNER_ONLY');
+      expect(await code(ctx.service.approve(row.id, { expectedVersion: row.version }, ownerA))).toBe('CAMPAIGN_SELF_APPROVAL');
       await ctx.service.approve(row.id, { expectedVersion: row.version }, ownerB);
       expect(row.status).toBe('sending');
     });

@@ -111,6 +111,11 @@ export function sendPlanText(item: Pick<PushCampaignItem, 'urgent' | 'requestedS
   return '바로 보내요.';
 }
 
+/** Who can release a bulk send: the server lets an owner approve their own non-ad campaign. */
+export function approvalWaitText(item: Pick<PushCampaignItem, 'isAdvertisement'>): string {
+  return item.isAdvertisement ? '다른 owner 가 승인하면 보내요.' : '다른 owner·ops 가 승인하면 보내요. 최고운영자는 직접 승인할 수 있어요.';
+}
+
 /** Confirmation copy for a one-person send (no approval step), shared by the composer and a draft's detail. */
 export function singleSendConfirmText(item: Pick<PushCampaignItem, 'urgent' | 'requestedSendAt'>, now: Date): string {
   const intro = item.urgent

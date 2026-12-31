@@ -22,7 +22,7 @@ export const adminPushCampaignDetailFixture: PushCampaignDetail = {
   competition: null, rejectedBy: null, rejectedAt: null, rejectionReason: null, cancelledBy: null, cancelledAt: null,
   approvedAt: null, sendStartedAt: null, results: null,
   history: [{ action: 'push_campaign.submit', at: '2026-12-19T03:05:00.000Z', by: owner, reason: null }],
-  viewer: { canEdit: false, canSubmit: false, canApprove: false, canCancel: false, canSendUrgent: false, canTestSend: false },
+  viewer: { canEdit: false, canSubmit: false, canApprove: false, canReject: false, canCancel: false, canSendUrgent: false, canTestSend: false },
   adTemplateApproved: false,
 };
 

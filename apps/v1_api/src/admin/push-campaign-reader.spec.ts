@@ -49,6 +49,34 @@ describe('PushCampaignReader', () => {
     });
   });
 
+  describe('최고운영자의 본인 발송 승인', () => {
+    const owner: V1ActiveAdmin = { ...viewer, adminRole: 'owner' };
+    const own = (patch: Record<string, unknown> = {}) => row({
+      status: 'pending_approval',
+      createdByAdminUserId: viewer.id,
+      createdByAdminUser: { id: viewer.id, adminRole: 'owner', user: { profile: null } },
+      ...patch,
+    });
+
+    it.each([
+      ['owner 의 일반 발송', owner, false, true],
+      ['owner 의 광고 발송', owner, true, false],
+      ['ops 의 일반 발송', viewer, false, false],
+    ])('%s: 승인 버튼은 규칙대로, 반려는 본인에게 없다', async (_name, who, isAdvertisement, canApprove) => {
+      const ctx = setup();
+      ctx.prisma.v1PushCampaign.findUnique.mockResolvedValue(own({ isAdvertisement }));
+      expect((await ctx.reader.detail(own().id, who)).viewer).toMatchObject({ canApprove, canReject: false });
+    });
+
+    it('owner 의 「내가 승인할 것」 수에는 자기가 만든 일반 발송도 든다', async () => {
+      const ctx = setup();
+      await ctx.reader.summary(owner, ctx.history as never);
+      expect(ctx.prisma.v1PushCampaign.count).toHaveBeenCalledWith({
+        where: { status: 'pending_approval', OR: [{ createdByAdminUserId: { not: owner.id } }, { isAdvertisement: false }] },
+      });
+    });
+  });
+
   describe('1명 대상 발송의 받는 회원', () => {
     const profileSelect = { id: true, profile: { select: { nickname: true, displayName: true } } };
 

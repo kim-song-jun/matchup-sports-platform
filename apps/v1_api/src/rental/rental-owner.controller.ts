@@ -1,8 +1,9 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { V1AuthGuard } from '../auth/v1-auth.guard';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import { CreatePhoneBookingDto, OpenRangeDto, OwnerCourtDto, OwnerDiscountDto, RulePriceDto, ToggleSlotDto, WeekQueryDto } from './dto/rental.dto';
+import { AdRequestDto } from './dto/rental-extras.dto';
 import { RentalOwnerService } from './rental-owner.service';
 import { RentalEnabledGuard } from './rental.controller';
 
@@ -14,6 +15,9 @@ export class RentalOwnerController {
   @Get('venues') venues(@CurrentUser() u: V1AuthUser) { return this.owner.venues(u); }
   @Get('venues/:id/bookings') bookings(@CurrentUser() u: V1AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.owner.bookings(u, id); }
   @Patch('venues/:id/discount') discount(@CurrentUser() u: V1AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: OwnerDiscountDto) { return this.owner.updateDiscount(u, id, dto); }
+
+  @Post('venues/:id/ad') @HttpCode(200) requestAd(@CurrentUser() u: V1AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: AdRequestDto) { return this.owner.requestAd(u, id, dto.days); }
+  @Delete('venues/:id/ad') @HttpCode(200) stopAd(@CurrentUser() u: V1AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.owner.stopAd(u, id); }
 
   @Patch('courts/:id') court(@CurrentUser() u: V1AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: OwnerCourtDto) { return this.owner.updateCourt(u, id, dto); }
   @Get('courts/:id/week') week(@CurrentUser() u: V1AuthUser, @Param('id', ParseUUIDPipe) id: string, @Query() q: WeekQueryDto) { return this.owner.week(u, id, q.from); }

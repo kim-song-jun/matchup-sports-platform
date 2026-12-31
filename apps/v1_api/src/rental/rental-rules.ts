@@ -136,6 +136,40 @@ export function carve(rule: { startMinute: number; endMinute: number }, from: nu
   ].filter((piece) => piece.endMinute - piece.startMinute >= slotMinutes);
 }
 
+/**
+ * 한 요일에 [from, to) 의 가격을 넣을 계획. 이미 열린 칸은 지우지 않는다 —
+ * 시작 시각이 [from, to) 안에 있는 칸만 가격을 바꾸고(그 칸은 규칙을 앞·가운데·뒤로 나눈다), 아직 닫힌 부분만 새로 연다.
+ * 칸 시각은 규칙의 시작부터 `slotMinutes` 간격이라, 이렇게 나눠도 다른 칸의 시각은 그대로다.
+ */
+export function planPriceRange(rules: readonly { id: string; startMinute: number; endMinute: number }[], from: number, to: number, slotMinutes: number) {
+  const replace: { id: string; pieces: { startMinute: number; endMinute: number; priced: boolean }[] }[] = [];
+  const taken: [number, number][] = [];
+  for (const rule of rules) {
+    const starts: number[] = [];
+    for (let start = rule.startMinute; start + slotMinutes <= rule.endMinute; start += slotMinutes) {
+      taken.push([start, start + slotMinutes]);
+      if (start >= from && start < to) starts.push(start);
+    }
+    if (!starts.length) continue;
+    const priced = { startMinute: starts[0], endMinute: starts[starts.length - 1] + slotMinutes, priced: true };
+    const pieces = [
+      { startMinute: rule.startMinute, endMinute: priced.startMinute, priced: false },
+      priced,
+      { startMinute: priced.endMinute, endMinute: rule.endMinute, priced: false },
+    ].filter((piece) => piece.priced || piece.endMinute - piece.startMinute >= slotMinutes);
+    replace.push({ id: rule.id, pieces });
+  }
+  const open: { startMinute: number; endMinute: number }[] = [];
+  let cursor = from;
+  for (const [start, end] of taken.sort((a, b) => a[0] - b[0])) {
+    if (start >= to || cursor >= to) break;
+    if (start > cursor) open.push({ startMinute: cursor, endMinute: Math.min(start, to) });
+    cursor = Math.max(cursor, end);
+  }
+  if (cursor < to) open.push({ startMinute: cursor, endMinute: to });
+  return { replace, open: open.filter((gap) => gap.endMinute - gap.startMinute >= slotMinutes) };
+}
+
 /** 한 예약과 정확히 맞는 열린 칸. 날짜를 넘기는 예약과 칸 사이에 걸친 예약은 맞는 칸이 없다. */
 export function findOpenSlot(rules: readonly OpenTimeRule[], slotMinutes: number, startsAt: Date, endsAt: Date): Slot | undefined {
   const date = kstCalendarDate(startsAt);
@@ -157,4 +191,51 @@ export function weeklyStarts(first: Date, weeks: number): Date[] {
 
 export function bookingNo(seq: number): string {
   return `TM-${1000 + seq}`;
+}
+
+// ── 후기·광고·이동 시간 ───────────────────────────────────────────────────────
+
+/** 후기로 고르는 「이런 점이 좋았어요」. 한 번에 최대 REVIEW_MAX_TAGS 개. */
+export const REVIEW_TAGS = [
+  '잔디 상태가 좋아요',
+  '조명이 밝아요',
+  '주차가 편해요',
+  '샤워실이 깨끗해요',
+  '비 와도 할 수 있어요',
+  '구장이 조용해요',
+  '시설이 깨끗해요',
+  '예약이 쉬워요',
+  '위치가 찾기 쉬워요',
+  '관리가 잘 돼요',
+] as const;
+export const REVIEW_MAX_TAGS = 3;
+
+/** 이용을 마친 앱 확정 예약만 후기를 남길 수 있다. */
+export function canReviewBooking(row: { status: string; source: string; endsAt: Date }, now: Date): boolean {
+  return row.status === 'confirmed' && row.source === 'app' && row.endsAt <= now;
+}
+
+/** 후기를 말머리별로 센다. 많은 순, 같으면 목록(REVIEW_TAGS)의 순서. */
+export function tallyReviewTags(rows: readonly { tags: readonly string[] }[]) {
+  const counts = new Map<string, number>();
+  for (const row of rows) for (const tag of new Set(row.tags)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  const order = (tag: string) => REVIEW_TAGS.indexOf(tag as (typeof REVIEW_TAGS)[number]);
+  return [...counts.entries()].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || order(a.tag) - order(b.tag));
+}
+
+/** 대관 목록 맨 위 광고 기간 안인지. */
+export function isAdActive(row: { adStartsAt: Date | null; adEndsAt: Date | null }, now: Date): boolean {
+  return row.adStartsAt !== null && row.adEndsAt !== null && row.adStartsAt <= now && now < row.adEndsAt;
+}
+
+/** 광고 상태. 신청만 했으면 requested, 기간 안이면 active. */
+export function adStateOf(row: { adRequestedDays: number | null; adStartsAt: Date | null; adEndsAt: Date | null }, now: Date): 'none' | 'requested' | 'active' {
+  return isAdActive(row, now) ? 'active' : row.adRequestedDays !== null ? 'requested' : 'none';
+}
+
+export const AD_DAYS = [7, 30] as const;
+
+/** 걷는 속도 분당 70m 로 본 도보 시간(분). 1분 아래로는 내려가지 않는다. */
+export function walkMinutes(meters: number): number {
+  return Math.max(1, Math.round(meters / 70));
 }

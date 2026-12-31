@@ -270,7 +270,7 @@ function PriceSettings({ court, courtCount, fail, done }: { court: RentalOwnerCo
             {weekdays.length ? `${weekdays.length}개 요일에 ${won(price)} 넣기` : '요일을 골라 주세요'}
           </button>
           {courtCount > 1 ? <button type="button" className={`tm-btn tm-btn-md tm-btn-neutral tm-btn-block ${styles.fullButton}`} disabled={copy.isPending} onClick={() => void copyAll()}>이 코트 가격표를 다른 코트에 복사</button> : null}
-          <p className={styles.note}>겹치는 시간은 새로 넣은 가격을 써요. 이미 확정된 예약의 가격은 바뀌지 않아요.</p>
+          <p className={styles.note}>이미 열린 칸은 그대로 두고, 시작 시각이 고른 시간 안에 있는 칸에만 가격을 넣어요. 닫혀 있던 시간은 새로 열려요. 이미 확정된 예약의 가격은 바뀌지 않아요.</p>
       </section>
       {ConfirmModal}
     </aside>

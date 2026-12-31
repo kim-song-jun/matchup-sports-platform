@@ -6,12 +6,14 @@ import { ErrorState } from '@/components/v1-ui/primitives';
 import { BrowseFilters, type BrowseFilterValue } from '@/components/browse/browse-filters';
 import { DateStrip } from '@/components/browse/date-strip';
 import { useMyRegion } from '@/components/browse/use-my-region';
-import { useV1AllTournaments, useV1Matches, useV1TeamMatches } from '@/hooks/use-v1-api';
+import { useV1AllTournaments, useV1MasterRegions, useV1Matches, useV1TeamMatches } from '@/hooks/use-v1-api';
+import { useRentalFreeSlots, useRentalStatus } from '@/hooks/use-v1-rental';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { formatCardTime } from '@/lib/date-utils';
 import { CompetitionRow, HomeMonthCalendar } from './home-competition-calendar';
 import { competitionEvents, competitionsOn, isRecruitingNow } from './home-recruiting';
 import { buildHomeFeed } from './home-match-feed-model';
+import { rentalFeedRows } from './home-rental-feed';
 import { optimizedCssUrl, responsiveBackgroundImageVars } from '@/lib/assets';
 import { SportIllustration } from '@/components/v1-ui/sport-illustration';
 
@@ -55,10 +57,20 @@ export function HomeMatchFeed() {
   // 시안: 달력이 열려 있거나 경기 조건(구장 확정·여성 전용)을 켜면 대회 칸은 숨긴다.
   const competitions = calendarOpen || filter.fixedOnly || filter.womenOnly ? [] : competitionsOn(events, date);
 
+  // 대관은 켜져 있을 때만 섞는다. 느리거나 실패해도 매치 목록의 불러오는 중·오류에는 끼지 않는다(「할인 중」만 볼 때는 기다린다).
+  const rentalOn = useRentalStatus().data?.enabled === true;
+  const rentalSlots = useRentalFreeSlots(date, rentalOn);
+  const regionName = (useV1MasterRegions().data ?? []).find((region) => region.id === regionId)?.name ?? null;
+  const rentalRows = rentalOn ? rentalFeedRows(rentalSlots.data?.items ?? [], date, { region: regionName, fromHour: filter.fromHour, discountOnly: Boolean(filter.discountOnly), womenOnly: filter.womenOnly }) : [];
+  const discountOnly = rentalOn && Boolean(filter.discountOnly);
+
   // 날짜를 바꾸는 동안 이전 날짜의 목록이 새 날짜 아래에 남지 않게 한다.
-  const loading = matches.isPending || teamMatches.isPending || matches.isPlaceholderData || teamMatches.isPlaceholderData;
+  const loading = matches.isPending || teamMatches.isPending || matches.isPlaceholderData || teamMatches.isPlaceholderData || (discountOnly && rentalSlots.isPending);
   const failed = matches.isError || teamMatches.isError;
-  const rows = buildHomeFeed(matches.data?.items ?? [], teamMatches.data?.items ?? [], filter.fixedOnly);
+  const rows = [
+    ...buildHomeFeed(discountOnly ? [] : matches.data?.items ?? [], discountOnly ? [] : teamMatches.data?.items ?? [], filter.fixedOnly),
+    ...rentalRows,
+  ].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
 
   return (
     <section className="tm-home-feed" aria-label="날짜별 모집">
@@ -70,6 +82,7 @@ export function HomeMatchFeed() {
       <div className="tm-browse-layout">
       <BrowseFilters
         kind="all"
+        discountChip={rentalOn}
         value={{ ...filter, regionId }}
         onChange={({ regionId: nextRegion, ...patch }) => {
           if (nextRegion !== undefined) setChosenRegion(nextRegion);
@@ -83,7 +96,7 @@ export function HomeMatchFeed() {
           <ul className="tm-home-feed-list">
             {competitions.map(({ item, kind }) => <CompetitionRow key={item.id} item={item} kind={kind} />)}
           </ul>
-          <h3 className="tm-home-feed-heading">매치{loading || failed ? null : <> <span>{rows.length}</span></>}</h3>
+          <h3 className="tm-home-feed-heading">{rentalOn ? '매치·대관' : '매치'}{loading || failed ? null : <> <span>{rows.length}</span></>}</h3>
         </>
       ) : null}
       {failed ? (
@@ -110,13 +123,14 @@ export function HomeMatchFeed() {
                 <span className="tm-home-feed-body">
                   <span className="tm-home-feed-head">
                     <strong className="tm-home-feed-time">{formatCardTime(row.startsAt)}</strong>
-                    <span className={`tm-badge ${row.kind === 'team' ? 'tm-badge-blue' : 'tm-badge-green'}`}>{row.kind === 'team' ? '팀매치' : '용병'}</span>
+                    <span className={`tm-badge ${row.kind === 'team' ? 'tm-badge-blue' : row.kind === 'rental' ? 'tm-badge-grey' : 'tm-badge-green'}`}>{row.kind === 'team' ? '팀매치' : row.kind === 'rental' ? '대관' : '용병'}</span>
+                    {row.discountPercent ? <span className="tm-badge tm-badge-red">-{row.discountPercent}%</span> : null}
                     {row.count ? <span className="tm-badge tm-badge-blue">{row.count}</span> : null}
                     {row.genderOnly ? <span className="tm-badge tm-badge-grey">{row.genderOnly}성 전용</span> : null}
                   </span>
                   <span className="tm-text-body-lg tm-home-feed-title">{row.title}</span>
                   <span className="tm-text-caption">{row.detail}</span>
-                  {row.cost ? <span className="tm-text-caption tm-home-feed-cost">{row.cost}</span> : null}
+                  {row.cost ? <span className="tm-text-caption tm-home-feed-cost">{row.cost}{row.listPrice ? <s className="tm-home-feed-list-price"> {row.listPrice}</s> : null}</span> : null}
                 </span>
               </Link>
             </li>

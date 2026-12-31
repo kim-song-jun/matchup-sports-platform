@@ -32,6 +32,7 @@ export const BOOKING_INCLUDE = {
   },
   booker: { select: { id: true, phone: true, profile: { select: { nickname: true, displayName: true, realName: true, deletedAt: true } } } },
   team: { select: { id: true, name: true } },
+  review: { select: { tags: true } },
 } satisfies Prisma.V1VenueBookingInclude;
 
 export type BookingRow = Prisma.V1VenueBookingGetPayload<{ include: typeof BOOKING_INCLUDE }>;

@@ -8,6 +8,7 @@ import { adminPushCampaignStatusLabel } from '@/lib/admin-labels';
 import {
   BOARD_LANES,
   DONE_LANE_STATUSES,
+  approvalWaitText,
   formFromCampaign,
   formatCampaignTime,
   isKstQuietHour,
@@ -123,7 +124,7 @@ export function PushCampaignBoard({ canWrite, isOwner }: PushCampaignBoardProps)
     setNotice(null);
     setPanel(null);
     if (outcome.kind === 'urgent') showToast('긴급 공지를 보냈어요.', 'success');
-    else if (detail.status === 'pending_approval') showToast('승인을 요청했어요. 다른 owner·ops 가 승인하면 보내요.', 'success');
+    else if (detail.status === 'pending_approval') showToast(`승인을 요청했어요. ${approvalWaitText(detail)}`, 'success');
     else if (detail.status === 'scheduled') showToast(`${formatCampaignTime(detail.scheduledAt)}에 보내도록 예약했어요.`, 'success');
     else showToast('보내고 있어요.', 'success');
   }

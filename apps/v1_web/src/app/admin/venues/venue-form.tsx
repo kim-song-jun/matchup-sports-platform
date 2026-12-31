@@ -5,15 +5,26 @@ import { useState } from 'react';
 import { AdminButton, AdminToasts, useAdminToast } from '@/components/admin';
 import { PlacePicker } from '@/components/v1-ui/place-picker';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useCreateVenue, useUpdateVenue } from '@/hooks/use-v1-rental';
+import { useAdminNearby, useCreateVenue, useUpdateVenue } from '@/hooks/use-v1-rental';
+import { V1ApiError } from '@/lib/api-client';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { placeFromView, type PlaceValue } from '@/lib/place';
 import { AMENITY_OPTIONS, type RentalCourtInput, type RentalVenue } from '@/types/rental';
 import { OwnerPicker } from './owner-picker';
+import { VenueAdPanel } from './venue-ad-panel';
 import { VenuePhotos } from './venue-photos';
 
 const INPUT = 'h-10 w-full rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] text-[var(--text-strong)]';
 const CARD = 'rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5';
+
+const FIELD_LABELS: Record<string, string> = { name: '구장 이름', phone: '전화번호', address: '주소', parkingFee: '주차 요금', parkingSpaces: '주차 가능 대수', courts: '코트 이름·크기·대관료' };
+
+/** 서버가 어느 칸이 틀렸는지 알려 준 경우 그 칸 이름을 문장에 넣는다. */
+function saveErrorMessage(error: unknown) {
+  const details = error instanceof V1ApiError && error.code === 'VALIDATION_ERROR' && Array.isArray(error.details) ? (error.details as { field?: string }[]) : [];
+  const labels = [...new Set(details.map((d) => FIELD_LABELS[d.field ?? ''] ?? d.field).filter(Boolean))];
+  return labels.length ? `${labels.join(', ')}을(를) 다시 확인해 주세요.` : extractOperatorErrorMessage(error, '저장하지 못했어요.');
+}
 
 const emptyCourt = (n: number): RentalCourtInput => ({
   name: `${String.fromCharCode(64 + n)}코트`, sizeLabel: '', format: '5vs5', indoor: false, floor: 'artificial_turf',
@@ -29,11 +40,18 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-/** 구장 등록·수정. 코트는 등록할 때 같이 보내고, 수정할 때는 코트 칸을 보여 주지 않는다(코트·여는 시간은 대관 테스트 화면에서 다룬다). */
-export function VenueForm({ venue }: { venue?: RentalVenue }) {
+/** 구장 등록·수정. 코트는 등록할 때 같이 보내고, 등록 뒤에는 구장 상세의 「코트 관리」·「영업시간·가격」 탭에서 다룬다. */
+export function VenueForm({
+  venue,
+  onToast,
+}: {
+  venue?: RentalVenue;
+  onToast?: (message: string, variant?: 'success' | 'error') => void;
+}) {
   const router = useRouter();
   const canWrite = useAdminCanWrite();
-  const { toasts, showToast, dismiss } = useAdminToast();
+  const { toasts, showToast: showLocalToast, dismiss } = useAdminToast();
+  const showToast = onToast ?? showLocalToast;
   const create = useCreateVenue();
   const update = useUpdateVenue();
   const [name, setName] = useState(venue?.name ?? '');
@@ -48,6 +66,9 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
   const [photoUrls, setPhotoUrls] = useState<string[]>(venue?.photoUrls ?? []);
   const [parkingSpaces, setParkingSpaces] = useState(venue?.parkingSpaces?.toString() ?? '');
   const [parkingFee, setParkingFee] = useState(venue?.parkingFee ?? '');
+  const [nearbyStation, setNearbyStation] = useState(venue?.nearbyStation ?? '');
+  const [nearbyParking, setNearbyParking] = useState(venue?.nearbyParking ?? '');
+  const lookupNearby = useAdminNearby();
   const [amenities, setAmenities] = useState<string[]>(venue?.amenities ?? []);
   const [rules, setRules] = useState((venue?.usageRules ?? []).join('\n'));
   const [d24, setD24] = useState(String(venue?.discount24hPercent ?? 0));
@@ -71,7 +92,22 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
   ];
   const left = checks.filter((c) => !c.done).length;
 
+  // 저장하려면 꼭 필요한 칸. 서버도 같은 칸을 요구하므로, 보내기 전에 어느 칸인지 말해 준다.
+  const missing = [
+    !name.trim() && '구장 이름',
+    !address.trim() && '주소',
+    !existingId && courts.some((c) => !c.name.trim()) && '코트 이름',
+    !existingId && courts.some((c) => !c.sizeLabel.trim()) && '코트 크기',
+  ].filter((label): label is string => Boolean(label));
+  const [tried, setTried] = useState(false);
+  const bad = (invalid: boolean) => (tried && invalid ? `${INPUT} border-[var(--red500)]` : INPUT);
+
   async function save(publish: boolean) {
+    if (missing.length) {
+      setTried(true);
+      showToast(`${missing.join(', ')}을(를) 채워 주세요.`, 'error');
+      return;
+    }
     const body = {
       name, phone: phone || null, address,
       ...(place?.kind === 'picked'
@@ -79,6 +115,7 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
         : { latitude: null, longitude: null, placeProvider: null, placeProviderId: null }),
       photoUrls,
       parkingSpaces: parkingSpaces === '' ? null : Number(parkingSpaces), parkingFee: parkingFee || null,
+      nearbyStation: nearbyStation.trim() || null, nearbyParking: nearbyParking.trim() || null,
       amenities, usageRules: rules.split('\n').map((r) => r.trim()).filter(Boolean),
       discount24hPercent: Number(d24) || 0, discount6hPercent: Number(d6) || 0,
       minPriceWon: minPrice === '' ? null : Number(minPrice), ownerUserId: ownerUserId.trim() || null,
@@ -102,7 +139,7 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
         router.replace(`/admin/venues/${created.id}`);
       }
     } catch (error) {
-      showToast(extractOperatorErrorMessage(error, '저장하지 못했어요.'), 'error');
+      showToast(saveErrorMessage(error), 'error');
     }
   }
 
@@ -112,9 +149,9 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
       <section className={CARD}>
         <h2 className="mb-3 font-bold text-[var(--text-strong)]">기본 정보</h2>
         <div className="grid gap-3 md:grid-cols-2">
-          <Field label="구장 이름"><input className={INPUT} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+          <Field label="구장 이름"><input className={bad(!name.trim())} aria-invalid={tried && !name.trim()} value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label="전화번호"><input className={INPUT} value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
-          <div className="md:col-span-2"><Field label="주소"><input className={INPUT} value={address} onChange={(e) => setAddress(e.target.value)} /></Field></div>
+          <div className="md:col-span-2"><Field label="주소"><input className={bad(!address.trim())} aria-invalid={tried && !address.trim()} value={address} onChange={(e) => setAddress(e.target.value)} /></Field></div>
           <div className="md:col-span-2">
             <PlacePicker
               label="지도 위치 (선택)"
@@ -124,6 +161,13 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
               onChange={(next) => {
                 setPlace(next);
                 if (next?.kind === 'picked' && next.address) setAddress(next.address);
+                // 장소를 고르면 가까운 역·주차장을 찾아 두 칸을 채운다. 못 찾거나 실패해도 직접 적을 수 있다.
+                if (next?.kind === 'picked') {
+                  void lookupNearby(next.latitude, next.longitude).then((found) => {
+                    if (found.station) setNearbyStation(found.station);
+                    if (found.parking) setNearbyParking(found.parking);
+                  }).catch(() => undefined);
+                }
               }}
               manualHint="검색에서 고른 장소만 「지도로 보기」에 표시돼요."
             />
@@ -141,8 +185,8 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
           <div className="flex flex-col gap-3">
             {courts.map((court, i) => (
               <div key={i} className="grid gap-3 rounded-xl bg-[var(--surface-soft)] p-3 md:grid-cols-4">
-                <Field label="이름"><input className={INPUT} value={court.name} onChange={(e) => patchCourt(i, { name: e.target.value })} /></Field>
-                <Field label="크기"><input className={INPUT} placeholder="40×20m" value={court.sizeLabel} onChange={(e) => patchCourt(i, { sizeLabel: e.target.value })} /></Field>
+                <Field label="이름"><input className={bad(!court.name.trim())} aria-invalid={tried && !court.name.trim()} value={court.name} onChange={(e) => patchCourt(i, { name: e.target.value })} /></Field>
+                <Field label="크기"><input className={bad(!court.sizeLabel.trim())} aria-invalid={tried && !court.sizeLabel.trim()} placeholder="40×20m" value={court.sizeLabel} onChange={(e) => patchCourt(i, { sizeLabel: e.target.value })} /></Field>
                 <Field label="인원">
                   <select className={INPUT} value={court.format} onChange={(e) => patchCourt(i, { format: e.target.value as RentalCourtInput['format'] })}>
                     <option value="5vs5">5vs5</option><option value="6vs6">6vs6</option>
@@ -174,7 +218,9 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
         <h2 className="mb-3 font-bold text-[var(--text-strong)]">주차와 시설</h2>
         <div className="grid gap-3 md:grid-cols-2">
           <Field label="주차 가능 대수"><input className={INPUT} inputMode="numeric" value={parkingSpaces} onChange={(e) => setParkingSpaces(e.target.value.replace(/\D/g, ''))} /></Field>
-          <Field label="주차 요금"><input className={INPUT} value={parkingFee} onChange={(e) => setParkingFee(e.target.value)} /></Field>
+          <Field label="주차 요금"><input className={INPUT} placeholder="예: 무료, 시간당 1,000원" value={parkingFee} onChange={(e) => setParkingFee(e.target.value)} /></Field>
+          <Field label="가까운 지하철역"><input className={INPUT} placeholder="장소를 고르면 채워져요" value={nearbyStation} onChange={(e) => setNearbyStation(e.target.value)} /></Field>
+          <Field label="가까운 주차장"><input className={INPUT} placeholder="장소를 고르면 채워져요" value={nearbyParking} onChange={(e) => setNearbyParking(e.target.value)} /></Field>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {AMENITY_OPTIONS.map((a) => {
@@ -198,6 +244,8 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
           <Field label="최저가(원)"><input className={INPUT} inputMode="numeric" value={minPrice} onChange={(e) => setMinPrice(e.target.value.replace(/\D/g, ''))} /></Field>
         </div>
       </section>
+
+      {venue ? <VenueAdPanel venue={venue} canWrite={canWrite} onDone={(message, tone) => showToast(message, tone)} /> : null}
 
       <section className={CARD}>
         <h2 className="mb-3 font-bold text-[var(--text-strong)]">구장주 계정</h2>
@@ -227,7 +275,7 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
           <AdminButton variant="primary" disabled={!canWrite || pending || left > 0} onClick={() => void save(true)}>구장 공개하기</AdminButton>
         )}
       </aside>
-      <AdminToasts toasts={toasts} onDismiss={dismiss} />
+      {onToast ? null : <AdminToasts toasts={toasts} onDismiss={dismiss} />}
     </div>
   );
 }

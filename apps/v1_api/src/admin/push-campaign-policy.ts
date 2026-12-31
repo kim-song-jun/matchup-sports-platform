@@ -113,3 +113,8 @@ function quietHoursNowError(advertisement: boolean): SendPlan {
     ? scheduleError('CAMPAIGN_AD_QUIET_HOURS', '광고는 21시~9시(한국 시간)에 보낼 수 없어요. 9시~21시 사이로 예약해 주세요.')
     : scheduleError('CAMPAIGN_QUIET_HOURS', '지금은 21시~9시(한국 시간)라 바로 보낼 수 없어요. 다시 예약해 주세요.');
 }
+
+/** 2인 승인의 예외: 최고운영자는 자기가 만든 발송도 승인한다. 광고성은 그대로 다른 owner 가 승인한다. */
+export function canApproveOwnCampaign(campaign: { isAdvertisement: boolean }, admin: { adminRole: string }): boolean {
+  return admin.adminRole === 'owner' && !campaign.isAdvertisement;
+}

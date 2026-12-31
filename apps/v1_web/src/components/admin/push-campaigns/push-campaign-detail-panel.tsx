@@ -20,6 +20,7 @@ import {
   sendPlanText,
   sendTimingLabel,
   singleSendConfirmText,
+  approvalWaitText,
   singleSendTitle,
   type AudienceNames,
 } from '@/lib/push-campaign';
@@ -231,7 +232,7 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
           )}
           <div className="grid grid-cols-2 gap-2">
             {viewer.canEdit && <AdminButton variant="secondary" disabled={busy} onClick={() => onEdit(detail)}>고치기</AdminButton>}
-            {viewer.canApprove && <AdminButton variant="secondary" disabled={busy} onClick={() => setPending('reject')} icon={<X size={16} aria-hidden="true" />}>반려</AdminButton>}
+            {viewer.canReject && <AdminButton variant="secondary" disabled={busy} onClick={() => setPending('reject')} icon={<X size={16} aria-hidden="true" />}>반려</AdminButton>}
             {viewer.canTestSend && (
               <AdminButton
                 variant="secondary"
@@ -284,7 +285,7 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
       <ConfirmModal
         open={pending === 'submit'}
         title={single ? singleSendTitle(detail.targetUserName) : '승인을 요청할까요?'}
-        message={single ? singleSendConfirmText(detail, now) : '다른 owner·ops 가 승인하면 보내요.'}
+        message={single ? singleSendConfirmText(detail, now) : approvalWaitText(detail)}
         confirmLabel={single ? '보내기' : '승인 요청'}
         busy={submit.isPending}
         error={error}

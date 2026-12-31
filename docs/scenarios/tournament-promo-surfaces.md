@@ -12,14 +12,14 @@
 
 - Given: two or more open tournaments have `promoHomeEnabled=true` with different priorities.
 - When: the user opens `/home`.
-- Then: every enabled tournament is visible in descending `promoHomePriority` order; ties use the earliest `createdAt` first. Mobile uses the horizontal recommendation rail and desktop uses a two-column wrapping grid.
+- Then: every enabled tournament is visible in ascending `promoHomePriority` order (smaller numbers first); ties use the earliest `createdAt` first. Mobile uses the horizontal recommendation rail and desktop uses a two-column wrapping grid.
 - Status: component/unit contract passed; browser viewport verification blocked by local Node 18 runtime.
 
 ### PROMO-LIST-001 — card-news carousel
 
 - Given: two or more open tournaments have `promoListEnabled=true`.
 - When: the user opens `/tournaments`, swipes, presses ArrowLeft/ArrowRight, selects a pagination dot, or leaves the carousel idle.
-- Then: every enabled tournament is reachable in descending `promoListPriority` order, ties use the earliest `createdAt` first, one complete banner is visible at a time, the centered bottom pagination dots follow the active slide, and mobile and desktop web playback advances every 5 seconds before looping to the first card. Keyboard focus and reduced-motion preference pause autoplay; mouse hover does not pause desktop playback.
+- Then: every enabled tournament is reachable in ascending `promoListPriority` order (smaller numbers first), ties use the earliest `createdAt` first, one complete banner is visible at a time, the centered bottom pagination dots follow the active slide, and mobile and desktop web playback advances every 5 seconds before looping to the first card. Keyboard focus and reduced-motion preference pause autoplay; mouse hover does not pause desktop playback.
 - Status: component/unit contract passed; browser viewport verification blocked by local Node 18 runtime.
 
 ### PROMO-LIST-002 — sport filter synchronization

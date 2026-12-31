@@ -126,8 +126,8 @@ afterEach(async () => {
 
 describe('AdsView list', () => {
   it('shows each campaign with its window, channels, status and cumulative counters', async () => {
-    // The window hides the year only while it matches "now", so pin now to the fixture's year.
-    vi.setSystemTime(new Date('2026-11-16T00:00:00.000Z'));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-15T00:00:00+09:00'));
     useBackend([published, draft]);
     const user = renderAds();
 

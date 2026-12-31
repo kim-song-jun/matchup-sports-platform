@@ -131,7 +131,8 @@ export function TournamentCard({ item, position }: {
         <span className={styles.text}>
           <span className={styles.title}><TournamentTitle title={item.title} /></span>
           <span className={`${styles.when} tab-num`}>
-            <span>{period}</span>
+            {/* 기간의 요일은 좁은 폰에서 숨긴다. 그대로 두면 마감 배지가 다음 줄로 밀린다. */}
+            <span>{period.includes('~') ? period.split(/( \(.\))/).map((part, i) => (i % 2 ? <span key={i} className={styles.weekday}>{part}</span> : part)) : period}</span>
             <span className={styles.badge} style={ended ? undefined : { background: accent.badgeBg, color: accent.badgeText }}>{accent.label}</span>
             <span className={`${styles.badge} ${styles.kind}`}>{isLeague ? '리그' : '대회'}</span>
             {deadline ? <span className={`${styles.badge} ${styles.deadline}`}>{deadline}</span> : null}

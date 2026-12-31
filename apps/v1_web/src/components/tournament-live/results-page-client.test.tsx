@@ -346,6 +346,22 @@ describe('ResultsPageClient', () => {
     expect(screen.getByRole('status')).toHaveTextContent('결과를 무효로 처리하고 시작 전으로 복구했어요.');
   });
 
+  it('폰에서 결과를 무효로 하면 다른 경기의 패널이 아니라 목록으로 돌아가 복구를 알려 준다', async () => {
+    restoreViewport();
+    restoreViewport = installViewport(390);
+    nav.search = 'fixtureId=f2';
+    const user = userEvent.setup();
+    renderPage();
+
+    const reset = await screen.findByRole('button', { name: '모의 결과 무효' });
+    pages = [{ items: pages[0].items.filter((item) => item.fixtureId !== 'f2'), nextCursor: null }];
+    await user.click(reset);
+
+    expect(await screen.findByRole('region', { name: '확정 대기 1' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('결과를 무효로 처리하고 시작 전으로 복구했어요.');
+    expect(screen.queryByTestId('review-panel')).not.toBeInTheDocument();
+  });
+
   it('목록에 없는 경기를 딥링크로 받으면 이유를 알려 준다', async () => {
     nav.search = 'fixtureId=nope';
     renderPage();

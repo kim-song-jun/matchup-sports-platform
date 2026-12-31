@@ -249,6 +249,8 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
                 onReset={() => {
                   setPickedFixtureId(null);
                   setFromDeepLink(false);
+                  // 좁은 화면은 목록으로 — 안 그러면 안내 아래에 다른 경기의 패널이 열린다.
+                  setPhoneShowsPanel(false);
                   setShowsResetNotice(true);
                 }}
                 onOfficialized={() => {

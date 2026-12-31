@@ -232,8 +232,8 @@
 .week .sun, .week .sun b { color: var(--rental-sale, var(--red500)); }
 .cell { width: 100%; min-height: 44px; border-radius: var(--radius-tight); background: var(--grey100); color: var(--text-muted); font-size: var(--font-size-caption); font-weight: 700; display: grid; place-content: center; justify-items: center; }
 .cellOpen { background: var(--blue50); color: var(--blue700); }
-.cellBooked { background: var(--blue500); color: #fff; }
-:global(:root:not(.dark)) .cellBooked { background: var(--blue700); }
+/* 흰 작은 글자가 두 테마에서 4.5:1 을 넘게 테마와 무관한 진한 파랑. */
+.cellBooked { background: var(--static-blue); color: var(--static-white); }
 .cellPhone { background: var(--green50); color: var(--green700); }
 .cellBooked small, .cellPhone small { color: inherit; }
 .weekWide { display: none; }

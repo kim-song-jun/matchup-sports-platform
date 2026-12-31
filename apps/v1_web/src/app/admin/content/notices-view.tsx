@@ -78,6 +78,24 @@ const audienceLabel: Record<V1AdminNoticeAudience, string> = {
 const formatPublishedAt = (value: string | null | undefined) =>
   value ? formatAdminDateTimeShort(value) : '미발행';
 
+function normalizeDocForDirty(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(normalizeDocForDirty);
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v === null || v === undefined) continue;
+      if (k === 'attrs' && v && typeof v === 'object') {
+        const cleaned = normalizeDocForDirty(v) as Record<string, unknown>;
+        if (Object.keys(cleaned).length > 0) out[k] = cleaned;
+        continue;
+      }
+      out[k] = normalizeDocForDirty(v);
+    }
+    return out;
+  }
+  return value;
+}
+
 const PAGE_SIZE = 20;
 
 /**
@@ -147,7 +165,7 @@ export function NoticesView() {
       audience !== baseAudience ||
       category !== baseCategory ||
       createStatus !== baseStatus ||
-      JSON.stringify(content) !== JSON.stringify(baseContent)
+      JSON.stringify(normalizeDocForDirty(content)) !== JSON.stringify(normalizeDocForDirty(baseContent))
     );
   }, [editingNotice, title, audience, category, createStatus, content]);
 

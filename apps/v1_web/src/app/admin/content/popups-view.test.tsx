@@ -285,7 +285,7 @@ describe('AdminPopupsPage', () => {
 
     await user.click(screen.getByRole('button', { name: '새 팝업' }));
     await user.type(screen.getByLabelText('제목'), '저장 전 팝업');
-    await user.click(screen.getByRole('button', { name: '닫기' }));
+    await user.click(screen.getByRole('button', { name: '편집 닫기' }));
 
     const dialog = await screen.findByRole('dialog', { name: '작성 중인 내용이 사라져요. 나갈까요?' });
     await user.click(within(dialog).getByRole('button', { name: '계속 작성' }));

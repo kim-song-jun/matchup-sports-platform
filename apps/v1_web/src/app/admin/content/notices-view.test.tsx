@@ -105,7 +105,7 @@ describe('NoticesView 공지 쓰기 칸 설명', () => {
     await user.click(screen.getAllByRole('button', { name: /수정/ })[0]);
     const leaveDialog = await screen.findByRole('dialog', { name: '작성 중인 내용이 사라져요. 나갈까요?' });
     await user.click(within(leaveDialog).getByRole('button', { name: '나가기' }));
-    expect(screen.getByRole('region', { name: '공지 수정' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: '공지 수정' })).toBeInTheDocument();
 
     await user.type(screen.getByPlaceholderText('공지 제목'), ' (재수정)');
     await user.click(screen.getByRole('button', { name: '취소' }));

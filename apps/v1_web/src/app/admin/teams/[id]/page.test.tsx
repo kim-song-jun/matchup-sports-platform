@@ -165,7 +165,7 @@ describe('AdminTeamDetailPage — 보관 팀 이름 바꾸기', () => {
     );
     fireEvent.click(within(statusDialog).getByRole('button', { name: '지금 이름 바꾸기' }));
 
-    const renameDialog = screen.getByRole('dialog');
+    const renameDialog = screen.getByRole('dialog', { name: '보관 팀 이름 바꾸기' });
     expect(within(renameDialog).getByLabelText(/새 팀 이름/)).toBeInTheDocument();
   });
 });

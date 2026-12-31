@@ -97,6 +97,24 @@ function formatTargetScreens(targetScreens: V1PopupTargetScreen[]) {
     : '화면 그룹 없음';
 }
 
+function normalizeDocForDirty(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(normalizeDocForDirty);
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v === null || v === undefined) continue;
+      if (k === 'attrs' && v && typeof v === 'object') {
+        const cleaned = normalizeDocForDirty(v) as Record<string, unknown>;
+        if (Object.keys(cleaned).length > 0) out[k] = cleaned;
+        continue;
+      }
+      out[k] = normalizeDocForDirty(v);
+    }
+    return out;
+  }
+  return value;
+}
+
 function serializePopupDraft(draft: {
   title: string;
   content: V1RichContentDocument;
@@ -108,7 +126,7 @@ function serializePopupDraft(draft: {
   displayStartAt: string;
   displayEndAt: string;
 }): string {
-  return JSON.stringify(draft);
+  return JSON.stringify({ ...draft, content: normalizeDocForDirty(draft.content) });
 }
 
 const PAGE_SIZE = 20;

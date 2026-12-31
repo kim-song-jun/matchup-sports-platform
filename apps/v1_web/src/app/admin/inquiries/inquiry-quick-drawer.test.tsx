@@ -109,6 +109,6 @@ describe('InquiryQuickDrawer', () => {
     state.inquiry = { ...BASE_INQUIRY, purgedAt: '2026-12-31T00:00:00.000Z' };
     render(<InquiryQuickDrawer inquiryId="inq-10" open onClose={vi.fn()} onToast={vi.fn()} />);
     expect(screen.queryByLabelText('빠른 답변')).not.toBeInTheDocument();
-    expect(screen.getByText(/개인정보를 파기한 문의/)).toBeInTheDocument();
+    expect(screen.getByText('개인정보를 파기한 문의라 답변이나 상태를 바꿀 수 없어요.')).toBeInTheDocument();
   });
 });

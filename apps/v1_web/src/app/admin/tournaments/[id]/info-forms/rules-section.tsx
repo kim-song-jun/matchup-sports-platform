@@ -1,5 +1,6 @@
 'use client';
 
+import { isSoccerSportCode } from '@/lib/sport-code';
 import { useImperativeHandle, useMemo } from 'react';
 import { SixTeamModeField } from '@/components/admin/bracket-canvas/six-team-mode-field';
 import { TeamFoulPublicSwitch } from '@/components/admin/team-foul-public-switch';
@@ -348,7 +349,7 @@ function RulesForm({ base, disabled, ref, onDirtyChange, leaveLinkClick }: InfoS
             hint="퇴장 1번에 쉬는 경기 수예요. 비우면 적용하지 않아요."
             error={errorFor(ids.redSuspension)}
           />
-          {base.sportCode === 'football' ? null : (
+          {isSoccerSportCode(base.sportCode) ? null : (
             <>
               <TextField
                 id={ids.teamFoulThreshold}
@@ -436,7 +437,7 @@ export const rulesSection: InfoSectionDefinition = {
     const yellow = tournament.yellowAccumulationLimit;
     const red = tournament.redCardSuspensionMatches;
     const suspension = [yellow != null ? `경고 누적 ${yellow}장` : null, red != null ? `퇴장 ${red}경기` : null].filter(Boolean);
-    if (tournament.sportCode === 'football') {
+    if (isSoccerSportCode(tournament.sportCode)) {
       rows.push({
         key: 'discipline',
         label: '징계',

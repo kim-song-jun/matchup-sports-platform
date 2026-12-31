@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { parseDrawDecider } from '../tournaments/competition-config/competition-config.parse';
+import { competitionStagePhase } from '../tournaments/tournament-stage-rank';
 import type { KnockoutFixtureFacts } from './core/knockout-penalties';
 
 /**
@@ -13,7 +14,7 @@ export async function readTeamMatchKnockoutFacts(
   if (teamMatchId === null) return { isKnockoutFixture: false, hasAdvancementEdges: false };
   const details = await tx.v1TournamentMatchDetails.findUnique({
     where: { teamMatchId },
-    select: { group: { select: { phase: true } }, _count: { select: { advancementSources: true } } },
+    select: { round: true, group: { select: { phase: true } }, _count: { select: { advancementSources: true } } },
   });
   if (details === null) {
     const match = await tx.v1TeamMatch.findUnique({
@@ -24,7 +25,8 @@ export async function readTeamMatchKnockoutFacts(
     return { isKnockoutFixture: isLeagueDecider, hasAdvancementEdges: false, isLeagueDecider };
   }
   return {
-    isKnockoutFixture: details.group !== null && details.group.phase !== 'group',
+    // 조 없이 만든 대진은 라운드 이름(4강·결승 등)으로 단계를 읽는다. 알 수 없는 이름은 무승부가 남는 경기로 둔다.
+    isKnockoutFixture: (competitionStagePhase({ phase: details.group?.phase, round: details.round }) ?? 'group') !== 'group',
     hasAdvancementEdges: (details._count.advancementSources ?? 0) > 0,
   };
 }

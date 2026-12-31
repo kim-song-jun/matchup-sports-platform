@@ -1,7 +1,7 @@
 import { foldEventTimeCorrectionsInMatchOrder, summarizeEventTimeCorrections } from '../core/event-time-corrections';
 import { ConflictException, ForbiddenException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { resolveResultCardEvents } from '../core/result-card-events';
-import type { Prisma, V1GameEventType, V1GameLineupState, V1GameResultRevisionState, V1GameState, V1TeamMatchStatus, V1VisibilityMode } from '@prisma/client';
+import type { Prisma, V1GameEventType, V1GameLineupState, V1GameResultRevisionState, V1GameState, V1TeamMatchStatus, V1TournamentGroupPhase, V1VisibilityMode } from '@prisma/client';
 import type { GameScore } from '../games.types';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { V1AuthUser } from '../../auth/v1-auth-user';
@@ -75,6 +75,7 @@ import { leagueWeekCounter } from '../../league-matches/league-week-number';
 import { SLOT_LABEL_SELECT, publicFixtureSideLabel } from '../../tournaments/slots/tournament-slot-label';
 import { tournamentRoundLabel } from '../../tournaments/tournament-round-label';
 import { PUBLIC_COMPETITION_STATUS_WHERE } from '../../tournaments/tournaments-read.query';
+import { competitionStagePhase } from '../../tournaments/tournament-stage-rank';
 import { extraPeriodMinutes, parseDrawDecider, parseLineupLimits, parseResultPolicy, regularPeriodCount, regularPeriodMinutes } from '../../tournaments/competition-config/competition-config.parse';
 import { FORFEIT_REASON_MARKER, resolveIsForfeit } from '../../league-matches/league-forfeit-result';
 import { PLACE_SELECT } from '../../places/place-select';
@@ -1505,7 +1506,7 @@ export class PublicTournamentRecordsService {
       periodBreak,
       periodCount: gamePeriodCount(fixture.game),
       periodMinutes: gamePeriodMinutes(fixture.game),
-      decider: gameDeciderFormat(fixture.game, fixture.group),
+      decider: gameDeciderFormat(fixture.game, fixtureStagePhase(fixture)),
       substitutionMode: gameSubstitutionMode(fixture.game),
       endedPeriods,
       teamFouls,
@@ -2627,17 +2628,22 @@ function gamePeriodMinutes(game: { competitionConfig?: { periods: Prisma.JsonVal
   return regularPeriodMinutes(game?.competitionConfig?.periods);
 }
 
+/** 대회 경기의 단계 — 조 없는 대진은 라운드 이름으로 읽는다(`readTeamMatchKnockoutFacts` 와 같은 기준). */
+function fixtureStagePhase(fixture: { group: { phase: string } | null; round: string }): string | null {
+  return competitionStagePhase({ phase: fixture.group?.phase as V1TournamentGroupPhase | undefined, round: fixture.round });
+}
+
 /**
  * 동점이면 승자를 가리는 경기의 연장 길이·승부차기 인원. 조별리그 경기와 무승부로 끝나는 리그·친선은 null 이다
  * (`readTeamMatchKnockoutFacts` 와 같은 판정 — 결선 단계이거나, 「승부 가리기」를 켠 리그).
  */
 function gameDeciderFormat(
   game: { competitionConfig?: { periods: Prisma.JsonValue; result: Prisma.JsonValue } | null } | null | undefined,
-  group: { phase: string } | null,
+  phase: string | null,
 ): { extraMinutes: number[]; shootoutKicks: number } | null {
   const config = game?.competitionConfig;
   if (!config) return null;
-  const applies = group === null ? parseDrawDecider(config.result).enabled : group.phase !== 'group';
+  const applies = phase === null ? parseDrawDecider(config.result).enabled : phase !== 'group';
   if (!applies) return null;
   return { extraMinutes: extraPeriodMinutes(config.periods), shootoutKicks: parseResultPolicy(config.result).initialKicks };
 }
@@ -2784,7 +2790,7 @@ function presentScheduleEntry(
     periodBreak,
     periodCount: gamePeriodCount(fixture.game),
     periodMinutes: gamePeriodMinutes(fixture.game),
-    decider: gameDeciderFormat(fixture.game, fixture.group),
+    decider: gameDeciderFormat(fixture.game, fixtureStagePhase(fixture)),
     scorers,
     cards,
     teamFouls:

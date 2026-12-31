@@ -2897,12 +2897,12 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     resultStage: 'not_entered', gameState: 'SCHEDULED', game: null, homeScore: null, awayScore: null,
   };
 
-  function renderClient(options: { fixtures?: Fixture[]; slots?: unknown[]; initialView?: 'board' | 'list'; teams?: unknown[]; teamsQuery?: Record<string, unknown>; host?: boolean } = {}) {
-    const { fixtures = [EMPTY_FIXTURE], slots = SLOTS, initialView, teams = TEAMS, teamsQuery, host = false } = options;
+  function renderClient(options: { fixtures?: Fixture[]; slots?: unknown[]; initialView?: 'board' | 'list'; teams?: unknown[]; teamsQuery?: Record<string, unknown>; host?: boolean; state?: 'draft' | 'active' | 'completed' | 'on_hold' } = {}) {
+    const { fixtures = [EMPTY_FIXTURE], slots = SLOTS, initialView, teams = TEAMS, teamsQuery, host = false, state = 'active' } = options;
     useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
     useV1AdminLeagueMatchMock.mockReturnValue({
       data: {
-        leagueId: 'league-1', isPublic: true, title: '마포 주말 리그', state: 'active', teamIds: ['t1', 't2'],
+        leagueId: 'league-1', isPublic: true, title: '마포 주말 리그', state, teamIds: ['t1', 't2'],
         startsOn: '2030-01-07T00:00:00.000Z', recentVenues: [], fixtures, slots,
       },
       isPending: false,

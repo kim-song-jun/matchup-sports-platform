@@ -74,7 +74,7 @@ export function MetricsTable<Row>({ caption, columns, rows, getKey, scrollable =
         role="region"
         aria-label={caption}
         tabIndex={0}
-        className={`${scrollable ? 'max-h-80' : ''} overflow-auto rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue500)]`}
+        className={`relative ${scrollable ? 'max-h-80' : ''} overflow-auto rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue500)]`}
       >
         <table className="w-full border-collapse text-[length:var(--font-size-label)]">
           <caption className="sr-only">{caption}</caption>

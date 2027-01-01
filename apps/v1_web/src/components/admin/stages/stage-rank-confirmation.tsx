@@ -143,7 +143,7 @@ function RankEditor({ pool, teamNames, canWrite, saving, onConfirm }: {
           onResetAll={tableState.resetAll}
         />
       </div>
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full whitespace-nowrap text-left tm-text-caption" aria-label={`${pool.stageName} ${pool.name} 순위표`}>
           <thead>
             <tr>

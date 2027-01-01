@@ -61,7 +61,7 @@ function GroupStandingsTable({ group }: { group: LeagueStandingsGroup }) {
           onResetAll={tableState.resetAll}
         />
       </div>
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className={tableState.hasCustomWidths ? 'w-max min-w-full' : 'w-full table-fixed'}>
           <caption className="sr-only">{group.name} 순위표</caption>
           <thead>

@@ -152,7 +152,7 @@ export function AdminRankingCard({
           </div>
         )
       ) : (
-        <div className="overflow-x-auto rounded-b-xl">
+        <div className="relative overflow-x-auto rounded-b-xl">
           <table className="w-full min-w-[340px] text-[length:var(--font-size-label)] text-[var(--text-body)]">
             <thead className="sticky top-0 bg-[var(--card-surface)] border-b border-[var(--list-row-border)] text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
               <tr>

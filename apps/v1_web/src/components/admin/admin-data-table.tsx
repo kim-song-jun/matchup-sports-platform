@@ -356,6 +356,7 @@ export function AdminDataTable<T>({
                   draggable={canReorder ? true : undefined}
                   onDragStart={canReorder ? (event) => tableState.onHeaderDragStart(col.key, event) : undefined}
                   onDragOver={canReorder ? (event) => tableState.onHeaderDragOver(col.key, event) : undefined}
+                  onDragLeave={canReorder ? (event) => tableState.onHeaderDragLeave(col.key, event) : undefined}
                   onDrop={canReorder ? (event) => tableState.onHeaderDrop(col.key, event) : undefined}
                   onDragEnd={canReorder ? tableState.onHeaderDragEnd : undefined}
                   style={
@@ -420,8 +421,14 @@ export function AdminDataTable<T>({
                   {canResize ? (
                     <div
                       aria-hidden="true"
+                      draggable={false}
                       data-col-resize={col.key}
                       title="드래그하여 컬럼 너비 조절 (더블클릭 초기화)"
+                      onClick={(event) => event.stopPropagation()}
+                      onDragStart={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                      }}
                       onPointerDown={(event) => {
                         event.stopPropagation();
                         event.preventDefault();
@@ -532,7 +539,13 @@ export function AdminDataTable<T>({
                         col.className ?? '',
                       ].filter(Boolean).join(' ')}
                     >
-                      {col.render(row)}
+                      {typeof customWidth === 'number' ? (
+                        <div className="overflow-hidden" style={{ maxWidth: `${customWidth}px` }}>
+                          {col.render(row)}
+                        </div>
+                      ) : (
+                        col.render(row)
+                      )}
                     </td>
                   );
                 })}
@@ -591,7 +604,7 @@ export function AdminDataTable<T>({
       {/* ── Tablet / Desktop table (md+) — Quiet Grid white container on Level 2 canvas ── */}
       <div className={['hidden md:block bg-[var(--card-surface)] rounded-xl border border-[var(--border)]', tableMaxWidth ?? 'max-w-none'].join(' ')}>
         {!disableColumnControls && (
-          <div className="flex items-center justify-between gap-2 rounded-t-xl border-b border-[var(--list-row-border)] bg-[var(--surface-soft)]/45 px-3.5 py-1.5">
+          <div className="flex items-center justify-between gap-2 rounded-t-xl border-b border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 py-1.5">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <span className="text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)] tabular-nums">
                 표시 {displayRows.length.toLocaleString('ko-KR')}건

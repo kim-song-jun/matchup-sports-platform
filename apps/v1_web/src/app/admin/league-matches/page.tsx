@@ -11,6 +11,7 @@ import {
   AdminListFilterBar,
   AdminPageHeader,
   AdminLeagueStatePill,
+  leagueStatePillLabel,
   AdminRowMenu,
   AdminUnderlineTabs,
   useAdminToast,
@@ -323,7 +324,12 @@ function LeagueListTable({
               </span>
             ),
         },
-        { key: 'state', header: '상태', sortValue: (row) => row.state, render: (row) => <AdminLeagueStatePill state={row.state} status={row.lifecycleStatus} /> },
+        {
+          key: 'state',
+          header: '상태',
+          sortValue: (row) => leagueStatePillLabel(row.state, row.lifecycleStatus),
+          render: (row) => <AdminLeagueStatePill state={row.state} status={row.lifecycleStatus} />,
+        },
         { key: 'visibility', header: '공개', sortValue: (row) => (row.isPublic ? 1 : 0), render: (row) => <AdminVisibilityBadge isPublic={row.isPublic} /> },
         { key: 'teamCount', header: '참가 팀', sortValue: (row) => row.teamCount, render: (row) => `${row.teamCount}팀` },
         { key: 'fixtureCount', header: '대진 수', sortValue: (row) => row.fixtureCount, render: (row) => `${row.fixtureCount}경기` },

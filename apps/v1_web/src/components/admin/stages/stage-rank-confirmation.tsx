@@ -67,7 +67,10 @@ function RankEditor({ pool, teamNames, canWrite, saving, onConfirm }: {
   const [error, setError] = useState('');
   const canSelectRanks = pool.complete && !pool.stale && candidates.length === pool.capacity && candidates.every(list => list.length > 0);
   const eligibleTeams = pool.registrationIds.filter((id): id is string => id !== null);
-  const confirmedPositions = new Map(confirmed?.map((id, index) => [id, index + 1]));
+  const confirmedPositions = useMemo(
+    () => new Map(confirmed?.map((id, index) => [id, index + 1])),
+    [confirmed],
+  );
   const standings = useMemo(
     () =>
       [...pool.standings].sort((a, b) =>
@@ -159,6 +162,7 @@ function RankEditor({ pool, teamNames, canWrite, saving, onConfirm }: {
                   dropSide={tableState.dragOverKey === col.key ? tableState.dragOverSide : null}
                   onDragStart={(event) => tableState.onHeaderDragStart(col.key, event)}
                   onDragOver={(event) => tableState.onHeaderDragOver(col.key, event)}
+                  onDragLeave={(event) => tableState.onHeaderDragLeave(col.key, event)}
                   onDrop={(event) => tableState.onHeaderDrop(col.key, event)}
                   onDragEnd={tableState.onHeaderDragEnd}
                   isResizing={tableState.resizingKey === col.key}

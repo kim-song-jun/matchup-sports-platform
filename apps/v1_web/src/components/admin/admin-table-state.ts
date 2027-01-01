@@ -57,8 +57,16 @@ export function extractReactText(node: ReactNode): string {
       .join(' ')
       .trim();
   }
-  if (isValidElement<{ children?: ReactNode }>(node)) {
-    return extractReactText(node.props?.children);
+  if (isValidElement<{ children?: ReactNode; text?: unknown; label?: unknown }>(node)) {
+    const childText = extractReactText(node.props?.children);
+    if (childText.length > 0) return childText;
+    if (typeof node.props?.text === 'string' || typeof node.props?.text === 'number') {
+      return String(node.props.text).trim();
+    }
+    if (typeof node.props?.label === 'string' || typeof node.props?.label === 'number') {
+      return String(node.props.label).trim();
+    }
+    return '';
   }
   return '';
 }
@@ -71,9 +79,10 @@ export interface ParsedSortableScalar {
 }
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[T\s]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
-const KO_FULL_DATE_RE = /^(\d{2,4})[.\-/]\s*(\d{1,2})[.\-/]\s*(\d{1,2})\.?(?:\s+(?:(\d{1,2}):(\d{2})))?/;
-const KO_SHORT_DATETIME_RE = /^(\d{1,2})\.(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?/;
-const NUMERIC_UNIT_RE = /^([+-]?\d{1,3}(?:,\d{3})+|[+-]?\d+(?:\.\d+)?)\s*(?:원|팀|명|건|회|개|점|경기|장|%|일|분|초|시간)?$/;
+const KO_FOUR_DIGIT_DATE_RE = /^((?:19|20)\d{2})[.\-/]\s*(\d{1,2})[.\-/]\s*(\d{1,2})\.?(?:\s+(\d{1,2}):(\d{2}))?/;
+const KO_TWO_DIGIT_DATE_RE = /^(\d{2})[.\-/](\d{2})[.\-/](\d{2})\.?(?:\s+(\d{1,2}):(\d{2}))?$/;
+const KO_SHORT_DATETIME_RE = /^(\d{1,2})\.(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?$/;
+const NUMERIC_UNIT_RE = /^([+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|[+-]?\d+(?:\.\d+)?)\s*(?:원|팀|명|건|회|개|점|경기|장|%|일|분|초|시간)?$/;
 
 export function parseSortableScalar(raw: unknown): ParsedSortableScalar {
   if (raw === null || raw === undefined) {
@@ -108,7 +117,7 @@ export function parseSortableScalar(raw: unknown): ParsedSortableScalar {
     }
   }
 
-  const fullDate = KO_FULL_DATE_RE.exec(trimmed);
+  const fullDate = KO_FOUR_DIGIT_DATE_RE.exec(trimmed) ?? KO_TWO_DIGIT_DATE_RE.exec(trimmed);
   if (fullDate) {
     const rawYear = Number(fullDate[1]);
     const year = rawYear < 100 ? 2000 + rawYear : rawYear;
@@ -260,9 +269,12 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
   const [dragOverSide, setDragOverSide] = useState<'left' | 'right' | null>(null);
   const [resizingKey, setResizingKey] = useState<string | null>(null);
+  const resizingRef = useRef(false);
+  const dirtyRef = useRef(false);
 
   // Hydrate persisted preferences after mount so SSR and initial client HTML match exactly.
   useEffect(() => {
+    dirtyRef.current = false;
     if (!persist || typeof window === 'undefined') {
       setStorageKey(null);
       return;
@@ -342,6 +354,18 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
     [persist, storageKey, defaultKeys, controlledSort],
   );
 
+  // Persist user-driven changes outside state updaters (StrictMode-safe) and once after resize ends.
+  useEffect(() => {
+    if (!dirtyRef.current || resizingKey !== null) return;
+    dirtyRef.current = false;
+    persistSnapshot({
+      order: reconciledOrder,
+      widths: columnWidths,
+      hidden: hiddenKeys,
+      sort: controlledSort ? null : internalSort,
+    });
+  }, [persistSnapshot, reconciledOrder, columnWidths, hiddenKeys, internalSort, controlledSort, resizingKey]);
+
   const hiddenSet = useMemo(() => new Set(hiddenKeys), [hiddenKeys]);
 
   const orderedColumns = useMemo(() => {
@@ -356,40 +380,33 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
     return filtered.length > 0 ? filtered : orderedColumns;
   }, [orderedColumns, hiddenSet]);
 
-  const setColumnWidth = useCallback(
-    (key: string, widthPx: number) => {
-      const clamped = clampColumnWidth(widthPx);
-      setColumnWidths((prev) => {
-        if (prev[key] === clamped) return prev;
-        const next = { ...prev, [key]: clamped };
-        persistSnapshot({ order: reconciledOrder, widths: next, hidden: hiddenKeys, sort: internalSort });
-        return next;
-      });
-    },
-    [persistSnapshot, reconciledOrder, hiddenKeys, internalSort],
-  );
+  const setColumnWidth = useCallback((key: string, widthPx: number) => {
+    const clamped = clampColumnWidth(widthPx);
+    dirtyRef.current = true;
+    setColumnWidths((prev) => {
+      if (prev[key] === clamped) return prev;
+      return { ...prev, [key]: clamped };
+    });
+  }, []);
 
-  const resetColumnWidth = useCallback(
-    (key: string) => {
-      setColumnWidths((prev) => {
-        if (!(key in prev)) return prev;
-        const next = { ...prev };
-        delete next[key];
-        persistSnapshot({ order: reconciledOrder, widths: next, hidden: hiddenKeys, sort: internalSort });
-        return next;
-      });
-    },
-    [persistSnapshot, reconciledOrder, hiddenKeys, internalSort],
-  );
+  const resetColumnWidth = useCallback((key: string) => {
+    dirtyRef.current = true;
+    setColumnWidths((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }, []);
 
   const moveColumn = useCallback(
     (fromKey: string, toKey: string, side?: 'left' | 'right') => {
       const next = reorderKeys(reconciledOrder, fromKey, toKey, side);
       if (sameStringArray(next, reconciledOrder)) return;
+      dirtyRef.current = true;
       setColumnOrder(next);
-      persistSnapshot({ order: next, widths: columnWidths, hidden: hiddenKeys, sort: internalSort });
     },
-    [reconciledOrder, persistSnapshot, columnWidths, hiddenKeys, internalSort],
+    [reconciledOrder],
   );
 
   const moveColumnByStep = useCallback(
@@ -400,57 +417,53 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
       const next = [...reconciledOrder];
       const [item] = next.splice(idx, 1);
       next.splice(targetIdx, 0, item);
+      dirtyRef.current = true;
       setColumnOrder(next);
-      persistSnapshot({ order: next, widths: columnWidths, hidden: hiddenKeys, sort: internalSort });
     },
-    [reconciledOrder, persistSnapshot, columnWidths, hiddenKeys, internalSort],
+    [reconciledOrder],
   );
 
   const toggleColumnVisibility = useCallback(
     (key: string) => {
+      dirtyRef.current = true;
       setHiddenKeys((prev) => {
         const exists = prev.includes(key);
         if (exists) {
-          const next = prev.filter((k) => k !== key);
-          persistSnapshot({ order: reconciledOrder, widths: columnWidths, hidden: next, sort: internalSort });
-          return next;
+          return prev.filter((k) => k !== key);
         }
         // 마지막 1개 컬럼은 숨길 수 없다.
         const currentVisible = reconciledOrder.filter((k) => !prev.includes(k)).length;
         if (currentVisible <= 1) return prev;
-        const next = [...prev, key];
-        persistSnapshot({ order: reconciledOrder, widths: columnWidths, hidden: next, sort: internalSort });
-        return next;
+        return [...prev, key];
       });
     },
-    [reconciledOrder, persistSnapshot, columnWidths, internalSort],
+    [reconciledOrder],
   );
 
   const toggleInternalSort = useCallback(
     (key: string) => {
       if (controlledSort) return;
+      dirtyRef.current = true;
       setInternalSort((prev) => {
-        let next: AdminTableSortState | null;
         if (!prev || prev.key !== key) {
-          next = { key, direction: 'asc' };
-        } else if (prev.direction === 'asc') {
-          next = { key, direction: 'desc' };
-        } else {
-          next = null;
+          return { key, direction: 'asc' };
         }
-        persistSnapshot({ order: reconciledOrder, widths: columnWidths, hidden: hiddenKeys, sort: next });
-        return next;
+        if (prev.direction === 'asc') {
+          return { key, direction: 'desc' };
+        }
+        return null;
       });
     },
-    [controlledSort, persistSnapshot, reconciledOrder, columnWidths, hiddenKeys],
+    [controlledSort],
   );
 
   const clearInternalSort = useCallback(() => {
+    dirtyRef.current = true;
     setInternalSort(null);
-    persistSnapshot({ order: reconciledOrder, widths: columnWidths, hidden: hiddenKeys, sort: null });
-  }, [persistSnapshot, reconciledOrder, columnWidths, hiddenKeys]);
+  }, []);
 
   const resetAll = useCallback(() => {
+    dirtyRef.current = false;
     setColumnOrder(defaultKeys);
     setColumnWidths({});
     setHiddenKeys([]);
@@ -475,6 +488,7 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
   const startResize = useCallback(
     (key: string, startClientX: number, startWidth: number) => {
       resizeCleanupRef.current?.();
+      resizingRef.current = true;
       setResizingKey(key);
       const prevUserSelect = document.body.style.userSelect;
       const prevCursor = document.body.style.cursor;
@@ -492,6 +506,7 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
         window.removeEventListener('pointercancel', finish);
         document.body.style.userSelect = prevUserSelect;
         document.body.style.cursor = prevCursor;
+        resizingRef.current = false;
         setResizingKey(null);
         resizeCleanupRef.current = null;
       };
@@ -507,7 +522,7 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
   // ── HTML5 drag-and-drop column reorder handlers ────────────────────────
   const onHeaderDragStart = useCallback(
     (key: string, event: DragEvent<HTMLElement>) => {
-      if (resizingKey) {
+      if (resizingRef.current || resizingKey) {
         event.preventDefault();
         return;
       }
@@ -524,7 +539,12 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
 
   const onHeaderDragOver = useCallback(
     (key: string, event: DragEvent<HTMLElement>) => {
-      if (!draggingKey || draggingKey === key) return;
+      if (!draggingKey) return;
+      if (draggingKey === key) {
+        setDragOverKey(null);
+        setDragOverSide(null);
+        return;
+      }
       event.preventDefault();
       try {
         event.dataTransfer.dropEffect = 'move';
@@ -539,6 +559,13 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
     },
     [draggingKey],
   );
+
+  const onHeaderDragLeave = useCallback((key: string, event: DragEvent<HTMLElement>) => {
+    const related = event.relatedTarget as Node | null;
+    if (related && event.currentTarget.contains(related)) return;
+    setDragOverKey((prev) => (prev === key ? null : prev));
+    setDragOverSide((prev) => (prev ? null : prev));
+  }, []);
 
   const onHeaderDrop = useCallback(
     (targetKey: string, event: DragEvent<HTMLElement>) => {
@@ -598,6 +625,7 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
     startResize,
     onHeaderDragStart,
     onHeaderDragOver,
+    onHeaderDragLeave,
     onHeaderDrop,
     onHeaderDragEnd,
   };

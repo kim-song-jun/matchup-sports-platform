@@ -31,13 +31,17 @@ export function AdminTableColumnPopover({
 }: AdminTableColumnPopoverProps) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverId = useId();
   const visibleCount = orderedColumns.filter((c) => !hiddenSet.has(c.key)).length;
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     };
     const onMouseDown = (event: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) {
@@ -66,6 +70,7 @@ export function AdminTableColumnPopover({
       ) : null}
 
       <button
+        ref={triggerRef}
         type="button"
         aria-expanded={open}
         aria-controls={popoverId}
@@ -98,7 +103,10 @@ export function AdminTableColumnPopover({
             </div>
             <button
               type="button"
-              onClick={() => setOpen(false)}
+              onClick={() => {
+                setOpen(false);
+                triggerRef.current?.focus();
+              }}
               aria-label="컬럼 설정 닫기"
               className="relative tm-admin-hit inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500"
             >
@@ -177,6 +185,7 @@ export function AdminTableColumnPopover({
               onClick={() => {
                 onResetAll();
                 setOpen(false);
+                triggerRef.current?.focus();
               }}
               className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue600)] transition-colors hover:text-[var(--blue700)] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-blue-500 rounded"
             >
@@ -205,6 +214,7 @@ export interface AdminInteractiveThProps {
   dropSide?: 'left' | 'right' | null;
   onDragStart?: (event: DragEvent<HTMLElement>) => void;
   onDragOver?: (event: DragEvent<HTMLElement>) => void;
+  onDragLeave?: (event: DragEvent<HTMLElement>) => void;
   onDrop?: (event: DragEvent<HTMLElement>) => void;
   onDragEnd?: () => void;
   canResize?: boolean;
@@ -234,6 +244,7 @@ export function AdminInteractiveTh({
   dropSide = null,
   onDragStart,
   onDragOver,
+  onDragLeave,
   onDrop,
   onDragEnd,
   canResize = true,
@@ -263,6 +274,7 @@ export function AdminInteractiveTh({
       draggable={canReorder ? true : undefined}
       onDragStart={canReorder ? onDragStart : undefined}
       onDragOver={canReorder ? onDragOver : undefined}
+      onDragLeave={canReorder ? onDragLeave : undefined}
       onDrop={canReorder ? onDrop : undefined}
       onDragEnd={canReorder ? onDragEnd : undefined}
       style={widthStyle}
@@ -322,8 +334,14 @@ export function AdminInteractiveTh({
       {canResize && onStartResize ? (
         <div
           aria-hidden="true"
+          draggable={false}
           data-col-resize={colKey}
           title="드래그하여 컬럼 너비 조절 (더블클릭 초기화)"
+          onClick={(event) => event.stopPropagation()}
+          onDragStart={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
           onPointerDown={(event) => {
             event.stopPropagation();
             event.preventDefault();

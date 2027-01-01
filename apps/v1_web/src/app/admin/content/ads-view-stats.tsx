@@ -44,6 +44,8 @@ const DAILY_COLUMNS = [
   { key: 'ctr', header: 'CTR', align: 'right' as const },
 ] as const;
 
+const EMPTY_DAILY: V1AdCampaignDetail['stats']['daily'] = [];
+
 /**
  * Cumulative and today's counters per configured channel, the daily table, and the measurement caveat.
  * Counts are reported by readers' browsers, so the panel says what they can miss instead of presenting them as exact.
@@ -71,7 +73,7 @@ export function AdStatsPanel({
     columns: DAILY_COLUMNS,
   });
 
-  const dailyRows = detail?.stats.daily ?? [];
+  const dailyRows = detail?.stats.daily ?? EMPTY_DAILY;
   const sortedDaily = useMemo(() => {
     if (!tableState.internalSort) return dailyRows;
     const { key, direction } = tableState.internalSort;
@@ -81,7 +83,7 @@ export function AdStatsPanel({
         if (key === 'channel') return adChannelLabel(row.channel);
         if (key === 'impressions') return row.impressions;
         if (key === 'clicks') return row.clicks;
-        return row.impressions > 0 ? row.clicks / row.impressions : -1;
+        return row.impressions > 0 ? row.clicks / row.impressions : null;
       };
       return compareAdminValues(valOf(a), valOf(b), direction);
     });
@@ -139,6 +141,7 @@ export function AdStatsPanel({
                         dropSide={tableState.dragOverKey === col.key ? tableState.dragOverSide : null}
                         onDragStart={(event) => tableState.onHeaderDragStart(col.key, event)}
                         onDragOver={(event) => tableState.onHeaderDragOver(col.key, event)}
+                        onDragLeave={(event) => tableState.onHeaderDragLeave(col.key, event)}
                         onDrop={(event) => tableState.onHeaderDrop(col.key, event)}
                         onDragEnd={tableState.onHeaderDragEnd}
                         isResizing={tableState.resizingKey === col.key}

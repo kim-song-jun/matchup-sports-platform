@@ -78,7 +78,7 @@ export function MetricsTable<Row>({ caption, columns, rows, getKey, scrollable =
       >
         <table className="w-full border-collapse text-[length:var(--font-size-label)]">
           <caption className="sr-only">{caption}</caption>
-          <thead>
+          <thead className="sticky top-0 z-10 bg-[var(--card-surface)]">
             <tr className="border-b border-[var(--border)]">
               {tableState.visibleColumns.map((column) => (
                 <AdminInteractiveTh
@@ -95,12 +95,13 @@ export function MetricsTable<Row>({ caption, columns, rows, getKey, scrollable =
                   dropSide={tableState.dragOverKey === column.key ? tableState.dragOverSide : null}
                   onDragStart={(event) => tableState.onHeaderDragStart(column.key, event)}
                   onDragOver={(event) => tableState.onHeaderDragOver(column.key, event)}
+                  onDragLeave={(event) => tableState.onHeaderDragLeave(column.key, event)}
                   onDrop={(event) => tableState.onHeaderDrop(column.key, event)}
                   onDragEnd={tableState.onHeaderDragEnd}
                   isResizing={tableState.resizingKey === column.key}
                   onStartResize={(x, w) => tableState.startResize(column.key, x, w)}
                   onResetWidth={() => tableState.resetColumnWidth(column.key)}
-                  className="sticky top-0 bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]"
+                  className="bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]"
                 />
               ))}
             </tr>

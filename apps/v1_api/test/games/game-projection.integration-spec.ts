@@ -471,6 +471,15 @@ describe('Task 9 game projection real-database contract', () => {
     });
 
     it('[RED-L2] official facts reproduce UTC-year tournament and lifetime team totals without personal identity rows', async () => {
+      const officialRev = await prisma.v1GameResultRevision.findUniqueOrThrow({
+        where: { id: ids.revision },
+        select: { officialAt: true },
+      });
+      const utcYear = officialRev.officialAt!.getUTCFullYear();
+      await prisma.v1GameResultRevision.update({
+        where: { id: ids.tournamentRevision },
+        data: { officialAt: new Date(Date.UTC(utcYear, 7, 1, 3, 0, 0)) },
+      });
       await resetOfficialDelivery(officialOutboxId);
       await resetOfficialDelivery(tournamentOutboxId);
       const worker = productionWorker();
@@ -478,7 +487,7 @@ describe('Task 9 game projection real-database contract', () => {
       const [teamMatchFacts, tournamentFacts, totals, personalRows, tournamentCache] = await Promise.all([
         futureFactCount('v1_game_official_facts', ids.revision),
         futureFactCount('v1_game_official_facts', ids.tournamentRevision),
-        officialTeamTotals(ids.hostTeam, 2026, ids.tournament),
+        officialTeamTotals(ids.hostTeam, utcYear, ids.tournament),
         prisma.v1ProjectionWatermark.count({
           where: {
             revisionId: { in: [ids.revision, ids.tournamentRevision] },
@@ -1410,6 +1419,7 @@ async function createFixture(): Promise<void> {
       },
     ],
   });
+  const fixtureUtcYear = new Date().getUTCFullYear();
   await prisma.v1GameResultRevision.create({
     data: {
       id: ids.tournamentRevision,
@@ -1420,8 +1430,8 @@ async function createFixture(): Promise<void> {
       eventsHash: 'tournament-official-source-hash',
       createdByActorType: 'SYSTEM',
       createdBySystemActor: 'TASK9_RED_FIXTURE',
-      submittedAt: new Date('2026-08-01T02:00:00.000Z'),
-      officialAt: new Date('2026-08-01T03:00:00.000Z'),
+      submittedAt: new Date(Date.UTC(fixtureUtcYear, 7, 1, 2, 0, 0)),
+      officialAt: new Date(Date.UTC(fixtureUtcYear, 7, 1, 3, 0, 0)),
     },
   });
   await prisma.v1Game.update({

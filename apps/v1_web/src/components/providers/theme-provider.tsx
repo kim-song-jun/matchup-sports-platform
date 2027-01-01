@@ -212,3 +212,8 @@ export function useTheme() {
   if (!ctx) throw new Error('useTheme must be used within ThemeProvider');
   return ctx;
 }
+
+/** ThemeProvider 밖(단독 단위 테스트 등)에서도 예외 없이 테마 상태를 읽을 때 쓴다. */
+export function useOptionalTheme() {
+  return useContext(ThemeContext);
+}

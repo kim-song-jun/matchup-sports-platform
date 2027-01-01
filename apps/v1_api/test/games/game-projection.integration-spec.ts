@@ -476,10 +476,6 @@ describe('Task 9 game projection real-database contract', () => {
         select: { officialAt: true },
       });
       const utcYear = officialRev.officialAt!.getUTCFullYear();
-      await prisma.v1GameResultRevision.update({
-        where: { id: ids.tournamentRevision },
-        data: { officialAt: new Date(Date.UTC(utcYear, 7, 1, 3, 0, 0)) },
-      });
       await resetOfficialDelivery(officialOutboxId);
       await resetOfficialDelivery(tournamentOutboxId);
       const worker = productionWorker();

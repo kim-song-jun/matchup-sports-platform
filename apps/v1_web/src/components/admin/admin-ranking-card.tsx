@@ -1,5 +1,9 @@
-import type { ReactNode } from 'react';
+'use client';
+
+import { useMemo, type ReactNode } from 'react';
 import { AdminEmpty } from './admin-empty';
+import { AdminInteractiveTh, AdminTableColumnPopover } from './admin-table-column-popover';
+import { compareAdminValues, useAdminTableState } from './admin-table-state';
 
 export interface AdminRankingRow {
   key: string;
@@ -43,8 +47,15 @@ interface AdminRankingCardProps {
   compactEmpty?: boolean;
 }
 
+interface RankingCol {
+  key: 'rank' | 'name' | 'played' | 'value';
+  header: string;
+  align: 'left' | 'center' | 'right';
+  widthClass?: string;
+}
+
 /**
- * 어드민 공용 순위·집계 카드 — 상단 헤더 + 비례 막대(desktop) + 단일 테이블(테스트/a11y 단일 DOM 유지).
+ * 어드민 공용 순위·집계 카드 — 상단 헤더 + 비례 막대(desktop) + 단일 인터랙티브 테이블(정렬·너비·순서 조절).
  */
 export function AdminRankingCard({
   title,
@@ -59,8 +70,39 @@ export function AdminRankingCard({
   emptyDescription,
   compactEmpty = false,
 }: AdminRankingCardProps) {
+  const columns = useMemo<RankingCol[]>(
+    () => [
+      { key: 'rank', header: '순위', align: 'center', widthClass: 'w-16' },
+      { key: 'name', header: '이름', align: 'left' },
+      ...(showPlayed ? [{ key: 'played' as const, header: '경기', align: 'center' as const, widthClass: 'w-16' }] : []),
+      { key: 'value', header: valueLabel, align: 'right', widthClass: 'w-36' },
+    ],
+    [showPlayed, valueLabel],
+  );
+
+  const tableState = useAdminTableState({
+    tableId: `ranking:${title}`,
+    columns,
+  });
+
+  const displayRows = useMemo(() => {
+    const indexed = rows.map((row, index) => ({ row, originalIndex: index }));
+    if (!tableState.internalSort) return indexed;
+    const { key, direction } = tableState.internalSort;
+    return [...indexed].sort((a, b) => {
+      const valOf = (entry: { row: AdminRankingRow; originalIndex: number }) => {
+        if (key === 'rank') return entry.row.rank ?? entry.originalIndex + 1;
+        if (key === 'name') return entry.row.name;
+        if (key === 'played') return entry.row.played ?? 0;
+        return entry.row.value;
+      };
+      const cmp = compareAdminValues(valOf(a), valOf(b), direction);
+      return cmp !== 0 ? cmp : a.originalIndex - b.originalIndex;
+    });
+  }, [rows, tableState.internalSort]);
+
   return (
-    <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] overflow-hidden">
+    <section className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)]">
       <div className="px-4 py-3.5 border-b border-[var(--list-row-border)] flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -75,11 +117,25 @@ export function AdminRankingCard({
             <p className="mt-1 text-[length:var(--font-size-caption)] leading-relaxed text-[var(--text-muted)]">{description}</p>
           ) : null}
         </div>
-        {badge ? (
-          <span className="shrink-0 rounded-full bg-[var(--surface-soft)] px-2.5 py-1 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
-            {badge}
-          </span>
-        ) : null}
+        <div className="flex shrink-0 items-center gap-2">
+          {badge ? (
+            <span className="shrink-0 rounded-full bg-[var(--surface-soft)] px-2.5 py-1 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
+              {badge}
+            </span>
+          ) : null}
+          {rows.length > 0 ? (
+            <AdminTableColumnPopover
+              orderedColumns={tableState.orderedColumns}
+              hiddenSet={tableState.hiddenSet}
+              columnWidths={tableState.columnWidths}
+              isCustomized={tableState.isCustomized}
+              onToggleVisibility={tableState.toggleColumnVisibility}
+              onMoveByStep={tableState.moveColumnByStep}
+              onResetColumnWidth={tableState.resetColumnWidth}
+              onResetAll={tableState.resetAll}
+            />
+          ) : null}
+        </div>
       </div>
 
       {rows.length === 0 ? (
@@ -96,51 +152,105 @@ export function AdminRankingCard({
           </div>
         )
       ) : (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto rounded-b-xl">
           <table className="w-full min-w-[340px] text-[length:var(--font-size-label)] text-[var(--text-body)]">
             <thead className="sticky top-0 bg-[var(--card-surface)] border-b border-[var(--list-row-border)] text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
               <tr>
-                <th scope="col" className="w-16 px-3 py-2.5 text-center font-semibold whitespace-nowrap">순위</th>
-                <th scope="col" className="px-3 py-2.5 text-left font-semibold whitespace-nowrap">이름</th>
-                {showPlayed && (
-                  <th scope="col" className="w-16 px-3 py-2.5 text-center font-semibold whitespace-nowrap">경기</th>
-                )}
-                <th scope="col" className="w-36 px-3.5 py-2.5 text-right font-semibold whitespace-nowrap">{valueLabel}</th>
+                {tableState.visibleColumns.map((col) => (
+                  <AdminInteractiveTh
+                    key={col.key}
+                    colKey={col.key}
+                    header={col.header}
+                    align={col.align}
+                    customWidth={tableState.columnWidths[col.key]}
+                    isSorted={tableState.internalSort?.key === col.key}
+                    sortDirection={tableState.internalSort?.direction ?? 'asc'}
+                    onSortClick={() => tableState.toggleInternalSort(col.key)}
+                    canReorder={tableState.visibleColumns.length > 1}
+                    isDragging={tableState.draggingKey === col.key}
+                    dropSide={tableState.dragOverKey === col.key ? tableState.dragOverSide : null}
+                    onDragStart={(event) => tableState.onHeaderDragStart(col.key, event)}
+                    onDragOver={(event) => tableState.onHeaderDragOver(col.key, event)}
+                    onDrop={(event) => tableState.onHeaderDrop(col.key, event)}
+                    onDragEnd={tableState.onHeaderDragEnd}
+                    isResizing={tableState.resizingKey === col.key}
+                    onStartResize={(x, w) => tableState.startResize(col.key, x, w)}
+                    onResetWidth={() => tableState.resetColumnWidth(col.key)}
+                    className={`px-3 py-2.5 font-semibold ${tableState.columnWidths[col.key] ? '' : (col.widthClass ?? '')}`}
+                  />
+                ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--list-row-border)]">
-              {rows.map((row, index) => (
+              {displayRows.map(({ row, originalIndex }) => (
                 <tr key={row.key} className="hover:bg-[var(--card-surface-muted)] transition-colors">
-                  <td className="px-3 py-3 text-center tabular-nums align-middle whitespace-nowrap">
-                    <span className={`inline-flex h-6 min-w-6 items-center justify-center text-[length:var(--font-size-label)] ${rankBadgeClass((row.rank ?? index + 1) - 1)}`}>
-                      {row.rankLabel ?? index + 1}
-                    </span>
-                  </td>
-                  <td className="px-3 py-3 align-middle min-w-0">
-                    <div className="font-semibold text-[var(--text-strong)]">{row.name}</div>
-                    {row.sub ? (
-                      <div className="mt-0.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{row.sub}</div>
-                    ) : null}
-                  </td>
-                  {showPlayed && (
-                    <td className="px-3 py-3 text-center tabular-nums text-[var(--text-muted)] align-middle">{row.played ?? 0}</td>
-                  )}
-                  <td className="px-3.5 py-3 text-right tabular-nums align-middle">
-                    <div className="inline-flex items-center justify-end gap-2">
-                      {typeof row.barPercent === 'number' ? (
-                        <span
-                          aria-hidden="true"
-                          className="hidden sm:inline-block h-1.5 w-16 overflow-hidden rounded-full bg-[var(--surface-soft)]"
+                  {tableState.visibleColumns.map((col) => {
+                    const customWidth = tableState.columnWidths[col.key];
+                    const widthStyle =
+                      typeof customWidth === 'number'
+                        ? { width: `${customWidth}px`, minWidth: `${customWidth}px`, maxWidth: `${customWidth}px` }
+                        : undefined;
+                    if (col.key === 'rank') {
+                      return (
+                        <td
+                          key={col.key}
+                          style={widthStyle}
+                          className={`px-3 py-3 text-center tabular-nums align-middle whitespace-nowrap ${customWidth ? 'overflow-hidden' : ''}`}
                         >
-                          <span
-                            className={`block h-full rounded-full ${BAR_FILL[barTone]}`}
-                            style={{ width: `${row.barPercent <= 0 ? 0 : Math.max(8, Math.min(100, row.barPercent))}%` }}
-                          />
-                        </span>
-                      ) : null}
-                      <span className="font-bold whitespace-nowrap text-[var(--text-strong)]">{row.displayValue}</span>
-                    </div>
-                  </td>
+                          <span className={`inline-flex h-6 min-w-6 items-center justify-center text-[length:var(--font-size-label)] ${rankBadgeClass((row.rank ?? originalIndex + 1) - 1)}`}>
+                            {row.rankLabel ?? originalIndex + 1}
+                          </span>
+                        </td>
+                      );
+                    }
+                    if (col.key === 'name') {
+                      return (
+                        <td
+                          key={col.key}
+                          style={widthStyle}
+                          className={`px-3 py-3 align-middle min-w-0 ${customWidth ? 'overflow-hidden' : ''}`}
+                        >
+                          <div className="font-semibold text-[var(--text-strong)]">{row.name}</div>
+                          {row.sub ? (
+                            <div className="mt-0.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{row.sub}</div>
+                          ) : null}
+                        </td>
+                      );
+                    }
+                    if (col.key === 'played') {
+                      return (
+                        <td
+                          key={col.key}
+                          style={widthStyle}
+                          className={`px-3 py-3 text-center tabular-nums text-[var(--text-muted)] align-middle ${customWidth ? 'overflow-hidden' : ''}`}
+                        >
+                          {row.played ?? 0}
+                        </td>
+                      );
+                    }
+                    return (
+                      <td
+                        key={col.key}
+                        style={widthStyle}
+                        className={`px-3.5 py-3 text-right tabular-nums align-middle ${customWidth ? 'overflow-hidden' : ''}`}
+                      >
+                        <div className="inline-flex items-center justify-end gap-2">
+                          {typeof row.barPercent === 'number' ? (
+                            <span
+                              aria-hidden="true"
+                              className="hidden sm:inline-block h-1.5 w-16 overflow-hidden rounded-full bg-[var(--surface-soft)]"
+                            >
+                              <span
+                                className={`block h-full rounded-full ${BAR_FILL[barTone]}`}
+                                style={{ width: `${row.barPercent <= 0 ? 0 : Math.max(8, Math.min(100, row.barPercent))}%` }}
+                              />
+                            </span>
+                          ) : null}
+                          <span className="font-bold whitespace-nowrap text-[var(--text-strong)]">{row.displayValue}</span>
+                        </div>
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>

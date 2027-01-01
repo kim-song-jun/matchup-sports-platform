@@ -206,6 +206,7 @@ function AdminTeamsPageContent() {
               <AdminSelect
                 hideLabel
                 ariaLabel="팀 종목 필터"
+                active={Boolean(selectedFilters.sportId)}
                 value={selectedFilters.sportId ?? ''}
                 disabled={sports.isPending}
                 onChange={(val) => setSingleFilter('sportId', val)}
@@ -220,6 +221,7 @@ function AdminTeamsPageContent() {
               <AdminSelect
                 hideLabel
                 ariaLabel="팀 지역 필터"
+                active={Boolean(selectedFilters.regionId)}
                 value={selectedFilters.regionId ?? ''}
                 disabled={regions.isPending}
                 onChange={(val) => setSingleFilter('regionId', val)}
@@ -337,6 +339,7 @@ function AdminTeamsPageContent() {
               header: '멤버 / 매니저',
               align: 'center',
               width: 'w-[116px]',
+              sortValue: (row) => row.memberCount,
               render: (row) => (
                 <span className="tabular-nums whitespace-nowrap text-[var(--text-muted)]">
                   {row.memberCount} / {row.managerCount}
@@ -347,6 +350,7 @@ function AdminTeamsPageContent() {
               key: 'createdAt',
               header: '생성',
               width: 'w-[112px]',
+              sortValue: (row) => row.createdAt,
               render: (row) => (
                 <span className="whitespace-nowrap text-[var(--text-muted)]">{formatAdminDate(row.createdAt)}</span>
               ),

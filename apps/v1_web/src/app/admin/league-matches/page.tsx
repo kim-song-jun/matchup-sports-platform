@@ -305,11 +305,13 @@ function LeagueListTable({
         {
           key: 'title',
           header: '리그',
+          sortValue: (row) => row.title,
           render: (row) => <span className="font-semibold text-[var(--text-strong)]">{row.title}</span>,
         },
         {
           key: 'series',
           header: '소속 · 티어',
+          sortValue: (row) => row.seriesTitle ?? '독립 리그',
           render: (row) =>
             row.seriesTitle ? (
               <span className="inline-flex rounded-md bg-[var(--tint-blue)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--blue700)]">
@@ -321,10 +323,10 @@ function LeagueListTable({
               </span>
             ),
         },
-        { key: 'state', header: '상태', render: (row) => <AdminLeagueStatePill state={row.state} status={row.lifecycleStatus} /> },
-        { key: 'visibility', header: '공개', render: (row) => <AdminVisibilityBadge isPublic={row.isPublic} /> },
-        { key: 'teamCount', header: '참가 팀', render: (row) => `${row.teamCount}팀` },
-        { key: 'fixtureCount', header: '대진 수', render: (row) => `${row.fixtureCount}경기` },
+        { key: 'state', header: '상태', sortValue: (row) => row.state, render: (row) => <AdminLeagueStatePill state={row.state} status={row.lifecycleStatus} /> },
+        { key: 'visibility', header: '공개', sortValue: (row) => (row.isPublic ? 1 : 0), render: (row) => <AdminVisibilityBadge isPublic={row.isPublic} /> },
+        { key: 'teamCount', header: '참가 팀', sortValue: (row) => row.teamCount, render: (row) => `${row.teamCount}팀` },
+        { key: 'fixtureCount', header: '대진 수', sortValue: (row) => row.fixtureCount, render: (row) => `${row.fixtureCount}경기` },
       ]}
       renderMobileCard={(row) => (
         <div className="flex flex-col gap-1">

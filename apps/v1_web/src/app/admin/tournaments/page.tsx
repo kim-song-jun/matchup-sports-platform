@@ -171,6 +171,7 @@ function AdminTournamentsPageContent() {
               {
                 key: 'schedule',
                 header: '일정',
+                sortValue: (row) => row.scheduledAt ?? null,
                 // Start and end stack on two lines so the column's min width is one timestamp, not the whole range.
                 width: 'w-[96px]',
                 render: (row) => {
@@ -187,12 +188,14 @@ function AdminTournamentsPageContent() {
               {
                 key: 'status',
                 header: '상태',
+                sortValue: (row) => tournamentStatusLabel(row.status),
                 width: 'w-[92px]',
                 render: (row) => <AdminStatusPill status={row.status} label={tournamentStatusLabel(row.status)} />,
               },
               {
                 key: 'visibility',
                 header: '공개',
+                sortValue: (row) => ((row.isPublic ?? true) ? 1 : 0),
                 width: 'w-[92px]',
                 render: (row) => (
                   <AdminVisibilityBadge
@@ -204,6 +207,7 @@ function AdminTournamentsPageContent() {
               {
                 key: 'title',
                 header: '대회',
+                sortValue: (row) => row.title,
                 render: (row) => (
                   <div className="min-w-[132px]">
                     <Link
@@ -224,6 +228,7 @@ function AdminTournamentsPageContent() {
               {
                 key: 'deadline',
                 header: '접수 마감',
+                sortValue: (row) => row.registrationDeadlineAt ?? null,
                 width: 'w-[92px]',
                 render: (row) => (
                   <span className="whitespace-nowrap text-[var(--text-muted)]">
@@ -235,6 +240,7 @@ function AdminTournamentsPageContent() {
                 key: 'registrationCount',
                 header: '참가팀',
                 align: 'center',
+                sortValue: (row) => row.registrationCount,
                 width: 'min-w-[76px] w-[80px]',
                 render: (row) => (
                   <span className="tabular-nums text-[var(--text-muted)]">{row.registrationCount}</span>
@@ -244,6 +250,7 @@ function AdminTournamentsPageContent() {
                 key: 'entryFee',
                 header: '참가비',
                 align: 'right',
+                sortValue: (row) => row.entryFee,
                 width: 'min-w-[96px] w-[104px]',
                 render: (row) => (
                   <span className="tabular-nums whitespace-nowrap text-[var(--text-muted)]">

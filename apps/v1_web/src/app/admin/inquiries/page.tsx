@@ -327,6 +327,7 @@ function AdminInquiriesPageContent() {
               key: 'createdAt',
               header: '접수',
               width: 'w-[132px]',
+              sortValue: (row) => row.createdAt,
               render: (row) => (
                 <span className="whitespace-nowrap text-[var(--text-muted)]">{formatAdminDateTimeShort(row.createdAt)}</span>
               ),
@@ -335,6 +336,7 @@ function AdminInquiriesPageContent() {
               key: 'status',
               header: '상태',
               width: 'w-[104px]',
+              sortValue: (row) => STATUS_LABEL[row.status],
               render: (row) => <AdminInquiryStatusPill status={row.status} label={STATUS_LABEL[row.status]} />,
             },
             {

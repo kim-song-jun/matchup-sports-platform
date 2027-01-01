@@ -673,6 +673,7 @@ export function AuditLogView() {
           마크업이 AdminFilterBar 의 statusOptions 렌더와 구조적으로 동일했다. ── */}
       {activeTab !== 'game' && <div className="mb-5">
         <AdminFilterBar
+          variant="plain"
           hideSearch
           searchValue=""
           onSearchChange={() => undefined}

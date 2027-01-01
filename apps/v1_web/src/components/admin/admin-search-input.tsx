@@ -27,13 +27,17 @@ export function AdminSearchInput({
   const inputId = id ?? generatedId;
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const hasValue = value.trim().length > 0;
+
   return (
     <div
       className={[
-        'group relative flex items-center h-[var(--admin-field-h,40px)] rounded-xl',
-        'border border-transparent bg-[var(--surface-soft)]',
-        'transition-colors hover:bg-[var(--grey200)]/70',
-        'focus-within:bg-[var(--card-surface)] focus-within:border-[var(--blue500)] focus-within:ring-2 focus-within:ring-blue-500/15',
+        'group relative flex items-center h-[var(--admin-field-h,40px)] rounded-lg',
+        'border bg-[var(--card-surface)] shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors',
+        hasValue
+          ? 'border-[var(--blue500)]/60'
+          : 'border-[var(--border-strong)]/80 hover:border-[var(--text-muted)]/60',
+        'focus-within:border-[var(--blue500)] focus-within:ring-2 focus-within:ring-blue-500/15',
         className,
       ].join(' ')}
     >
@@ -42,7 +46,12 @@ export function AdminSearchInput({
       </label>
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] transition-colors group-focus-within:text-[var(--blue600)]"
+        className={[
+          'pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 transition-colors',
+          hasValue
+            ? 'text-[var(--blue600)]'
+            : 'text-[var(--text-muted)] group-focus-within:text-[var(--blue600)]',
+        ].join(' ')}
       >
         <Search size={15} />
       </span>

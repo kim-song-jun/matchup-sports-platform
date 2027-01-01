@@ -493,6 +493,7 @@ function RegistrationsInboxContent() {
             header: '참가비',
             align: 'right',
             width: 'w-[104px]',
+            sortValue: (row) => (row.tournamentEntryFee === 0 ? 0 : (row.payment?.amount ?? row.tournamentEntryFee)),
             render: (row) =>
               row.tournamentEntryFee === 0
                 ? '무료'
@@ -502,6 +503,7 @@ function RegistrationsInboxContent() {
             key: 'roster',
             header: '명단',
             width: 'w-[96px]',
+            sortValue: (row) => row.playerCount,
             render: (row) => {
               const short =
                 row.tournamentMinPlayers !== null && row.playerCount < row.tournamentMinPlayers;
@@ -527,6 +529,7 @@ function RegistrationsInboxContent() {
             key: 'createdAt',
             header: '신청 일시',
             width: 'w-[132px]',
+            sortValue: (row) => row.createdAt,
             render: (row) => (
               <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] whitespace-nowrap">
                 {formatAdminKstDateTimeShort(row.createdAt)}

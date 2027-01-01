@@ -1,13 +1,20 @@
 'use client';
 
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
+import { useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { ArrowDown, ArrowUp, ArrowUpDown, GripVertical, X } from 'lucide-react';
 import { AdminButton } from './admin-button';
 import { AdminEmpty } from './admin-empty';
 import { PaginationBar, type PaginationBarProps } from '../v1-ui/pagination-bar';
 import { AdminListSkeleton } from './admin-skeleton';
+import { AdminTableColumnPopover } from './admin-table-column-popover';
+import {
+  compareAdminValues,
+  extractReactText,
+  useAdminTableState,
+  type AdminTableSortDirection,
+} from './admin-table-state';
 
-export type AdminTableSortDirection = 'asc' | 'desc';
+export type { AdminTableSortDirection };
 
 // ── Column definition ─────────────────────────────────────────────────────
 export interface AdminTableColumn<T> {
@@ -24,8 +31,18 @@ export interface AdminTableColumn<T> {
    * viewports when the table is w-full.
    */
   width?: string;
-  /** true 이면 헤더 클릭으로 정렬할 수 있다(`onSortChange`와 함께 사용). */
+  /**
+   * 정렬 허용 여부.
+   * - `onSortChange`가 주어지면 `true`인 컬럼만 서버/외부 정렬한다.
+   * - `onSortChange`가 없으면 기본값으로 모든 컬럼에서 내장 정렬이 동작하며, `false`로 끌 수 있다.
+   */
   sortable?: boolean;
+  /** 내장 정렬에 쓸 원본 값(날짜·숫자·금액 등 정밀 정렬용). 생략 시 렌더 텍스트/row[key]를 자동 추출한다. */
+  sortValue?: (row: T) => string | number | Date | boolean | null | undefined;
+  /** 컬럼 너비 드래그 조절 허용 여부(기본값 true). */
+  resizable?: boolean;
+  /** 컬럼 순서 드래그/이동 허용 여부(기본값 true). */
+  reorderable?: boolean;
 }
 
 // ── Props ─────────────────────────────────────────────────────────────────
@@ -87,11 +104,11 @@ interface AdminDataTableProps<T> {
   pagination?: AdminTablePagination;
   /** 모바일(<md) 3-line 컴팩트 카드 렌더러. 지정하지 않으면 기본 <dl> 스택으로 렌더한다. */
   renderMobileCard?: (row: T) => ReactNode;
-  /** 현재 정렬 중인 컬럼 키(`col.sortable`과 함께 사용). */
+  /** 현재 정렬 중인 컬럼 키(`onSortChange`와 함께 사용). */
   sortKey?: string;
   /** 현재 정렬 방향. */
   sortDirection?: AdminTableSortDirection;
-  /** 컬럼 헤더 정렬 버튼 클릭 콜백. */
+  /** 컬럼 헤더 정렬 버튼 클릭 콜백(전달 시 외부/서버 정렬 모드로 동작). */
   onSortChange?: (key: string, direction: AdminTableSortDirection) => void;
   /** 행 일괄 선택 활성화. `selectedKeys`·`onSelectionChange`와 함께 쓴다. */
   selectable?: boolean;
@@ -103,6 +120,10 @@ interface AdminDataTableProps<T> {
   isRowSelectable?: (row: T) => boolean;
   /** 1건 이상 선택되었을 때 표 상단에 표시할 일괄 작업 버튼 슬롯. */
   bulkActions?: ReactNode;
+  /** 컬럼 너비·순서·표시 설정을 구분 저장할 고유 테이블 ID(생략 시 경로+컬럼 조합 자동 생성). */
+  tableId?: string;
+  /** 상단 컬럼 설정 툴바 숨김 여부(기본값 false — 모든 표에 활성화). */
+  disableColumnControls?: boolean;
 }
 
 /** 표 하단 페이지네이션 props — 공용 `PaginationBar` 와 같은 계약을 쓴다. */
@@ -175,7 +196,41 @@ export function AdminDataTable<T>({
   onSelectionChange,
   isRowSelectable,
   bulkActions,
+  tableId,
+  disableColumnControls = false,
 }: AdminDataTableProps<T>) {
+  const isControlledSort = Boolean(onSortChange);
+  const tableState = useAdminTableState<AdminTableColumn<T>>({
+    tableId,
+    columns,
+    controlledSort: isControlledSort,
+    persist: !disableColumnControls,
+  });
+
+  const activeSortKey = isControlledSort ? sortKey : tableState.internalSort?.key;
+  const activeSortDirection: AdminTableSortDirection = isControlledSort
+    ? sortDirection
+    : (tableState.internalSort?.direction ?? 'asc');
+
+  const displayRows = useMemo(() => {
+    if (isControlledSort || !tableState.internalSort) return rows;
+    const targetCol = columns.find((c) => c.key === tableState.internalSort?.key);
+    if (!targetCol || targetCol.sortable === false) return rows;
+    const direction = tableState.internalSort.direction;
+    return rows
+      .map((row, index) => {
+        const value = targetCol.sortValue
+          ? targetCol.sortValue(row)
+          : extractReactText(targetCol.render(row)) || (row as Record<string, unknown>)[targetCol.key];
+        return { row, index, value };
+      })
+      .sort((a, b) => {
+        const cmp = compareAdminValues(a.value, b.value, direction);
+        return cmp !== 0 ? cmp : a.index - b.index;
+      })
+      .map((entry) => entry.row);
+  }, [isControlledSort, tableState.internalSort, rows, columns]);
+
   // Error state
   if (error) {
     return (
@@ -208,10 +263,11 @@ export function AdminDataTable<T>({
     );
   }
 
+  const visibleColumns = disableColumnControls ? columns : tableState.visibleColumns;
   const hasActions = !!renderActions;
   const selectionEnabled = Boolean(selectable && selectedKeys && onSelectionChange);
   const selectedSet = new Set(selectedKeys ?? []);
-  const selectableRowKeys = rows
+  const selectableRowKeys = displayRows
     .filter((row) => (isRowSelectable ? isRowSelectable(row) : true))
     .map(keyExtractor);
   const selectableKeySet = new Set(selectableRowKeys);
@@ -240,10 +296,15 @@ export function AdminDataTable<T>({
   };
 
   const handleSortClick = (key: string) => {
-    if (!onSortChange) return;
-    const nextDirection: AdminTableSortDirection = sortKey === key && sortDirection === 'asc' ? 'desc' : 'asc';
-    onSortChange(key, nextDirection);
+    if (onSortChange) {
+      const nextDirection: AdminTableSortDirection = sortKey === key && sortDirection === 'asc' ? 'desc' : 'asc';
+      onSortChange(key, nextDirection);
+      return;
+    }
+    tableState.toggleInternalSort(key);
   };
+
+  const activeSortedCol = activeSortKey ? columns.find((c) => c.key === activeSortKey) : undefined;
 
   // ── Shared table renderer (desktop + compact mobile scroll variant) ─────
   // compact=true is used for the <lg scrollOnMobile table: no forced
@@ -269,52 +330,122 @@ export function AdminDataTable<T>({
                 <SelectAllCheckbox allSelected={allSelected} someSelected={someSelected} onToggle={toggleAll} />
               </th>
             )}
-            {columns.map((col) => {
-              const isSorted = sortKey === col.key;
-              const ariaSort = col.sortable && onSortChange
+            {visibleColumns.map((col) => {
+              const canSort = isControlledSort ? Boolean(col.sortable) : col.sortable !== false;
+              const isSorted = canSort && activeSortKey === col.key;
+              const ariaSort = canSort
                 ? isSorted
-                  ? sortDirection === 'asc'
+                  ? activeSortDirection === 'asc'
                     ? 'ascending'
                     : 'descending'
                   : 'none'
                 : undefined;
+              const canResize = !compact && !disableColumnControls && col.resizable !== false;
+              const canReorder = !compact && !disableColumnControls && col.reorderable !== false && visibleColumns.length > 1;
+              const customWidth = !compact && !disableColumnControls ? tableState.columnWidths[col.key] : undefined;
+              const isDragging = tableState.draggingKey === col.key;
+              const isDropLeft = tableState.dragOverKey === col.key && tableState.dragOverSide === 'left';
+              const isDropRight = tableState.dragOverKey === col.key && tableState.dragOverSide === 'right';
+              const isResizing = tableState.resizingKey === col.key;
+
               return (
                 <th
                   key={col.key}
                   scope="col"
                   aria-sort={ariaSort}
+                  draggable={canReorder ? true : undefined}
+                  onDragStart={canReorder ? (event) => tableState.onHeaderDragStart(col.key, event) : undefined}
+                  onDragOver={canReorder ? (event) => tableState.onHeaderDragOver(col.key, event) : undefined}
+                  onDrop={canReorder ? (event) => tableState.onHeaderDrop(col.key, event) : undefined}
+                  onDragEnd={canReorder ? tableState.onHeaderDragEnd : undefined}
+                  style={
+                    typeof customWidth === 'number'
+                      ? { width: `${customWidth}px`, minWidth: `${customWidth}px`, maxWidth: `${customWidth}px` }
+                      : undefined
+                  }
                   className={[
                     headerPad,
-                    'font-semibold text-[var(--text-muted)] text-[length:var(--font-size-caption)] tracking-normal whitespace-nowrap select-none',
+                    'relative group/th font-semibold text-[var(--text-muted)] text-[length:var(--font-size-caption)] tracking-normal whitespace-nowrap select-none',
                     alignClass(col.align),
-                    col.width ?? '',
+                    typeof customWidth === 'number' ? 'overflow-hidden' : (col.width ?? ''),
                     col.className ?? '',
-                  ].join(' ')}
+                    isDragging ? 'opacity-50' : '',
+                    isDropLeft ? 'shadow-[inset_2px_0_0_var(--blue500)]' : '',
+                    isDropRight ? 'shadow-[inset_-2px_0_0_var(--blue500)]' : '',
+                  ].filter(Boolean).join(' ')}
                 >
-                  {col.sortable && onSortChange ? (
-                    <button
-                      type="button"
-                      onClick={() => handleSortClick(col.key)}
-                      className={[
-                        'inline-flex items-center gap-1 font-semibold transition-colors hover:text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 rounded',
-                        isSorted ? 'text-[var(--text-strong)]' : 'text-[var(--text-muted)]',
-                        col.align === 'right' ? 'flex-row-reverse' : '',
-                      ].filter(Boolean).join(' ')}
-                    >
-                      <span>{col.header}</span>
-                      {isSorted ? (
-                        sortDirection === 'asc' ? (
-                          <ArrowUp size={13} aria-hidden="true" />
+                  <div
+                    className={[
+                      'inline-flex max-w-full items-center gap-1',
+                      col.align === 'right' ? 'justify-end' : col.align === 'center' ? 'justify-center' : 'justify-start',
+                    ].join(' ')}
+                  >
+                    {canReorder ? (
+                      <GripVertical
+                        size={12}
+                        aria-hidden="true"
+                        className="shrink-0 cursor-grab text-[var(--text-muted)] opacity-0 transition-opacity group-hover/th:opacity-65"
+                      />
+                    ) : null}
+                    {canSort ? (
+                      <button
+                        type="button"
+                        onClick={() => handleSortClick(col.key)}
+                        className={[
+                          'inline-flex min-w-0 items-center gap-1 font-semibold transition-colors hover:text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 rounded',
+                          isSorted ? 'text-[var(--blue700)]' : 'text-[var(--text-muted)]',
+                          col.align === 'right' ? 'flex-row-reverse' : '',
+                        ].filter(Boolean).join(' ')}
+                      >
+                        <span className="truncate">{col.header}</span>
+                        {isSorted ? (
+                          activeSortDirection === 'asc' ? (
+                            <ArrowUp size={13} className="shrink-0 text-[var(--blue600)]" aria-hidden="true" />
+                          ) : (
+                            <ArrowDown size={13} className="shrink-0 text-[var(--blue600)]" aria-hidden="true" />
+                          )
                         ) : (
-                          <ArrowDown size={13} aria-hidden="true" />
-                        )
-                      ) : (
-                        <ArrowUpDown size={12} className="opacity-50" aria-hidden="true" />
-                      )}
-                    </button>
-                  ) : (
-                    col.header
-                  )}
+                          <ArrowUpDown
+                            size={12}
+                            className="shrink-0 opacity-35 transition-opacity group-hover/th:opacity-80"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    ) : (
+                      <span className="truncate">{col.header}</span>
+                    )}
+                  </div>
+
+                  {canResize ? (
+                    <div
+                      aria-hidden="true"
+                      data-col-resize={col.key}
+                      title="드래그하여 컬럼 너비 조절 (더블클릭 초기화)"
+                      onPointerDown={(event) => {
+                        event.stopPropagation();
+                        event.preventDefault();
+                        const thEl = event.currentTarget.closest('th');
+                        const measured = thEl ? Math.round(thEl.getBoundingClientRect().width) : 0;
+                        const startWidth = customWidth ?? (measured > 0 ? measured : 140);
+                        tableState.startResize(col.key, event.clientX, startWidth);
+                      }}
+                      onDoubleClick={(event) => {
+                        event.stopPropagation();
+                        tableState.resetColumnWidth(col.key);
+                      }}
+                      className="group/resizer absolute right-0 top-0 bottom-0 z-10 flex w-2 cursor-col-resize items-center justify-center select-none"
+                    >
+                      <span
+                        className={[
+                          'h-4 w-[2px] rounded-full transition-colors',
+                          isResizing
+                            ? 'bg-[var(--blue500)]'
+                            : 'bg-transparent group-hover/th:bg-[var(--border-strong)] group-hover/resizer:bg-[var(--blue500)]',
+                        ].join(' ')}
+                      />
+                    </div>
+                  ) : null}
                 </th>
               );
             })}
@@ -333,7 +464,7 @@ export function AdminDataTable<T>({
           </tr>
         </thead>
         <tbody className="divide-y divide-[var(--list-row-border)]">
-          {rows.map((row) => {
+          {displayRows.map((row) => {
             const rowKey = keyExtractor(row);
             const rowSelectable = selectableKeySet.has(rowKey);
             const isSelected = selectionEnabled && rowSelectable && selectedSet.has(rowKey);
@@ -383,20 +514,28 @@ export function AdminDataTable<T>({
                     />
                   </td>
                 )}
-                {columns.map((col) => (
-                  <td
-                    key={col.key}
-                    className={[
-                      cellPad,
-                      'tabular-nums align-middle',
-                      alignClass(col.align),
-                      col.width ?? '',
-                      col.className ?? '',
-                    ].filter(Boolean).join(' ')}
-                  >
-                    {col.render(row)}
-                  </td>
-                ))}
+                {visibleColumns.map((col) => {
+                  const customWidth = !compact && !disableColumnControls ? tableState.columnWidths[col.key] : undefined;
+                  return (
+                    <td
+                      key={col.key}
+                      style={
+                        typeof customWidth === 'number'
+                          ? { width: `${customWidth}px`, minWidth: `${customWidth}px`, maxWidth: `${customWidth}px` }
+                          : undefined
+                      }
+                      className={[
+                        cellPad,
+                        'tabular-nums align-middle',
+                        alignClass(col.align),
+                        typeof customWidth === 'number' ? 'overflow-hidden' : (col.width ?? ''),
+                        col.className ?? '',
+                      ].filter(Boolean).join(' ')}
+                    >
+                      {col.render(row)}
+                    </td>
+                  );
+                })}
                 {hasActions && (
                   <td
                     className={[
@@ -450,8 +589,54 @@ export function AdminDataTable<T>({
       )}
 
       {/* ── Tablet / Desktop table (md+) — Quiet Grid white container on Level 2 canvas ── */}
-      <div className={['hidden md:block bg-[var(--card-surface)] rounded-xl border border-[var(--border)] overflow-hidden', tableMaxWidth ?? 'max-w-none'].join(' ')}>
-        <div className={rows.length > 8 ? 'overflow-x-auto max-h-[min(72dvh,720px)] overflow-y-auto' : 'overflow-x-auto'}>
+      <div className={['hidden md:block bg-[var(--card-surface)] rounded-xl border border-[var(--border)]', tableMaxWidth ?? 'max-w-none'].join(' ')}>
+        {!disableColumnControls && (
+          <div className="flex items-center justify-between gap-2 rounded-t-xl border-b border-[var(--list-row-border)] bg-[var(--surface-soft)]/45 px-3.5 py-1.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)] tabular-nums">
+                표시 {displayRows.length.toLocaleString('ko-KR')}건
+              </span>
+              {activeSortedCol ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-[var(--blue50)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--blue700)]">
+                  <span>
+                    정렬: {activeSortedCol.header} {activeSortDirection === 'asc' ? '오름차순' : '내림차순'}
+                  </span>
+                  {!isControlledSort ? (
+                    <button
+                      type="button"
+                      onClick={tableState.clearInternalSort}
+                      aria-label="정렬 해제"
+                      className="inline-flex h-4 w-4 items-center justify-center rounded hover:bg-[var(--blue100)] focus-visible:outline-2 focus-visible:outline-blue-500"
+                    >
+                      <X size={10} aria-hidden="true" />
+                    </button>
+                  ) : null}
+                </span>
+              ) : (
+                <span className="hidden lg:inline text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                  헤더 클릭 정렬 · 드래그 순서 변경 · 경계선 너비 조절
+                </span>
+              )}
+            </div>
+            <AdminTableColumnPopover
+              orderedColumns={tableState.orderedColumns}
+              hiddenSet={tableState.hiddenSet}
+              columnWidths={tableState.columnWidths}
+              isCustomized={tableState.isCustomized}
+              onToggleVisibility={tableState.toggleColumnVisibility}
+              onMoveByStep={tableState.moveColumnByStep}
+              onResetColumnWidth={tableState.resetColumnWidth}
+              onResetAll={tableState.resetAll}
+            />
+          </div>
+        )}
+        <div
+          className={[
+            'overflow-x-auto',
+            disableColumnControls ? 'rounded-xl' : 'rounded-b-xl',
+            displayRows.length > 8 ? 'max-h-[min(72dvh,720px)] overflow-y-auto' : '',
+          ].filter(Boolean).join(' ')}
+        >
           {renderTable(false)}
         </div>
       </div>
@@ -476,7 +661,7 @@ export function AdminDataTable<T>({
             </div>
           )}
           <ul className="md:hidden flex flex-col gap-2" role="list">
-          {rows.map((row) => {
+          {displayRows.map((row) => {
             const rowKey = keyExtractor(row);
             const rowSelectable = selectableKeySet.has(rowKey);
             const isSelected = selectionEnabled && rowSelectable && selectedSet.has(rowKey);
@@ -531,7 +716,7 @@ export function AdminDataTable<T>({
                 renderMobileCard(row)
               ) : (
                 <dl className="flex flex-col gap-1.5">
-                  {columns.map((col) => (
+                  {visibleColumns.map((col) => (
                     <div key={col.key} className="flex items-start gap-2 text-[length:var(--font-size-caption)]">
                       <dt className="shrink-0 text-[var(--text-muted)] w-[78px] font-medium">{col.header}</dt>
                       {/* min-w-0: flex item 의 기본 min-width 는 auto 라, 셀 내용이 길면 dd 가

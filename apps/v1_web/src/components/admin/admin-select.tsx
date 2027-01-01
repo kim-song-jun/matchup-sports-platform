@@ -18,6 +18,8 @@ interface AdminSelectProps {
   disabled?: boolean;
   required?: boolean;
   fullWidth?: boolean;
+  /** 필터 컨트롤에서 기본값('전체')이 아닌 값이 걸렸을 때 시각적 강조를 켠다. */
+  active?: boolean;
   value: string;
   onChange: (value: string) => void;
   options: readonly AdminSelectOption[];
@@ -37,6 +39,7 @@ export function AdminSelect({
   disabled = false,
   required = false,
   fullWidth = false,
+  active = false,
   value,
   onChange,
   options,
@@ -66,9 +69,12 @@ export function AdminSelect({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className={[
-            'appearance-none h-[var(--admin-field-h,40px)] rounded-xl border border-transparent bg-[var(--surface-soft)]',
-            'pl-3.5 pr-8 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]',
-            'transition-colors hover:bg-[var(--grey200)]/70 disabled:cursor-not-allowed disabled:opacity-50',
+            'appearance-none h-[var(--admin-field-h,40px)] rounded-lg border transition-colors',
+            'pl-3 pr-8 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] font-semibold',
+            active && !disabled
+              ? 'border-[var(--blue500)]/60 bg-[var(--blue50)]/45 text-[var(--blue700)] hover:border-[var(--blue500)]'
+              : 'border-[var(--border-strong)]/80 bg-[var(--card-surface)] text-[var(--text-strong)] hover:border-[var(--text-muted)]/60',
+            'disabled:cursor-not-allowed disabled:opacity-50',
             'focus:outline-none focus:bg-[var(--card-surface)] focus:border-[var(--blue500)] focus:ring-2 focus:ring-blue-500/15',
             fullWidth ? 'w-full' : '',
             className,

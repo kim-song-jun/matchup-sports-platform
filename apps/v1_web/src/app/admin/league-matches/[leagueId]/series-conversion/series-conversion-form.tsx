@@ -39,7 +39,7 @@ function ConversionPreviewRow({
   onReasonChange: (reason: string) => void;
 }) {
   return (
-    <div className="grid gap-2 border-b border-[var(--list-row-border)] py-3 sm:grid-cols-[minmax(0,1.2fr)_120px_minmax(0,1fr)] sm:items-center">
+    <div className="grid gap-2 border-b border-[var(--list-row-border)] py-2.5 sm:grid-cols-[minmax(0,1.2fr)_120px_minmax(0,1fr)] sm:items-center">
       <p className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
         {entry.position}위 · {entry.teamName} · {entry.points}점{tied ? ' · 동률 확인 필요' : ''}
       </p>
@@ -181,7 +181,7 @@ export function LeagueConversionForm({ leagueId }: { leagueId: string }) {
             ? '티어를 바꿨거나 동률 경계에 걸린 팀은 배정 사유를 입력해 주세요.'
             : null;
   return (
-    <section className="max-w-4xl space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 md:p-6">
+    <section className="max-w-4xl space-y-4 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
       <h2 className="tm-text-body-lg font-bold text-[var(--text-strong)]">리그 체계로 전환</h2>
       <p className="tm-text-caption text-[var(--text-muted)]">
         공식 최종 순위로 첫 시즌의 티어를 나눠요. 팀마다 이 리그의 참가 명단도 옮겨 와요. 기존 경기·순위·선수 기록은 그대로 남아요. 이후 시즌의 승강 규칙은

@@ -61,9 +61,9 @@ export function useSectionDraft<Draft>(
 }
 
 export const fieldInputCls =
-  'h-[44px] w-full rounded-xl border bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
+  'h-[var(--admin-field-h,36px)] w-full rounded-lg border bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500/15 disabled:cursor-not-allowed disabled:opacity-50';
 export const fieldTextareaCls =
-  'w-full resize-none rounded-xl border bg-[var(--card-surface)] px-3 py-3 text-[length:var(--font-size-input)] leading-relaxed text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
+  'w-full resize-none rounded-lg border bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] leading-relaxed text-[var(--text-strong)] placeholder:text-[var(--text-muted)] transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500/15 disabled:cursor-not-allowed disabled:opacity-50';
 export const fieldBorderCls = (invalid: boolean) =>
   invalid ? 'border-[var(--red700)] focus:border-[var(--red700)]' : 'border-[var(--border)] focus:border-blue-500';
 
@@ -97,7 +97,7 @@ export function FormGroup({
   children: ReactNode;
 }) {
   return (
-    <div className="border-b border-[var(--border)] py-4 last:border-b-0">
+    <div className="border-b border-[var(--border)] py-3.5 last:border-b-0">
       {title ? (
         <p className="mb-2 flex items-center gap-1.5 text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
           {title}
@@ -227,7 +227,7 @@ export function ChoiceButtons<Value extends string | number>({
             aria-pressed={selected}
             disabled={disabled}
             onClick={() => onChange(option.value)}
-            className={`inline-flex min-h-[44px] min-w-[72px] items-center justify-center rounded-xl border px-4 text-[length:var(--font-size-body-sm)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:opacity-50 ${
+            className={`relative tm-admin-hit inline-flex min-h-[var(--admin-field-h,36px)] min-w-[64px] items-center justify-center rounded-lg border px-3 text-[length:var(--font-size-label)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:opacity-50 ${
               selected
                 ? 'border-blue-500 bg-[var(--blue50)] text-[var(--blue700)]'
                 : 'border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)]'

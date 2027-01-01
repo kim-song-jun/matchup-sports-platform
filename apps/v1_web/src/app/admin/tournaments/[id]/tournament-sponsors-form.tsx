@@ -2,33 +2,11 @@
 
 import type { FormEvent, ReactNode } from 'react';
 import { Plus, Save, X } from 'lucide-react';
+import { ADMIN_INPUT_CLASS, ADMIN_TEXTAREA_CLASS, AdminButton } from '@/components/admin';
 import { CoverImageUploader } from '@/components/admin/tournaments/cover-image-uploader';
 import type { SponsorForm } from './tournament-sponsors-admin-model';
 
-const inputCls = [
-  'h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]',
-  'outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:ring-2',
-  'focus:ring-[var(--blue50)] disabled:bg-[var(--surface-soft)] disabled:text-[var(--text-muted)]',
-].join(' ');
-const textareaCls = [
-  'min-h-[88px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]',
-  'outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:ring-2',
-  'focus:ring-[var(--blue50)] disabled:bg-[var(--surface-soft)] disabled:text-[var(--text-muted)]',
-].join(' ');
-// active:scale press 피드백에는 transform 이 transition-property 에 포함돼야 부드럽게
-// 축소된다 — transition-colors 만으로는 scale 이 0ms 로 즉시 스냅한다(motion-audit F5).
-// transition-colors 와 transition-transform 을 나란히 쓰면 둘 다 transition-property 를
-// 덮어써 마지막 것만 남는다(Copilot) — 필요한 프로퍼티를 한 유틸에 전부 나열한다.
-const primaryBtnCls = [
-  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[var(--blue500)] px-4',
-  'text-[length:var(--font-size-body-sm)] font-semibold text-white transition-[color,background-color,border-color,transform] hover:bg-[var(--blue600)] active:scale-[0.98]',
-  'disabled:cursor-not-allowed disabled:opacity-50',
-].join(' ');
-const secondaryBtnCls = [
-  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[var(--border)]',
-  'bg-[var(--card-surface)] px-4 text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)] transition-[color,background-color,border-color,transform] hover:bg-[var(--surface-soft)]',
-  'active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50',
-].join(' ');
+const textareaCls = `${ADMIN_TEXTAREA_CLASS} min-h-[80px]`;
 
 export function TournamentSponsorForm({
   form,
@@ -52,8 +30,8 @@ export function TournamentSponsorForm({
   readonly setField: (field: keyof SponsorForm, value: string | boolean) => void;
 }) {
   return (
-    <div className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] px-5 py-5">
-      <div className="mb-4 flex items-center justify-between gap-3">
+    <div className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
+      <div className="mb-3.5 flex items-center justify-between gap-3">
         <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
           {mode === 'update' ? '협찬 정보 수정' : '협찬 정보 추가'}
         </h3>
@@ -61,7 +39,7 @@ export function TournamentSponsorForm({
           <button
             type="button"
             onClick={onCancel}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-body)]"
+            className="relative tm-admin-hit inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-body)] focus-visible:outline-2 focus-visible:outline-[var(--blue500)] focus-visible:outline-offset-2"
             aria-label="수정 취소"
           >
             <X size={16} aria-hidden="true" />
@@ -69,7 +47,7 @@ export function TournamentSponsorForm({
         ) : null}
       </div>
 
-      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3.5">
         <Field label="협찬사명" required>
           <input
             type="text"
@@ -79,7 +57,7 @@ export function TournamentSponsorForm({
             placeholder="예: 서울 스포츠랩"
             maxLength={120}
             required
-            className={inputCls}
+            className={ADMIN_INPUT_CLASS}
           />
         </Field>
 
@@ -91,7 +69,7 @@ export function TournamentSponsorForm({
             disabled={pending}
             placeholder="예: 풋살 장비 파트너"
             maxLength={500}
-            className={inputCls}
+            className={ADMIN_INPUT_CLASS}
           />
         </Field>
 
@@ -123,7 +101,7 @@ export function TournamentSponsorForm({
               onChange={(event) => setField('websiteUrl', event.target.value)}
               disabled={pending}
               placeholder="https://"
-              className={inputCls}
+              className={ADMIN_INPUT_CLASS}
             />
           </Field>
           <Field label="인스타그램">
@@ -133,7 +111,7 @@ export function TournamentSponsorForm({
               onChange={(event) => setField('instagramUrl', event.target.value)}
               disabled={pending}
               placeholder="https://"
-              className={inputCls}
+              className={ADMIN_INPUT_CLASS}
             />
           </Field>
         </div>
@@ -168,7 +146,7 @@ export function TournamentSponsorForm({
               disabled={pending}
               placeholder="예: 매너 리뷰 이벤트"
               maxLength={200}
-              className={inputCls}
+              className={ADMIN_INPUT_CLASS}
             />
           </Field>
           <Field label="정렬">
@@ -180,7 +158,7 @@ export function TournamentSponsorForm({
               value={form.sortOrder}
               onChange={(event) => setField('sortOrder', event.target.value)}
               disabled={pending}
-              className={inputCls}
+              className={ADMIN_INPUT_CLASS}
             />
           </Field>
         </div>
@@ -217,14 +195,19 @@ export function TournamentSponsorForm({
         </label>
 
         <div className="flex flex-col gap-2 sm:flex-row">
-          <button type="submit" disabled={!form.name.trim() || pending || uploadingLogo} className={primaryBtnCls}>
-            {mode === 'update' ? <Save size={15} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
+          <AdminButton
+            type="submit"
+            variant="primary"
+            size="md"
+            disabled={!form.name.trim() || pending || uploadingLogo}
+            icon={mode === 'update' ? <Save size={15} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
+          >
             {pending ? '저장 중…' : mode === 'update' ? '수정 저장' : '협찬 추가'}
-          </button>
+          </AdminButton>
           {mode === 'update' && onCancel ? (
-            <button type="button" onClick={onCancel} disabled={pending} className={secondaryBtnCls}>
+            <AdminButton type="button" variant="secondary" size="md" onClick={onCancel} disabled={pending}>
               취소
-            </button>
+            </AdminButton>
           ) : null}
         </div>
       </form>
@@ -242,8 +225,8 @@ function Field({
   readonly children: ReactNode;
 }) {
   return (
-    <label className="flex flex-col gap-2 text-[length:var(--font-size-label)] text-[var(--text-strong)]">
-      <span>
+    <label className="flex flex-col gap-1.5">
+      <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">
         {label}
         {required ? (
           <>

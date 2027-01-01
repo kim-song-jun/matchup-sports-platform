@@ -9,7 +9,7 @@ import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import { getTournamentAnnouncementCategoryLabel } from '@/components/tournaments/tournament-announcement-category';
-import { AdminButton, AdminCardList, AdminEmpty, AdminSelect } from '@/components/admin';
+import { ADMIN_FIELD_LABEL_BASE_CLASS, AdminButton, AdminCardList, AdminEmpty, AdminSelect } from '@/components/admin';
 import { formatDate } from './tournament-admin-shared';
 import {
   inputCls,
@@ -180,19 +180,19 @@ export function AnnouncementsTab({
       {/* ── 공지 작성 폼 ─────────────────────────────────────────────── */}
       {!canWrite && (
         <p
-          className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-4 py-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)]"
+          className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)]"
           role="status"
         >
           조회 전용 권한으로 접속했어요. 공지를 작성하거나 변경하려면 운영 권한이 필요해요.
         </p>
       )}
       {canWrite && (
-      <div className="min-w-0 bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] px-5 py-5">
-        <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] mb-4">
+      <div className="min-w-0 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
+        <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] mb-3.5">
           {editingAnnouncement ? '공지 수정' : '공지 작성'}
         </h3>
         {editingAnnouncement && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--blue50)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--blue700)]">
+          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--blue500)]/20 bg-[var(--blue50)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--blue700)]">
             <span className="font-medium">선택한 공지를 수정 중이에요.</span>
             <AdminButton
               variant="secondary"
@@ -204,9 +204,9 @@ export function AnnouncementsTab({
             </AdminButton>
           </div>
         )}
-        <form onSubmit={(e) => void handleSave(e)} noValidate className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <label htmlFor="ann-title" className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">
+        <form onSubmit={(e) => void handleSave(e)} noValidate className="flex flex-col gap-3.5">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="ann-title" className={ADMIN_FIELD_LABEL_BASE_CLASS}>
               제목 <span className="text-[var(--red700)]" aria-hidden="true">*</span>
               <span className="sr-only">(필수)</span>
             </label>
@@ -225,8 +225,8 @@ export function AnnouncementsTab({
             />
           </div>
 
-          <div className="flex flex-col gap-2">
-            <label htmlFor="ann-body" className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="ann-body" className={ADMIN_FIELD_LABEL_BASE_CLASS}>
               내용 <span className="text-[var(--red700)]" aria-hidden="true">*</span>
               <span className="sr-only">(필수)</span>
             </label>
@@ -244,8 +244,8 @@ export function AnnouncementsTab({
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3">
-            <div className="flex flex-col gap-2 flex-1">
-              <label htmlFor="ann-category" className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">
+            <div className="flex flex-col gap-1.5 flex-1">
+              <label htmlFor="ann-category" className={ADMIN_FIELD_LABEL_BASE_CLASS}>
                 분류
               </label>
               <AdminSelect
@@ -265,8 +265,8 @@ export function AnnouncementsTab({
               />
             </div>
 
-            <div className="flex flex-col gap-2 flex-1">
-              <label htmlFor="ann-audience" className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">
+            <div className="flex flex-col gap-1.5 flex-1">
+              <label htmlFor="ann-audience" className={ADMIN_FIELD_LABEL_BASE_CLASS}>
                 대상
               </label>
               <AdminSelect
@@ -284,7 +284,7 @@ export function AnnouncementsTab({
               />
             </div>
 
-            <label className="flex items-center gap-2 text-[length:var(--font-size-label)] text-[var(--text-strong)] cursor-pointer min-h-[44px] self-end sm:pb-0.5">
+            <label className="relative tm-admin-hit flex min-h-[var(--admin-field-h,36px)] items-center gap-2 text-[length:var(--font-size-label)] text-[var(--text-strong)] cursor-pointer self-end">
               <input
                 type="checkbox"
                 checked={annPublish}
@@ -299,7 +299,7 @@ export function AnnouncementsTab({
           <div
             className={
               dirty
-                ? 'sticky bottom-4 z-[var(--z-raised)] flex flex-col gap-2 rounded-2xl border border-[var(--blue500)]/30 bg-[var(--card-surface)]/95 p-3 backdrop-blur-sm'
+                ? 'sticky bottom-4 z-[var(--z-raised)] flex flex-col gap-2 rounded-xl border border-[var(--blue500)]/30 bg-[var(--card-surface)]/95 p-3 backdrop-blur-sm'
                 : 'flex flex-col gap-2 sm:items-end'
             }
           >
@@ -406,9 +406,9 @@ export function AnnouncementsTab({
                         aria-expanded={expanded}
                         aria-haspopup={haspopup}
                         onClick={onToggle}
-                        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                        className="relative tm-admin-hit inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                       >
-                        <Ellipsis size={18} aria-hidden="true" />
+                        <Ellipsis size={16} aria-hidden="true" />
                       </button>
                     )}
                   />

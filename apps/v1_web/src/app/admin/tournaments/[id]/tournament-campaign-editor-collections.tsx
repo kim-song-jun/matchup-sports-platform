@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { AdminButton } from '@/components/admin';
+import { ADMIN_INPUT_CLASS, ADMIN_TEXTAREA_CLASS, AdminButton } from '@/components/admin';
 import { CoverImageUploader } from '@/components/admin/tournaments/cover-image-uploader';
 import { randomUuid } from '@/lib/uuid';
 import type {
@@ -9,11 +9,6 @@ import type {
   TournamentCampaignForm,
   TournamentCampaignFormErrors,
 } from './tournament-campaign-admin-model';
-
-const INPUT_CLASS = [
-  'min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]',
-  'focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20',
-].join(' ');
 
 type CollectionsProps = {
   readonly form: TournamentCampaignForm;
@@ -52,10 +47,10 @@ export function TournamentCampaignEditorCollections({
         ])}
       >
         {form.highlights.map((item, index) => (
-          <div key={item._key ?? `highlight-${index}`} className="tm-on-tint rounded-xl bg-[var(--surface-soft)] p-4">
-            <div className="mb-3 flex items-center justify-between gap-3">
+          <div key={item._key ?? `highlight-${index}`} className="border-t border-[var(--list-row-border)] pt-3.5">
+            <div className="mb-2.5 flex items-center justify-between gap-3">
               <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">참가할 이유 {index + 1}</p>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-2">
                 <ReorderButtons
                   upLabel={`참가할 이유 ${index + 1} 위로`}
                   downLabel={`참가할 이유 ${index + 1} 아래로`}
@@ -110,10 +105,10 @@ export function TournamentCampaignEditorCollections({
         onAdd={() => onFaqChange([...form.faq, { _key: randomUuid(), question: '', answer: '' }])}
       >
         {form.faq.map((item, index) => (
-          <div key={item._key ?? `faq-${index}`} className="tm-on-tint rounded-xl bg-[var(--surface-soft)] p-4">
-            <div className="mb-3 flex items-center justify-between gap-3">
+          <div key={item._key ?? `faq-${index}`} className="border-t border-[var(--list-row-border)] pt-3.5">
+            <div className="mb-2.5 flex items-center justify-between gap-3">
               <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">FAQ {index + 1}</p>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-2">
                 <ReorderButtons
                   upLabel={`FAQ ${index + 1} 위로`}
                   downLabel={`FAQ ${index + 1} 아래로`}
@@ -205,12 +200,12 @@ function CollectionField({
   readonly onChange: (value: string) => void;
 }) {
   return (
-    <label className="grid gap-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">
-      {label}
+    <label className="grid gap-1.5">
+      <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">{label}</span>
       {multiline ? (
-        <textarea className={INPUT_CLASS} rows={3} maxLength={maxLength} value={value} onChange={(event) => onChange(event.target.value)} />
+        <textarea className={ADMIN_TEXTAREA_CLASS} rows={3} maxLength={maxLength} value={value} onChange={(event) => onChange(event.target.value)} />
       ) : (
-        <input className={INPUT_CLASS} maxLength={maxLength} value={value} onChange={(event) => onChange(event.target.value)} />
+        <input className={ADMIN_INPUT_CLASS} maxLength={maxLength} value={value} onChange={(event) => onChange(event.target.value)} />
       )}
     </label>
   );
@@ -238,7 +233,7 @@ function ReorderButtons({
         aria-label={upLabel}
         disabled={disableUp}
         onClick={onUp}
-        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--card-surface)] hover:text-[var(--text-strong)] disabled:cursor-not-allowed disabled:opacity-35"
+        className="relative tm-admin-hit flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-[var(--blue500)] focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-35"
       >
         <ArrowUp size={15} aria-hidden="true" />
       </button>
@@ -247,7 +242,7 @@ function ReorderButtons({
         aria-label={downLabel}
         disabled={disableDown}
         onClick={onDown}
-        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--card-surface)] hover:text-[var(--text-strong)] disabled:cursor-not-allowed disabled:opacity-35"
+        className="relative tm-admin-hit flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-[var(--blue500)] focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-35"
       >
         <ArrowDown size={15} aria-hidden="true" />
       </button>
@@ -265,7 +260,7 @@ function moveItem<T>(items: readonly T[], from: number, to: number): T[] {
 
 function RemoveButton({ label, onClick }: { readonly label: string; readonly onClick: () => void }) {
   return (
-    <button type="button" aria-label={label} onClick={onClick} className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--red50)] hover:text-[var(--red700)]">
+    <button type="button" aria-label={label} onClick={onClick} className="relative tm-admin-hit flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--red50)] hover:text-[var(--red700)] focus-visible:outline-2 focus-visible:outline-[var(--blue500)] focus-visible:outline-offset-2">
       <Trash2 size={15} aria-hidden="true" />
     </button>
   );

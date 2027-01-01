@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import {
   AdminActionsHost,
   AdminButton,
+  AdminEmpty,
   AdminPageActions,
   AdminTableSkeleton,
   AdminToasts,
@@ -96,17 +97,16 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
 
   if (isError || !tournament) {
     return (
-      <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] py-10 px-4 flex flex-col items-center gap-3 text-center">
-        <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] font-medium">
-          {extractOperatorErrorMessage(error, '대회 정보를 불러오지 못했어요.')}
-        </p>
-        <button
-          type="button"
-          onClick={() => void refetch()}
-          className="text-[length:var(--font-size-body-sm)] text-[var(--blue700)] hover:bg-[var(--blue50)] underline underline-offset-2 min-h-[44px] px-3 rounded transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-        >
-          다시 시도하기
-        </button>
+      <div className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)]">
+        <AdminEmpty
+          role="alert"
+          title={extractOperatorErrorMessage(error, '대회 정보를 불러오지 못했어요.')}
+          action={
+            <AdminButton variant="secondary" size="md" onClick={() => void refetch()}>
+              다시 시도하기
+            </AdminButton>
+          }
+        />
       </div>
     );
   }
@@ -202,7 +202,7 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
   ].join(' · ');
 
   const headerSecondaryButton =
-    'tm-admin-hit relative inline-flex min-h-[var(--admin-control-h,40px)] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
+    'tm-admin-hit relative inline-flex min-h-[var(--admin-control-h,40px)] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
 
   return (
     <TournamentAdminProvider

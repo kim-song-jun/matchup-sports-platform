@@ -8,7 +8,15 @@ import { AlertTriangle, X } from 'lucide-react';
 import { tournamentInfoHref } from './info-sections';
 import { useOptionalTournamentAdmin } from './tournament-admin-context';
 import { useV1AdminTournamentRegistrations, useV1AdminTournamentPlayers, useV1AdminTournamentAwards, useV1SetTournamentAwards, useV1AdminTournamentPlayerRecords, useV1AdminTournamentAwardSets, useV1SetTournamentAwardSets } from '@/hooks/admin/use-v1-admin-tournaments';
-import { AdminButton, AdminEmpty, AdminSelect, AdminTableSkeleton } from '@/components/admin';
+import {
+  ADMIN_FIELD_LABEL_CLASS,
+  ADMIN_INPUT_CLASS,
+  ADMIN_TEXTAREA_CLASS,
+  AdminButton,
+  AdminEmpty,
+  AdminSelect,
+  AdminTableSkeleton,
+} from '@/components/admin';
 import { AwardRecommendationChips, type AwardRecommendation } from '@/components/admin/award-recommendation-chips';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import type { V1TournamentAwardIconKey, V1TournamentAwardSetInput } from '@/types/api';
@@ -262,7 +270,7 @@ export function AwardsTab({
   return (
     <div className="tm-content-enter">
       {UnsavedChangesModal}
-      {allowSplitAwards ? <section aria-label="팀 시상 안내" className="mb-8 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
+      {allowSplitAwards ? <section aria-label="팀 시상 안내" className="mb-6 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
         <div className="mb-4">
           <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">팀 시상 안내</h3>
           <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
@@ -298,8 +306,8 @@ export function AwardsTab({
               onPrizePoolChange={(prizePool) => setAwardSetDrafts((current) => ({ ...current, [activeAwardSet]: { ...(current[activeAwardSet] ?? emptyAwardSetDraft()), prizePool } }))}
               disabled={!canWrite || setAwardSets.isPending}
             />
-            <label htmlFor="award-set-summary" className="mt-4 mb-1 block text-[length:var(--font-size-caption)] text-[var(--text-body)]">시상 안내</label>
-            <textarea id="award-set-summary" rows={2} maxLength={500} value={(awardSetDrafts[activeAwardSet] ?? emptyAwardSetDraft()).prizeSummary} onChange={(event) => setAwardSetDrafts((current) => ({ ...current, [activeAwardSet]: { ...(current[activeAwardSet] ?? emptyAwardSetDraft()), prizeSummary: event.target.value } }))} disabled={!canWrite || setAwardSets.isPending} className="w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]" />
+            <label htmlFor="award-set-summary" className={`mt-4 ${ADMIN_FIELD_LABEL_CLASS}`}>시상 안내</label>
+            <textarea id="award-set-summary" rows={2} maxLength={500} value={(awardSetDrafts[activeAwardSet] ?? emptyAwardSetDraft()).prizeSummary} onChange={(event) => setAwardSetDrafts((current) => ({ ...current, [activeAwardSet]: { ...(current[activeAwardSet] ?? emptyAwardSetDraft()), prizeSummary: event.target.value } }))} disabled={!canWrite || setAwardSets.isPending} className={ADMIN_TEXTAREA_CLASS} />
             {canWrite ? (
               <div className="mt-4 flex flex-col gap-2 sm:items-end">
                 {awardSetsDirty ? (
@@ -391,7 +399,7 @@ export function AwardsTab({
       <div
         className={
           personalAwardsDirty
-            ? 'sticky bottom-4 z-[var(--z-raised)] mt-4 rounded-2xl border border-[var(--blue500)]/30 bg-[var(--card-surface)]/95 p-4 shadow-lg backdrop-blur-sm'
+            ? 'sticky bottom-4 z-[var(--z-raised)] mt-4 rounded-xl border border-[var(--blue500)]/30 bg-[var(--card-surface)]/95 p-3 shadow-lg backdrop-blur-sm'
             : 'mt-4 pt-4 border-t border-[var(--border)]'
         }
       >
@@ -430,7 +438,7 @@ function AwardRowReadOnly({ row, stagePlan }: { readonly row: AwardForm; stagePl
   return (
     <div className="border border-[var(--list-row-border)] rounded-xl p-3 bg-[var(--card-surface)]">
       <div className="flex items-center gap-2">
-        <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)]" aria-hidden="true">
+        <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--list-row-border)] bg-[var(--surface-soft)]" aria-hidden="true">
           <TournamentAwardIcon iconKey={row.iconKey} />
         </span>
         <div className="min-w-0">
@@ -509,7 +517,7 @@ function AwardRow({
         invalid ? 'border-[var(--red500)] bg-[var(--red50)]/20' : 'border-[var(--list-row-border)]',
       ].join(' ')}
     >
-      <div className="flex items-center gap-2 mb-2">
+      <div className="flex items-center gap-2 mb-2.5">
         <input
           ref={titleInputRef}
           type="text"
@@ -517,15 +525,15 @@ function AwardRow({
           onChange={(e) => update(idx, 'awardLabel', e.target.value)}
           placeholder="어워드명 (예: MVP)"
           aria-invalid={invalid && !row.awardLabel.trim() ? true : undefined}
-          className="min-w-0 flex-1 text-[length:var(--font-size-input)] font-semibold border border-[var(--list-row-border)] bg-[var(--card-surface)] rounded-xl px-3 py-2 text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20"
+          className={`${ADMIN_INPUT_CLASS} min-w-0 flex-1 font-semibold`}
         />
-        {/* 파괴적 동작이므로 손가락으로 정확히 누를 수 있어야 한다 — 히트 영역 44px. */}
-        <button type="button" onClick={() => removeRow(idx)} className="text-[var(--text-muted)] hover:text-[var(--red700)] inline-flex items-center justify-center min-h-11 min-w-11 shrink-0 rounded-lg hover:bg-[var(--red50)] transition-colors" aria-label="항목 삭제"><X size={16} /></button>
+        {/* 파괴적 동작이므로 손가락으로 정확히 누를 수 있어야 한다 — 히트 영역 44px 확장. */}
+        <button type="button" onClick={() => removeRow(idx)} className="relative tm-admin-hit text-[var(--text-muted)] hover:text-[var(--red700)] inline-flex items-center justify-center h-[var(--admin-field-h,36px)] w-[var(--admin-field-h,36px)] shrink-0 rounded-lg hover:bg-[var(--red50)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--blue500)] focus-visible:outline-offset-2" aria-label="항목 삭제"><X size={16} /></button>
       </div>
-      <div className="mb-2">
-        <label htmlFor={`award-icon-${idx}`} className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mb-1 block">아이콘</label>
+      <div className="mb-2.5">
+        <label htmlFor={`award-icon-${idx}`} className={ADMIN_FIELD_LABEL_CLASS}>아이콘</label>
         <div className="flex items-center gap-2">
-          <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)]" aria-hidden="true">
+          <span className="inline-flex h-[var(--admin-field-h,36px)] w-[var(--admin-field-h,36px)] shrink-0 items-center justify-center rounded-lg border border-[var(--list-row-border)] bg-[var(--surface-soft)]" aria-hidden="true">
             <TournamentAwardIcon iconKey={row.iconKey} />
           </span>
           <AdminSelect
@@ -538,8 +546,8 @@ function AwardRow({
         </div>
       </div>
       {allowSplitAwards ? (
-        <div className="mb-2">
-          <label htmlFor={`award-track-${idx}`} className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mb-1 block">수상 범위</label>
+        <div className="mb-2.5">
+          <label htmlFor={`award-track-${idx}`} className={ADMIN_FIELD_LABEL_CLASS}>수상 범위</label>
           <AdminSelect
             id={`award-track-${idx}`}
             fullWidth
@@ -557,7 +565,7 @@ function AwardRow({
       ) : null}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div>
-          <label htmlFor={`award-team-${idx}`} className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mb-1 block">소속 팀 *</label>
+          <label htmlFor={`award-team-${idx}`} className={ADMIN_FIELD_LABEL_CLASS}>소속 팀 *</label>
           <EntityPicker
             id={`award-team-${idx}`}
             value={selectedTeamItem}
@@ -571,7 +579,7 @@ function AwardRow({
           />
         </div>
         <div>
-          <label htmlFor={`award-recipient-${idx}`} className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mb-1 block">수상자 이름 *</label>
+          <label htmlFor={`award-recipient-${idx}`} className={ADMIN_FIELD_LABEL_CLASS}>수상자 이름 *</label>
           <EntityPicker
             id={`award-recipient-${idx}`}
             value={recipientValue}
@@ -616,7 +624,7 @@ function AwardRow({
             value={row.note}
             onChange={(e) => update(idx, 'note', e.target.value)}
             placeholder="비고 (선택, 예: 3골 1어시스트)"
-            className="w-full text-[length:var(--font-size-input)] border border-[var(--list-row-border)] rounded-xl px-3 py-2 bg-[var(--card-surface)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20"
+            className={ADMIN_INPUT_CLASS}
           />
         </div>
       )}

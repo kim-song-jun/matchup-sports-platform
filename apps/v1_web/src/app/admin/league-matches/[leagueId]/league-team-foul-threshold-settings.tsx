@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { ADMIN_FIELD_LABEL_BASE_CLASS, ADMIN_INPUT_CLASS, AdminButton } from '@/components/admin';
 import { useV1UpdateLeagueDiscipline } from '@/hooks/admin/use-v1-admin-leagues';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { TeamFoulPublicSwitch } from '@/components/admin/team-foul-public-switch';
@@ -67,7 +68,7 @@ export function LeagueTeamFoulThresholdSettings({ league, canWrite, showToast }:
   };
 
   return (
-    <section aria-label="팀 파울 기준" className="mb-6 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] px-5 py-4">
+    <section aria-label="팀 파울 기준" className="mb-4 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-3.5">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 className="text-[length:var(--font-size-label)] font-bold text-[var(--text-strong)]">팀 파울 기준</h3>
@@ -79,16 +80,21 @@ export function LeagueTeamFoulThresholdSettings({ league, canWrite, showToast }:
               : '팀 파울 기준을 불러오지 못했어요. 화면을 다시 불러와 주세요.'}
           </p>}
         </div>
-        {canWrite && !editing && loaded && <button type="button" onClick={startEditing} className="tm-btn tm-btn-sm tm-btn-neutral min-h-[44px]">수정</button>}
+        {canWrite && !editing && loaded && (
+          <AdminButton type="button" variant="secondary" size="sm" onClick={startEditing}>
+            수정
+          </AdminButton>
+        )}
       </div>
-      <p className="mt-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+      <p className="mt-1.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
         {TEAM_FOUL_THRESHOLD_HINT} 경기 중에도 바꿀 수 있어요.
       </p>
       {canWrite && loaded && <TeamFoulPublicSwitch checked={shown} onChange={(next) => void toggleShown(next)} disabled={update.isPending} />}
-      {editing && <div className="mt-4 border-t border-[var(--border)] pt-4">
-        <label className="text-[length:var(--font-size-body-sm)]">팀 파울 기준 (개)
+      {editing && <div className="mt-3.5 border-t border-[var(--list-row-border)] pt-3.5">
+        <label className="block">
+          <span className={ADMIN_FIELD_LABEL_BASE_CLASS}>팀 파울 기준 (개)</span>
           <input
-            className="tm-input mt-1 min-h-[44px] w-full sm:max-w-[240px]"
+            className={`${ADMIN_INPUT_CLASS} mt-1 sm:max-w-[240px]`}
             inputMode="numeric"
             maxLength={2}
             placeholder={`비우면 ${DEFAULT_TEAM_FOUL_THRESHOLD}개`}
@@ -99,8 +105,8 @@ export function LeagueTeamFoulThresholdSettings({ league, canWrite, showToast }:
         </label>
         {error && <p role="alert" className="mt-3 text-[length:var(--font-size-body-sm)] text-[var(--red700)]">{error}</p>}
         <div className="mt-3 flex justify-end gap-2">
-          <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral min-h-[44px]" disabled={update.isPending} onClick={() => setEditing(false)}>취소</button>
-          <button type="button" className="tm-btn tm-btn-sm tm-btn-primary min-h-[44px]" disabled={update.isPending} onClick={() => void save()}>{update.isPending ? '저장 중…' : '저장'}</button>
+          <AdminButton type="button" variant="secondary" size="sm" disabled={update.isPending} onClick={() => setEditing(false)}>취소</AdminButton>
+          <AdminButton type="button" variant="primary" size="sm" disabled={update.isPending} onClick={() => void save()}>{update.isPending ? '저장 중…' : '저장'}</AdminButton>
         </div>
       </div>}
     </section>

@@ -496,6 +496,7 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
       document.body.style.cursor = 'col-resize';
 
       const onMove = (event: PointerEvent) => {
+        if (!Number.isFinite(event.clientX) || !Number.isFinite(startClientX)) return;
         const nextWidth = clampColumnWidth(startWidth + (event.clientX - startClientX));
         setColumnWidth(key, nextWidth);
       };

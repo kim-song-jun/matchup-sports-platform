@@ -350,10 +350,11 @@ describe('AdminDataTable Power-Grid (내장 정렬 · 너비 조절 · 순서 �
     const resizer = container.querySelector('[data-col-resize="name"]') as HTMLElement;
     expect(resizer).toBeTruthy();
 
+    // jsdom에는 PointerEvent가 없어 clientX가 보존되는 MouseEvent로 pointer 이벤트를 발송한다.
     // jsdom width=0 fallback은 140px -> +60px 드래그 시 200px
-    fireEvent.pointerDown(resizer, { clientX: 100 });
-    fireEvent.pointerMove(window, { clientX: 160 });
-    fireEvent.pointerUp(window);
+    fireEvent(resizer, new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 100 }));
+    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 160 }));
+    fireEvent(window, new MouseEvent('pointerup', { bubbles: true }));
     expect(nameHeader.style.width).toBe('200px');
 
     // 더블클릭 시 기본 너비 복원

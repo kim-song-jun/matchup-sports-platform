@@ -120,7 +120,7 @@ describe('chat share card audience with PostgreSQL', () => {
   });
 
   it('공개로 보낸 일정이 나중에 팀원용으로 바뀌면 다른 방의 카드는 읽을 때부터 가려진다 · 방 목록 미리보기도 같다', async () => {
-    await prisma.v1ChatMessage.create({ data: { chatRoomId: teamMatchRoom, senderUserId: ids.a, body: '[일정] 마지막', messageType: 'share', sentAt: new Date('2027-01-01T00:00:00Z'),
+    await prisma.v1ChatMessage.create({ data: { chatRoomId: teamMatchRoom, senderUserId: ids.a, body: '[일정] 마지막', messageType: 'share', sentAt: new Date(Date.now() + 60_000),
       shareCard: { kind: 'team_schedule', targetId: publicSchedule, title: '공개 연습', startAt: null, place: null, sub: null, route: `/teams/${ids.team}/schedules/${publicSchedule}` } } });
     const preview = async () => {
       const rooms = await http().get('/api/v1/chat/rooms?roomType=team_match').set('x-v1-user-id', ids.outsider).expect(200);

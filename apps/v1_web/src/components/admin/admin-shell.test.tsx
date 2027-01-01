@@ -64,34 +64,51 @@ describe('AdminShell pending badges & notification popover', () => {
     badgeCounts.registrations = 4;
     badgeCounts.inquiries = 2;
     badgeCounts.teamMatches = 5;
-    render(<AdminShell><div>content</div></AdminShell>);
+    render(<AdminShell canViewMetrics><div>content</div></AdminShell>);
 
-    // 사이드바 개별 항목에 각 건수가 직접 붙는다 (4 + 2 + 5 = 11건)
     const sidebar = screen.getByRole('complementary', { name: '관리자 사이드바' });
     expect(within(sidebar).getByRole('link', { name: '신청·입금 심사 (미승인 신청 4건)' })).toHaveAttribute('href', '/admin/registrations');
     expect(within(sidebar).getByRole('link', { name: '팀매치 (대기 신청 5건)' })).toHaveAttribute('href', '/admin/team-matches');
     expect(within(sidebar).getByRole('link', { name: '문의 (미확인 문의 2건)' })).toHaveAttribute('href', '/admin/inquiries');
 
-    // 상단 액션 바의 운영 알림 벨 버튼이 총 11건을 표시하고, 클릭 시 대기 큐 팝오버를 연다
     const bellBtn = screen.getByRole('button', { name: '운영 알림 (대기 11건)' });
     fireEvent.click(bellBtn);
     const popover = screen.getByRole('dialog', { name: '운영 알림' });
     expect(within(popover).getByRole('link', { name: /신청·입금 심사 대기/ })).toHaveAttribute('href', '/admin/registrations');
     expect(within(popover).getByRole('link', { name: /미답변 문의/ })).toHaveAttribute('href', '/admin/inquiries');
     expect(within(popover).getByRole('link', { name: /팀매치 대기 신청/ })).toHaveAttribute('href', '/admin/team-matches');
+    expect(within(popover).getByRole('link', { name: /푸시 발송 승인 대기/ })).toHaveAttribute('href', '/admin/ops/push-send');
     expect(within(popover).getByRole('link', { name: '모니터링·장애 로그 보기' })).toHaveAttribute('href', '/admin/monitoring');
+
+    // ESC 로 팝오버가 닫히고 포커스가 벨 버튼으로 복원된다
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: '운영 알림' })).toBeNull();
+    expect(document.activeElement).toBe(bellBtn);
+  });
+
+  it('keeps zero-count queue links reachable inside 운영 알림 and hides pushApprovals when canViewMetrics is false', () => {
+    badgeCounts.pushApprovals = 3;
+    render(<AdminShell canViewMetrics={false}><div>content</div></AdminShell>);
+
+    // support 에게는 pushApprovals 3건이 합산되지 않고 총 0건으로 표시된다
+    const bellBtn = screen.getByRole('button', { name: '운영 알림' });
+    fireEvent.click(bellBtn);
+    const popover = screen.getByRole('dialog', { name: '운영 알림' });
+    expect(within(popover).getByText('지금 바로 처리할 대기 알림이 없어요.')).toBeInTheDocument();
+    expect(within(popover).getByRole('link', { name: /미답변 문의/ })).toHaveAttribute('href', '/admin/inquiries');
+    expect(within(popover).queryByRole('link', { name: /푸시 발송 승인 대기/ })).toBeNull();
   });
 
   it('shows how many sends wait for this admin on the push menu item, and nothing at zero', () => {
     pathnameState.current = '/admin/ops/push-send';
     badgeCounts.pushApprovals = 2;
-    const { unmount } = render(<AdminShell><div>content</div></AdminShell>);
+    const { unmount } = render(<AdminShell canViewMetrics><div>content</div></AdminShell>);
     const sidebar = screen.getByRole('complementary', { name: '관리자 사이드바' });
     expect(within(sidebar).getByRole('link', { name: '푸시 발송 (내 승인 대기 2건)' })).toHaveAttribute('href', '/admin/ops/push-send');
     unmount();
 
     badgeCounts.pushApprovals = 0;
-    render(<AdminShell><div>content</div></AdminShell>);
+    render(<AdminShell canViewMetrics><div>content</div></AdminShell>);
     expect(screen.queryByRole('link', { name: /내 승인 대기/ })).toBeNull();
     expect(screen.getAllByRole('link', { name: '푸시 발송' }).length).toBeGreaterThan(0);
   });
@@ -119,14 +136,13 @@ describe('AdminShell single-axis sidebar & action-only topbar', () => {
     pathnameState.current = '/admin/tournaments';
     render(<AdminShell canViewMetrics><div>content</div></AdminShell>);
 
-    // 상단바에는 중복 대분류 내비게이션이 없고 액션(검색·빠른 작업·알림)만 둔다
     expect(screen.queryByRole('navigation', { name: '업무 대분류' })).toBeNull();
     const header = screen.getByRole('banner');
+    expect(header.className).toContain('z-30');
     expect(within(header).getByRole('button', { name: '전역 검색 열기 (Cmd+K)' })).toBeInTheDocument();
     expect(within(header).getByRole('button', { name: '빠른 작업' })).toBeInTheDocument();
     expect(within(header).getByRole('button', { name: '운영 알림' })).toBeInTheDocument();
 
-    // 좌측 사이드바 하나에 5대분류 그룹이 전부 들어 있다
     const sidebar = screen.getByRole('complementary', { name: '관리자 사이드바' });
     for (const label of ['업무 홈', '대회·리그', '신청·예약', '회원·팀·경기', '민원·관제·설정']) {
       expect(within(sidebar).getByRole('group', { name: label })).toBeInTheDocument();
@@ -134,26 +150,57 @@ describe('AdminShell single-axis sidebar & action-only topbar', () => {
     expect(within(sidebar).getByRole('link', { name: '대회' })).toHaveAttribute('aria-current', 'page');
   });
 
-  it('opens quick actions menu for write-capable admins and hides it for support (canViewMetrics=false)', () => {
+  it('opens quick actions menu for write-capable admins, supports keyboard ESC/arrows, and hides it for support', () => {
     const { unmount } = render(<AdminShell canViewMetrics={false}><div>content</div></AdminShell>);
     expect(screen.queryByRole('button', { name: '빠른 작업' })).toBeNull();
     unmount();
 
     render(<AdminShell canViewMetrics><div>content</div></AdminShell>);
-    fireEvent.click(screen.getByRole('button', { name: '빠른 작업' }));
+    const trigger = screen.getByRole('button', { name: '빠른 작업' });
+    fireEvent.click(trigger);
     const menu = screen.getByRole('menu', { name: '빠른 작업' });
-    expect(within(menu).getByRole('menuitem', { name: /새 대회 만들기/ })).toHaveAttribute('href', '/admin/tournaments/new');
+    const first = within(menu).getByRole('menuitem', { name: /새 대회 만들기/ });
+    expect(first).toHaveAttribute('href', '/admin/tournaments/new');
     expect(within(menu).getByRole('menuitem', { name: /새 정규 리그 만들기/ })).toHaveAttribute('href', '/admin/league-matches/new');
     expect(within(menu).getByRole('menuitem', { name: /새 구장 등록/ })).toHaveAttribute('href', '/admin/venues/new');
+
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(first);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu', { name: '빠른 작업' })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 
-  it('toggles light/dark theme from the topbar when ThemeProvider context is available', () => {
+  it('closes topbar popover on outside pointerdown without touching other overlays', () => {
+    render(<AdminShell canViewMetrics><div>content</div></AdminShell>);
+    fireEvent.click(screen.getByRole('button', { name: '빠른 작업' }));
+    expect(screen.getByRole('menu', { name: '빠른 작업' })).toBeInTheDocument();
+
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('menu', { name: '빠른 작업' })).toBeNull();
+  });
+
+  it('toggles light ↔ dark theme from the topbar when ThemeProvider context is available', () => {
     themeState.enabled = true;
     themeState.effectiveTheme = 'light';
-    render(<AdminShell><div>content</div></AdminShell>);
-
+    const { unmount } = render(<AdminShell><div>content</div></AdminShell>);
     fireEvent.click(screen.getByRole('button', { name: '다크 모드로 전환' }));
     expect(themeState.setPreference).toHaveBeenCalledWith('dark');
+    unmount();
+
+    themeState.effectiveTheme = 'dark';
+    render(<AdminShell><div>content</div></AdminShell>);
+    fireEvent.click(screen.getByRole('button', { name: '라이트 모드로 전환' }));
+    expect(themeState.setPreference).toHaveBeenCalledWith('light');
+  });
+
+  it('resolves desktop breadcrumb accurately even when support directly visits an ops-only route', () => {
+    pathnameState.current = '/admin/ops/operation-flags';
+    render(<AdminShell canViewMetrics={false}><div>content</div></AdminShell>);
+    const header = screen.getByRole('banner');
+    expect(within(header).getByText('민원·관제·설정')).toBeInTheDocument();
+    expect(within(header).getAllByText('경기 운영 플래그').length).toBeGreaterThan(0);
   });
 
   it('promotes /admin/reports/teams in 회원·팀·경기 and highlights 정규 리그 on /admin/league-series/*', () => {
@@ -292,6 +339,7 @@ describe('AdminShell 사이드바 선택 표시', () => {
 describe('AdminShell 가 하위 탭 줄에 내려 주는 고정 기준', () => {
   afterEach(() => {
     pathnameState.current = '/admin';
+    badgeCounts.inquiries = 0;
     window.localStorage.removeItem('teameet.admin.sidebarCollapsed');
   });
 
@@ -318,16 +366,23 @@ describe('AdminShell 가 하위 탭 줄에 내려 주는 고정 기준', () => {
     expect(screen.getByRole('button', { name: '전역 검색 열기 (Cmd+K)' })).toBeInTheDocument();
   });
 
-  it('사이드바 접기 버튼을 누르면 데스크톱 사이드바 폭 토큰이 64px 아이콘 레일로 줄어든다', () => {
+  it('사이드바 접기 버튼을 누르면 데스크톱 사이드바 폭 토큰이 64px 아이콘 레일로 줄어들고 툴팁에 배지 설명을 포함한다', () => {
+    badgeCounts.inquiries = 3;
     render(<AdminShell><div>content</div></AdminShell>);
 
     const collapseBtn = screen.getByRole('button', { name: '사이드바 접기' });
     fireEvent.click(collapseBtn);
 
     const expandBtn = screen.getByRole('button', { name: '사이드바 펼치기' });
-    expect(expandBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(expandBtn).not.toHaveAttribute('aria-pressed');
     expect(ancestorClasses(expandBtn)).toContain('[--admin-sidebar-width:64px]');
     expect(window.localStorage.getItem('teameet.admin.sidebarCollapsed')).toBe('1');
+
+    const sidebar = screen.getByRole('complementary', { name: '관리자 사이드바' });
+    expect(within(sidebar).getByRole('link', { name: '문의 (미확인 문의 3건)' })).toHaveAttribute(
+      'title',
+      '문의 (미확인 문의 3건)',
+    );
   });
 
   it('셸 안에서 연 모달은 포털로 셸 밖에 그려져도 어드민 크기 범위를 이어받는다', () => {

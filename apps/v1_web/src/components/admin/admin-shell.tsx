@@ -2,7 +2,17 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Fragment, useEffect, useMemo, useRef, useState, useCallback, type ReactNode } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useCallback,
+  useSyncExternalStore,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { useAdminPushCampaignSummary } from '@/hooks/use-admin-push-campaigns';
 import { useV1AdminRegistrationsPendingCount } from '@/hooks/admin/use-v1-admin-tournaments';
 import { useV1AdminInquiriesPendingCount, useV1AdminTeamMatchPendingApplicationCount } from '@/hooks/admin/use-v1-admin-moderation';
@@ -47,6 +57,8 @@ import './admin-density.css';
 import { OverlayScopeContext } from '@/components/v1-ui/overlay-scope';
 
 // ── Single-Axis Left Sidebar (5 Groups) + Action-Only Top Utility Bar ─────
+
+const noopSubscribe = () => () => {};
 
 interface NavItem {
   label: string;
@@ -268,9 +280,10 @@ function NavBadge({ count }: { count: number }) {
   );
 }
 
-function sidebarLinkClass(active: boolean, collapsed = false): string {
+function sidebarLinkClass(active: boolean, collapsed = false, touch = false): string {
   return [
-    'tm-admin-sidebar-link mx-2 flex min-h-[34px] items-center rounded-lg py-1 text-[length:var(--font-size-body-sm)] transition-colors',
+    'tm-admin-sidebar-link mx-2 flex items-center rounded-lg text-[length:var(--font-size-body-sm)] transition-colors',
+    touch ? 'min-h-[44px] py-2' : 'min-h-[34px] py-1',
     collapsed ? 'justify-center px-2' : 'gap-2.5 px-2.5',
     'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]',
     active
@@ -281,18 +294,13 @@ function sidebarLinkClass(active: boolean, collapsed = false): string {
 
 function SidebarLink({ item, active, collapsed = false }: { item: NavItem; active: boolean; collapsed?: boolean }) {
   const hasBadge = typeof item.badgeCount === 'number' && item.badgeCount > 0;
+  const accessibleName = hasBadge && item.badgeAriaLabel ? `${item.label} (${item.badgeAriaLabel})` : item.label;
   return (
     <Link
       href={item.href}
       aria-current={active ? 'page' : undefined}
-      aria-label={
-        hasBadge && item.badgeAriaLabel
-          ? `${item.label} (${item.badgeAriaLabel})`
-          : collapsed
-            ? item.label
-            : undefined
-      }
-      title={collapsed ? item.label : undefined}
+      aria-label={hasBadge && item.badgeAriaLabel ? accessibleName : collapsed ? item.label : undefined}
+      title={collapsed ? accessibleName : undefined}
       className={sidebarLinkClass(active, collapsed)}
     >
       <span
@@ -319,6 +327,8 @@ interface DrawerProps {
   pathname: string;
   categories: NavCategory[];
   triggerRef: React.RefObject<HTMLButtonElement | null>;
+  isDark?: boolean;
+  onToggleTheme?: () => void;
 }
 
 function Drawer({
@@ -329,6 +339,8 @@ function Drawer({
   pathname,
   categories,
   triggerRef,
+  isDark = false,
+  onToggleTheme,
 }: DrawerProps) {
   useOverlayHistory({ open, onClose });
   const panelRef = useRef<HTMLDivElement>(null);
@@ -449,7 +461,7 @@ function Drawer({
                       aria-current={active ? 'page' : undefined}
                       aria-label={hasBadge && item.badgeAriaLabel ? `${item.label} (${item.badgeAriaLabel})` : undefined}
                       onClick={overlayLinkClick(item.href, pathname, onClose)}
-                      className={sidebarLinkClass(active)}
+                      className={sidebarLinkClass(active, false, true)}
                     >
                       <span
                         className={active ? 'text-blue-500' : item.tone === 'control' ? 'text-[var(--orange700)]' : 'text-[var(--text-muted)]'}
@@ -467,9 +479,19 @@ function Drawer({
           ))}
         </nav>
 
-        <div className="px-4 py-4 border-t border-[var(--border)] shrink-0">
+        <div className="px-4 py-3 border-t border-[var(--border)] shrink-0 space-y-1">
           {adminName && (
-            <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mb-2 truncate">{adminName}</p>
+            <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mb-1 truncate">{adminName}</p>
+          )}
+          {onToggleTheme && (
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              className="flex w-full items-center gap-2 text-[length:var(--font-size-label)] text-[var(--text-muted)] hover:text-[var(--text-strong)] transition-colors min-h-[44px] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
+            >
+              {isDark ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
+              {isDark ? '라이트 모드로 전환' : '다크 모드로 전환'}
+            </button>
           )}
           <Link
             href="/home"
@@ -503,6 +525,9 @@ function AdminShellFrame({
 }: AdminShellProps) {
   const pathname = usePathname();
   const theme = useOptionalTheme();
+  const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  const isDark = hydrated && theme?.effectiveTheme === 'dark';
+
   const { data: pendingRegistrations } = useV1AdminRegistrationsPendingCount();
   const { data: pendingInquiries } = useV1AdminInquiriesPendingCount();
   const { data: pendingTeamMatchApplications } = useV1AdminTeamMatchPendingApplicationCount();
@@ -511,12 +536,16 @@ function AdminShellFrame({
     registrations: pendingRegistrations?.count,
     inquiries: pendingInquiries?.count,
     teamMatchApplications: pendingTeamMatchApplications?.count,
-    pushApprovals: pushSummary?.awaitingMyApproval,
+    pushApprovals: canViewMetrics ? pushSummary?.awaitingMyApproval : 0,
   };
   const categories = buildNavCategories({ canManageAdmins, canViewMetrics }, badgeCounts);
-  const activeCategory = findActiveCategory(pathname, categories);
-  // 제목은 메뉴 노출과 무관하게 찾는다 — 주소로 직접 들어온 support 도 화면 제목은 "지표"로 보인다.
-  const sectionLabel = useSectionLabel(pathname, { canManageAdmins, canViewMetrics: true });
+  // 브레드크럼과 모바일 제목은 메뉴 권한 노출과 무관하게 전체 트리에서 찾는다(support 직접 접속 시 오표시 방지).
+  const fullCategories = useMemo(
+    () => buildNavCategories({ canManageAdmins: true, canViewMetrics: true }),
+    [],
+  );
+  const activeCategory = findActiveCategory(pathname, fullCategories);
+  const sectionLabel = useSectionLabel(pathname, { canManageAdmins: true, canViewMetrics: true });
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -525,7 +554,9 @@ function AdminShellFrame({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const hamburgerRef = useRef<HTMLButtonElement>(null);
   const quickMenuRef = useRef<HTMLDivElement>(null);
+  const quickTriggerRef = useRef<HTMLButtonElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+  const notifTriggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     try {
@@ -576,7 +607,23 @@ function AdminShellFrame({
     return () => document.removeEventListener('keydown', handler);
   }, []);
 
-  // 바깥 클릭·ESC로 상단 액션 팝오버 닫기(드로어·검색 팔레트 ESC 스택은 건드리지 않는다)
+  // 공용 ESC 스택에 등록해 모달·드로어·검색 팔레트와 겹쳐 닫히지 않게 하고 트리거로 포커스를 복원한다.
+  useTopmostEscape({
+    open: quickMenuOpen,
+    onEscape: () => {
+      setQuickMenuOpen(false);
+      quickTriggerRef.current?.focus();
+    },
+  });
+  useTopmostEscape({
+    open: notifOpen,
+    onEscape: () => {
+      setNotifOpen(false);
+      notifTriggerRef.current?.focus();
+    },
+  });
+
+  // 바깥 클릭(캡처 단계)으로 상단 액션 팝오버 닫기
   useEffect(() => {
     if (!quickMenuOpen && !notifOpen) return;
     const handlePointerDown = (e: PointerEvent) => {
@@ -588,19 +635,26 @@ function AdminShellFrame({
         setNotifOpen(false);
       }
     };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !paletteOpen && !drawerOpen) {
-        setQuickMenuOpen(false);
-        setNotifOpen(false);
-      }
-    };
-    document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [quickMenuOpen, notifOpen, paletteOpen, drawerOpen]);
+    document.addEventListener('pointerdown', handlePointerDown, true);
+    return () => document.removeEventListener('pointerdown', handlePointerDown, true);
+  }, [quickMenuOpen, notifOpen]);
+
+  const handleQuickMenuKeyDown = useCallback((e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    if (items.length === 0) return;
+    e.preventDefault();
+    const index = items.indexOf(document.activeElement as HTMLElement);
+    const next =
+      e.key === 'Home'
+        ? 0
+        : e.key === 'End'
+          ? items.length - 1
+          : index < 0
+            ? 0
+            : (index + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+    items[next].focus();
+  }, []);
 
   const openDrawer = useCallback(() => {
     setQuickMenuOpen(false);
@@ -615,21 +669,34 @@ function AdminShellFrame({
     setPaletteOpen(true);
   }, []);
 
+  const toggleTheme = useCallback(() => {
+    if (!theme) return;
+    theme.setPreference(theme.effectiveTheme === 'dark' ? 'light' : 'dark');
+  }, [theme]);
+
   useEffect(() => {
     setDrawerOpen(false);
     setQuickMenuOpen(false);
     setNotifOpen(false);
   }, [pathname]);
 
-  const notificationItems = useMemo(
-    () => [
+  const notificationItems = useMemo(() => {
+    const list = [
       { label: '신청·입금 심사 대기', href: '/admin/registrations', count: badgeCounts.registrations ?? 0 },
       { label: '미답변 문의', href: '/admin/inquiries', count: badgeCounts.inquiries ?? 0 },
       { label: '팀매치 대기 신청', href: '/admin/team-matches', count: badgeCounts.teamMatchApplications ?? 0 },
-      { label: '푸시 발송 승인 대기', href: '/admin/ops/push-send', count: badgeCounts.pushApprovals ?? 0 },
-    ],
-    [badgeCounts.registrations, badgeCounts.inquiries, badgeCounts.teamMatchApplications, badgeCounts.pushApprovals],
-  );
+    ];
+    if (canViewMetrics) {
+      list.push({ label: '푸시 발송 승인 대기', href: '/admin/ops/push-send', count: badgeCounts.pushApprovals ?? 0 });
+    }
+    return list;
+  }, [
+    canViewMetrics,
+    badgeCounts.registrations,
+    badgeCounts.inquiries,
+    badgeCounts.teamMatchApplications,
+    badgeCounts.pushApprovals,
+  ]);
   const totalNotifications = notificationItems.reduce((sum, item) => sum + item.count, 0);
 
   return (
@@ -664,7 +731,6 @@ function AdminShellFrame({
             type="button"
             onClick={toggleSidebar}
             aria-label={sidebarCollapsed ? '사이드바 펼치기' : '사이드바 접기'}
-            aria-pressed={sidebarCollapsed}
             title={sidebarCollapsed ? '사이드바 펼치기' : '사이드바 접기'}
             className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
           >
@@ -718,13 +784,15 @@ function AdminShellFrame({
           pathname={pathname}
           categories={categories}
           triggerRef={hamburgerRef}
+          isDark={isDark}
+          onToggleTheme={theme ? toggleTheme : undefined}
         />
       </div>
 
       {/* ── Right Column: Action-Only Sticky Top Bar + Main Canvas ─────────── */}
       <div className="flex flex-col flex-1 min-w-0 lg:pl-[var(--admin-sidebar-width)] transition-[padding] duration-150">
-        <header className="sticky top-0 z-20 h-[var(--admin-topbar-h)] bg-[var(--card-surface)] border-b border-[var(--border)] flex items-center px-2 lg:px-5 gap-2 lg:gap-3 shrink-0">
-          {/* Mobile (<lg): Hamburger + Section Title */}
+        <header className="sticky top-0 z-30 h-[var(--admin-topbar-h)] bg-[var(--card-surface)] border-b border-[var(--border)] flex items-center px-2 lg:px-5 gap-2 lg:gap-3 shrink-0">
+          {/* Mobile (<lg): Hamburger + Left-aligned Section Title */}
           <button
             ref={hamburgerRef}
             onClick={openDrawer}
@@ -735,7 +803,7 @@ function AdminShellFrame({
           >
             <Menu size={20} aria-hidden="true" />
           </button>
-          <span className="lg:hidden flex-1 text-center text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] truncate">
+          <span className="lg:hidden flex-1 pl-1 text-left text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] truncate">
             {sectionLabel}
           </span>
 
@@ -774,8 +842,17 @@ function AdminShellFrame({
 
             {/* Desktop Quick Actions (+ 빠른 작업, write-capable roles only) */}
             {canViewMetrics && (
-              <div ref={quickMenuRef} className="relative hidden lg:block">
+              <div
+                ref={quickMenuRef}
+                className="relative hidden lg:block"
+                onBlur={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    setQuickMenuOpen(false);
+                  }
+                }}
+              >
                 <button
+                  ref={quickTriggerRef}
                   type="button"
                   onClick={() => {
                     setNotifOpen(false);
@@ -792,7 +869,8 @@ function AdminShellFrame({
                   <div
                     role="menu"
                     aria-label="빠른 작업"
-                    className="absolute right-0 mt-1.5 w-[240px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] py-1.5 shadow-lg z-40"
+                    onKeyDown={handleQuickMenuKeyDown}
+                    className="absolute right-0 mt-1.5 w-[240px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] py-1.5 shadow-[var(--shadow-dropdown)] z-40"
                   >
                     {QUICK_ACTION_ITEMS.map((item) => (
                       <Link
@@ -821,8 +899,17 @@ function AdminShellFrame({
             )}
 
             {/* Notifications / Pending Action Queue Popover */}
-            <div ref={notifRef} className="relative">
+            <div
+              ref={notifRef}
+              className="relative"
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  setNotifOpen(false);
+                }
+              }}
+            >
               <button
+                ref={notifTriggerRef}
                 type="button"
                 onClick={() => {
                   setQuickMenuOpen(false);
@@ -838,7 +925,7 @@ function AdminShellFrame({
                 {totalNotifications > 0 && (
                   <span
                     aria-hidden="true"
-                    className="absolute top-1.5 right-1 lg:-top-0.5 lg:-right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--red500)] text-[var(--static-white)] text-[length:var(--font-size-micro)] font-bold tabular-nums flex items-center justify-center"
+                    className="absolute top-1.5 right-1 lg:-top-0.5 lg:-right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--static-red)] text-[var(--static-white)] text-[length:var(--font-size-micro)] font-bold tabular-nums flex items-center justify-center"
                   >
                     {totalNotifications > 99 ? '99+' : totalNotifications}
                   </span>
@@ -849,45 +936,48 @@ function AdminShellFrame({
                 <div
                   role="dialog"
                   aria-label="운영 알림"
-                  className="absolute right-0 mt-1.5 w-[296px] max-w-[calc(100vw-16px)] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] shadow-lg z-40 overflow-hidden"
+                  className="absolute right-0 mt-1.5 w-[296px] max-w-[calc(100vw-16px)] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] shadow-[var(--shadow-dropdown)] z-40 overflow-hidden"
                 >
                   <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[var(--border)]">
                     <span className="text-[length:var(--font-size-caption)] font-bold text-[var(--text-strong)]">
                       처리 대기 알림
                     </span>
                     <span className="text-[length:var(--font-size-micro)] font-semibold tabular-nums text-[var(--text-muted)]">
-                      총 {totalNotifications}건
+                      {totalNotifications === 0 ? '모두 처리됨' : `총 ${totalNotifications}건`}
                     </span>
                   </div>
-                  {totalNotifications === 0 ? (
-                    <p className="px-3.5 py-5 text-center text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                  {totalNotifications === 0 && (
+                    <p className="border-b border-[var(--border)] px-3.5 py-2 text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
                       지금 바로 처리할 대기 알림이 없어요.
                     </p>
-                  ) : (
-                    <ul className="divide-y divide-[var(--border)]">
-                      {notificationItems
-                        .filter((item) => item.count > 0)
-                        .map((item) => (
-                          <li key={item.href}>
-                            <Link
-                              href={item.href}
-                              onClick={() => setNotifOpen(false)}
-                              className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-[length:var(--font-size-caption)] text-[var(--text-strong)] hover:bg-[var(--surface-soft)] transition-colors"
-                            >
-                              <span>{item.label}</span>
-                              <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[var(--blue50)] px-1.5 text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)] tabular-nums">
-                                {item.count > 99 ? '99+' : item.count}
-                              </span>
-                            </Link>
-                          </li>
-                        ))}
-                    </ul>
                   )}
-                  <div className="border-t border-[var(--border)] px-3.5 py-2">
+                  <ul className="divide-y divide-[var(--border)]">
+                    {notificationItems.map((item) => (
+                      <li key={item.href}>
+                        <Link
+                          href={item.href}
+                          onClick={() => setNotifOpen(false)}
+                          className="flex min-h-[44px] lg:min-h-0 items-center justify-between gap-2 px-3.5 py-2.5 text-[length:var(--font-size-caption)] text-[var(--text-strong)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]"
+                        >
+                          <span>{item.label}</span>
+                          {item.count > 0 ? (
+                            <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[var(--blue50)] px-1.5 text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)] tabular-nums">
+                              {item.count > 99 ? '99+' : item.count}
+                            </span>
+                          ) : (
+                            <span className="text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-caption)]">
+                              0건
+                            </span>
+                          )}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="border-t border-[var(--border)]">
                     <Link
                       href="/admin/monitoring"
                       onClick={() => setNotifOpen(false)}
-                      className="flex items-center justify-between text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:underline"
+                      className="flex min-h-[44px] lg:min-h-0 items-center justify-between px-3.5 py-2.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]"
                     >
                       <span>모니터링·장애 로그 보기</span>
                       <ChevronRight size={14} aria-hidden="true" />
@@ -897,27 +987,26 @@ function AdminShellFrame({
               )}
             </div>
 
-            {/* Theme Toggle (Light / Dark) */}
+            {/* Theme Toggle (Light / Dark, hydration-safe) */}
             {theme && (
               <button
                 type="button"
-                onClick={() => theme.setPreference(theme.effectiveTheme === 'dark' ? 'light' : 'dark')}
-                aria-label={theme.effectiveTheme === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환'}
-                title={theme.effectiveTheme === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환'}
+                onClick={toggleTheme}
+                aria-label={isDark ? '라이트 모드로 전환' : '다크 모드로 전환'}
+                title={isDark ? '라이트 모드로 전환' : '다크 모드로 전환'}
                 className="hidden lg:inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
               >
-                {theme.effectiveTheme === 'dark' ? (
-                  <Sun size={16} aria-hidden="true" />
-                ) : (
-                  <Moon size={16} aria-hidden="true" />
-                )}
+                {isDark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
               </button>
             )}
 
             {/* Real-Name Identity Pill */}
             {(adminName || adminRoleLabel) && (
-              <div className="hidden lg:inline-flex items-center gap-2 h-[34px] rounded-full bg-[var(--surface-soft)] pl-1.5 pr-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">
-                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--static-ink)] text-[var(--static-white)] text-[length:var(--font-size-micro)] font-bold">
+              <div
+                title={adminName || adminRoleLabel}
+                className="hidden lg:inline-flex items-center gap-2 h-[34px] rounded-full bg-[var(--surface-soft)] pl-1.5 pr-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]"
+              >
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--static-ink)] ring-1 ring-[var(--border)] text-[var(--static-white)] text-[length:var(--font-size-micro)] font-bold">
                   {(adminName || adminRoleLabel || 'A').slice(0, 1).toUpperCase()}
                 </span>
                 <span className="max-w-[150px] truncate">{adminName || adminRoleLabel}</span>

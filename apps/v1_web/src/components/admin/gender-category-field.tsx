@@ -44,7 +44,7 @@ export function GenderCategoryField({
                   ? 'cursor-not-allowed border-[var(--border-strong)] bg-[var(--grey100)] text-[var(--text-body)]'
                   : 'cursor-not-allowed border-[var(--border)] bg-[var(--grey100)] font-medium text-[var(--text-caption)]'
                 : value === option
-                  ? 'cursor-pointer border-[var(--blue500)] bg-[var(--blue50)] text-[var(--blue700)]'
+                  ? 'cursor-pointer border-blue-500 bg-[var(--blue50)] text-[var(--blue700)]'
                   : 'cursor-pointer border-[var(--border)] text-[var(--text-body)] hover:bg-[var(--surface-soft)]',
             ].join(' ')}
           >

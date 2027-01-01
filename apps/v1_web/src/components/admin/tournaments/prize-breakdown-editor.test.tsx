@@ -39,13 +39,23 @@ describe('PrizeBreakdownEditor — 모바일 내용 전체폭 (#1439 A)', () => 
     const remove = screen.getByRole('button', { name: '상금 항목 1 삭제' });
     const row = name.parentElement;
 
-    expect(row).toHaveClass('grid-cols-[minmax(0,1fr)_44px]', 'sm:grid-cols-[112px_minmax(0,0.8fr)_minmax(0,1.2fr)_44px]');
+    expect(row).toHaveClass(
+      'grid-cols-[minmax(0,1fr)_var(--admin-field-h,36px)]',
+      'sm:grid-cols-[108px_minmax(0,0.8fr)_minmax(0,1.2fr)_var(--admin-field-h,36px)]',
+    );
     expect(category).toHaveClass('col-span-2', 'sm:col-span-1');
     expect(value).toHaveClass('col-span-2', 'col-start-1', 'row-start-3', 'sm:col-span-1', 'sm:col-start-3', 'sm:row-start-1');
-    expect(remove).toHaveClass('col-start-2', 'row-start-2', 'sm:col-start-4', 'sm:row-start-1', 'h-[44px]', 'w-[44px]');
+    expect(remove).toHaveClass(
+      'col-start-2',
+      'row-start-2',
+      'sm:col-start-4',
+      'sm:row-start-1',
+      'h-[var(--admin-field-h,36px)]',
+      'w-[var(--admin-field-h,36px)]',
+    );
     expect(Array.from(row!.children)).toEqual([category, name, value, remove]);
     expect(value).toHaveAttribute('placeholder', '예: 600,000원 또는 우승 트로피');
-    expect(value).toHaveClass('h-[44px]', 'w-full');
+    expect(value).toHaveClass('h-[var(--admin-field-h,36px)]', 'w-full');
   });
 
   it('이름→내용→삭제→다음 줄의 구분→이름 순서로 Tab 이 간다 (jsdom focus)', async () => {

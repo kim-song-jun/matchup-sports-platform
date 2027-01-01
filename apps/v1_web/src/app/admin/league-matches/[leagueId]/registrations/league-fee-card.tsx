@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useRef, useState } from 'react';
+import { ADMIN_FIELD_LABEL_BASE_CLASS, ADMIN_INPUT_CLASS, AdminButton } from '@/components/admin';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1UpdateLeagueEntryFee } from '@/hooks/admin/use-v1-admin-leagues';
@@ -160,9 +161,8 @@ export function LeagueFeeCard({
     send(change, null);
   };
 
-  const inputCls =
-    'mt-2 block min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] disabled:opacity-60';
-  const labelCls = 'text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]';
+  const inputCls = `mt-1 block ${ADMIN_INPUT_CLASS}`;
+  const labelCls = ADMIN_FIELD_LABEL_BASE_CLASS;
   const locked = isFeeLocked(league.state);
   const disabled = !canWrite || locked || updateFee.isPending;
   const saveDisabled = disabled || (configured && !dirty);
@@ -177,7 +177,7 @@ export function LeagueFeeCard({
   return (
     <section
       aria-labelledby={`${ids}-title`}
-      className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4"
+      className="mb-4 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4"
     >
       <div className="mb-1 flex flex-wrap items-center gap-2">
         <p id={`${ids}-title`} className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">
@@ -244,15 +244,15 @@ export function LeagueFeeCard({
             {...bankProps(form.bankHolder)}
           />
         </div>
-        <button
+        <AdminButton
           type="button"
+          variant="primary"
+          size="md"
           onClick={submit}
           disabled={saveDisabled}
-          className="tm-btn tm-btn-sm tm-btn-primary"
-          style={{ minHeight: 44 }}
         >
           {updateFee.isPending ? '저장 중…' : '저장'}
-        </button>
+        </AdminButton>
       </div>
       {errors.fee ? <p id={feeErrorId} role="alert" className="mt-3 text-[length:var(--font-size-caption)] text-[var(--red700)]">{errors.fee}</p> : null}
       {errors.bank ? <p id={bankErrorId} role="alert" className="mt-3 text-[length:var(--font-size-caption)] text-[var(--red700)]">{errors.bank}</p> : null}

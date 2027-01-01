@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { ADMIN_FIELD_LABEL_BASE_CLASS, ADMIN_INPUT_CLASS, AdminButton } from '@/components/admin';
 import { useV1UpdateLeagueDiscipline } from '@/hooks/admin/use-v1-admin-leagues';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdminLeagueDetail } from '@/types/league-match';
@@ -44,7 +45,7 @@ export function LeagueDisciplineSettings({ league, canWrite, showToast }: {
   };
 
   return (
-    <section aria-label="출전정지 규정" className="mb-6 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] px-5 py-4">
+    <section aria-label="출전정지 규정" className="mb-4 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-3.5">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 className="text-[length:var(--font-size-label)] font-bold text-[var(--text-strong)]">출전정지 규정</h3>
@@ -54,24 +55,28 @@ export function LeagueDisciplineSettings({ league, canWrite, showToast }: {
               : '규정 정보를 불러오지 못했어요. 화면을 다시 불러와 주세요.'}
           </p>}
         </div>
-        {canWrite && !editing && loaded && !locked && <button type="button" onClick={startEditing} className="tm-btn tm-btn-sm tm-btn-neutral min-h-[44px]">수정</button>}
+        {canWrite && !editing && loaded && !locked && (
+          <AdminButton type="button" variant="secondary" size="sm" onClick={startEditing}>
+            수정
+          </AdminButton>
+        )}
       </div>
-      <p className="mt-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+      <p className="mt-1.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
         {locked ? '이미 시작한 경기가 있어 규정을 바꿀 수 없어요.' : '리그 첫 경기 전에 정해요. 비우면 해당 출전정지를 적용하지 않아요.'}
       </p>
-      {editing && <div className="mt-4 border-t border-[var(--border)] pt-4">
+      {editing && <div className="mt-3.5 border-t border-[var(--list-row-border)] pt-3.5">
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="text-[length:var(--font-size-body-sm)]">경고 누적 기준 (장)
-            <input className="tm-input mt-1 min-h-[44px] w-full" inputMode="numeric" maxLength={2} placeholder="비우면 미적용" value={yellow} onChange={(event) => setYellow(event.target.value)} disabled={update.isPending || locked} />
+          <label className={ADMIN_FIELD_LABEL_BASE_CLASS}>경고 누적 기준 (장)
+            <input className={`${ADMIN_INPUT_CLASS} mt-1`} inputMode="numeric" maxLength={2} placeholder="비우면 미적용" value={yellow} onChange={(event) => setYellow(event.target.value)} disabled={update.isPending || locked} />
           </label>
-          <label className="text-[length:var(--font-size-body-sm)]">퇴장 출전정지 (경기)
-            <input className="tm-input mt-1 min-h-[44px] w-full" inputMode="numeric" maxLength={2} placeholder="비우면 미적용" value={red} onChange={(event) => setRed(event.target.value)} disabled={update.isPending || locked} />
+          <label className={ADMIN_FIELD_LABEL_BASE_CLASS}>퇴장 출전정지 (경기)
+            <input className={`${ADMIN_INPUT_CLASS} mt-1`} inputMode="numeric" maxLength={2} placeholder="비우면 미적용" value={red} onChange={(event) => setRed(event.target.value)} disabled={update.isPending || locked} />
           </label>
         </div>
         {error && <p role="alert" className="mt-3 text-[length:var(--font-size-body-sm)] text-[var(--red700)]">{error}</p>}
         <div className="mt-3 flex justify-end gap-2">
-          <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral min-h-[44px]" disabled={update.isPending} onClick={() => setEditing(false)}>취소</button>
-          <button type="button" className="tm-btn tm-btn-sm tm-btn-primary min-h-[44px]" disabled={update.isPending || locked} onClick={() => void save()}>{update.isPending ? '저장 중…' : '저장'}</button>
+          <AdminButton type="button" variant="secondary" size="sm" disabled={update.isPending} onClick={() => setEditing(false)}>취소</AdminButton>
+          <AdminButton type="button" variant="primary" size="sm" disabled={update.isPending || locked} onClick={() => void save()}>{update.isPending ? '저장 중…' : '저장'}</AdminButton>
         </div>
       </div>}
     </section>

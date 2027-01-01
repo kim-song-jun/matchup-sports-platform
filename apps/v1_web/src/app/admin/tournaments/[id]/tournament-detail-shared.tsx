@@ -9,6 +9,7 @@ import { useOverlayHistory } from '@/components/v1-ui/use-overlay-history';
 import { useScrollEdges } from '@/components/v1-ui/use-scroll-edges';
 import { useTopmostEscape } from '@/components/v1-ui/use-topmost-escape';
 import { FOCUSABLE_SELECTOR } from '@/components/v1-ui/use-modal-a11y';
+import { ADMIN_INPUT_CLASS, ADMIN_TEXTAREA_CLASS } from '@/components/admin';
 import { lockBodyScroll } from '@/lib/body-scroll-lock';
 
 // ── Constants ─────────────────────────────────────────────────────────────
@@ -121,19 +122,9 @@ export function formatGenderQuotaError(details: unknown) {
 
 // ── Shared input styles ───────────────────────────────────────────────────
 
-export const inputCls = [
-  'h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)]',
-  'placeholder:text-[var(--text-muted)]',
-  'focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20',
-  'transition-colors disabled:opacity-50 w-full',
-].join(' ');
+export const inputCls = ADMIN_INPUT_CLASS;
 
-export const textareaCls = [
-  'px-3 py-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] resize-none',
-  'placeholder:text-[var(--text-muted)]',
-  'focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20',
-  'transition-colors disabled:opacity-50 w-full',
-].join(' ');
+export const textareaCls = `${ADMIN_TEXTAREA_CLASS} resize-none`;
 
 // ── Inline modal (reusable within this file) ──────────────────────────────
 

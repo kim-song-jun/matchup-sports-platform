@@ -97,7 +97,7 @@ export function LeagueNextSeasonLink({ league, showToast }: { league: V1AdminLea
 
   return (
     <div className="tm-content-enter max-w-4xl space-y-5 pb-12">
-      <div className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 space-y-4">
+      <div className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 space-y-4">
         <div>
           <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">다음 시즌 잇기</h2>
           <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
@@ -142,7 +142,7 @@ export function LeagueNextSeasonLink({ league, showToast }: { league: V1AdminLea
             </div>
 
             {picked ? (
-              <section aria-label="고른 리그" className="rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)]/50 p-4">
+              <section aria-label="고른 리그" className="border-y border-[var(--list-row-border)] py-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-[length:var(--font-size-body)] font-semibold text-[var(--text-strong)]">{picked.title}</p>
                   <AdminLeagueStatePill state={picked.state} />

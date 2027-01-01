@@ -135,8 +135,8 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
   return <div className="tm-content-enter max-w-5xl">
     {!canWrite && <p role="status">조회 권한으로 접속했어요. 기본 정보를 수정하려면 쓰기 권한이 필요해요.</p>}
     {ended && <p role="status" className="mb-4 tm-text-label text-[var(--text-muted)]">끝났거나 취소된 리그는 이름·설명·지역만 수정할 수 있어요. 기간·신청 마감·총 경기 수·참가팀 정원·명단 인원·성별은 순위와 정산 기록의 근거라서 잠겨 있어요.</p>}
-    <form onSubmit={submit} className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start" aria-busy={busy}>
-      <div className="space-y-5 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
+    <form onSubmit={submit} className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start" aria-busy={busy}>
+      <div className="space-y-4 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
         <LeagueBasicFields
           value={{ ...draft, sportId: snapshot.sportName }}
           onChange={(field, value) => { if (field !== 'sportId') change(field, value); }}
@@ -157,7 +157,7 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
           </div>
         </fieldset>
       </div>
-      <div className="space-y-5 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
+      <div className="space-y-4 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
         <LeaguePlannedFixtureField value={draft.plannedFixtureCount} onChange={value => change('plannedFixtureCount', value)} disabled={lockedDisabled} />
         <p className="tm-text-caption text-[var(--text-muted)]">총 경기 수나 기간을 바꿔도 기존 경기의 수와 일정은 바뀌지 않아요.</p>
         <LeagueTeamCapacityField value={draft.maxTeams} onChange={value => change('maxTeams', value)} disabled={lockedDisabled} />
@@ -174,7 +174,7 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
           </div>
         </fieldset>
       </div>
-      <div className="lg:col-span-2 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
+      <div className="lg:col-span-2 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
         <ScoreboardDisplayOptionsField
           value={draft.scoreboardDisplayOptions}
           onChange={(next) => setDraft(current => ({ ...current, scoreboardDisplayOptions: next }))}
@@ -187,7 +187,7 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
       <div
         className={
           dirty
-            ? 'lg:col-span-2 sticky bottom-4 z-[var(--z-raised)] flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]/95 p-4 backdrop-blur-sm'
+            ? 'lg:col-span-2 sticky bottom-4 z-[var(--z-raised)] flex flex-wrap items-center justify-end gap-2 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)]/95 p-3 backdrop-blur-sm'
             : 'lg:col-span-2 flex flex-wrap items-center justify-end gap-2'
         }
       >

@@ -2,7 +2,12 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { Copy } from 'lucide-react';
-import { AdminButton } from '@/components/admin';
+import {
+  ADMIN_INPUT_CLASS,
+  ADMIN_READONLY_INPUT_CLASS,
+  ADMIN_TEXTAREA_CLASS,
+  AdminButton,
+} from '@/components/admin';
 import { CoverImageUploader } from '@/components/admin/tournaments/cover-image-uploader';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import { useV1UploadImages } from '@/hooks/use-v1-api';
@@ -13,11 +18,6 @@ import type {
 } from './tournament-campaign-admin-model';
 import { validateTournamentCampaignForm } from './tournament-campaign-admin-model';
 import { TournamentCampaignEditorCollections } from './tournament-campaign-editor-collections';
-
-const INPUT_CLASS = [
-  'min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]',
-  'focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20 disabled:bg-[var(--surface-soft)] disabled:text-[var(--text-muted)]',
-].join(' ');
 
 type TextField = Exclude<keyof TournamentCampaignForm, 'highlights' | 'faq'>;
 
@@ -111,7 +111,7 @@ export function TournamentCampaignEditor({
 
   return (
     <>
-    <form aria-label={mode === 'create' ? '캠페인 생성 폼' : '캠페인 편집 폼'} onSubmit={submit} noValidate className="grid gap-6 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5">
+    <form aria-label={mode === 'create' ? '캠페인 생성 폼' : '캠페인 편집 폼'} onSubmit={submit} noValidate className="grid gap-5 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
       <div>
         <h2 className="text-[length:var(--font-size-body)] font-bold tracking-tight text-[var(--text-strong)]">
           {mode === 'create' ? '새 캠페인' : '캠페인 편집'}
@@ -119,7 +119,7 @@ export function TournamentCampaignEditor({
         <p className="mt-1 text-[length:var(--font-size-caption)] leading-relaxed text-[var(--text-muted)]">공개 대회 정보는 서버에서 연결되고, 이 폼에서는 캠페인 설명 콘텐츠만 관리해요.</p>
       </div>
 
-      <div className="tm-on-tint rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]/60 p-4">
+      <div className="border-y border-[var(--list-row-border)] py-3.5">
         <div className="flex flex-wrap items-end gap-2">
           <div className="min-w-0 flex-1">
             <EditorField label="공개 URL" value={`/tournaments/campaigns/${form.slug}`} error={errors.slug} maxLength={103} disabled onChange={() => undefined} />
@@ -196,8 +196,8 @@ export function TournamentCampaignEditor({
       <div
         className={
           dirty
-            ? 'sticky bottom-4 z-[var(--z-raised)] flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]/95 p-4 backdrop-blur-sm'
-            : 'flex flex-wrap justify-end gap-2 border-t border-[var(--list-row-border)] pt-5'
+            ? 'sticky bottom-4 z-[var(--z-raised)] flex flex-wrap items-center justify-end gap-2 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)]/95 p-3 backdrop-blur-sm'
+            : 'flex flex-wrap justify-end gap-2 border-t border-[var(--list-row-border)] pt-4'
         }
       >
         {dirty ? (
@@ -236,12 +236,12 @@ function EditorField({
   readonly onChange: (value: string) => void;
 }) {
   return (
-    <label className="grid gap-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">
+    <label className="grid gap-1.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">
       {label}
       {multiline ? (
-        <textarea className={INPUT_CLASS} rows={5} maxLength={maxLength} disabled={disabled} value={value} onChange={(event) => onChange(event.target.value)} />
+        <textarea className={ADMIN_TEXTAREA_CLASS} rows={5} maxLength={maxLength} disabled={disabled} value={value} onChange={(event) => onChange(event.target.value)} />
       ) : (
-        <input className={INPUT_CLASS} maxLength={maxLength} disabled={disabled} value={value} onChange={(event) => onChange(event.target.value)} />
+        <input className={disabled ? ADMIN_READONLY_INPUT_CLASS : ADMIN_INPUT_CLASS} maxLength={maxLength} disabled={disabled} value={value} onChange={(event) => onChange(event.target.value)} />
       )}
       {error ? <span className="text-[length:var(--font-size-caption)] font-normal text-[var(--red700)]" role="alert">{error}</span> : null}
     </label>

@@ -62,14 +62,14 @@ export function AdminDisciplinePanel({ competitionId, rulesHref }: { competition
 
   if (isPending) {
     return (
-      <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+      <div className="bg-[var(--card-surface)] rounded-xl border border-[var(--list-row-border)] overflow-hidden">
         <AdminListSkeleton rows={4} />
       </div>
     );
   }
   if (isError) {
     return (
-      <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+      <div className="bg-[var(--card-surface)] rounded-xl border border-[var(--list-row-border)] overflow-hidden">
         <AdminEmpty
           role="alert"
           title="징계 현황을 불러오지 못했어요"
@@ -86,7 +86,7 @@ export function AdminDisciplinePanel({ competitionId, rulesHref }: { competition
   const { rules } = data;
   if (rules === null) {
     return (
-      <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+      <div className="bg-[var(--card-surface)] rounded-xl border border-[var(--list-row-border)] overflow-hidden">
         <AdminEmpty
           title="정지 규정이 없는 대회예요"
           description="규정을 켜면 정지·경고 임박 선수가 여기 모여요."
@@ -157,14 +157,14 @@ export function AdminDisciplinePanel({ competitionId, rulesHref }: { competition
       </div>
 
       {rows.length === 0 ? (
-        <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+        <div className="bg-[var(--card-surface)] rounded-xl border border-[var(--list-row-border)] overflow-hidden">
           <AdminEmpty
             title={keyword !== '' ? '검색 결과가 없어요' : active === 'SUSPENDED' ? '지금 출전정지인 선수가 없어요' : active === 'IMMINENT' ? '경고 임박 선수가 없어요' : '카드를 받은 선수가 없어요'}
             description={keyword !== '' ? '다른 이름이나 팀으로 다시 찾아 보세요.' : undefined}
           />
         </div>
       ) : (
-        <ul className="flex flex-col gap-2 list-none m-0 p-0">
+        <ul className="divide-y divide-[var(--list-row-border)] overflow-hidden rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] list-none m-0 p-0">
           {rows.map((player) => {
             const suspensionCause = player.status === 'SUSPENDED'
               ? (player.reason?.includes('누적') || player.redTotal === 0 ? '누적 정지' : '레드 정지')
@@ -172,7 +172,7 @@ export function AdminDisciplinePanel({ competitionId, rulesHref }: { competition
             return (
               <li
                 key={player.userId}
-                className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] px-4 py-3 flex flex-col gap-1.5"
+                className="px-4 py-3 flex flex-col gap-1.5"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)] break-words">

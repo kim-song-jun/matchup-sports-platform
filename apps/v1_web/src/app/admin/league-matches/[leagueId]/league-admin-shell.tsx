@@ -34,7 +34,7 @@ import { ErrorState } from '@/components/v1-ui/primitives';
 const LEAGUE_TAB_LIMIT = 6;
 
 const HEADER_SECONDARY_BUTTON =
-  'tm-admin-hit relative inline-flex h-[var(--admin-control-h,40px)] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-[var(--blue500)] focus-visible:outline-offset-2';
+  'tm-admin-hit relative inline-flex h-[var(--admin-control-h,40px)] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-[var(--blue500)] focus-visible:outline-offset-2';
 
 /**
  * 상태 칩 — 768px 이상은 누르면 상태 변경·참가자 공개가 열리고, 폰은 리그 상태와 공개 여부를 글자로만 보인다.

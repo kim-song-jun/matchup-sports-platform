@@ -10,6 +10,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ChevronDown, X } from 'lucide-react';
 import {
   ADMIN_DANGER_GROUP,
+  ADMIN_INPUT_CLASS,
   AdminButton,
   AdminDataTable,
   AdminLinkButton,
@@ -179,8 +180,7 @@ function manualFixtureHint(canAdd: boolean, leagueEnded: boolean, compact: boole
 // 미리보기·생성(재생성) 버튼은 한 묶음 — 좁은 폭에선 한 줄을 나눠 쓰고, 넓은 폭에선 내용 폭으로 모인다.
 const ACTION_ROW_CLASS = 'col-span-full flex gap-2';
 
-const inputClass =
-  'h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20';
+const inputClass = ADMIN_INPUT_CLASS;
 
 export type LeagueFixturesView = 'board' | 'list';
 

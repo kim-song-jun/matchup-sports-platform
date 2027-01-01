@@ -91,7 +91,8 @@ export function LeagueTeamFoulThresholdSettings({ league, canWrite, showToast }:
       </p>
       {canWrite && loaded && <TeamFoulPublicSwitch checked={shown} onChange={(next) => void toggleShown(next)} disabled={update.isPending} />}
       {editing && <div className="mt-3.5 border-t border-[var(--list-row-border)] pt-3.5">
-        <label className={ADMIN_FIELD_LABEL_BASE_CLASS}>팀 파울 기준 (개)
+        <label className="block">
+          <span className={ADMIN_FIELD_LABEL_BASE_CLASS}>팀 파울 기준 (개)</span>
           <input
             className={`${ADMIN_INPUT_CLASS} mt-1 sm:max-w-[240px]`}
             inputMode="numeric"

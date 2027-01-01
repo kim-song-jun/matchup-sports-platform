@@ -527,7 +527,7 @@ function AwardRow({
           aria-invalid={invalid && !row.awardLabel.trim() ? true : undefined}
           className={`${ADMIN_INPUT_CLASS} min-w-0 flex-1 font-semibold`}
         />
-        {/* 파괴적 동작이므로 손가락으로 정확히 누를 수 있어야 한다 — tm-admin-hit 44px 확장. */}
+        {/* 파괴적 동작이므로 손가락으로 정확히 누를 수 있어야 한다 — 히트 영역 44px 확장. */}
         <button type="button" onClick={() => removeRow(idx)} className="relative tm-admin-hit text-[var(--text-muted)] hover:text-[var(--red700)] inline-flex items-center justify-center h-[var(--admin-field-h,36px)] w-[var(--admin-field-h,36px)] shrink-0 rounded-lg hover:bg-[var(--red50)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--blue500)] focus-visible:outline-offset-2" aria-label="항목 삭제"><X size={16} /></button>
       </div>
       <div className="mb-2.5">

@@ -236,8 +236,8 @@ function EditorField({
   readonly onChange: (value: string) => void;
 }) {
   return (
-    <label className="grid gap-1.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">
-      {label}
+    <label className="grid gap-1.5">
+      <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">{label}</span>
       {multiline ? (
         <textarea className={ADMIN_TEXTAREA_CLASS} rows={5} maxLength={maxLength} disabled={disabled} value={value} onChange={(event) => onChange(event.target.value)} />
       ) : (

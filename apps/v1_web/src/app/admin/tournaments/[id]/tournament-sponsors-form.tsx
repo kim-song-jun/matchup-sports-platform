@@ -225,8 +225,8 @@ function Field({
   readonly children: ReactNode;
 }) {
   return (
-    <label className="flex flex-col gap-1.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">
-      <span>
+    <label className="flex flex-col gap-1.5">
+      <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">
         {label}
         {required ? (
           <>

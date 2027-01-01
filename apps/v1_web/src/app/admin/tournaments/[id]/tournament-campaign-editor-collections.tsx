@@ -50,7 +50,7 @@ export function TournamentCampaignEditorCollections({
           <div key={item._key ?? `highlight-${index}`} className="border-t border-[var(--list-row-border)] pt-3.5">
             <div className="mb-2.5 flex items-center justify-between gap-3">
               <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">참가할 이유 {index + 1}</p>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-2">
                 <ReorderButtons
                   upLabel={`참가할 이유 ${index + 1} 위로`}
                   downLabel={`참가할 이유 ${index + 1} 아래로`}
@@ -108,7 +108,7 @@ export function TournamentCampaignEditorCollections({
           <div key={item._key ?? `faq-${index}`} className="border-t border-[var(--list-row-border)] pt-3.5">
             <div className="mb-2.5 flex items-center justify-between gap-3">
               <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">FAQ {index + 1}</p>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-2">
                 <ReorderButtons
                   upLabel={`FAQ ${index + 1} 위로`}
                   downLabel={`FAQ ${index + 1} 아래로`}
@@ -200,8 +200,8 @@ function CollectionField({
   readonly onChange: (value: string) => void;
 }) {
   return (
-    <label className="grid gap-1.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">
-      {label}
+    <label className="grid gap-1.5">
+      <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">{label}</span>
       {multiline ? (
         <textarea className={ADMIN_TEXTAREA_CLASS} rows={3} maxLength={maxLength} value={value} onChange={(event) => onChange(event.target.value)} />
       ) : (

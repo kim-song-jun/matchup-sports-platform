@@ -167,11 +167,11 @@ export function ReviewsTab({
           표준(AdminListSkeleton / AdminEmpty+재시도)으로 교체. 리뷰 카드 자체는 아바타·
           별점·사진이 있는 도메인 카드라 AdminCardList 로 뭉개지 않고 유지한다. */}
       {isPending ? (
-        <div className="bg-[var(--card-surface)] rounded-xl border border-[var(--border)] overflow-hidden">
+        <div className="bg-[var(--card-surface)] rounded-xl border border-[var(--list-row-border)] overflow-hidden">
           <AdminListSkeleton rows={4} />
         </div>
       ) : isError ? (
-        <div className="bg-[var(--card-surface)] rounded-xl border border-[var(--border)] overflow-hidden">
+        <div className="bg-[var(--card-surface)] rounded-xl border border-[var(--list-row-border)] overflow-hidden">
           <AdminEmpty
             title="리뷰를 불러오지 못했어요"
             description={extractOperatorErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
@@ -185,7 +185,7 @@ export function ReviewsTab({
       ) : (
         <>
           {reviews.length === 0 ? (
-            <div className="bg-[var(--card-surface)] rounded-xl border border-[var(--border)] overflow-hidden">
+            <div className="bg-[var(--card-surface)] rounded-xl border border-[var(--list-row-border)] overflow-hidden">
               <AdminEmpty
                 title={
                   search || visibilityFilter !== 'all'

@@ -66,10 +66,12 @@ export function LeagueDisciplineSettings({ league, canWrite, showToast }: {
       </p>
       {editing && <div className="mt-3.5 border-t border-[var(--list-row-border)] pt-3.5">
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className={ADMIN_FIELD_LABEL_BASE_CLASS}>경고 누적 기준 (장)
+          <label className="block">
+            <span className={ADMIN_FIELD_LABEL_BASE_CLASS}>경고 누적 기준 (장)</span>
             <input className={`${ADMIN_INPUT_CLASS} mt-1`} inputMode="numeric" maxLength={2} placeholder="비우면 미적용" value={yellow} onChange={(event) => setYellow(event.target.value)} disabled={update.isPending || locked} />
           </label>
-          <label className={ADMIN_FIELD_LABEL_BASE_CLASS}>퇴장 출전정지 (경기)
+          <label className="block">
+            <span className={ADMIN_FIELD_LABEL_BASE_CLASS}>퇴장 출전정지 (경기)</span>
             <input className={`${ADMIN_INPUT_CLASS} mt-1`} inputMode="numeric" maxLength={2} placeholder="비우면 미적용" value={red} onChange={(event) => setRed(event.target.value)} disabled={update.isPending || locked} />
           </label>
         </div>

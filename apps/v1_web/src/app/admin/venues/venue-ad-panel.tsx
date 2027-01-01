@@ -1,15 +1,26 @@
 'use client';
 
-import { AdminButton } from '@/components/admin';
+import { AdminButton, AdminStatusPill } from '@/components/admin';
 import { useVenueAdAction } from '@/hooks/use-v1-rental';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { AD_DAYS, type RentalVenue } from '@/types/rental';
 
 const STATE = { none: '광고 안 함', requested: '구장주가 신청했어요', active: '광고 중' } as const;
+const STATE_STATUS = { none: 'draft', requested: 'requested', active: 'active' } as const;
 const day = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : '');
 
 /** 대관 목록 맨 위 광고. 구장주가 신청하면 여기서 승인·반려하고, 광고 중에는 멈출 수 있다. */
-export function VenueAdPanel({ venue, canWrite, onDone }: { venue: RentalVenue; canWrite: boolean; onDone: (message: string, tone?: 'error') => void }) {
+export function VenueAdPanel({
+  venue,
+  canWrite,
+  onDone,
+  embedded = false,
+}: {
+  venue: RentalVenue;
+  canWrite: boolean;
+  onDone: (message: string, tone?: 'error') => void;
+  embedded?: boolean;
+}) {
   const act = useVenueAdAction();
   const { ad } = venue;
   const run = (action: 'approve' | 'reject' | 'stop', days: number | undefined, done: string) =>
@@ -17,10 +28,10 @@ export function VenueAdPanel({ venue, canWrite, onDone }: { venue: RentalVenue; 
   const disabled = !canWrite || act.isPending;
 
   return (
-    <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="font-bold text-[var(--text-strong)]">대관 목록 광고</h2>
-        <span className="text-[length:var(--font-size-label)] text-[var(--text-muted)]">{STATE[ad.state]}</span>
+    <section className={embedded ? 'flex flex-col gap-2' : 'rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5'}>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[length:var(--font-size-label)] font-bold text-[var(--text-strong)]">대관 목록 광고</h2>
+        <AdminStatusPill status={STATE_STATUS[ad.state]} label={STATE[ad.state]} />
       </div>
       {ad.state === 'requested' ? (
         <div className="flex flex-wrap items-center gap-2">

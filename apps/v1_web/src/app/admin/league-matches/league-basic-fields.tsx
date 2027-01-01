@@ -1,12 +1,11 @@
 'use client';
 
 import { useId } from 'react';
-import { AdminSelect } from '@/components/admin';
+import { ADMIN_FIELD_LABEL_CLASS, ADMIN_INPUT_CLASS, AdminSelect } from '@/components/admin';
 import { DATE_INPUT_MAX } from '@/lib/kst-calendar';
 
-export const leagueInputClass =
-  'h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
-export const leagueLabelClass = 'mb-1 block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]';
+export const leagueInputClass = ADMIN_INPUT_CLASS;
+export const leagueLabelClass = ADMIN_FIELD_LABEL_CLASS;
 
 export interface LeagueBasicValue {
   title: string;

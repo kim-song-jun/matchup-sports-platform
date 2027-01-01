@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AdminButton, AdminLinkButton, AdminPageHeader, AdminSelect, AdminToasts, useAdminToast } from '@/components/admin';
+import { ADMIN_INPUT_CLASS, ADMIN_TEXTAREA_CLASS, AdminButton, AdminPageHeader, AdminSelect, AdminToasts, useAdminToast } from '@/components/admin';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import {
   useV1MasterRegions,
@@ -25,8 +25,7 @@ import { kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 import { TeamMatchImagesField } from '@/components/team-matches/team-match-images';
 import { TeamMatchLevelRangeField } from '@/components/team-matches/team-match-level-range-field';
 
-const inputClass =
-  'h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
+const inputClass = ADMIN_INPUT_CLASS;
 const MATCH_STYLE_OPTIONS = ['친선', '매너 중시', '교환매치', '실력 중심', '초보 환영', '기타'] as const;
 const UNIFORM_COLOR_OPTIONS = ['흰색', '검정', '빨강', '파랑', '노랑', '초록', '주황', '남색'] as const;
 
@@ -133,11 +132,7 @@ export default function AdminTeamMatchNewPage() {
         eyebrow="플랫폼 · 팀매치"
         title="팀매치 모집 만들기"
         description="모집을 연 뒤 신청한 팀 중 두 팀을 확정해요."
-        action={
-          <AdminLinkButton href="/admin/team-matches" variant="secondary" size="sm">
-            목록
-          </AdminLinkButton>
-        }
+        back={{ fallbackHref: '/admin/team-matches', label: '팀매치 목록' }}
       />
 
       {!canWrite && adminMe ? (
@@ -148,7 +143,7 @@ export default function AdminTeamMatchNewPage() {
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
             <div className="space-y-5">
-              <section className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
+              <section className="space-y-4 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">모집 조건</h2>
             <div className="grid gap-4 md:grid-cols-2">
               <div className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
@@ -180,7 +175,7 @@ export default function AdminTeamMatchNewPage() {
             </div>
           </section>
 
-          <section className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
+          <section className="space-y-4 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">경기 정보</h2>
             <label className="block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
               매치 제목
@@ -188,7 +183,7 @@ export default function AdminTeamMatchNewPage() {
             </label>
             <label className="block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
               모집 안내 (선택)
-              <textarea aria-label="모집 안내 (선택)" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={4} className={`${inputClass} mt-1 h-auto min-h-[112px] py-3`} />
+              <textarea aria-label="모집 안내 (선택)" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={4} className={`${ADMIN_TEXTAREA_CLASS} mt-1 min-h-[104px]`} />
             </label>
             <TeamMatchImagesField images={{ imageUrl, listImageUrl }} sport={selectedSport?.name}
               onChange={(field, value) => field === 'listImageUrl' ? setListImageUrl(value) : setImageUrl(value)}
@@ -196,7 +191,7 @@ export default function AdminTeamMatchNewPage() {
           </section>
             </div>
             <div className="space-y-5">
-          <section className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
+          <section className="space-y-4 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">경기 조건</h2>
             <div className="grid gap-4 md:grid-cols-2">
               <div className="md:col-span-2"><TeamMatchLevelRangeField value={grade} onChange={setGrade} /></div>
@@ -238,14 +233,14 @@ export default function AdminTeamMatchNewPage() {
                 총비용
                 <div className="relative mt-1">
                   <input aria-label="총비용" placeholder="안 적으면 미정" type="number" min="0" step="1000" value={totalCost} onChange={(event) => setTotalCost(event.target.value)} className={inputClass + " pr-10"} />
-                  <span className="pointer-events-none absolute right-3 top-3 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">원</span>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">원</span>
                 </div>
               </label>
               <label className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
                 상대팀 부담금
                 <div className="relative mt-1">
                   <input aria-label="상대팀 부담금" placeholder="안 적으면 미정" type="number" min="0" step="1000" value={opponentCost} onChange={(event) => setOpponentCost(event.target.value)} className={inputClass + " pr-10"} />
-                  <span className="pointer-events-none absolute right-3 top-3 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">원</span>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">원</span>
                 </div>
               </label>
             </div>
@@ -253,7 +248,7 @@ export default function AdminTeamMatchNewPage() {
             {costExceeded && <p role="alert" className="text-[length:var(--font-size-body-sm)] text-[var(--red700)]">상대팀 부담금은 총비용보다 클 수 없어요.</p>}
           </section>
 
-          <section className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
+          <section className="space-y-4 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">장소와 시간</h2>
             <PlacePicker label="경기 장소" value={place} onChange={setPlace} maxLength={PLACE_NAME_MAX_LENGTH.match} />
             <div className="grid gap-4 md:grid-cols-2">
@@ -276,11 +271,10 @@ export default function AdminTeamMatchNewPage() {
             </div>
           </div>
 
-          <div className="rounded-xl bg-[var(--surface-soft)] p-4 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
-            두 번째 팀을 승인하면 매치가 자동으로 확정돼요.
-          </div>
-
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--list-row-border)] pt-4">
+            <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+              두 번째 팀을 승인하면 매치가 자동으로 확정돼요.
+            </p>
             <AdminButton
               type="button"
               variant="primary"

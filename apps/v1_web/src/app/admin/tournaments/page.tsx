@@ -101,7 +101,6 @@ function AdminTournamentsPageContent() {
 
   return (
     <>
-      <MockSeedPanel />
       <AdminPageHeader
         eyebrow="플랫폼"
         title="대회 관리"
@@ -127,6 +126,7 @@ function AdminTournamentsPageContent() {
       />
 
       <div className="tm-content-enter flex flex-col gap-4">
+        <MockSeedPanel />
         {/* "backend has no q" 주석 때문에 검색이 죽어 있었다 — 백엔드는 처음부터
             q(제목 contains, insensitive)를 지원한다. tournaments-admin.service.ts list 참조 */}
         <AdminListFilterBar

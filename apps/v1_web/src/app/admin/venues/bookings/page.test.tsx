@@ -5,6 +5,9 @@ import type { RentalBooking } from '@/types/rental';
 
 const searchParamsState = vi.hoisted(() => ({ q: '' }));
 const mutateSpy = vi.hoisted(() => vi.fn());
+const cancelSeriesSpy = vi.hoisted(() => vi.fn());
+const deleteBookingSpy = vi.hoisted(() => vi.fn());
+const createPhoneSpy = vi.hoisted(() => vi.fn());
 const bookingsState = vi.hoisted(() => ({
   items: [] as RentalBooking[],
 }));
@@ -24,8 +27,34 @@ vi.mock('@/hooks/use-v1-rental', () => ({
     isError: false,
     refetch: vi.fn(),
   }),
+  useRentalVenues: () => ({
+    data: {
+      items: [{ id: 'vn-1', name: '강남 풋살파크', status: 'published' }],
+    },
+  }),
+  useRentalVenue: () => ({
+    data: {
+      venue: {
+        id: 'vn-1',
+        name: '강남 풋살파크',
+        courts: [{ id: 'ct-1', name: 'A코트', slotMinutes: 120 }],
+      },
+    },
+  }),
   useUpdateBooking: () => ({
     mutate: mutateSpy,
+    isPending: false,
+  }),
+  useCancelSeries: () => ({
+    mutate: cancelSeriesSpy,
+    isPending: false,
+  }),
+  useDeleteBooking: () => ({
+    mutate: deleteBookingSpy,
+    isPending: false,
+  }),
+  useCreatePhoneBooking: () => ({
+    mutate: createPhoneSpy,
     isPending: false,
   }),
 }));
@@ -83,6 +112,9 @@ describe('RentalBookingsAdminPage', () => {
     searchParamsState.q = '';
     bookingsState.items = [];
     mutateSpy.mockReset();
+    cancelSeriesSpy.mockReset();
+    deleteBookingSpy.mockReset();
+    createPhoneSpy.mockReset();
   });
 
   it('초기 ?q= 쿼리로 예약 번호를 바로 걸러 보여 주고, 행 클릭 시 우측 슬라이드 드로어에서 대신 승인할 수 있다', () => {
@@ -135,5 +167,48 @@ describe('RentalBookingsAdminPage', () => {
     fireEvent.click(within(drawer).getByRole('button', { name: '대신 승인' }));
 
     expect(within(drawer).getByRole('alert')).toHaveTextContent('이미 취소된 예약이에요.');
+  });
+
+  it('전화 예약 넣기 모달에서 매주 반복 예약을 등록하고, 반복 취소 및 종료 예약 삭제를 실행할 수 있다', () => {
+    createPhoneSpy.mockImplementation((_vars, opts: { onSuccess?: () => void }) => {
+      opts.onSuccess?.();
+    });
+    cancelSeriesSpy.mockImplementation((_id, opts: { onSuccess?: () => void }) => {
+      opts.onSuccess?.();
+    });
+    deleteBookingSpy.mockImplementation((_id, opts: { onSuccess?: () => void }) => {
+      opts.onSuccess?.();
+    });
+    bookingsState.items = [
+      { ...sampleBookings[1], seriesId: 'ser-1' },
+      { ...sampleBookings[0], id: 'bk-3', bookingNo: 'TM-1099', status: 'cancelled' },
+    ];
+
+    render(<RentalBookingsAdminPage />);
+
+    // 1. 전화 예약 넣기 모달
+    fireEvent.click(screen.getByRole('button', { name: '전화 예약 넣기' }));
+    const dialog = screen.getByRole('dialog', { name: '전화 예약 넣기' });
+    fireEvent.change(within(dialog).getByLabelText('예약자 이름 *'), { target: { value: '이철수' } });
+    fireEvent.change(within(dialog).getByLabelText('반복'), { target: { value: '4' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '전화 예약 등록' }));
+    expect(createPhoneSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ courtId: 'ct-1', guestName: '이철수', repeatWeeks: 4 }),
+      expect.any(Object),
+    );
+
+    // 2. 반복 예약 취소
+    fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: 'TM-1015 예약 상세 열기' }));
+    const seriesDrawer = screen.getByRole('dialog', { name: '대관 예약 TM-1015' });
+    fireEvent.click(within(seriesDrawer).getByRole('button', { name: '이 날부터 모두 취소' }));
+    fireEvent.click(screen.getByRole('button', { name: '모두 취소' }));
+    expect(cancelSeriesSpy).toHaveBeenCalledWith('bk-2', expect.any(Object));
+
+    // 3. 취소된 예약 지우기
+    fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: 'TM-1099 예약 상세 열기' }));
+    const deleteDrawer = screen.getByRole('dialog', { name: '대관 예약 TM-1099' });
+    fireEvent.click(within(deleteDrawer).getByRole('button', { name: '예약 지우기' }));
+    fireEvent.click(screen.getByRole('button', { name: '지우기' }));
+    expect(deleteBookingSpy).toHaveBeenCalledWith('bk-3', expect.any(Object));
   });
 });

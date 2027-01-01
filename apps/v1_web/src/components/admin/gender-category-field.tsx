@@ -31,21 +31,21 @@ export function GenderCategoryField({
   const groupName = useId();
   return (
     <fieldset className="min-w-0" disabled={disabled}>
-      <legend className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-body)]">성별 카테고리</legend>
+      <legend className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">성별 카테고리</legend>
       {hint ? <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-caption)]">{hint}</p> : null}
-      <div className="mt-2 grid grid-cols-3 gap-2">
+      <div className="mt-1.5 grid grid-cols-3 gap-2">
         {GENDER_CATEGORY_OPTIONS.map(([option, label]) => (
           <label
             key={option}
             className={[
-              'grid min-h-[52px] place-items-center rounded-xl border text-[length:var(--font-size-body-sm)] font-bold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-500',
+              'grid min-h-[var(--admin-field-h,36px)] place-items-center rounded-lg border px-2 text-[length:var(--font-size-label)] font-semibold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-500',
               disabled
                 ? value === option
                   ? 'cursor-not-allowed border-[var(--border-strong)] bg-[var(--grey100)] text-[var(--text-body)]'
                   : 'cursor-not-allowed border-[var(--border)] bg-[var(--grey100)] font-medium text-[var(--text-caption)]'
                 : value === option
                   ? 'cursor-pointer border-blue-500 bg-[var(--blue50)] text-[var(--blue700)]'
-                  : 'cursor-pointer border-[var(--border)] text-[var(--text-body)]',
+                  : 'cursor-pointer border-[var(--border)] text-[var(--text-body)] hover:bg-[var(--surface-soft)]',
             ].join(' ')}
           >
             <input

@@ -5,6 +5,7 @@ import { ChevronDown } from 'lucide-react';
 import { deciderPayloadOf, deciderSummaryText, type deciderFormOf } from '@/lib/match-decider';
 import { MatchDeciderFields } from '@/components/admin/match-decider-fields';
 import { periodLabels, switchPeriodCount } from '@/lib/tournament-period-phases';
+import { ADMIN_INPUT_CLASS } from '@/components/admin/admin-form-styles';
 import type { V1LineupSizeOptions, V1SubstitutionMode } from '@/types/api';
 
 type DeciderForm = ReturnType<typeof deciderFormOf>;
@@ -52,9 +53,9 @@ export function useMatchRules(options: V1LineupSizeOptions | undefined, sportId:
 export const substitutionText = (mode: V1SubstitutionMode, maxSubs: string) =>
   mode === 'rolling' ? '자유 교체' : `교체 ${maxSubs || '-'}회`;
 
-const chipCls = 'relative tm-admin-hit min-h-[var(--admin-control-h,44px)] rounded-xl border border-[var(--border-strong)] px-3.5 tm-text-body-sm font-medium text-[var(--text-strong)] aria-pressed:border-blue-500 aria-pressed:bg-[var(--tint-blue)] aria-pressed:text-[var(--blue700)] disabled:opacity-60';
-const inputCls = 'min-h-[var(--admin-field-h,44px)] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] text-[var(--text-strong)] disabled:opacity-60';
-const legendCls = 'mb-1 block tm-text-body-sm font-medium text-[var(--text-strong)]';
+const chipCls = 'relative tm-admin-hit min-h-[var(--admin-control-h,36px)] rounded-lg border border-[var(--border)] px-3 text-[length:var(--font-size-label)] font-medium text-[var(--text-strong)] aria-pressed:border-[var(--blue500)] aria-pressed:bg-[var(--tint-blue)] aria-pressed:text-[var(--blue700)] disabled:opacity-60';
+const inputCls = ADMIN_INPUT_CLASS;
+const legendCls = 'mb-1 block text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]';
 
 function Chips<T extends string | number>({ legend, options, value, onChange, disabled, children }: {
   legend: string;
@@ -128,8 +129,8 @@ export function LineupRuleFields({ options, rules, idPrefix, disabled, windowRul
                   className={inputCls}
                 />
                 {rules.windows ? (
-                  <label className="flex min-h-[var(--admin-control-h,44px)] items-center gap-2 tm-text-body-sm text-[var(--text-strong)]">
-                    <input type="checkbox" className="h-5 w-5" checked={rules.halftimeFree ?? false} disabled={disabled} onChange={(event) => rules.set({ halftimeFree: event.target.checked })} />
+                  <label className="mt-1.5 flex min-h-[var(--admin-control-h,36px)] items-center gap-2 text-[length:var(--font-size-label)] text-[var(--text-strong)]">
+                    <input type="checkbox" className="h-4 w-4 accent-[var(--blue500)]" checked={rules.halftimeFree ?? false} disabled={disabled} onChange={(event) => rules.set({ halftimeFree: event.target.checked })} />
                     쉬는 시간 교체는 기회에서 빼요
                   </label>
                 ) : null}
@@ -146,7 +147,7 @@ export function LineupRuleFields({ options, rules, idPrefix, disabled, windowRul
 /** 접힌 「경기 규칙」 묶음 — 경기 시간·출전 인원·교체·연장(승부차기). */
 export function MatchRulesPanel({ options, rules, periodMinutes, onPeriodsChange, decider, open, onToggle, idPrefix, disabled, windowRules }: {
   windowRules?: boolean;
-  options: V1LineupSizeOptions;
+  options?: V1LineupSizeOptions;
   rules: ReturnType<typeof useMatchRules>;
   periodMinutes: string[];
   onPeriodsChange: (next: string[]) => void;
@@ -158,10 +159,11 @@ export function MatchRulesPanel({ options, rules, periodMinutes, onPeriodsChange
 }) {
   const panelId = useId();
   const names = periodLabels(periodMinutes.length);
+  const lineupSupported = Boolean(options?.supported);
   const summary = [
-    rules.size === null ? null : `${rules.size}명`,
+    lineupSupported && rules.size !== null ? `${rules.size}명` : null,
     periodMinutes.length === 0 ? null : periodMinutes.map((value, index) => `${names[index]} ${value}분`).join(' · '),
-    substitutionText(rules.mode, rules.maxSubs),
+    lineupSupported ? substitutionText(rules.mode, rules.maxSubs) : null,
     decider ? deciderSummaryText(deciderPayloadOf(decider.value, decider.isLeague), decider.isLeague) : null,
   ].filter(Boolean).join(' · ');
   return (
@@ -171,16 +173,16 @@ export function MatchRulesPanel({ options, rules, periodMinutes, onPeriodsChange
         aria-expanded={open}
         aria-controls={panelId}
         onClick={onToggle}
-        className="relative tm-admin-hit flex min-h-[var(--admin-control-h,44px)] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-4 py-2.5 text-left transition-colors hover:bg-[var(--grey100)] focus-visible:outline-2 focus-visible:outline-[var(--blue500)]"
+        className="relative tm-admin-hit flex min-h-[var(--admin-control-h,36px)] w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-3 py-2 text-left transition-colors hover:bg-[var(--grey100)] focus-visible:outline-2 focus-visible:outline-[var(--blue500)]"
       >
         <span className="min-w-0">
           <span className="block text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">경기 규칙 (선택)</span>
           <span className="mt-0.5 block text-[length:var(--font-size-caption)] text-[var(--grey700)]">{summary}</span>
         </span>
-        <ChevronDown size={18} aria-hidden="true" className={`shrink-0 text-[var(--text-muted)] transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown size={16} aria-hidden="true" className={`shrink-0 text-[var(--text-muted)] transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open ? (
-        <div id={panelId} className="mt-4 space-y-4">
+        <div id={panelId} className="mt-3 space-y-3.5">
           {periodMinutes.length > 0 ? (
             <Chips
               legend="경기 시간"
@@ -209,7 +211,9 @@ export function MatchRulesPanel({ options, rules, periodMinutes, onPeriodsChange
               </div>
             </Chips>
           ) : null}
-          <LineupRuleFields options={options} rules={rules} idPrefix={idPrefix} disabled={disabled} windowRules={windowRules} />
+          {lineupSupported && options ? (
+            <LineupRuleFields options={options} rules={rules} idPrefix={idPrefix} disabled={disabled} windowRules={windowRules} />
+          ) : null}
           {decider ? (
             <MatchDeciderFields value={decider.value} onChange={decider.onChange} isLeague={decider.isLeague} disabled={disabled ?? false} invalidFieldId={decider.invalidFieldId} />
           ) : null}

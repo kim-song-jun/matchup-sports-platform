@@ -1,6 +1,7 @@
 'use client';
 
 import { AlertCircle } from 'lucide-react';
+import { ADMIN_FIELD_LABEL_BASE_CLASS, ADMIN_INPUT_CLASS } from '@/components/admin/admin-form-styles';
 
 type TournamentDatetimeFieldProps = {
   id: string;
@@ -31,10 +32,10 @@ export function TournamentDatetimeField({
   const descriptionId = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1">
       <label
         htmlFor={id}
-        className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]"
+        className={ADMIN_FIELD_LABEL_BASE_CLASS}
       >
         {label}
         {required ? (
@@ -55,11 +56,8 @@ export function TournamentDatetimeField({
         aria-invalid={Boolean(error)}
         aria-describedby={descriptionId}
         className={[
-          'h-[44px] min-h-[44px] w-full rounded-xl border bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]',
-          'focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50',
-          error
-            ? 'border-[var(--red700)] focus:border-[var(--red700)]'
-            : 'border-[var(--border)] focus:border-blue-500',
+          ADMIN_INPUT_CLASS,
+          error ? 'border-[var(--red700)] focus:border-[var(--red700)]' : '',
         ].join(' ')}
       />
       {error ? (

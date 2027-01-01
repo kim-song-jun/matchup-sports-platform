@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { AdminButton } from '@/components/admin/admin-button';
+import { ADMIN_FIELD_LABEL_CLASS, ADMIN_INPUT_CLASS } from '@/components/admin/admin-form-styles';
 import { EntityPicker, type EntityPickerItem } from '@/components/admin/entity-picker';
 import { useV1Teams } from '@/hooks/use-v1-api';
 import { DATE_INPUT_MAX } from '@/lib/kst-calendar';
@@ -58,7 +59,7 @@ function TierSeedCard({
     }));
 
   return (
-    <div className="rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)]/50 p-3.5">
+    <div className="border-t border-[var(--list-row-border)] pt-4 first:border-t-0 first:pt-0">
       <div className="flex flex-wrap items-center gap-2">
         <span className="rounded-md bg-[var(--tint-blue)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)]">
           {tier}부
@@ -68,7 +69,7 @@ function TierSeedCard({
         </span>
       </div>
 
-      <label htmlFor={`seed-title-${tier}`} className="mt-3 mb-1 block text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">
+      <label htmlFor={`seed-title-${tier}`} className={`mt-2.5 ${ADMIN_FIELD_LABEL_CLASS}`}>
         {tier}부 리그 이름
       </label>
       <input
@@ -76,10 +77,10 @@ function TierSeedCard({
         value={title}
         maxLength={100}
         onChange={(event) => onTitleChange(event.target.value)}
-        className="h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-[var(--blue500)]/20"
+        className={ADMIN_INPUT_CLASS}
       />
 
-      <label htmlFor={`seed-picker-${tier}`} className="mt-3 mb-1 block text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">
+      <label htmlFor={`seed-picker-${tier}`} className={`mt-2.5 ${ADMIN_FIELD_LABEL_CLASS}`}>
         {tier}부 참가 팀 추가
       </label>
       <EntityPicker
@@ -95,20 +96,20 @@ function TierSeedCard({
       />
 
       {teams.length > 0 && (
-        <ul className="mt-2 flex flex-wrap gap-2">
+        <ul className="mt-2 flex flex-wrap gap-1.5">
           {teams.map((team) => (
             <li
               key={team.id}
-              className="flex min-h-[44px] items-center gap-1 rounded-full bg-[var(--blue50)] pl-3 pr-1 text-[length:var(--font-size-body-sm)] text-[var(--blue700)]"
+              className="flex min-h-[32px] items-center gap-1 rounded-full bg-[var(--blue50)] pl-3 pr-1 text-[length:var(--font-size-label)] text-[var(--blue700)]"
             >
               <span>{team.label}</span>
               <button
                 type="button"
                 aria-label={`${tier}부에서 ${team.label} 제거`}
                 onClick={() => onRemoveTeam(team.id)}
-                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full hover:bg-[var(--blue100)] transition-colors"
+                className="relative tm-admin-hit flex h-6 w-6 items-center justify-center rounded-full transition-colors hover:bg-[var(--blue100)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
               >
-                <X size={14} aria-hidden="true" />
+                <X size={13} aria-hidden="true" />
               </button>
             </li>
           ))}
@@ -189,16 +190,16 @@ export function SeasonSeedPanel({
   };
 
   return (
-    <section className="max-w-4xl rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+    <section className="max-w-4xl rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
       <h2 className="text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">1시즌 팀 배정</h2>
       <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
         첫 시즌은 승강 이력이 없어서 티어별로 팀을 직접 배정해요. 티어마다 2팀 이상이 필요하고,
         한 팀을 두 티어에 넣을 수는 없어요.
       </p>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div>
-          <label htmlFor="seed-starts-on" className="mb-1 block text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">
+          <label htmlFor="seed-starts-on" className={ADMIN_FIELD_LABEL_CLASS}>
             시즌 시작일
           </label>
           <input
@@ -207,11 +208,11 @@ export function SeasonSeedPanel({
             max={DATE_INPUT_MAX}
             value={startsOn}
             onChange={(event) => setStartsOn(event.target.value)}
-            className="h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-[var(--blue500)]/20"
+            className={ADMIN_INPUT_CLASS}
           />
         </div>
         <div>
-          <label htmlFor="seed-ends-on" className="mb-1 block text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">
+          <label htmlFor="seed-ends-on" className={ADMIN_FIELD_LABEL_CLASS}>
             시즌 종료일
           </label>
           <input
@@ -220,7 +221,7 @@ export function SeasonSeedPanel({
             max={DATE_INPUT_MAX}
             value={endsOn}
             onChange={(event) => setEndsOn(event.target.value)}
-            className="h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-[var(--blue500)]/20"
+            className={ADMIN_INPUT_CLASS}
           />
         </div>
         <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] sm:col-span-2">

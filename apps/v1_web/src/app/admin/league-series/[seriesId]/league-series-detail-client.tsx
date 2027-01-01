@@ -179,7 +179,7 @@ export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: strin
             return (
             <section
               key={season.seasonNo}
-              className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5"
+              className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5"
             >
               <header className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex flex-wrap items-center gap-2">
@@ -216,27 +216,29 @@ export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: strin
                 )
               )}
 
-              <ul className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              <ul className="mt-3 divide-y divide-[var(--list-row-border)] border-t border-[var(--list-row-border)]">
                 {season.tiers.map((tier) => (
                   <li
                     key={tier.leagueId}
-                    className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-3"
+                    className="flex flex-wrap items-center justify-between gap-2 py-2.5"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="rounded-md bg-[var(--tint-blue)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)]">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="shrink-0 rounded-md bg-[var(--tint-blue)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)]">
                         {tier.tierLabel ?? '단일'}
                       </span>
+                      <AdminLinkButton
+                        href={`/admin/league-matches/${tier.leagueId}`}
+                        variant="ghost"
+                        size="sm"
+                        className="max-w-full justify-start px-1.5 text-[length:var(--font-size-label)] font-semibold text-[var(--blue700)]"
+                      >
+                        <span className="truncate">{tier.title}</span>
+                      </AdminLinkButton>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="text-[length:var(--font-size-caption)] tabular-nums text-[var(--text-muted)]">{tier.teamCount}팀</span>
                       <AdminLeagueStatePill state={tier.state} />
                     </div>
-                    <AdminLinkButton
-                      href={`/admin/league-matches/${tier.leagueId}`}
-                      variant="ghost"
-                      size="sm"
-                      className="mt-2 -mx-2 max-w-full justify-start px-2 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--blue700)]"
-                    >
-                      <span className="truncate">{tier.title}</span>
-                    </AdminLinkButton>
-                    <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{tier.teamCount}팀</p>
                   </li>
                 ))}
               </ul>

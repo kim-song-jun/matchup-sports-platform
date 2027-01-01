@@ -181,7 +181,7 @@ export function EntityPicker({
   // 고른 값은 자르지 않고 줄을 바꾼다 — 수상자 `실명 (닉네임)` 처럼 긴 라벨이 반 폭 칸(모바일 2열)에서 잘리던 자리다.
   if (value) {
     return (
-      <div className="flex items-center justify-between min-h-[44px] px-3 bg-[var(--blue50)] border border-[var(--tint-blue-border)] rounded-xl">
+      <div className="flex min-h-[var(--admin-field-h,36px)] items-center justify-between gap-2 rounded-lg border border-[var(--tint-blue-border)] bg-[var(--blue50)] px-3 py-1">
         <div className="flex flex-col min-w-0">
           <span className="text-[length:var(--font-size-label)] font-semibold text-[var(--blue700)] break-words">
             {value.label}
@@ -195,7 +195,7 @@ export function EntityPicker({
           onClick={() => onChange(null)}
           disabled={disabled}
           aria-label="선택 해제"
-          className="flex items-center justify-center w-[44px] h-[44px] rounded-lg text-[var(--blue700)] hover:bg-[var(--blue100)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50 shrink-0"
+          className="relative tm-admin-hit flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--blue700)] transition-colors hover:bg-[var(--blue100)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50"
         >
           <X size={14} aria-hidden="true" />
         </button>
@@ -206,8 +206,8 @@ export function EntityPicker({
   // ── Search state — input + dropdown menu ───────────────────────────────────
   return (
     <div className="relative">
-      <div className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none">
-        <Search size={16} aria-hidden="true" />
+      <div className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]">
+        <Search size={14} aria-hidden="true" />
       </div>
       <input
         id={id}
@@ -242,9 +242,9 @@ export function EntityPicker({
         aria-controls={showMenu ? menuId : undefined}
         aria-activedescendant={safeHighlightIdx >= 0 ? `${menuId}-opt-${safeHighlightIdx}` : undefined}
         className={[
-          'w-full h-[44px] pl-9 pr-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)]',
+          'w-full h-[var(--admin-field-h,36px)] pl-8 pr-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] bg-[var(--card-surface)] border border-[var(--border)] rounded-lg text-[var(--text-strong)]',
           'placeholder:text-[var(--text-muted)]',
-          'focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
+          'focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15',
           'transition-colors disabled:opacity-50',
         ].join(' ')}
         autoComplete="off"
@@ -256,12 +256,12 @@ export function EntityPicker({
           id={menuId}
           // mousedown preventDefault: 스크롤바·여백 클릭이 input blur → 메뉴 닫힘으로 이어지지 않게
           onMouseDown={(e) => e.preventDefault()}
-          className="absolute left-0 right-0 top-[48px] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl shadow-md z-20 overflow-hidden max-h-[240px] overflow-y-auto"
+          className="absolute left-0 right-0 top-[calc(var(--admin-field-h,36px)+4px)] z-20 max-h-[240px] overflow-hidden overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--card-surface)] shadow-[var(--shadow-dropdown)]"
         >
           {loading ? (
-            <p className="px-4 py-3 text-[length:var(--font-size-label)] text-[var(--text-muted)]">검색 중…</p>
+            <p className="px-3 py-2.5 text-[length:var(--font-size-label)] text-[var(--text-muted)]">검색 중…</p>
           ) : menuEntries.length === 0 ? (
-            <p className="px-4 py-3 text-[length:var(--font-size-label)] text-[var(--text-muted)]">{emptyText}</p>
+            <p className="px-3 py-2.5 text-[length:var(--font-size-label)] text-[var(--text-muted)]">{emptyText}</p>
           ) : (
             <div role="listbox" id={`${menuId}-list`} aria-label={`${placeholder} 결과`}>
               {menuEntries.map((entry, idx) => {
@@ -278,7 +278,7 @@ export function EntityPicker({
                       tabIndex={-1}
                       onClick={() => commitEntry(entry)}
                       className={[
-                        'w-full flex items-center px-4 py-3 min-h-[44px] text-left border-b border-[var(--border)]',
+                        'flex min-h-[36px] w-full items-center border-b border-[var(--border)] px-3 py-2 text-left',
                         'hover:bg-[var(--surface-soft)] transition-colors',
                         'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]',
                         highlighted ? 'bg-[var(--surface-soft)]' : '',
@@ -307,7 +307,7 @@ export function EntityPicker({
                     tabIndex={-1}
                     onClick={() => commitEntry(entry)}
                     className={[
-                      'w-full flex flex-col items-start px-4 py-3 min-h-[44px] text-left transition-colors',
+                      'flex min-h-[36px] w-full flex-col items-start px-3 py-2 text-left transition-colors',
                       item.disabled ? 'cursor-not-allowed opacity-60' : 'hover:bg-[var(--blue50)]',
                       // disabled 항목도 화살표 키로 하이라이트될 수 있다 — 선택은 막되(no-op),
                       // 지금 어디에 있는지는 키보드 사용자에게도 보여야 한다.

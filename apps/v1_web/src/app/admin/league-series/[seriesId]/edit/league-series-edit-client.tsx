@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AdminButton, AdminEmpty, AdminPageHeader, AdminPageSkeleton, AdminSelect, AdminToasts, useAdminToast } from '@/components/admin';
+import { ADMIN_FIELD_LABEL_CLASS, ADMIN_INPUT_CLASS, ADMIN_READONLY_INPUT_CLASS, AdminButton, AdminEmpty, AdminPageHeader, AdminPageSkeleton, AdminSelect, AdminToasts, useAdminToast } from '@/components/admin';
 import { PromotionRuleForm } from '@/components/admin/promotion-rule-form';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1MasterRegions, useV1MasterSports } from '@/hooks/use-v1-api';
@@ -10,11 +10,9 @@ import { useV1AdminLeagueSeries, useV1UpdateLeagueSeries } from '@/hooks/admin/u
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1PromotionRule } from '@/types/league-series';
 
-const inputClass =
-  'h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-[var(--blue500)]/20 disabled:opacity-50';
-const readOnlyInputClass =
-  'h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-muted)]';
-const labelClass = 'mb-2 block text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]';
+const inputClass = ADMIN_INPUT_CLASS;
+const readOnlyInputClass = ADMIN_READONLY_INPUT_CLASS;
+const labelClass = ADMIN_FIELD_LABEL_CLASS;
 
 export default function LeagueSeriesEditClient({ seriesId }: { seriesId: string }) {
   const router = useRouter();
@@ -93,6 +91,7 @@ export default function LeagueSeriesEditClient({ seriesId }: { seriesId: string 
         eyebrow="플랫폼"
         title="리그 체계 수정"
         description={`${sportName} · ${regionName} — 종목·지역은 만든 뒤에는 바꿀 수 없어요.`}
+        back={{ fallbackHref: `/admin/league-series/${seriesId}`, label: '리그 체계 상세' }}
       />
 
       {!canWrite ? (
@@ -103,7 +102,7 @@ export default function LeagueSeriesEditClient({ seriesId }: { seriesId: string 
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <fieldset disabled={!canWrite || updateSeries.isPending} className="space-y-4">
-        <div className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+        <div className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label className={labelClass} htmlFor="series-title">

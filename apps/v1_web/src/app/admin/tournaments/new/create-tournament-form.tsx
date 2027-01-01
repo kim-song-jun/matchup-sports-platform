@@ -4,7 +4,7 @@ import { useEffect, useId, useReducer, useRef, useState, type FormEvent } from '
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, Check, ChevronDown, Info } from 'lucide-react';
-import { AdminButton, AdminPageHeader } from '@/components/admin';
+import { ADMIN_FIELD_LABEL_BASE_CLASS, ADMIN_INPUT_CLASS, ADMIN_TEXTAREA_CLASS, AdminButton, AdminPageHeader } from '@/components/admin';
 import { deciderFieldId } from '@/components/admin/match-decider-fields';
 import { MatchRulesPanel, useMatchRules } from '@/components/admin/match-rules-panel';
 import { PrizeBreakdownEditor } from '@/components/admin/tournaments/prize-breakdown-editor';
@@ -48,9 +48,9 @@ import {
 } from './create-form-model';
 import { CreateTeamCountField } from './create-team-count-field';
 
-const LABEL_CLASS = 'text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]';
+const LABEL_CLASS = ADMIN_FIELD_LABEL_BASE_CLASS;
 const CHIP_BASE =
-  'relative flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-4 text-[length:var(--font-size-body-sm)] transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-500';
+  'relative flex min-h-[var(--admin-field-h,36px)] cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-[length:var(--font-size-label)] transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-500';
 const CHIP_SELECTED = 'border-[var(--blue500)] bg-[var(--blue50)]/45 font-bold text-[var(--blue700)]';
 const CHIP_IDLE = 'border-[var(--list-row-border)] font-medium text-[var(--text-body)] hover:bg-[var(--surface-soft)]';
 
@@ -200,13 +200,14 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
   const createTournament = useV1CreateTournament();
   const savePeriods = useSaveTournamentPeriodSettings();
   const { data: lineupSizeOptions } = useV1LineupSizeOptions(state.sportId || null);
+  const defaultPeriodMinutes = (lineupSizeOptions?.defaultPeriods ?? []).map((period) => String(period.durationMinutes));
+  const periodMinutes = periodOverride?.sportId === state.sportId ? periodOverride.minutes : defaultPeriodMinutes;
   // 경기 시간이 있는 종목의 토너먼트가 있는 방식에서만 의미가 있다.
-  const showDecider = Boolean(lineupSizeOptions?.supported) && state.format !== 'league';
+  const showDecider = (Boolean(lineupSizeOptions?.supported) || periodMinutes.length > 0) && state.format !== 'league';
+  const showMatchRules = Boolean(lineupSizeOptions?.supported) || periodMinutes.length > 0;
   const deciderChanged = showDecider && deciderSummaryText(deciderPayloadOf(decider, false), false) !== deciderSummaryText(deciderPayloadOf(deciderFormOf(), false), false);
   const deciderIssue = showDecider ? deciderError(decider, false) : null;
   const rules = useMatchRules(lineupSizeOptions, state.sportId);
-  const defaultPeriodMinutes = (lineupSizeOptions?.defaultPeriods ?? []).map((period) => String(period.durationMinutes));
-  const periodMinutes = periodOverride?.sportId === state.sportId ? periodOverride.minutes : defaultPeriodMinutes;
   const periodsChanged = periodMinutes.join() !== defaultPeriodMinutes.join();
   const periodsInvalid = periodMinutes.some((value) => !/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 240);
   const deadlineHint = registrationDeadlineHint(state);
@@ -361,6 +362,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
   return (
     <div className="mx-auto max-w-6xl">
       <AdminPageHeader
+        eyebrow="플랫폼 · 대회"
         title="새 대회 만들기"
         back={{ fallbackHref: '/admin/tournaments', label: '대회 목록으로' }}
       />
@@ -377,10 +379,10 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
         onSubmit={handleSubmit}
         noValidate
         aria-label="대회 필수 정보"
-        className="mt-5 pb-28 [&_button]:scroll-mb-28 [&_input]:scroll-mb-28 [&_textarea]:scroll-mb-28"
+        className="mt-4 pb-28 [&_button]:scroll-mb-28 [&_input]:scroll-mb-28 [&_textarea]:scroll-mb-28"
       >
-        <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start xl:gap-6">
-        <div className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] grid gap-6 px-4 py-5 sm:px-7 sm:py-7">
+        <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start xl:gap-5">
+        <div className="grid gap-5 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-4 sm:px-6 sm:py-5">
           <div className="grid gap-2">
             <p id="create-sport-label" className={LABEL_CLASS}>
               종목
@@ -441,7 +443,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
               placeholder="예: 2026 서울 풋살 오픈"
               aria-invalid={Boolean(errors.title)}
               aria-describedby={errors.title ? 'create-title-error' : undefined}
-              className="tm-input h-[44px] min-h-[44px]"
+              className={ADMIN_INPUT_CLASS}
             />
             <FieldError id="create-title-error" focusId="create-title" message={errors.title} />
           </div>
@@ -461,7 +463,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
                   <label
                     key={option.value}
                     className={[
-                      'relative flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-500',
+                      'relative flex min-h-[40px] cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-500',
                       checked ? 'border-[var(--blue500)] bg-[var(--blue50)]/45' : 'border-[var(--list-row-border)] hover:bg-[var(--surface-soft)]',
                       locked ? 'cursor-not-allowed opacity-60' : '',
                       isLastOdd ? 'sm:col-span-2' : '',
@@ -566,8 +568,8 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
             ) : null}
           </TournamentGenderChoiceField>
 
-          {lineupSizeOptions?.supported ? (
-            <div className="border-t border-[var(--list-row-border)] pt-5">
+          {showMatchRules ? (
+            <div className="border-t border-[var(--list-row-border)] pt-4">
               <MatchRulesPanel
                 windowRules
                 options={lineupSizeOptions}
@@ -591,13 +593,13 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
             </div>
           ) : null}
 
-          <div className="border-t border-[var(--list-row-border)] pt-5">
+          <div className="border-t border-[var(--list-row-border)] pt-4">
             <button
               type="button"
               aria-expanded={isPrizeOpen}
               aria-controls={prizePanelId}
               onClick={() => setPrizeOpen((open) => !open)}
-              className="flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-4 py-3 text-left transition-colors hover:bg-[var(--grey100)] focus-visible:outline-2 focus-visible:outline-[var(--blue500)]"
+              className="flex min-h-[var(--admin-control-h,36px)] w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-3 py-2 text-left transition-colors hover:bg-[var(--grey100)] focus-visible:outline-2 focus-visible:outline-[var(--blue500)]"
             >
               <span className="min-w-0">
                 <span className="block text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">
@@ -608,14 +610,14 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
                 </span>
               </span>
               <ChevronDown
-                size={18}
+                size={16}
                 aria-hidden="true"
                 className={`shrink-0 text-[var(--text-muted)] transition-transform ${isPrizeOpen ? 'rotate-180' : ''}`}
               />
             </button>
 
             {isPrizeOpen ? (
-              <div id={prizePanelId} className="mt-4 grid gap-4">
+              <div id={prizePanelId} className="mt-3 grid gap-3.5">
                 <PrizeBreakdownEditor
                   rows={state.prizeRows}
                   onChange={(rows) => update({ type: 'set-prize-rows', rows })}
@@ -628,7 +630,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
                 />
                 <FieldError id="create-prize-pool-error" focusId="tournament-prize-pool" message={errors.prizePool} />
 
-                <div className="grid gap-2">
+                <div className="grid gap-1.5">
                   <label htmlFor="create-prize-summary" className={LABEL_CLASS}>
                     상금과 시상 요약
                   </label>
@@ -640,7 +642,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
                     rows={2}
                     maxLength={PRIZE_SUMMARY_MAX_LENGTH}
                     placeholder="예: 우승팀 현금 100만원 + 트로피"
-                    className="w-full resize-none rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-3 text-[length:var(--font-size-input)] leading-relaxed text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-[var(--blue500)]/20 disabled:opacity-50"
+                    className={`${ADMIN_TEXTAREA_CLASS} resize-none`}
                   />
                 </div>
               </div>
@@ -651,7 +653,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
           {/* Sticky Desktop Live Summary Rail */}
           <aside
             aria-label="실시간 구성 미리보기"
-            className="hidden xl:block xl:sticky xl:top-[calc(var(--admin-sticky-top,56px)+16px)] rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 space-y-4"
+            className="hidden space-y-3.5 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 xl:sticky xl:top-[calc(var(--admin-sticky-top,56px)+16px)] xl:block"
           >
             <div className="border-b border-[var(--list-row-border)] pb-3">
               <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)]">실시간 구성 미리보기</p>
@@ -660,7 +662,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
               </h2>
             </div>
 
-            <dl className="space-y-2.5 text-[length:var(--font-size-caption)]">
+            <dl className="space-y-2 text-[length:var(--font-size-caption)]">
               <div className="flex items-center justify-between gap-2">
                 <dt className="shrink-0 text-[var(--text-muted)]">종목</dt>
                 <dd className="truncate font-semibold text-[var(--text-strong)]">
@@ -706,16 +708,16 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
             </dl>
 
             {formatOutcome ? (
-              <div className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-3 text-[length:var(--font-size-caption)] text-[var(--text-body)] leading-relaxed">
+              <div className="border-t border-[var(--list-row-border)] pt-3 text-[length:var(--font-size-caption)] leading-relaxed text-[var(--text-body)]">
                 <p className="font-semibold text-[var(--text-strong)]">예상 대진</p>
                 <p className="mt-1">{formatOutcome}</p>
               </div>
             ) : null}
 
             {state.format === 'staged' ? (
-              <div className="rounded-xl border border-[var(--tint-blue-border)] bg-[var(--tint-blue)] p-3 text-[length:var(--font-size-micro)] text-[var(--blue700)] leading-relaxed">
+              <div className="border-t border-[var(--list-row-border)] pt-3 text-[length:var(--font-size-micro)] leading-relaxed text-[var(--blue700)]">
                 <p className="font-semibold">여러 단계 초기 구성</p>
-                <p className="mt-1">
+                <p className="mt-1 text-[var(--text-body)]">
                   {stagedPreviewPools
                     ? `${stagedPreviewPools.map((pool) => `${pool.name}(${pool.capacity}팀)`).join(' · ')}으로 예선을 먼저 만들고, 결선 단계는 대진 탭에서 이어서 추가해요.`
                     : '초안 생성 시 입력한 팀 수에 맞춰 예선 단계를 먼저 만들고, 결선 단계는 대진 탭에서 자유롭게 추가해요.'}
@@ -723,7 +725,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
               </div>
             ) : null}
 
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-3 text-[length:var(--font-size-micro)] text-[var(--text-muted)] leading-relaxed">
+            <div className="border-t border-[var(--list-row-border)] pt-3 text-[length:var(--font-size-micro)] leading-relaxed text-[var(--text-muted)]">
               <p className="font-semibold text-[var(--text-strong)]">운영 팁</p>
               <p className="mt-1">
                 대진표·조 편성·팀 배정은 초안 생성 직후 <strong>대진</strong> 탭에서 시각 보드로 바로 짤 수 있어요. 팀이 다 모이지 않아도 빈 슬롯으로 먼저 만들 수 있어요.
@@ -777,7 +779,7 @@ function GenderQuotaGroup({
     <div
       role="group"
       aria-labelledby="create-gender-quota-label"
-      className="mt-3 grid gap-3 rounded-xl bg-[var(--surface-soft)] p-4"
+      className="mt-3 grid gap-2.5 border-t border-[var(--list-row-border)] pt-3"
     >
       <div>
         <p id="create-gender-quota-label" className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">
@@ -786,7 +788,7 @@ function GenderQuotaGroup({
         <p className="mt-0.5 text-[length:var(--font-size-caption)] text-[var(--text-caption)]">
           선택, 비워 두면 조건 없이 받아요
         </p>
-        <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+        <p className="mt-0.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
           {`초안 기본 최대 선수 수(${SERVER_DEFAULT_MAX_PLAYERS}명) 기준으로 검증해요. 더 큰 인원은 초안 생성 후 대회 정보에서 바꿀 수 있어요.`}
         </p>
       </div>
@@ -830,7 +832,7 @@ function QuotaRow({
           onChange={(event) => onChange(row.min, event.target.value)}
           aria-invalid={Boolean(minError)}
           aria-describedby={minError ? `${row.minId}-error` : undefined}
-          className="tm-input h-[44px] min-h-[44px] max-w-[96px]"
+          className={`${ADMIN_INPUT_CLASS} max-w-[96px]`}
         />
         <span aria-hidden="true" className="text-[var(--text-caption)]">~</span>
         <input
@@ -846,9 +848,9 @@ function QuotaRow({
           onChange={(event) => onChange(row.max, event.target.value)}
           aria-invalid={Boolean(maxError)}
           aria-describedby={maxError ? `${row.maxId}-error` : undefined}
-          className="tm-input h-[44px] min-h-[44px] max-w-[96px]"
+          className={`${ADMIN_INPUT_CLASS} max-w-[96px]`}
         />
-        <span className="text-[length:var(--font-size-body-sm)] text-[var(--text-body)]">명</span>
+        <span className="text-[length:var(--font-size-label)] text-[var(--text-body)]">명</span>
       </div>
       <FieldError id={`${row.minId}-error`} focusId={row.minId} message={minError} />
       <FieldError id={`${row.maxId}-error`} focusId={row.maxId} message={maxError} />

@@ -37,8 +37,8 @@ export function TournamentGenderChoiceField({
   const groupName = useId();
   return (
     <fieldset className="min-w-0" disabled={disabled}>
-      <legend className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">성별</legend>
-      <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-4">
+      <legend className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">성별</legend>
+      <div className="mt-1.5 grid grid-cols-2 gap-2 md:grid-cols-4">
         {GENDER_CHOICE_OPTIONS.map(([option, label]) => {
           const selected = value === option;
           const badgeId = `${groupName}-${option}-default`;
@@ -46,7 +46,7 @@ export function TournamentGenderChoiceField({
             <label
               key={option}
               className={[
-                'flex min-h-[52px] items-center justify-center gap-1.5 rounded-xl border px-2 text-[length:var(--font-size-body-sm)] font-bold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-500',
+                'flex min-h-[var(--admin-field-h,36px)] items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[length:var(--font-size-label)] font-semibold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-500',
                 disabled
                   ? selected
                     ? 'cursor-not-allowed border-[var(--border-strong)] bg-[var(--grey100)] text-[var(--text-body)]'

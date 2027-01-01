@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ShieldCheck, ShieldMinus, Shield, X, RotateCcw, Calendar, Clock, Activity } from 'lucide-react';
+import { ShieldCheck, ShieldMinus, Shield, RotateCcw } from 'lucide-react';
 import {
   useV1AdminMe,
   useV1AdminAdmins,
@@ -11,13 +11,15 @@ import {
 } from '@/hooks/admin/use-v1-admin-console';
 import { useV1AdminUsers } from '@/hooks/admin/use-v1-admin-moderation';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
-import { v1Get } from '@/lib/api-client';
 import { formatAdminDate } from '@/lib/date-utils';
 import { adminErrorMessage } from '@/lib/admin-error-messages';
 import { useAdminListQuery } from '@/hooks/use-admin-list-query';
-import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import {
+  ADMIN_FIELD_LABEL_BASE_CLASS,
+  ADMIN_TEXTAREA_CLASS,
+  AdminBoardListSkeleton,
   AdminButton,
+  AdminDialog,
   AdminPageHeader,
   AdminFilterBar,
   AdminDataTable,
@@ -26,12 +28,11 @@ import {
   AdminStatusPill,
   AdminReasonModal,
   AdminEmpty,
-  AdminTableSkeleton,
   useAdminToast,
   AdminToasts,
 } from '@/components/admin';
 import { EntityPicker, type EntityPickerItem } from '@/components/admin/entity-picker';
-import type { V1AdminRow, CursorPage } from '@/types/api';
+import type { V1AdminRow } from '@/types/api';
 
 const ADMIN_STATUS_FILTER_OPTIONS = [
   { value: '', label: '전체' },
@@ -95,14 +96,6 @@ function GrantModal({ open, onClose, onGrantSuccess, onShowToast }: GrantModalPr
 
   const grantMutation = useV1GrantAdmin();
 
-  // ESC 닫기 · Tab focus trap · body 스크롤 잠금 · 닫힐 때 포커스 복원은
-  // 공용 훅으로 이관. panelRef → dialogRef.
-  const { dialogRef, onBackdropClick } = useModalA11y({
-    open,
-    onClose,
-    pending: grantMutation.isPending,
-  });
-
   const { data: usersPage, isPending: usersPending } = useV1AdminUsers(
     query ? { q: query, limit: 10 } : undefined,
   );
@@ -120,8 +113,6 @@ function GrantModal({ open, onClose, onGrantSuccess, onShowToast }: GrantModalPr
       return () => clearTimeout(t);
     }
   }, [open]);
-
-  if (!open) return null;
 
   const trimmedReason = reason.trim();
   const canSubmit = !!pickedUser && trimmedReason.length > 0 && !grantMutation.isPending;
@@ -152,124 +143,93 @@ function GrantModal({ open, onClose, onGrantSuccess, onShowToast }: GrantModalPr
   }));
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-[2px]"
-      onClick={onBackdropClick}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="grant-modal-title"
-        className="bg-[var(--card-surface)] rounded-2xl shadow-[var(--shadow-modal)] w-full max-w-[480px] overflow-hidden"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
-          <h2 id="grant-modal-title" className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">
-            운영자 추가
-          </h2>
-          <button
-            type="button"
+    <AdminDialog
+      open={open}
+      onClose={() => !grantMutation.isPending && onClose()}
+      title="운영자 추가"
+      size="md"
+      pending={grantMutation.isPending}
+      footer={
+        <>
+          <AdminButton
+            variant="subtle"
             onClick={() => !grantMutation.isPending && onClose()}
             disabled={grantMutation.isPending}
-            aria-label="모달 닫기"
-            className="flex items-center justify-center w-[44px] h-[44px] rounded-lg text-[var(--text-muted)] hover:text-[var(--text-muted)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-40"
           >
-            <X size={18} aria-hidden="true" />
-          </button>
+            취소
+          </AdminButton>
+          <AdminButton
+            type="submit"
+            form="grant-admin-form"
+            variant="primary"
+            disabled={!canSubmit}
+            aria-disabled={!canSubmit}
+          >
+            {grantMutation.isPending ? '처리 중…' : '운영자 추가'}
+          </AdminButton>
+        </>
+      }
+    >
+      <form id="grant-admin-form" onSubmit={handleSubmit} noValidate className="flex flex-col gap-3.5">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="grant-user-search" className={ADMIN_FIELD_LABEL_BASE_CLASS}>
+            회원 검색
+          </label>
+          <EntityPicker
+            id="grant-user-search"
+            value={pickedUser}
+            onChange={setPickedUser}
+            items={userItems}
+            onSearch={setQuery}
+            loading={usersPending}
+            placeholder="닉네임 또는 이메일 검색"
+            disabled={grantMutation.isPending}
+            emptyText="결과가 없어요."
+          />
         </div>
 
-        <form onSubmit={handleSubmit} noValidate>
-          <div className="px-5 py-5 flex flex-col gap-4">
-            {/* User search */}
-            <div className="flex flex-col gap-2">
-              <label htmlFor="grant-user-search" className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">
-                회원 검색
-              </label>
-              <EntityPicker
-                id="grant-user-search"
-                value={pickedUser}
-                onChange={setPickedUser}
-                items={userItems}
-                onSearch={setQuery}
-                loading={usersPending}
-                placeholder="닉네임 또는 이메일 검색"
-                disabled={grantMutation.isPending}
-                emptyText="결과가 없어요."
-              />
-            </div>
+        <AdminSelect
+          id="grant-role"
+          label="부여할 역할"
+          fullWidth
+          value={role}
+          onChange={(val) => setRole(val as 'ops' | 'support')}
+          disabled={grantMutation.isPending}
+          options={[
+            { value: 'ops', label: '운영 — 상태 변경 등 쓰기 권한 포함' },
+            { value: 'support', label: '지원 — 읽기 전용' },
+          ]}
+        />
 
-            {/* Role selection */}
-            <AdminSelect
-              id="grant-role"
-              label="부여할 역할"
-              value={role}
-              onChange={(val) => setRole(val as 'ops' | 'support')}
-              disabled={grantMutation.isPending}
-              options={[
-                { value: 'ops', label: '운영 — 상태 변경 등 쓰기 권한 포함' },
-                { value: 'support', label: '지원 — 읽기 전용' },
-              ]}
-            />
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="grant-reason" className={ADMIN_FIELD_LABEL_BASE_CLASS}>
+            부여 사유{' '}
+            <span className="text-[var(--red700)]" aria-hidden="true">*</span>
+            <span className="sr-only">(필수)</span>
+          </label>
+          <textarea
+            id="grant-reason"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            maxLength={500}
+            rows={3}
+            disabled={grantMutation.isPending}
+            placeholder="부여 사유를 입력해 주세요."
+            className={`${ADMIN_TEXTAREA_CLASS} resize-none`}
+            aria-required="true"
+          />
+          <p className="text-right text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+            {reason.length} / 500
+          </p>
+        </div>
 
-            {/* Reason */}
-            <div className="flex flex-col gap-2">
-              <label htmlFor="grant-reason" className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">
-                부여 사유{' '}
-                <span className="text-red-500" aria-hidden="true">*</span>
-                <span className="sr-only">(필수)</span>
-              </label>
-              <textarea
-                id="grant-reason"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                maxLength={500}
-                rows={3}
-                disabled={grantMutation.isPending}
-                placeholder="부여 사유를 입력해 주세요."
-                className={[
-                  'px-3 py-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] resize-none',
-                  'placeholder:text-[var(--text-muted)]',
-                  'focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
-                  'transition-colors disabled:opacity-50',
-                ].join(' ')}
-                aria-required="true"
-              />
-              <p className="text-[length:var(--font-size-micro)] text-right text-[var(--text-muted)] tabular-nums">
-                {reason.length} / 500
-              </p>
-            </div>
-          </div>
-
-          {grantError ? (
-            <p role="alert" className="mx-5 mb-3 rounded-xl bg-[var(--tint-red)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--red700)]">
-              {grantError}
-            </p>
-          ) : null}
-
-          {/* Footer */}
-          <div className="flex items-center gap-2 px-5 pb-5">
-            <AdminButton
-              variant="subtle"
-              onClick={() => !grantMutation.isPending && onClose()}
-              disabled={grantMutation.isPending}
-              className="flex-1"
-            >
-              취소
-            </AdminButton>
-            <AdminButton
-              type="submit"
-              variant="primary"
-              disabled={!canSubmit}
-              aria-disabled={!canSubmit}
-              className="flex-1"
-            >
-              {grantMutation.isPending ? '처리 중…' : '운영자 추가'}
-            </AdminButton>
-          </div>
-        </form>
-      </div>
-    </div>
+        {grantError ? (
+          <p role="alert" className="rounded-lg bg-[var(--tint-red)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--red700)]">
+            {grantError}
+          </p>
+        ) : null}
+      </form>
+    </AdminDialog>
   );
 }
 
@@ -327,12 +287,7 @@ export default function AdminAdminsPage() {
 
   // ── Loading / gate states ────────────────────────────────────────────────
   if (mePending) {
-    return (
-      <div className="flex flex-col gap-6">
-        <div className="h-[72px] bg-[var(--surface-soft)] rounded-xl animate-pulse" />
-        <AdminTableSkeleton rows={5} />
-      </div>
-    );
+    return <AdminBoardListSkeleton rows={5} />;
   }
 
   // Owner-only gate: non-owners get access denied inside the page

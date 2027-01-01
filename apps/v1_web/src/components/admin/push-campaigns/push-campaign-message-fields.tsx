@@ -14,11 +14,11 @@ import {
   type CampaignFormErrors,
 } from '@/lib/push-campaign';
 import { isoToKstDatetimeLocal } from '@/lib/kst-calendar';
+import { ADMIN_FIELD_LABEL_BASE_CLASS, ADMIN_INPUT_CLASS, ADMIN_TEXTAREA_CLASS } from '../admin-form-styles';
 import { SegmentedChoice } from './push-campaign-segmented';
 
-const FIELD_LABEL = 'text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]';
-const TEXT_INPUT =
-  'min-h-[44px] rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50 transition-colors';
+const FIELD_LABEL = ADMIN_FIELD_LABEL_BASE_CLASS;
+const TEXT_INPUT = ADMIN_INPUT_CLASS;
 
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
@@ -27,9 +27,9 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 
 function Check({ id, checked, disabled, onChange, label, hint }: { id: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void; label: string; hint?: string }) {
   return (
-    <div className="flex min-h-[44px] items-start gap-3">
-      <input id={id} type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="mt-1 size-5 shrink-0 accent-[var(--blue500)]" aria-describedby={hint ? `${id}-hint` : undefined} />
-      <label htmlFor={id} className="flex flex-col gap-0.5 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
+    <div className="flex min-h-[var(--admin-field-h,36px)] items-start gap-2.5">
+      <input id={id} type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--blue500)]" aria-describedby={hint ? `${id}-hint` : undefined} />
+      <label htmlFor={id} className="flex flex-col gap-0.5 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">
         {label}
         {hint && <span id={`${id}-hint`} className="text-[length:var(--font-size-caption)] font-normal text-[var(--text-muted)]">{hint}</span>}
       </label>
@@ -90,7 +90,7 @@ export function PushCampaignMessageFields({ form, errors, onChange, disabled, no
           rows={3}
           disabled={disabled}
           placeholder="알림 내용을 입력해 주세요. (선택)"
-          className={`${TEXT_INPUT} resize-none py-3`}
+          className={`${ADMIN_TEXTAREA_CLASS} resize-none`}
         />
         <p className="text-right text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">{form.body.length} / {BODY_MAX}</p>
       </div>
@@ -118,7 +118,7 @@ export function PushCampaignMessageFields({ form, errors, onChange, disabled, no
         <p id="push-campaign-link-hint" className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">팀밋 주소를 그대로 붙여넣어도 돼요.</p>
       </div>
 
-      <div className="flex flex-col gap-1 rounded-xl border border-[var(--list-row-border)] p-3">
+      <div className="flex flex-col gap-1 border-t border-[var(--list-row-border)] pt-3">
         <Check
           id="push-campaign-ad"
           checked={form.isAdvertisement}
@@ -139,7 +139,7 @@ export function PushCampaignMessageFields({ form, errors, onChange, disabled, no
       </div>
 
       {!form.isAdvertisement && (
-        <div className="flex flex-col gap-2 rounded-xl border border-[var(--list-row-border)] p-3">
+        <div className="flex flex-col gap-2 border-t border-[var(--list-row-border)] pt-3">
           <Check
             id="push-campaign-urgent"
             checked={form.urgent}
@@ -161,7 +161,7 @@ export function PushCampaignMessageFields({ form, errors, onChange, disabled, no
                 placeholder="예: 경기장 변경으로 오늘 경기 장소가 바뀌었어요"
                 aria-invalid={errors.urgentReason ? true : undefined}
                 aria-describedby={errors.urgentReason ? 'push-campaign-urgent-reason-error' : undefined}
-                className={`${TEXT_INPUT} resize-none py-3`}
+                className={`${ADMIN_TEXTAREA_CLASS} resize-none`}
               />
               <FieldError id="push-campaign-urgent-reason-error" message={errors.urgentReason} />
             </div>

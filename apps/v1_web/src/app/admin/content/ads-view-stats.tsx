@@ -16,9 +16,9 @@ function Stat({ label, value, wide = false }: { label: string; value: string; wi
 function ChannelStats({ channel, totals, today }: { channel: V1AdChannel; totals: V1AdChannelTotals; today: V1AdChannelTotals }) {
   const name = adChannelLabel(channel);
   return (
-    <section aria-label={`${name} 성과`} className="flex flex-col gap-2">
+    <section aria-label={`${name} 성과`} className="flex flex-col gap-2 border-t border-[var(--list-row-border)] pt-3">
       <h3 className="text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">{name} 성과</h3>
-      <dl className="grid grid-cols-2 gap-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5">
         <Stat label="누적 노출" value={formatCount(totals.impressions)} />
         <Stat label="누적 클릭" value={formatCount(totals.clicks)} />
         <Stat label="오늘 노출" value={formatCount(today.impressions)} />

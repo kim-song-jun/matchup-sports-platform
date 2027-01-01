@@ -1,17 +1,19 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import { ArrowLeft, UserRound, Users } from 'lucide-react';
 import {
   AdminButton,
+  AdminDetailRow,
   AdminDetailSkeleton,
   AdminEmpty,
   AdminLinkButton,
   AdminPageHeader,
   AdminReasonModal,
   AdminStatusPill,
+  AdminSummaryItem,
   AdminToasts,
   STATUS_META,
   useAdminToast,
@@ -115,15 +117,15 @@ export default function AdminMatchDetailPage() {
       <div className="tm-content-enter grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <section className="flex min-w-0 flex-col gap-4" aria-label="매치 상세 정보">
           <AdminMatchHiddenBanner match={match} />
-          <article className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+          <article className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-muted)]">
                   <Users size={16} aria-hidden="true" />
                   매치
                 </div>
-                <h2 className="mt-2 break-words text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)]">{match.title}</h2>
-                <p className="mt-1 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">{match.sportName} · {match.placeName}</p>
+                <h2 className="mt-1.5 break-words text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)]">{match.title}</h2>
+                <p className="mt-0.5 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">{match.sportName} · {match.placeName}</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <AdminStatusPill status={match.status} />
@@ -142,14 +144,14 @@ export default function AdminMatchDetailPage() {
               </div>
             </div>
 
-            <dl className="mt-5 grid grid-cols-1 border-t border-[var(--list-row-border)] sm:grid-cols-2 sm:gap-x-6">
-              <DetailField label="매치 ID" value={match.matchId} />
-              <DetailField label="종목" value={match.sportName} />
-              <DetailField label="장소" value={match.placeName} />
-              <DetailField label="지역" value={match.regionName} />
-              <DetailField label="시작" value={formatAdminDateTime(match.startAt)} />
-              <DetailField label="신청 마감" value={formatAdminDateTime(match.deadlineAt)} />
-              <DetailField
+            <dl className="mt-4 grid grid-cols-1 border-t border-[var(--list-row-border)] sm:grid-cols-2 sm:gap-x-6 sm:[&>*:nth-last-child(2):nth-child(odd)]:border-b-0">
+              <AdminDetailRow label="매치 ID" value={match.matchId} />
+              <AdminDetailRow label="종목" value={match.sportName} />
+              <AdminDetailRow label="장소" value={match.placeName} />
+              <AdminDetailRow label="지역" value={match.regionName} />
+              <AdminDetailRow label="시작" value={formatAdminDateTime(match.startAt)} />
+              <AdminDetailRow label="신청 마감" value={formatAdminDateTime(match.deadlineAt)} />
+              <AdminDetailRow
                 label="호스트"
                 value={
                   <Link className="text-[var(--blue700)] hover:underline" href={`/admin/users/${encodeURIComponent(match.hostUserId)}`}>
@@ -157,18 +159,18 @@ export default function AdminMatchDetailPage() {
                   </Link>
                 }
               />
-              <DetailField label="생성일" value={formatAdminDateTime(match.createdAt)} />
+              <AdminDetailRow label="생성일" value={formatAdminDateTime(match.createdAt)} />
             </dl>
           </article>
 
-          <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5" aria-label="매치 소개">
+          <section className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5" aria-label="매치 소개">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">소개</h2>
             {match.description?.trim() ? (
-              <p className="mt-4 whitespace-pre-wrap break-words text-[length:var(--font-size-body-sm)] leading-relaxed text-[var(--text-body)]">
+              <p className="mt-3 whitespace-pre-wrap break-words text-[length:var(--font-size-body-sm)] leading-relaxed text-[var(--text-body)]">
                 {match.description}
               </p>
             ) : (
-              <p className="mt-3 border-t border-[var(--list-row-border)] py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+              <p className="mt-3 border-t border-[var(--list-row-border)] py-5 text-center text-[length:var(--font-size-label)] text-[var(--text-muted)]">
                 호스트가 입력한 소개가 없어요.
               </p>
             )}
@@ -176,16 +178,16 @@ export default function AdminMatchDetailPage() {
         </section>
 
         <aside className="flex flex-col gap-4" aria-label="매치 운영 요약">
-          <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+          <section className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">운영 요약</h2>
-            <dl className="mt-3 divide-y divide-[var(--list-row-border)]">
-              <SummaryRow icon={<Users size={16} />} label="참가 인원" value={`${match.participantCount}/${match.maxParticipants}명`} />
-              <SummaryRow icon={<UserRound size={16} />} label="신청" value={`${match.applicationCount}건`} />
+            <dl className="mt-3 grid">
+              <AdminSummaryItem icon={<Users size={15} />} label="참가 인원" value={`${match.participantCount}/${match.maxParticipants}명`} />
+              <AdminSummaryItem icon={<UserRound size={15} />} label="신청" value={`${match.applicationCount}건`} />
             </dl>
             <AdminLinkButton
               href={`/admin/users/${encodeURIComponent(match.hostUserId)}`}
               variant="secondary"
-              className="mt-4 w-full text-[var(--blue700)]"
+              className="mt-3 w-full text-[var(--blue700)]"
             >
               호스트 회원 상세 보기
             </AdminLinkButton>
@@ -209,40 +211,5 @@ export default function AdminMatchDetailPage() {
 
       <AdminToasts toasts={toasts} />
     </>
-  );
-}
-
-function DetailField({ label, value }: { label: string; value: ReactNode }) {
-  const isEmpty = value === null || value === undefined || value === '';
-  return (
-    <div className="min-w-0 border-b border-[var(--list-row-border)] py-3">
-      <dt className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">{label}</dt>
-      <dd className="mt-1 break-words text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
-        {isEmpty ? '-' : value}
-      </dd>
-    </div>
-  );
-}
-
-function SummaryRow({
-  icon,
-  label,
-  value,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: string | number | null | undefined;
-}) {
-  const isEmpty = value === null || value === undefined || value === '';
-  return (
-    <div className="flex items-center justify-between gap-3 py-2.5 text-[length:var(--font-size-body-sm)]">
-      <dt className="flex min-w-0 items-center gap-2 text-[var(--text-muted)]">
-        <span className="shrink-0 text-[var(--text-muted)]" aria-hidden="true">{icon}</span>
-        <span className="truncate">{label}</span>
-      </dt>
-      <dd className="shrink-0 font-bold tabular-nums text-[var(--text-strong)]">
-        {isEmpty ? '-' : value}
-      </dd>
-    </div>
   );
 }

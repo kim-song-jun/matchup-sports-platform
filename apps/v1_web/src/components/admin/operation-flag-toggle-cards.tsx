@@ -79,7 +79,7 @@ function ToggleCard({ toggle, gateEnabled, showToast }: ToggleCardProps) {
   }
 
   return (
-    <div className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5">
+    <div className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">

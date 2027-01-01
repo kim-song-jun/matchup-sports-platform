@@ -19,10 +19,10 @@ export function MemberAccessStartButton({ userId, enabled }: { userId: string; e
       <p className="mt-2 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">10분 동안 이 회원 화면을 봐요. 채팅·쓰기는 막히고 접속 기록이 남아요.</p>
       <AdminButton
         type="button"
-        variant="subtle"
+        variant="accent"
         disabled={!enabled || transition.isPending}
         onClick={() => { transition.reset(); setOpen(true); }}
-        className="mt-4 w-full !bg-[var(--blue50)] !text-[var(--blue700)] hover:!bg-[var(--blue100)]"
+        className="mt-3 w-full"
       >
         회원 화면 조회
       </AdminButton>

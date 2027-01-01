@@ -4,6 +4,8 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowUpRight, Ban, Clock, Flag, Mail, MessageSquareText, Pencil, Send, ShieldOff, Tag, UserRound } from 'lucide-react';
 import {
+  ADMIN_FIELD_LABEL_BASE_CLASS,
+  ADMIN_TEXTAREA_CLASS,
   AdminButton,
   AdminDetailSkeleton,
   AdminEmpty,
@@ -185,7 +187,7 @@ function ReportedTeamSection({
   const isSuspended = reportedTeam?.status === 'suspended' || suspendDone;
 
   return (
-    <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5" aria-label="신고 대상 팀">
+    <section className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5" aria-label="신고 대상 팀">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">신고 대상 팀</h2>
         {reportedTeam ? <AdminStatusPill status={reportedTeam.status} /> : null}
@@ -208,7 +210,7 @@ function ReportedTeamSection({
                   이 팀은 정지된 상태예요.
                 </p>
               ) : suspendConfirming ? (
-                <div role="group" aria-label="정지 확인" className="flex flex-col gap-2 rounded-xl border border-[var(--list-row-border)] p-3">
+                <div role="group" aria-label="정지 확인" className="flex flex-col gap-2 border-t border-[var(--list-row-border)] pt-3">
                   <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                     정지하면 이 팀은 채팅·일정·컨택을 모두 할 수 없어요.
                   </p>
@@ -253,7 +255,7 @@ function ReportedTeamSection({
                   {blockResult === 'already' ? '이미 차단된 팀이에요.' : '신고한 팀을 대신 차단했어요.'}
                 </p>
               ) : blockConfirming ? (
-                <div role="group" aria-label="차단 확인" className="flex flex-col gap-2 rounded-xl border border-[var(--list-row-border)] p-3">
+                <div role="group" aria-label="차단 확인" className="flex flex-col gap-2 border-t border-[var(--list-row-border)] pt-3">
                   <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                     신고한 팀 명의로 이 팀을 차단해요. 신고한 팀은 더 이상 이 팀에게 컨택을 받지 않아요.
                   </p>
@@ -467,7 +469,7 @@ export default function AdminInquiryDetailPage() {
 
       <div className="tm-content-enter grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <section className="flex min-w-0 flex-col gap-4" aria-label="문의 내용">
-          <article className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+          <article className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="break-words text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)]">{inquiry.title}</h2>
@@ -538,7 +540,7 @@ export default function AdminInquiryDetailPage() {
             </div>
           </article>
 
-          <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5" aria-label="답변 내역">
+          <section className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5" aria-label="답변 내역">
             <div className="mb-3 flex items-center justify-between gap-3 border-b border-[var(--list-row-border)] pb-3">
               <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">답변</h2>
               <span className="inline-flex items-center gap-2 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-muted)]">
@@ -587,7 +589,7 @@ export default function AdminInquiryDetailPage() {
                             maxLength={2000}
                             disabled={updateReplyMutation.isPending}
                             aria-label="답변 내용 수정"
-                            className="resize-y rounded-xl bg-[var(--surface-soft)] px-3 py-3 text-[length:var(--font-size-input)] leading-relaxed text-[var(--text-strong)] focus:outline-none focus:bg-[var(--card-surface)] focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
+                            className={`${ADMIN_TEXTAREA_CLASS} resize-y`}
                           />
                           <div className="flex gap-2">
                             <AdminButton
@@ -634,18 +636,18 @@ export default function AdminInquiryDetailPage() {
             />
           ) : null}
 
-          <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+          <section className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">답변 작성</h2>
             <form className="mt-3 flex flex-col gap-3" onSubmit={handleReplySubmit}>
               <label className="flex flex-col gap-1.5">
-                <span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">답변 내용</span>
+                <span className={ADMIN_FIELD_LABEL_BASE_CLASS}>답변 내용</span>
                 <textarea
                   value={replyBody}
                   onChange={(event) => setReplyBody(event.target.value)}
-                  rows={8}
+                  rows={7}
                   maxLength={2000}
                   disabled={!canEditInquiry || replyMutation.isPending || statusMutation.isPending}
-                  className="resize-y rounded-xl bg-[var(--surface-soft)] px-3 py-3 text-[length:var(--font-size-input)] leading-relaxed text-[var(--text-strong)] focus:outline-none focus:bg-[var(--card-surface)] focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
+                  className={`${ADMIN_TEXTAREA_CLASS} resize-y`}
                   placeholder="답변 내용"
                 />
               </label>
@@ -678,7 +680,7 @@ export default function AdminInquiryDetailPage() {
             </form>
           </section>
 
-          <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+          <section className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">상태 변경</h2>
             <form className="mt-3 flex flex-col gap-3" onSubmit={handleStatusSubmit}>
               <AdminSelect

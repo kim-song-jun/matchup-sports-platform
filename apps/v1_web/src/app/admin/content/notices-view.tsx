@@ -4,6 +4,8 @@ import type { FormEvent } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { Pencil, Trash2, X } from 'lucide-react';
 import {
+  ADMIN_FIELD_LABEL_BASE_CLASS,
+  ADMIN_INPUT_CLASS,
   AdminButton,
   AdminDataTable,
   AdminEmpty,
@@ -429,7 +431,7 @@ export function NoticesView() {
           />
         </section>
 
-        <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 h-fit xl:sticky xl:top-6" aria-label={editingNotice ? '공지 수정' : '공지 작성'}>
+        <section className="h-fit rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5 xl:sticky xl:top-[calc(var(--admin-sticky-top,56px)+16px)]" aria-label={editingNotice ? '공지 수정' : '공지 작성'}>
           <div className="mb-4">
             <div className="flex items-start justify-between gap-3">
               <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">{editingNotice ? '공지 수정' : '공지 작성'}</h2>
@@ -451,14 +453,14 @@ export function NoticesView() {
           </div>
 
           <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-            <label className="flex flex-col gap-2">
-              <span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">제목</span>
+            <label className="flex flex-col gap-1.5">
+              <span className={ADMIN_FIELD_LABEL_BASE_CLASS}>제목</span>
               <input
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
                 maxLength={120}
                 disabled={!canWrite || isSaving}
-                className="h-[44px] rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
+                className={ADMIN_INPUT_CLASS}
                 placeholder="공지 제목"
               />
             </label>

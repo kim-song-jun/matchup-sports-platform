@@ -309,7 +309,7 @@ export function AdsView() {
 
         {/* 편집 칸은 두 채널 입력이라 화면보다 길다 — 고정된 채로 아래가 잘리지 않게 칸 안에서 스크롤한다. */}
         <aside
-          className="h-fit rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 xl:sticky xl:top-6 xl:max-h-[calc(100dvh-3rem)] xl:overflow-y-auto"
+          className="h-fit rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5 xl:sticky xl:top-[calc(var(--admin-sticky-top,56px)+16px)] xl:max-h-[calc(100dvh-var(--admin-sticky-top,56px)-2rem)] xl:overflow-y-auto"
           aria-label={asideLabel}
         >
           {mode === 'view' ? (

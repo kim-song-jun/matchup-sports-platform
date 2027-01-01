@@ -2,7 +2,7 @@
 
 import type { FormEvent } from 'react';
 import { useEffect, useState } from 'react';
-import { AdminButton, AdminInlineError, AdminToasts, useAdminToast } from '@/components/admin';
+import { ADMIN_INPUT_CLASS, AdminButton, AdminInlineError, AdminToasts, useAdminToast } from '@/components/admin';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1AdminSiteInfo, useV1UpdateSiteInfo } from '@/hooks/admin/use-v1-admin-console';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
@@ -211,7 +211,7 @@ export function SiteInfoView() {
                         placeholder={isPending ? '불러오는 중...' : field.placeholder}
                         aria-invalid={fieldError ? true : undefined}
                         aria-describedby={describedBy || undefined}
-                        className="h-[44px] w-full rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-[var(--red500)] read-only:bg-[var(--surface-soft)] disabled:opacity-50"
+                        className={`${ADMIN_INPUT_CLASS} aria-[invalid=true]:border-[var(--red500)] aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-[var(--red500)]/20 read-only:bg-[var(--surface-soft)]`}
                       />
                       {hint ? (
                         <span id={`${id}-hint`} className="text-[length:var(--font-size-micro)] text-[var(--text-muted)]">{hint}</span>
@@ -229,7 +229,7 @@ export function SiteInfoView() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--list-row-border)] px-5 py-4">
               {!canWrite ? (
-                <p className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                   지원 역할은 사업자 정보를 조회할 수 있지만 저장할 수 없어요.
                 </p>
               ) : (

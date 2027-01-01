@@ -420,7 +420,7 @@ export function TournamentOpsPickerClient() {
         {!todaySettled ? (
           <AdminListSkeleton rows={2} />
         ) : shownToday.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-[var(--border)] bg-[var(--card-surface)] px-4 py-4 text-[length:var(--font-size-label)] text-[var(--text-muted)]">
+          <p className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-4 text-[length:var(--font-size-label)] text-[var(--text-muted)]">
             오늘 경기가 있는 대회·리그가 없어요.
           </p>
         ) : (

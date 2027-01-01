@@ -108,7 +108,7 @@ function Applications({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
     }
   };
   return (
-    <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5" aria-label={isPlatformRecruitment ? '참가팀 신청' : '상대팀 신청'}>
+    <section className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5" aria-label={isPlatformRecruitment ? '참가팀 신청' : '상대팀 신청'}>
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">{isPlatformRecruitment ? '참가팀 신청' : '상대팀 신청'}</h2>
         <span className="text-[length:var(--font-size-body-sm)] font-semibold tabular-nums text-[var(--text-muted)]">
@@ -316,7 +316,7 @@ export default function AdminTeamMatchDetailPage() {
 
       <div className="tm-content-enter grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <section className="flex min-w-0 flex-col gap-4" aria-label="팀매치 상세 정보">
-          <article className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+          <article className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-muted)]">
@@ -398,9 +398,9 @@ export default function AdminTeamMatchDetailPage() {
                   {teamMatch.description}
                 </p>
               ) : (
-                <div className="mt-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+                <p className="mt-3 py-5 text-center text-[length:var(--font-size-label)] text-[var(--text-muted)]">
                   주최 팀이 입력한 소개가 없어요.
-                </div>
+                </p>
               )}
             </section>
           </article>
@@ -410,7 +410,7 @@ export default function AdminTeamMatchDetailPage() {
 
         <aside className="flex flex-col gap-4" aria-label="팀매치 운영 요약">
           {teamMatch.platformManaged && !teamMatch.league && !teamMatch.tournament && teamMatch.hasGame && canWrite && (
-            <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 flex flex-col gap-3" aria-label="공동 경기 운영">
+            <section className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5 flex flex-col gap-3" aria-label="공동 경기 운영">
               <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">양 팀과 함께 운영</h2>
               <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">양 팀의 기록·종료 확인·상호 리뷰는 그대로 유지돼요.</p>
               <AdminLinkButton variant="primary" href={`/admin/team-matches/${teamMatchId}/record`}>공동 경기 기록</AdminLinkButton>
@@ -421,13 +421,13 @@ export default function AdminTeamMatchDetailPage() {
           )}
           {/* 플랫폼 주관이 아닌 친선도 확정 뒤에는 어드민만 고칠 수 있다(2026-10-01 사용자 결정) — 주관 경기는 위 카드의 같은 화면으로 간다. */}
           {!teamMatch.platformManaged && !teamMatch.league && !teamMatch.tournament && teamMatch.hasGame && teamMatch.status === 'completed' && canWrite && (
-            <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 flex flex-col gap-3" aria-label="경기 결과 정정">
+            <section className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5 flex flex-col gap-3" aria-label="경기 결과 정정">
               <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">경기 결과 정정</h2>
               <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">확정된 결과를 고치면 새 공식 결과로 남고, 이전 결과와 변경 이력은 그대로 보존돼요.</p>
               <AdminLinkButton variant="secondary" href={`/admin/team-matches/${teamMatchId}/record`}>결과 정정</AdminLinkButton>
             </section>
           )}
-          <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+          <section className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">운영 요약</h2>
             <dl className="mt-3 grid">
               <AdminSummaryItem icon={<Users size={16} />} label="상대팀 신청" value={`${teamMatch.applicationCount}건`} />

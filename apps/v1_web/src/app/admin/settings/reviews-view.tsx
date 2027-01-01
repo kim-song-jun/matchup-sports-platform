@@ -2,7 +2,7 @@
 
 import type { FormEvent } from 'react';
 import { useEffect, useState } from 'react';
-import { AdminButton, AdminInlineError, AdminToasts, useAdminToast } from '@/components/admin';
+import { ADMIN_INPUT_CLASS, AdminButton, AdminInlineError, AdminToasts, useAdminToast } from '@/components/admin';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import {
   useV1AdminReviewPolicySettings,
@@ -90,10 +90,10 @@ export function ReviewPolicyView() {
             </h2>
             {settings ? (
               <p
-                className="rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 py-1.5 text-[length:var(--font-size-caption)] text-[var(--text-body)]"
+                className="text-[length:var(--font-size-caption)] text-[var(--text-body)]"
                 aria-live="polite"
               >
-                현재 설정: <strong className="font-bold">{settings.reviewWindowLabel}</strong>
+                현재 설정: <strong className="font-bold text-[var(--text-strong)]">{settings.reviewWindowLabel}</strong>
                 <span className="text-[var(--text-muted)]"> ({settings.reviewWindowHours}시간)</span>
                 {settings.isDefault ? <span className="text-[var(--text-muted)]"> · 기본값</span> : null}
               </p>
@@ -151,7 +151,7 @@ export function ReviewPolicyView() {
                     disabled={!canWrite || busy}
                     placeholder={isPending ? '불러오는 중...' : '168'}
                     aria-describedby="review-window-help"
-                    className="h-[44px] w-full max-w-[240px] rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
+                    className={`${ADMIN_INPUT_CLASS} max-w-[240px]`}
                   />
                   <span id="review-window-help" className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                     {hoursInput && !isValid

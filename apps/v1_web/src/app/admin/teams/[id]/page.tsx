@@ -2,18 +2,20 @@
 
 import { AdminEntityOperations } from '@/components/admin/admin-entity-operations';
 import { adminTrustStateLabel } from '@/lib/admin-labels';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ArrowLeft, Calendar, Shield, Trophy, Users } from 'lucide-react';
 import {
   AdminButton,
+  AdminDetailRow,
   AdminDetailSkeleton,
   AdminEmpty,
   AdminLinkButton,
   AdminPageHeader,
   AdminReasonModal,
   AdminStatusPill,
+  AdminSummaryItem,
   AdminTeamRenameModal,
   AdminToasts,
   STATUS_META,
@@ -51,44 +53,9 @@ function BackLink() {
   );
 }
 
-function DetailField({ label, value }: { label: string; value: ReactNode }) {
-  const isEmpty = value === null || value === undefined || value === '';
-  return (
-    <div className="min-w-0 border-b border-[var(--list-row-border)] py-3">
-      <dt className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">{label}</dt>
-      <dd className="mt-1 break-words text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
-        {isEmpty ? '-' : value}
-      </dd>
-    </div>
-  );
-}
-
-function SummaryRow({
-  icon,
-  label,
-  value,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: string | number | null | undefined;
-}) {
-  const isEmpty = value === null || value === undefined || value === '';
-  return (
-    <div className="flex items-center justify-between gap-3 py-2.5 text-[length:var(--font-size-body-sm)]">
-      <dt className="flex min-w-0 items-center gap-2 text-[var(--text-muted)]">
-        <span className="shrink-0 text-[var(--text-muted)]" aria-hidden="true">{icon}</span>
-        <span className="truncate">{label}</span>
-      </dt>
-      <dd className="shrink-0 font-bold tabular-nums text-[var(--text-strong)]">
-        {isEmpty ? '-' : value}
-      </dd>
-    </div>
-  );
-}
-
 function TeamMembers({ team }: { team: V1AdminTeamDetail }) {
   return (
-    <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5" aria-label="팀원 목록">
+    <section className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5" aria-label="팀원 목록">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">팀원</h2>
         <span className="text-[length:var(--font-size-body-sm)] font-semibold tabular-nums text-[var(--text-muted)]">{team.members.length}명</span>
@@ -235,15 +202,15 @@ export default function AdminTeamDetailPage() {
 
       <div className="tm-content-enter grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <section className="flex min-w-0 flex-col gap-4" aria-label="팀 상세 정보">
-          <article className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+          <article className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-muted)]">
                   <Users size={16} aria-hidden="true" />
                   팀
                 </div>
-                <h2 className="mt-2 break-words text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)]">{team.name}</h2>
-                <p className="mt-1 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">{team.sportName}</p>
+                <h2 className="mt-1.5 break-words text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)]">{team.name}</h2>
+                <p className="mt-0.5 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">{team.sportName}</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <AdminStatusPill status={team.status} />
@@ -272,18 +239,18 @@ export default function AdminTeamDetailPage() {
             </div>
 
             {canRename ? (
-              <p className="mt-4 rounded-xl border border-[var(--list-row-border)] px-4 py-3 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+              <p className="mt-3 border-t border-[var(--list-row-border)] pt-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                 보관된 팀이에요. 같은 종목·지역에 같은 이름의 팀이 있어 보관을 풀 수 없다면 이름을 바꾼 뒤 바로 상태 변경에서 풀어 주세요.
               </p>
             ) : null}
 
-            <dl className="mt-5 grid grid-cols-1 border-t border-[var(--list-row-border)] sm:grid-cols-2 sm:gap-x-6">
-              <DetailField label="팀 ID" value={team.teamId} />
-              <DetailField label="종목" value={team.sportName} />
-              <DetailField label="지역" value={team.regionName} />
-              <DetailField label="팀장" value={<Link className="text-[var(--blue700)]" href={`/admin/users/${encodeURIComponent(team.ownerUserId)}`}>{team.ownerName ?? '회원 상세 보기'}</Link>} />
-              <DetailField label="팀장 ID" value={team.ownerUserId} />
-              <DetailField label="생성일" value={formatAdminDateTime(team.createdAt)} />
+            <dl className="mt-4 grid grid-cols-1 border-t border-[var(--list-row-border)] sm:grid-cols-2 sm:gap-x-6 sm:[&>*:nth-last-child(2):nth-child(odd)]:border-b-0">
+              <AdminDetailRow label="팀 ID" value={team.teamId} />
+              <AdminDetailRow label="종목" value={team.sportName} />
+              <AdminDetailRow label="지역" value={team.regionName} />
+              <AdminDetailRow label="팀장" value={<Link className="text-[var(--blue700)]" href={`/admin/users/${encodeURIComponent(team.ownerUserId)}`}>{team.ownerName ?? '회원 상세 보기'}</Link>} />
+              <AdminDetailRow label="팀장 ID" value={team.ownerUserId} />
+              <AdminDetailRow label="생성일" value={formatAdminDateTime(team.createdAt)} />
             </dl>
           </article>
 
@@ -292,27 +259,27 @@ export default function AdminTeamDetailPage() {
         </section>
 
         <aside className="flex flex-col gap-4" aria-label="팀 운영 요약">
-          <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+          <section className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">운영 요약</h2>
-            <dl className="mt-3 divide-y divide-[var(--list-row-border)]">
-              <SummaryRow icon={<Users size={16} />} label="전체 멤버" value={team.memberCount} />
-              <SummaryRow icon={<Shield size={16} />} label="매니저" value={team.managerCount} />
-              <SummaryRow icon={<Trophy size={16} />} label="최근 주최 팀매치" value={team.recentHostedTeamMatches.length} />
+            <dl className="mt-3 grid">
+              <AdminSummaryItem icon={<Users size={15} />} label="전체 멤버" value={team.memberCount} />
+              <AdminSummaryItem icon={<Shield size={15} />} label="매니저" value={team.managerCount} />
+              <AdminSummaryItem icon={<Trophy size={15} />} label="최근 주최 팀매치" value={team.recentHostedTeamMatches.length} />
             </dl>
           </section>
 
-          <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+          <section className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">신뢰 정보</h2>
-            <p className="mt-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">표본이 적으면 점수만 보고 판단하지 마세요.</p>
+            <p className="mt-1.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">표본이 적으면 점수만 보고 판단하지 마세요.</p>
             {trust ? (
-              <dl className="mt-3 divide-y divide-[var(--list-row-border)]">
-                <SummaryRow icon={<Shield size={16} />} label="상태" value={adminTrustStateLabel(trust.trustState)} />
-                <SummaryRow icon={<Shield size={16} />} label="매너 점수" value={trust.mannerScore ?? '산정 전'} />
-                <SummaryRow icon={<Trophy size={16} />} label="반영 경기" value={trust.matchCount} />
-                <SummaryRow icon={<Calendar size={16} />} label="계산일" value={formatAdminDateTime(trust.calculatedAt)} />
+              <dl className="mt-3 grid">
+                <AdminSummaryItem icon={<Shield size={15} />} label="상태" value={adminTrustStateLabel(trust.trustState)} />
+                <AdminSummaryItem icon={<Shield size={15} />} label="매너 점수" value={trust.mannerScore ?? '산정 전'} />
+                <AdminSummaryItem icon={<Trophy size={15} />} label="반영 경기" value={trust.matchCount} />
+                <AdminSummaryItem icon={<Calendar size={15} />} label="계산일" value={formatAdminDateTime(trust.calculatedAt)} />
               </dl>
             ) : (
-              <p className="mt-3 border-t border-[var(--list-row-border)] py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+              <p className="mt-3 border-t border-[var(--list-row-border)] py-5 text-center text-[length:var(--font-size-label)] text-[var(--text-muted)]">
                 아직 산정된 팀 신뢰 정보가 없어요.
               </p>
             )}

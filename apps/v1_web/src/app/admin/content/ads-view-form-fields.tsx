@@ -2,6 +2,7 @@
 
 import { useId, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
+import { ADMIN_FIELD_LABEL_BASE_CLASS, ADMIN_INPUT_CLASS } from '@/components/admin/admin-form-styles';
 import { adChannelLabel } from '@/lib/admin-labels';
 import type { V1AdChannel } from '@/types/ads';
 import { AdImageField } from './ads-view-image-field';
@@ -14,8 +15,7 @@ import {
   type AdPopupFormState,
 } from './ads-view-model';
 
-const FIELD_INPUT_CLASS =
-  'h-[44px] w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-[var(--surface-soft)]';
+const FIELD_INPUT_CLASS = `${ADMIN_INPUT_CLASS} min-w-0`;
 
 const HINT_CLASS = 'text-[length:var(--font-size-caption)] leading-5 text-[var(--text-muted)]';
 
@@ -54,8 +54,8 @@ export function AdTextField({
   const errorId = useId();
   const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <label htmlFor={id} className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-body)]">{label}</label>
+    <div className="flex min-w-0 flex-col gap-1">
+      <label htmlFor={id} className={ADMIN_FIELD_LABEL_BASE_CLASS}>{label}</label>
       <input
         id={id}
         type={type}
@@ -117,10 +117,11 @@ export function AdChannelFields({ channel, state, disabled, upload, onPatch, sho
   const linkError = linkCheck && !linkCheck.ok && (linkLeft || showErrors) ? linkCheck.reason : undefined;
 
   return (
-    <fieldset className="flex min-w-0 flex-col gap-3 rounded-xl border border-[var(--border)] p-3">
-      <legend className="px-1 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-body)]">
-        {name} <span className="font-normal text-[var(--text-muted)]">(비워 두면 이 채널은 쓰지 않아요)</span>
-      </legend>
+    <div className="border-t border-[var(--list-row-border)] pt-3">
+      <fieldset className="flex min-w-0 flex-col gap-3">
+        <legend className="mb-2 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">
+          {name} <span className="font-normal text-[var(--text-muted)]">(비워 두면 이 채널은 쓰지 않아요)</span>
+        </legend>
 
       {popupState ? (
         <>
@@ -188,6 +189,7 @@ export function AdChannelFields({ channel, state, disabled, upload, onPatch, sho
         disabled={disabled}
       />
       <LinkPreview linkUrl={state.linkUrl} />
-    </fieldset>
+      </fieldset>
+    </div>
   );
 }

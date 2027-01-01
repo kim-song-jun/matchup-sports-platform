@@ -5,6 +5,8 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Pencil, Plus, X } from 'lucide-react';
 import {
+  ADMIN_FIELD_LABEL_BASE_CLASS,
+  ADMIN_INPUT_CLASS,
   AdminButton,
   AdminDataTable,
   AdminEmpty,
@@ -533,7 +535,7 @@ function AdminPopupsPageContent() {
 
         </section>
 
-        <aside className="h-fit rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 xl:sticky xl:top-6 xl:max-h-[calc(100dvh-3rem)] xl:overflow-y-auto" aria-label={mode === 'view' ? '팝업 상세 조회' : mode === 'edit' ? '팝업 수정' : '팝업 생성'}>
+        <aside className="h-fit rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5 xl:sticky xl:top-[calc(var(--admin-sticky-top,56px)+16px)] xl:max-h-[calc(100dvh-var(--admin-sticky-top,56px)-2rem)] xl:overflow-y-auto" aria-label={mode === 'view' ? '팝업 상세 조회' : mode === 'edit' ? '팝업 수정' : '팝업 생성'}>
           {mode === 'view' ? (
             <PopupDetail
               popup={selectedPopup}
@@ -623,15 +625,15 @@ function PopupDetail({
         </div>
         <AdminStatusPill status={popup.status} label={STATUS_LABEL[popup.status]} />
       </div>
-      <dl className="mt-4 grid grid-cols-2 gap-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 text-[length:var(--font-size-body-sm)]">
-        <div><dt className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">게시일</dt><dd className="mt-1 text-[var(--text-body)]">{formatDateTime(popup.publishedAt)}</dd></div>
-        <div><dt className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">수정일</dt><dd className="mt-1 text-[var(--text-body)]">{formatDateTime(popup.updatedAt)}</dd></div>
-        <div className="col-span-2"><dt className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">노출 기간</dt><dd className="mt-1 text-[var(--text-body)]">{formatDisplayWindow(popup.displayStartAt, popup.displayEndAt)}</dd></div>
-        <div className="col-span-2"><dt className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">노출 화면</dt><dd className="mt-1 text-[var(--text-body)]">{formatTargetScreens(popup.targetScreens)}</dd></div>
-        <div className="col-span-2"><dt className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">정확한 경로</dt><dd className="mt-1 break-all text-[var(--text-body)]">{popup.targetPaths?.length ? popup.targetPaths.join(', ') : '없음'}</dd></div>
-        <div className="col-span-2"><dt className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">이동 링크</dt><dd className="mt-1 break-all text-[var(--text-body)]">{popup.linkUrl ? `${popup.linkLabel ?? '자세히 보기'} · ${popup.linkUrl}` : '없음'}</dd></div>
+      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-[var(--list-row-border)] pt-3 text-[length:var(--font-size-label)]">
+        <div><dt className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">게시일</dt><dd className="mt-0.5 text-[var(--text-body)]">{formatDateTime(popup.publishedAt)}</dd></div>
+        <div><dt className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">수정일</dt><dd className="mt-0.5 text-[var(--text-body)]">{formatDateTime(popup.updatedAt)}</dd></div>
+        <div className="col-span-2"><dt className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">노출 기간</dt><dd className="mt-0.5 text-[var(--text-body)]">{formatDisplayWindow(popup.displayStartAt, popup.displayEndAt)}</dd></div>
+        <div className="col-span-2"><dt className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">노출 화면</dt><dd className="mt-0.5 text-[var(--text-body)]">{formatTargetScreens(popup.targetScreens)}</dd></div>
+        <div className="col-span-2"><dt className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">정확한 경로</dt><dd className="mt-0.5 break-all text-[var(--text-body)]">{popup.targetPaths?.length ? popup.targetPaths.join(', ') : '없음'}</dd></div>
+        <div className="col-span-2"><dt className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">이동 링크</dt><dd className="mt-0.5 break-all text-[var(--text-body)]">{popup.linkUrl ? `${popup.linkLabel ?? '자세히 보기'} · ${popup.linkUrl}` : '없음'}</dd></div>
       </dl>
-      <div className="mt-4 max-h-[440px] overflow-y-auto rounded-xl border border-[var(--list-row-border)] p-4 text-[length:var(--font-size-body-sm)] leading-7 text-[var(--text-body)]">
+      <div className="mt-3 max-h-[440px] overflow-y-auto border-t border-[var(--list-row-border)] pt-3 text-[length:var(--font-size-body-sm)] leading-7 text-[var(--text-body)]">
         <RichContentRenderer content={popup.content} legacyBody={popup.body} />
       </div>
       {canWrite && onEdit ? (
@@ -709,75 +711,80 @@ function PopupForm({
           <X size={19} aria-hidden="true" />
         </button>
       </div>
-      <form className="mt-4 flex flex-col gap-3" onSubmit={onSubmit}>
-        <label className="flex flex-col gap-2"><span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">제목</span><input value={title} onChange={(event) => onTitleChange(event.target.value)} maxLength={120} disabled={!canWrite || saving} required className="h-[44px] rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50" placeholder="팝업 제목" /></label>
+      <form className="mt-3 flex flex-col gap-3" onSubmit={onSubmit}>
+        <label className="flex flex-col gap-1.5"><span className={ADMIN_FIELD_LABEL_BASE_CLASS}>제목</span><input value={title} onChange={(event) => onTitleChange(event.target.value)} maxLength={120} disabled={!canWrite || saving} required className={ADMIN_INPUT_CLASS} placeholder="팝업 제목" /></label>
         <AdminSelect
           label="공개 상태"
+          fullWidth
           value={status}
           onChange={(val) => onStatusChange(val as V1AdminPopupStatus)}
           disabled={!canWrite || saving}
           options={EDITABLE_STATUS_OPTIONS}
         />
-        <fieldset className="min-w-0 rounded-xl border border-[var(--list-row-border)] p-3">
-          <legend className="px-1 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-body)]">노출 화면</legend>
-          <p className="mb-3 text-[length:var(--font-size-caption)] leading-5 text-[var(--text-muted)]">팝업을 보여줄 화면을 하나 이상 선택해 주세요. 상세·등록 화면도 해당 영역에 포함돼요.</p>
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2">
-            {POPUP_TARGET_OPTIONS.map((option) => {
-              const checked = targetScreens.includes(option.value);
-              return (
-                <label key={option.value} className="flex min-h-[48px] cursor-pointer items-start gap-2 rounded-lg border border-[var(--list-row-border)] px-3 py-2 hover:border-[var(--blue500)]/40">
-                  <input
-                    type="checkbox"
-                    value={option.value}
-                    checked={checked}
-                    disabled={!canWrite || saving}
-                    onChange={() => onTargetScreensChange(
-                      checked
-                        ? targetScreens.filter((screen) => screen !== option.value)
-                        : [...targetScreens, option.value],
-                    )}
-                    className="mt-1 h-4 w-4 rounded border-[var(--border-strong)] text-blue-500 focus:ring-blue-500"
-                  />
-                  <span><span className="block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-body)]">{option.label}</span><span className="block text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{option.description}</span></span>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
-        <fieldset className="min-w-0 rounded-xl border border-[var(--list-row-border)] p-3">
-          <legend className="px-1 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-body)]">정확한 화면 <span className="font-normal text-[var(--text-muted)]">(선택)</span></legend>
-          <p className="mb-3 text-[length:var(--font-size-caption)] leading-5 text-[var(--text-muted)]">설정하면 해당 경로에서 화면 그룹 팝업보다 먼저 노출돼요. 대회를 선택하면 상세 경로가 자동으로 입력돼요.</p>
-          <AdminSelect
-            label="특정 대회 상세"
-            fullWidth
-            className="truncate"
-            value={targetPath.startsWith('/tournaments/') ? targetPath.slice('/tournaments/'.length) : ''}
-            onChange={(val) => onTargetPathChange(val ? `/tournaments/${val}` : '')}
-            disabled={!canWrite || saving}
-            options={[
-              { value: '', label: '선택하지 않음' },
-              ...tournaments.map((tournament) => ({ value: tournament.id, label: tournament.title })),
-            ]}
-          />
-          <label className="mt-3 flex flex-col gap-2">
-            <span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">정확한 내부 경로</span>
-            <input
-              value={targetPath}
-              onChange={(event) => onTargetPathChange(event.target.value)}
-              maxLength={500}
-              disabled={!canWrite || saving}
-              className="h-[44px] rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
-              placeholder="/tournaments/대회-id"
-            />
-          </label>
-        </fieldset>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-2"><span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">이동 링크 <span className="font-normal text-[var(--text-muted)]">(선택)</span></span><input value={linkUrl} onChange={(event) => onLinkUrlChange(event.target.value)} maxLength={500} disabled={!canWrite || saving} className="h-[44px] min-w-0 rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50" placeholder="/matches 또는 https://..." /></label>
-          <label className="flex flex-col gap-2"><span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">버튼 문구 <span className="font-normal text-[var(--text-muted)]">(선택)</span></span><input value={linkLabel} onChange={(event) => onLinkLabelChange(event.target.value)} maxLength={40} disabled={!canWrite || saving} className="h-[44px] min-w-0 rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50" placeholder="자세히 보기" /></label>
+        <div className="border-t border-[var(--list-row-border)] pt-3">
+          <fieldset className="min-w-0">
+            <legend className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">노출 화면</legend>
+            <p className="mb-2.5 mt-0.5 text-[length:var(--font-size-caption)] leading-5 text-[var(--text-muted)]">팝업을 보여줄 화면을 하나 이상 선택해 주세요. 상세·등록 화면도 해당 영역에 포함돼요.</p>
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2">
+              {POPUP_TARGET_OPTIONS.map((option) => {
+                const checked = targetScreens.includes(option.value);
+                return (
+                  <label key={option.value} className="flex min-h-[40px] cursor-pointer items-start gap-2 rounded-lg border border-[var(--list-row-border)] px-2.5 py-2 hover:border-[var(--blue500)]/40">
+                    <input
+                      type="checkbox"
+                      value={option.value}
+                      checked={checked}
+                      disabled={!canWrite || saving}
+                      onChange={() => onTargetScreensChange(
+                        checked
+                          ? targetScreens.filter((screen) => screen !== option.value)
+                          : [...targetScreens, option.value],
+                      )}
+                      className="mt-0.5 h-4 w-4 rounded border-[var(--border-strong)] text-blue-500 focus:ring-blue-500"
+                    />
+                    <span><span className="block text-[length:var(--font-size-label)] font-medium text-[var(--text-body)]">{option.label}</span><span className="block text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{option.description}</span></span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
         </div>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-          <label className="flex flex-col gap-2"><span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">노출 시작</span><input type="datetime-local" value={displayStartAt} onChange={(event) => onDisplayStartAtChange(event.target.value)} disabled={!canWrite || saving} className="h-[44px] min-w-0 rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50" /></label>
-          <label className="flex flex-col gap-2"><span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">노출 종료</span><input type="datetime-local" value={displayEndAt} min={displayStartAt || undefined} onChange={(event) => onDisplayEndAtChange(event.target.value)} disabled={!canWrite || saving} className="h-[44px] min-w-0 rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50" /></label>
+        <div className="border-t border-[var(--list-row-border)] pt-3">
+          <fieldset className="min-w-0">
+            <legend className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">정확한 화면 <span className="font-normal text-[var(--text-muted)]">(선택)</span></legend>
+            <p className="mb-2.5 mt-0.5 text-[length:var(--font-size-caption)] leading-5 text-[var(--text-muted)]">설정하면 해당 경로에서 화면 그룹 팝업보다 먼저 노출돼요. 대회를 선택하면 상세 경로가 자동으로 입력돼요.</p>
+            <AdminSelect
+              label="특정 대회 상세"
+              fullWidth
+              className="truncate"
+              value={targetPath.startsWith('/tournaments/') ? targetPath.slice('/tournaments/'.length) : ''}
+              onChange={(val) => onTargetPathChange(val ? `/tournaments/${val}` : '')}
+              disabled={!canWrite || saving}
+              options={[
+                { value: '', label: '선택하지 않음' },
+                ...tournaments.map((tournament) => ({ value: tournament.id, label: tournament.title })),
+              ]}
+            />
+            <label className="mt-2.5 flex flex-col gap-1.5">
+              <span className={ADMIN_FIELD_LABEL_BASE_CLASS}>정확한 내부 경로</span>
+              <input
+                value={targetPath}
+                onChange={(event) => onTargetPathChange(event.target.value)}
+                maxLength={500}
+                disabled={!canWrite || saving}
+                className={ADMIN_INPUT_CLASS}
+                placeholder="/tournaments/대회-id"
+              />
+            </label>
+          </fieldset>
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5 sm:grid-cols-2">
+          <label className="flex flex-col gap-1.5"><span className={ADMIN_FIELD_LABEL_BASE_CLASS}>이동 링크 <span className="font-normal text-[var(--text-muted)]">(선택)</span></span><input value={linkUrl} onChange={(event) => onLinkUrlChange(event.target.value)} maxLength={500} disabled={!canWrite || saving} className={`${ADMIN_INPUT_CLASS} min-w-0`} placeholder="/matches 또는 https://..." /></label>
+          <label className="flex flex-col gap-1.5"><span className={ADMIN_FIELD_LABEL_BASE_CLASS}>버튼 문구 <span className="font-normal text-[var(--text-muted)]">(선택)</span></span><input value={linkLabel} onChange={(event) => onLinkLabelChange(event.target.value)} maxLength={40} disabled={!canWrite || saving} className={`${ADMIN_INPUT_CLASS} min-w-0`} placeholder="자세히 보기" /></label>
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5">
+          <label className="flex flex-col gap-1.5"><span className={ADMIN_FIELD_LABEL_BASE_CLASS}>노출 시작</span><input type="datetime-local" value={displayStartAt} onChange={(event) => onDisplayStartAtChange(event.target.value)} disabled={!canWrite || saving} className={`${ADMIN_INPUT_CLASS} min-w-0`} /></label>
+          <label className="flex flex-col gap-1.5"><span className={ADMIN_FIELD_LABEL_BASE_CLASS}>노출 종료</span><input type="datetime-local" value={displayEndAt} min={displayStartAt || undefined} onChange={(event) => onDisplayEndAtChange(event.target.value)} disabled={!canWrite || saving} className={`${ADMIN_INPUT_CLASS} min-w-0`} /></label>
         </div>
         <RichTextEditor
           value={content}
@@ -785,7 +792,7 @@ function PopupForm({
           onUploadImage={onUploadImage}
           disabled={!canWrite || saving}
         />
-        <p className="rounded-xl border border-[var(--list-row-border)] px-3 py-2 text-[length:var(--font-size-caption)] leading-5 text-[var(--text-muted)]">각 화면에서는 공개 상태이고 노출 기간 안에 있는 팝업 중 가장 최근 항목 하나를 보여줘요. 내부 링크는 /로 시작하고 외부 링크는 https://만 사용할 수 있어요.</p>
+        <p className="border-t border-[var(--list-row-border)] pt-2.5 text-[length:var(--font-size-caption)] leading-5 text-[var(--text-muted)]">각 화면에서는 공개 상태이고 노출 기간 안에 있는 팝업 중 가장 최근 항목 하나를 보여줘요. 내부 링크는 /로 시작하고 외부 링크는 https://만 사용할 수 있어요.</p>
         <AdminButton type="submit" variant="primary" disabled={!canWrite || saving} className="w-full">
           {saving ? '저장 중...' : mode === 'create' ? '팝업 생성' : '수정 저장'}
         </AdminButton>

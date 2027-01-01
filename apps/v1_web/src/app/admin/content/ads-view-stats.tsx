@@ -121,7 +121,7 @@ export function AdStatsPanel({
                 onResetAll={tableState.resetAll}
               />
             </div>
-            <div className="max-h-[320px] overflow-auto border-y border-[var(--list-row-border)] bg-[var(--card-surface)]">
+            <div className="relative max-h-[320px] overflow-auto border-y border-[var(--list-row-border)] bg-[var(--card-surface)]">
               <table className="w-full min-w-[320px] text-left text-[length:var(--font-size-label)] text-[var(--text-body)]">
                 <caption className="sr-only">일별 노출·클릭 (한국 시간 기준, 최신 날짜 먼저)</caption>
                 <thead className="sticky top-0 z-10 bg-[var(--card-surface)] border-b border-[var(--list-row-border)] text-[length:var(--font-size-caption)] text-[var(--text-muted)]">

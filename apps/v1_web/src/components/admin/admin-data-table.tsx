@@ -645,7 +645,7 @@ export function AdminDataTable<T>({
         )}
         <div
           className={[
-            'overflow-x-auto',
+            'relative overflow-x-auto',
             disableColumnControls ? 'rounded-xl' : 'rounded-b-xl',
             displayRows.length > 8 ? 'max-h-[min(72dvh,720px)] overflow-y-auto' : '',
           ].filter(Boolean).join(' ')}

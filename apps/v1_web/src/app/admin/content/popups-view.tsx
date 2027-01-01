@@ -721,59 +721,63 @@ function PopupForm({
           disabled={!canWrite || saving}
           options={EDITABLE_STATUS_OPTIONS}
         />
-        <fieldset className="min-w-0 border-t border-[var(--list-row-border)] pt-3">
-          <legend className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">노출 화면</legend>
-          <p className="mb-2.5 mt-0.5 text-[length:var(--font-size-caption)] leading-5 text-[var(--text-muted)]">팝업을 보여줄 화면을 하나 이상 선택해 주세요. 상세·등록 화면도 해당 영역에 포함돼요.</p>
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2">
-            {POPUP_TARGET_OPTIONS.map((option) => {
-              const checked = targetScreens.includes(option.value);
-              return (
-                <label key={option.value} className="flex min-h-[40px] cursor-pointer items-start gap-2 rounded-lg border border-[var(--list-row-border)] px-2.5 py-2 hover:border-[var(--blue500)]/40">
-                  <input
-                    type="checkbox"
-                    value={option.value}
-                    checked={checked}
-                    disabled={!canWrite || saving}
-                    onChange={() => onTargetScreensChange(
-                      checked
-                        ? targetScreens.filter((screen) => screen !== option.value)
-                        : [...targetScreens, option.value],
-                    )}
-                    className="mt-0.5 h-4 w-4 rounded border-[var(--border-strong)] text-blue-500 focus:ring-blue-500"
-                  />
-                  <span><span className="block text-[length:var(--font-size-label)] font-medium text-[var(--text-body)]">{option.label}</span><span className="block text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{option.description}</span></span>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
-        <fieldset className="min-w-0 border-t border-[var(--list-row-border)] pt-3">
-          <legend className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">정확한 화면 <span className="font-normal text-[var(--text-muted)]">(선택)</span></legend>
-          <p className="mb-2.5 mt-0.5 text-[length:var(--font-size-caption)] leading-5 text-[var(--text-muted)]">설정하면 해당 경로에서 화면 그룹 팝업보다 먼저 노출돼요. 대회를 선택하면 상세 경로가 자동으로 입력돼요.</p>
-          <AdminSelect
-            label="특정 대회 상세"
-            fullWidth
-            className="truncate"
-            value={targetPath.startsWith('/tournaments/') ? targetPath.slice('/tournaments/'.length) : ''}
-            onChange={(val) => onTargetPathChange(val ? `/tournaments/${val}` : '')}
-            disabled={!canWrite || saving}
-            options={[
-              { value: '', label: '선택하지 않음' },
-              ...tournaments.map((tournament) => ({ value: tournament.id, label: tournament.title })),
-            ]}
-          />
-          <label className="mt-2.5 flex flex-col gap-1.5">
-            <span className={ADMIN_FIELD_LABEL_BASE_CLASS}>정확한 내부 경로</span>
-            <input
-              value={targetPath}
-              onChange={(event) => onTargetPathChange(event.target.value)}
-              maxLength={500}
+        <div className="border-t border-[var(--list-row-border)] pt-3">
+          <fieldset className="min-w-0">
+            <legend className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">노출 화면</legend>
+            <p className="mb-2.5 mt-0.5 text-[length:var(--font-size-caption)] leading-5 text-[var(--text-muted)]">팝업을 보여줄 화면을 하나 이상 선택해 주세요. 상세·등록 화면도 해당 영역에 포함돼요.</p>
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2">
+              {POPUP_TARGET_OPTIONS.map((option) => {
+                const checked = targetScreens.includes(option.value);
+                return (
+                  <label key={option.value} className="flex min-h-[40px] cursor-pointer items-start gap-2 rounded-lg border border-[var(--list-row-border)] px-2.5 py-2 hover:border-[var(--blue500)]/40">
+                    <input
+                      type="checkbox"
+                      value={option.value}
+                      checked={checked}
+                      disabled={!canWrite || saving}
+                      onChange={() => onTargetScreensChange(
+                        checked
+                          ? targetScreens.filter((screen) => screen !== option.value)
+                          : [...targetScreens, option.value],
+                      )}
+                      className="mt-0.5 h-4 w-4 rounded border-[var(--border-strong)] text-blue-500 focus:ring-blue-500"
+                    />
+                    <span><span className="block text-[length:var(--font-size-label)] font-medium text-[var(--text-body)]">{option.label}</span><span className="block text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{option.description}</span></span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        </div>
+        <div className="border-t border-[var(--list-row-border)] pt-3">
+          <fieldset className="min-w-0">
+            <legend className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">정확한 화면 <span className="font-normal text-[var(--text-muted)]">(선택)</span></legend>
+            <p className="mb-2.5 mt-0.5 text-[length:var(--font-size-caption)] leading-5 text-[var(--text-muted)]">설정하면 해당 경로에서 화면 그룹 팝업보다 먼저 노출돼요. 대회를 선택하면 상세 경로가 자동으로 입력돼요.</p>
+            <AdminSelect
+              label="특정 대회 상세"
+              fullWidth
+              className="truncate"
+              value={targetPath.startsWith('/tournaments/') ? targetPath.slice('/tournaments/'.length) : ''}
+              onChange={(val) => onTargetPathChange(val ? `/tournaments/${val}` : '')}
               disabled={!canWrite || saving}
-              className={ADMIN_INPUT_CLASS}
-              placeholder="/tournaments/대회-id"
+              options={[
+                { value: '', label: '선택하지 않음' },
+                ...tournaments.map((tournament) => ({ value: tournament.id, label: tournament.title })),
+              ]}
             />
-          </label>
-        </fieldset>
+            <label className="mt-2.5 flex flex-col gap-1.5">
+              <span className={ADMIN_FIELD_LABEL_BASE_CLASS}>정확한 내부 경로</span>
+              <input
+                value={targetPath}
+                onChange={(event) => onTargetPathChange(event.target.value)}
+                maxLength={500}
+                disabled={!canWrite || saving}
+                className={ADMIN_INPUT_CLASS}
+                placeholder="/tournaments/대회-id"
+              />
+            </label>
+          </fieldset>
+        </div>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5 sm:grid-cols-2">
           <label className="flex flex-col gap-1.5"><span className={ADMIN_FIELD_LABEL_BASE_CLASS}>이동 링크 <span className="font-normal text-[var(--text-muted)]">(선택)</span></span><input value={linkUrl} onChange={(event) => onLinkUrlChange(event.target.value)} maxLength={500} disabled={!canWrite || saving} className={`${ADMIN_INPUT_CLASS} min-w-0`} placeholder="/matches 또는 https://..." /></label>
           <label className="flex flex-col gap-1.5"><span className={ADMIN_FIELD_LABEL_BASE_CLASS}>버튼 문구 <span className="font-normal text-[var(--text-muted)]">(선택)</span></span><input value={linkLabel} onChange={(event) => onLinkLabelChange(event.target.value)} maxLength={40} disabled={!canWrite || saving} className={`${ADMIN_INPUT_CLASS} min-w-0`} placeholder="자세히 보기" /></label>

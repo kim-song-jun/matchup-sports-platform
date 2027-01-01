@@ -667,7 +667,7 @@ export function TermsView() {
                     <label className="flex items-center gap-2">
                       <span className="whitespace-nowrap text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">노출 순서</span>
                       <input
-                        className={`${ADMIN_INPUT_CLASS} w-[72px] tabular-nums font-semibold`}
+                        className={`${ADMIN_INPUT_CLASS} !w-[72px] tabular-nums font-semibold`}
                         type="number"
                         min={0}
                         max={1000}

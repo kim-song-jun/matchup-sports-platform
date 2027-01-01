@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ShieldCheck, ShieldMinus, Shield, RotateCcw, Calendar, Clock, Activity } from 'lucide-react';
+import { ShieldCheck, ShieldMinus, Shield, RotateCcw } from 'lucide-react';
 import {
   useV1AdminMe,
   useV1AdminAdmins,
@@ -11,17 +11,16 @@ import {
 } from '@/hooks/admin/use-v1-admin-console';
 import { useV1AdminUsers } from '@/hooks/admin/use-v1-admin-moderation';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
-import { v1Get } from '@/lib/api-client';
 import { formatAdminDate } from '@/lib/date-utils';
 import { adminErrorMessage } from '@/lib/admin-error-messages';
 import { useAdminListQuery } from '@/hooks/use-admin-list-query';
 import {
   ADMIN_FIELD_LABEL_BASE_CLASS,
   ADMIN_TEXTAREA_CLASS,
+  AdminBoardListSkeleton,
   AdminButton,
   AdminDialog,
   AdminPageHeader,
-  AdminPageSkeleton,
   AdminFilterBar,
   AdminDataTable,
   AdminRowMenu,
@@ -33,7 +32,7 @@ import {
   AdminToasts,
 } from '@/components/admin';
 import { EntityPicker, type EntityPickerItem } from '@/components/admin/entity-picker';
-import type { V1AdminRow, CursorPage } from '@/types/api';
+import type { V1AdminRow } from '@/types/api';
 
 const ADMIN_STATUS_FILTER_OPTIONS = [
   { value: '', label: '전체' },
@@ -288,7 +287,7 @@ export default function AdminAdminsPage() {
 
   // ── Loading / gate states ────────────────────────────────────────────────
   if (mePending) {
-    return <AdminPageSkeleton rows={5} />;
+    return <AdminBoardListSkeleton rows={5} />;
   }
 
   // Owner-only gate: non-owners get access denied inside the page

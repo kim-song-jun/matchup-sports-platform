@@ -117,10 +117,11 @@ export function AdChannelFields({ channel, state, disabled, upload, onPatch, sho
   const linkError = linkCheck && !linkCheck.ok && (linkLeft || showErrors) ? linkCheck.reason : undefined;
 
   return (
-    <fieldset className="flex min-w-0 flex-col gap-3 border-t border-[var(--list-row-border)] pt-3">
-      <legend className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">
-        {name} <span className="font-normal text-[var(--text-muted)]">(비워 두면 이 채널은 쓰지 않아요)</span>
-      </legend>
+    <div className="border-t border-[var(--list-row-border)] pt-3">
+      <fieldset className="flex min-w-0 flex-col gap-3">
+        <legend className="mb-2 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">
+          {name} <span className="font-normal text-[var(--text-muted)]">(비워 두면 이 채널은 쓰지 않아요)</span>
+        </legend>
 
       {popupState ? (
         <>
@@ -188,6 +189,7 @@ export function AdChannelFields({ channel, state, disabled, upload, onPatch, sho
         disabled={disabled}
       />
       <LinkPreview linkUrl={state.linkUrl} />
-    </fieldset>
+      </fieldset>
+    </div>
   );
 }

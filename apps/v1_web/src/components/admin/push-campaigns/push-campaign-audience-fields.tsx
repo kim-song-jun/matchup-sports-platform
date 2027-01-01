@@ -14,7 +14,7 @@ import { EntityPicker, type EntityPickerItem } from '../entity-picker';
 import { SegmentedChoice } from './push-campaign-segmented';
 
 const FIELD_LABEL = ADMIN_FIELD_LABEL_BASE_CLASS;
-const DATE_INPUT = `${ADMIN_INPUT_CLASS} w-auto`;
+const DATE_INPUT = `${ADMIN_INPUT_CLASS} !w-auto`;
 
 const TARGET_OPTIONS = [
   { value: 'user', label: '특정 유저', icon: <User size={16} aria-hidden="true" /> },
@@ -273,7 +273,7 @@ export function PushCampaignAudienceFields({ form, onChange, disabled, advertise
                 return (
                   <li
                     key={kind}
-                    className={`tm-on-tint inline-flex items-center rounded-xl bg-[var(--blue50)] text-[var(--blue700)] ${open ? 'ring-2 ring-[var(--blue500)]' : ''}`}
+                    className={`tm-on-tint inline-flex items-center rounded-lg bg-[var(--blue50)] text-[var(--blue700)] ${open ? 'ring-2 ring-[var(--blue500)]' : ''}`}
                   >
                     <button
                       type="button"
@@ -281,16 +281,16 @@ export function PushCampaignAudienceFields({ form, onChange, disabled, advertise
                       aria-expanded={open}
                       aria-label={`${CONDITION_LABEL[kind]} 조건 고치기: ${summary}`}
                       onClick={() => setEditing(open ? null : kind)}
-                      className="relative tm-admin-hit min-h-[32px] max-w-[16rem] truncate rounded-l-lg pl-2.5 pr-1 text-[length:var(--font-size-caption)] font-semibold focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                      className="relative inline-flex min-h-[32px] items-center rounded-l-lg pl-2.5 pr-1 text-[length:var(--font-size-caption)] font-semibold before:content-[''] before:absolute before:inset-x-0 before:-inset-y-1.5 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                     >
-                      {summary}
+                      <span className="block max-w-[16rem] truncate">{summary}</span>
                     </button>
                     <button
                       type="button"
                       disabled={disabled}
                       onClick={() => dropCondition(kind)}
                       aria-label={`${CONDITION_LABEL[kind]} 조건 빼기`}
-                      className="relative tm-admin-hit inline-flex h-8 w-8 items-center justify-center rounded-r-lg focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                      className="relative inline-flex h-8 w-8 items-center justify-center rounded-r-lg before:content-[''] before:absolute before:inset-x-0 before:-inset-y-1.5 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                     >
                       <X size={13} aria-hidden="true" />
                     </button>

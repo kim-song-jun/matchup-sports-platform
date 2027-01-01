@@ -29,7 +29,7 @@ export function PushCampaignLegacyDetail({ id, onClose }: { id: string; onClose:
           ) : (
             <PushNotificationPreview title={item.title ?? '제목 미보관'} body={item.content.body} url={item.content.url} layout="stack" />
           )}
-          <dl className="grid gap-2">
+          <dl className="grid">
             <AdminDetailRow label="보낸 때" value={formatCampaignTime(item.createdAt)} />
             <AdminDetailRow label="보낸 사람" value={item.sender.name} />
             <AdminDetailRow label="받는 사람" value={item.target ? adminPushTargetLabel(item.target) : null} />

@@ -160,7 +160,7 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
 
         <PushNotificationPreview title={detail.delivered.title} body={detail.delivered.body} url={detail.deepLink} layout="stack" />
 
-        <dl className="grid gap-2">
+        <dl className="grid">
           <AdminDetailRow label="받는 사람" value={describeAudience({ ...detail, competitionTitle: detail.competition?.title }, names)} />
           <AdminDetailRow label="예상 인원" value={expected} />
           <AdminDetailRow label="보낼 때" value={sendTimingLabel(detail, now)} />

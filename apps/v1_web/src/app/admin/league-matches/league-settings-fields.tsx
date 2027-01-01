@@ -1,6 +1,7 @@
 'use client';
 
 import { useId } from 'react';
+import { ADMIN_FIELD_LABEL_CLASS, ADMIN_INPUT_CLASS } from '@/components/admin/admin-form-styles';
 import {
   DEFAULT_TEAM_FOUL_THRESHOLD,
   MAX_TEAM_FOUL_THRESHOLD,
@@ -10,8 +11,7 @@ import {
   TEAM_FOUL_THRESHOLD_HINT,
 } from '@/lib/team-foul-counter';
 
-const fieldClass =
-  'h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
+const fieldClass = ADMIN_INPUT_CLASS;
 
 export type RosterLimitValue = { unlimited: boolean; minPlayers: string; maxPlayers: string };
 
@@ -33,7 +33,7 @@ export function LeagueTeamCapacityField({ value, onChange, disabled, minimumTeam
   const error = leagueTeamCapacityError(value, minimumTeams);
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block tm-text-body-sm font-medium text-[var(--text-strong)]">참가팀 정원 (선택)</label>
+      <label htmlFor={id} className={ADMIN_FIELD_LABEL_CLASS}>참가팀 정원 (선택)</label>
       <input id={id} type="number" inputMode="numeric" min={Math.max(1, minimumTeams)} max={2147483647} step={1}
         value={value} disabled={disabled} aria-invalid={error !== null} aria-describedby={`${id}-hint`}
         onChange={event => onChange(event.target.value)} className={fieldClass} />
@@ -73,18 +73,18 @@ export function LeagueRosterLimitField({
   const inputsDisabled = disabled || value.unlimited;
   return (
     <fieldset className="space-y-2">
-      <legend className="mb-1 block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">팀 명단 인원</legend>
+      <legend className={ADMIN_FIELD_LABEL_CLASS}>팀 명단 인원</legend>
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-24">
           <label htmlFor={minId} className="mb-1 block text-[length:var(--font-size-caption)] text-[var(--text-muted)]">최소 (명)</label>
           <input id={minId} type="number" inputMode="numeric" min={1} max={50} value={value.unlimited ? '' : value.minPlayers} disabled={inputsDisabled} onChange={(e) => onChange({ minPlayers: e.target.value })} className={fieldClass} />
         </div>
-        <span className="pb-3 text-[var(--text-muted)]" aria-hidden="true">~</span>
+        <span className="pb-2 text-[var(--text-muted)]" aria-hidden="true">~</span>
         <div className="w-24">
           <label htmlFor={maxId} className="mb-1 block text-[length:var(--font-size-caption)] text-[var(--text-muted)]">최대 (명)</label>
           <input id={maxId} type="number" inputMode="numeric" min={1} max={50} value={value.unlimited ? '' : value.maxPlayers} disabled={inputsDisabled} onChange={(e) => onChange({ maxPlayers: e.target.value })} className={fieldClass} />
         </div>
-        <label htmlFor={unlimitedId} className="flex min-h-[44px] cursor-pointer items-center gap-2 text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
+        <label htmlFor={unlimitedId} className="flex min-h-[var(--admin-field-h,36px)] cursor-pointer items-center gap-2 text-[length:var(--font-size-label)] font-medium text-[var(--text-strong)]">
           <input
             id={unlimitedId}
             type="checkbox"
@@ -125,10 +125,10 @@ export function LeaguePlannedFixtureField({
   const counts = roundRobinFixtureCounts(teamCount);
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">총 경기 수 (선택)</label>
+      <label htmlFor={id} className={ADMIN_FIELD_LABEL_CLASS}>총 경기 수 (선택)</label>
       <div className="flex items-center gap-2">
         <input id={id} type="number" inputMode="numeric" min={1} max={500} value={value} placeholder="예: 10" disabled={disabled} onChange={(e) => onChange(e.target.value)} className={`${fieldClass} w-32`} />
-        <span className="shrink-0 whitespace-nowrap text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">경기</span>
+        <span className="shrink-0 whitespace-nowrap text-[length:var(--font-size-label)] text-[var(--text-muted)]">경기</span>
       </div>
       <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
         {teamCount >= 2
@@ -154,7 +154,7 @@ export function LeagueTeamFoulThresholdField({ value, onChange, disabled }: {
   const error = leagueTeamFoulThresholdError(value);
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">팀 파울 기준 (선택)</label>
+      <label htmlFor={id} className={ADMIN_FIELD_LABEL_CLASS}>팀 파울 기준 (선택)</label>
       <div className="flex items-center gap-2">
         <input
           id={id}
@@ -169,7 +169,7 @@ export function LeagueTeamFoulThresholdField({ value, onChange, disabled }: {
           onChange={(e) => onChange(e.target.value)}
           className={`${fieldClass} w-32`}
         />
-        <span className="shrink-0 whitespace-nowrap text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">개</span>
+        <span className="shrink-0 whitespace-nowrap text-[length:var(--font-size-label)] text-[var(--text-muted)]">개</span>
       </div>
       {error !== null && <p role="alert" className="mt-1 text-[length:var(--font-size-caption)] text-[var(--red700)]">{error}</p>}
       <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">

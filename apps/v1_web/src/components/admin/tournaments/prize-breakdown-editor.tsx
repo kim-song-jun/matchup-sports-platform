@@ -1,7 +1,7 @@
 'use client';
 
 import { Plus, X } from 'lucide-react';
-import { AdminButton } from '@/components/admin';
+import { ADMIN_FIELD_LABEL_CLASS, ADMIN_INPUT_CLASS, AdminButton } from '@/components/admin';
 import { GroupedPrizes } from '@/components/tournaments/grouped-prizes';
 import {
   PRIZE_CATEGORIES,
@@ -40,8 +40,7 @@ const LABEL_PRESETS: Record<PrizeCategory, readonly string[]> = {
   '기타 시상': ['참가상', '특별상'],
 };
 
-const fieldClass =
-  'h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
+const fieldClass = ADMIN_INPUT_CLASS;
 
 export function PrizeBreakdownEditor({
   rows,
@@ -59,9 +58,9 @@ export function PrizeBreakdownEditor({
   };
 
   return (
-    <div className="grid gap-4">
-      <div className="grid gap-2">
-        <label htmlFor="tournament-prize-pool" className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">
+    <div className="grid gap-3.5">
+      <div className="grid gap-1">
+        <label htmlFor="tournament-prize-pool" className={`${ADMIN_FIELD_LABEL_CLASS} mb-0`}>
           총상금
         </label>
         <div className="relative flex items-center">
@@ -77,7 +76,7 @@ export function PrizeBreakdownEditor({
           />
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute right-3 text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-muted)]"
+            className="pointer-events-none absolute right-3 text-[length:var(--font-size-label)] font-medium text-[var(--text-muted)]"
           >
             원
           </span>
@@ -86,7 +85,7 @@ export function PrizeBreakdownEditor({
 
       <div className="grid gap-2">
         <div>
-          <p className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">상금 배분</p>
+          <p className={`${ADMIN_FIELD_LABEL_CLASS} mb-0`}>상금 배분</p>
           <p className="mt-0.5 text-[length:var(--font-size-caption)] leading-5 text-[var(--text-caption)]">
             트로피·상품권 같은 물품도 적어도 돼요.
           </p>
@@ -96,14 +95,14 @@ export function PrizeBreakdownEditor({
           return (
             <div
               key={row.id}
-              className="grid grid-cols-[minmax(0,1fr)_44px] gap-2 sm:grid-cols-[112px_minmax(0,0.8fr)_minmax(0,1.2fr)_44px]"
+              className="grid grid-cols-[minmax(0,1fr)_36px] gap-2 sm:grid-cols-[108px_minmax(0,0.8fr)_minmax(0,1.2fr)_36px]"
             >
               <select
                 value={category}
                 onChange={(event) => updateRow(row.id, { category: event.target.value as PrizeCategory })}
                 disabled={disabled}
                 aria-label={`상금 항목 ${index + 1} 구분`}
-                className="col-span-2 h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50 sm:col-span-1"
+                className={`col-span-2 ${fieldClass} sm:col-span-1`}
               >
                 {PRIZE_CATEGORIES.map((option) => (
                   <option key={option} value={option}>{option}</option>
@@ -133,13 +132,13 @@ export function PrizeBreakdownEditor({
               <AdminButton
                 type="button"
                 variant="ghost"
-                size="md"
+                size="sm"
                 onClick={() => onChange(rows.filter((candidate) => candidate.id !== row.id))}
                 disabled={disabled}
                 aria-label={`상금 항목 ${index + 1} 삭제`}
-                className="col-start-2 row-start-2 h-[44px] w-[44px] px-0 text-[var(--text-caption)] hover:bg-[var(--red50)] hover:text-[var(--red700)] sm:col-start-4 sm:row-start-1"
+                className="col-start-2 row-start-2 h-[var(--admin-field-h,36px)] w-[var(--admin-field-h,36px)] px-0 text-[var(--text-caption)] hover:bg-[var(--red50)] hover:text-[var(--red700)] sm:col-start-4 sm:row-start-1"
               >
-                <X size={17} aria-hidden="true" />
+                <X size={15} aria-hidden="true" />
               </AdminButton>
             </div>
           );
@@ -154,11 +153,11 @@ export function PrizeBreakdownEditor({
         <AdminButton
           type="button"
           variant="accent"
-          size="md"
+          size="sm"
           onClick={() => onChange([...rows, { id: createPrizeRowId(), category: '팀 시상', label: '', value: '' }])}
           disabled={disabled || rows.length >= MAX_PRIZE_ROWS}
-          icon={<Plus size={16} aria-hidden="true" />}
-          className="min-h-[44px] w-fit text-[length:var(--font-size-body-sm)]"
+          icon={<Plus size={14} aria-hidden="true" />}
+          className="w-fit"
         >
           시상 추가
         </AdminButton>
@@ -173,10 +172,9 @@ export function PrizeBreakdownEditor({
             <AdminButton
               type="button"
               variant="secondary"
-              size="md"
+              size="sm"
               onClick={() => onPrizePoolChange(String(total))}
               disabled={disabled}
-              className="min-h-[44px] text-[length:var(--font-size-caption)]"
             >
               합계를 총상금으로
             </AdminButton>
@@ -184,15 +182,15 @@ export function PrizeBreakdownEditor({
         </div>
       </div>
 
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
+      <div className="border-t border-[var(--list-row-border)] pt-3">
         <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-caption)]">공개 페이지 미리보기</p>
-        <div className="mt-2 grid gap-2">
+        <div className="mt-1.5 grid gap-1.5">
           {rows.some((row) => row.label.trim()) ? (
             <GroupedPrizes rows={rows
               .filter((row) => row.label.trim())
               .map((row) => ({ label: row.label, amount: row.value, category: prizeCategoryOf(row) }))} />
           ) : (
-            <p className="text-[length:var(--font-size-body)] text-[var(--text-caption)]">상금 항목을 추가하면 여기에 바로 보여요.</p>
+            <p className="text-[length:var(--font-size-label)] text-[var(--text-caption)]">상금 항목을 추가하면 여기에 바로 보여요.</p>
           )}
         </div>
       </div>

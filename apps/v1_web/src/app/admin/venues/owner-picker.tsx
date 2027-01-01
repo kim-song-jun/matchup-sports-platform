@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { AdminButton } from '@/components/admin';
+import { ADMIN_INPUT_CLASS, AdminButton } from '@/components/admin';
 import { useV1AdminUsers } from '@/hooks/admin/use-v1-admin-moderation';
 
-const INPUT = 'h-10 w-full rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] text-[var(--text-strong)]';
+const INPUT = ADMIN_INPUT_CLASS;
 
 /** 구장주를 회원 검색으로 고른다. 운영자가 회원 ID 를 옮겨 적지 않는다. */
 export function OwnerPicker({ value, connectedId, connectedName, onChange }: { value: string; connectedId: string | null; connectedName: string | null; onChange: (userId: string) => void }) {

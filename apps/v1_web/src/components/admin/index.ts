@@ -34,6 +34,12 @@ export type { AdminDetailFilterTag, AdminListFilterBarProps } from './admin-list
 export { AdminSearchInput } from './admin-search-input';
 export { AdminSelect } from './admin-select';
 export type { AdminSelectOption } from './admin-select';
+export {
+  ADMIN_INPUT_CLASS,
+  ADMIN_READONLY_INPUT_CLASS,
+  ADMIN_TEXTAREA_CLASS,
+  ADMIN_FIELD_LABEL_CLASS,
+} from './admin-form-styles';
 
 // ── Modals & Drawers ──────────────────────────────────────────────────────
 export { AdminDialog } from './admin-dialog';

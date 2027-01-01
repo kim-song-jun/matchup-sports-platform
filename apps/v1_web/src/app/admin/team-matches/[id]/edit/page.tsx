@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { AdminButton, AdminEmpty, AdminLinkButton, AdminPageHeader, AdminSelect, AdminTableSkeleton, AdminToasts, useAdminToast } from '@/components/admin';
+import { ADMIN_INPUT_CLASS, ADMIN_TEXTAREA_CLASS, AdminButton, AdminEmpty, AdminLinkButton, AdminPageHeader, AdminSelect, AdminTableSkeleton, AdminToasts, useAdminToast } from '@/components/admin';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import {
   useV1MasterRegions,
@@ -25,7 +25,8 @@ import type { V1AdminTeamMatchDetail } from '@/types/api';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 import { TeamMatchImagesField } from '@/components/team-matches/team-match-images';
 
-const inputClass = 'mt-1 min-h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60';
+const inputClass = `mt-1 ${ADMIN_INPUT_CLASS}`;
+const textareaClass = `mt-1 ${ADMIN_TEXTAREA_CLASS}`;
 
 function EditForm({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
   const router = useRouter();
@@ -108,7 +109,7 @@ function EditForm({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
         eyebrow="플랫폼 · 팀매치"
         title="팀매치 모집 수정"
         description="신청 팀을 확정하기 전까지 모집 조건을 수정할 수 있어요. 종목은 변경할 수 없어요."
-        action={<AdminLinkButton href={`/admin/team-matches/${encodeURIComponent(teamMatch.teamMatchId)}`} variant="secondary" size="sm">상세로</AdminLinkButton>}
+        back={{ fallbackHref: `/admin/team-matches/${encodeURIComponent(teamMatch.teamMatchId)}`, label: '팀매치 상세' }}
       />
       {!canWrite && adminMe ? (
         <div role="alert" className="rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] p-4 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">모집을 수정할 권한이 없어요.</div>
@@ -118,7 +119,7 @@ function EditForm({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">기본 정보</h2>
             <label className="block text-[length:var(--font-size-body-sm)] font-medium">종목<input aria-label="종목" value={teamMatch.sportName} disabled className={inputClass} /></label>
             <label className="block text-[length:var(--font-size-body-sm)] font-medium">제목<input aria-label="제목" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={100} className={inputClass} /></label>
-            <label className="block text-[length:var(--font-size-body-sm)] font-medium">모집 안내<textarea aria-label="모집 안내" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={4} className={`${inputClass} py-3`} /></label>
+            <label className="block text-[length:var(--font-size-body-sm)] font-medium">모집 안내<textarea aria-label="모집 안내" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={4} className={textareaClass} /></label>
             <div className="block text-[length:var(--font-size-body-sm)] font-medium">
               <span className="mb-1 block">지역</span>
               <AdminSelect
@@ -187,7 +188,7 @@ function EditForm({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
               <label className="text-[length:var(--font-size-body-sm)] font-medium">경기 성격<input aria-label="경기 성격" value={matchStyle} onChange={(event) => setMatchStyle(event.target.value)} placeholder="쉼표로 최대 3개" className={inputClass} /></label>
             </div>
             <label className="block text-[length:var(--font-size-body-sm)] font-medium">비용 안내<input aria-label="비용 안내" value={costNote} onChange={(event) => setCostNote(event.target.value)} maxLength={500} className={inputClass} /></label>
-            <label className="block text-[length:var(--font-size-body-sm)] font-medium">경기 규칙<textarea aria-label="경기 규칙" value={rulesText} onChange={(event) => setRulesText(event.target.value)} maxLength={2000} rows={3} className={`${inputClass} py-3`} /></label>
+            <label className="block text-[length:var(--font-size-body-sm)] font-medium">경기 규칙<textarea aria-label="경기 규칙" value={rulesText} onChange={(event) => setRulesText(event.target.value)} maxLength={2000} rows={3} className={textareaClass} /></label>
           </section>
           </div>
 

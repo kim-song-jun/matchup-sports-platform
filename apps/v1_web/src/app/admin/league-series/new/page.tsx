@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AdminButton, AdminLinkButton, AdminPageHeader, AdminSelect, AdminToasts, useAdminToast } from '@/components/admin';
+import { ADMIN_FIELD_LABEL_CLASS, ADMIN_INPUT_CLASS, AdminButton, AdminPageHeader, AdminSelect, AdminToasts, useAdminToast } from '@/components/admin';
 import { PromotionRuleForm } from '@/components/admin/promotion-rule-form';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1MasterRegions, useV1MasterSports } from '@/hooks/use-v1-api';
@@ -12,9 +12,8 @@ import { hasPreviousInAppEntry } from '@/lib/navigation-history';
 import { toDistrictRegionOptions } from '@/lib/v1-regions';
 import { V1_DEFAULT_PROMOTION_RULE, type V1PromotionRule } from '@/types/league-series';
 
-const inputClass =
-  'h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
-const labelClass = 'mb-2 block text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]';
+const inputClass = ADMIN_INPUT_CLASS;
+const labelClass = ADMIN_FIELD_LABEL_CLASS;
 
 export default function AdminLeagueSeriesNewPage() {
   const router = useRouter();
@@ -52,11 +51,7 @@ export default function AdminLeagueSeriesNewPage() {
         eyebrow="플랫폼"
         title="리그 체계 만들기"
         description="시즌이 끝나면 순위대로 승격·강등을 계산해요."
-        action={
-          <AdminLinkButton href="/admin/league-matches?tab=series" variant="secondary" size="sm">
-            목록
-          </AdminLinkButton>
-        }
+        back={{ fallbackHref: '/admin/league-matches?tab=series', label: '리그 체계 목록' }}
       />
 
       {!canWrite ? (
@@ -67,7 +62,7 @@ export default function AdminLeagueSeriesNewPage() {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <fieldset disabled={!canWrite || createSeries.isPending} className="space-y-4">
-        <div className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+        <div className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label className={labelClass} htmlFor="series-title">

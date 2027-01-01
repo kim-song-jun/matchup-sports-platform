@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { AdminButton, AdminToasts, useAdminToast } from '@/components/admin';
+import { ADMIN_INPUT_CLASS, ADMIN_TEXTAREA_CLASS, AdminButton, AdminToasts, useAdminToast } from '@/components/admin';
 import { PlacePicker } from '@/components/v1-ui/place-picker';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useAdminNearby, useCreateVenue, useUpdateVenue } from '@/hooks/use-v1-rental';
@@ -14,8 +14,8 @@ import { OwnerPicker } from './owner-picker';
 import { VenueAdPanel } from './venue-ad-panel';
 import { VenuePhotos } from './venue-photos';
 
-const INPUT = 'h-10 w-full rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] text-[var(--text-strong)]';
-const CARD = 'rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5';
+const INPUT = ADMIN_INPUT_CLASS;
+const CARD = 'rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5';
 
 const FIELD_LABELS: Record<string, string> = { name: '구장 이름', phone: '전화번호', address: '주소', parkingFee: '주차 요금', parkingSpaces: '주차 가능 대수', courts: '코트 이름·크기·대관료' };
 
@@ -182,9 +182,9 @@ export function VenueForm({
             <h2 className="font-bold text-[var(--text-strong)]">코트</h2>
             <AdminButton size="sm" variant="accent" onClick={() => setCourts((cs) => [...cs, emptyCourt(cs.length + 1)])}>코트 추가</AdminButton>
           </div>
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col divide-y divide-[var(--list-row-border)]">
             {courts.map((court, i) => (
-              <div key={i} className="grid gap-3 rounded-xl bg-[var(--surface-soft)] p-3 md:grid-cols-4">
+              <div key={i} className="grid gap-3 py-3 first:pt-0 last:pb-0 md:grid-cols-4">
                 <Field label="이름"><input className={bad(!court.name.trim())} aria-invalid={tried && !court.name.trim()} value={court.name} onChange={(e) => patchCourt(i, { name: e.target.value })} /></Field>
                 <Field label="크기"><input className={bad(!court.sizeLabel.trim())} aria-invalid={tried && !court.sizeLabel.trim()} placeholder="40×20m" value={court.sizeLabel} onChange={(e) => patchCourt(i, { sizeLabel: e.target.value })} /></Field>
                 <Field label="인원">
@@ -227,13 +227,13 @@ export function VenueForm({
             const on = amenities.includes(a);
             return (
               <button key={a} type="button" aria-pressed={on} onClick={() => setAmenities((cur) => (on ? cur.filter((x) => x !== a) : [...cur, a]))}
-                className={`h-9 rounded-full px-3 text-[length:var(--font-size-caption)] font-semibold ${on ? 'bg-[var(--blue500)] text-white' : 'bg-[var(--surface-soft)] text-[var(--text-body)]'}`}>
+                className={`h-8 rounded-full px-3 text-[length:var(--font-size-caption)] font-semibold transition-colors ${on ? 'bg-[var(--blue500)] text-white' : 'bg-[var(--surface-soft)] text-[var(--text-body)] hover:bg-[var(--grey200)]/70'}`}>
                 {a}
               </button>
             );
           })}
         </div>
-        <div className="mt-3"><Field label="이용 수칙 (한 줄에 하나)"><textarea className={`${INPUT} h-24 py-2`} value={rules} onChange={(e) => setRules(e.target.value)} /></Field></div>
+        <div className="mt-3"><Field label="이용 수칙 (한 줄에 하나)"><textarea className={`${ADMIN_TEXTAREA_CLASS} h-24`} value={rules} onChange={(e) => setRules(e.target.value)} /></Field></div>
       </section>
 
       <section className={CARD}>
@@ -244,8 +244,6 @@ export function VenueForm({
           <Field label="최저가(원)"><input className={INPUT} inputMode="numeric" value={minPrice} onChange={(e) => setMinPrice(e.target.value.replace(/\D/g, ''))} /></Field>
         </div>
       </section>
-
-      {venue ? <VenueAdPanel venue={venue} canWrite={canWrite} onDone={(message, tone) => showToast(message, tone)} /> : null}
 
       <section className={CARD}>
         <h2 className="mb-3 font-bold text-[var(--text-strong)]">구장주 계정</h2>
@@ -258,7 +256,7 @@ export function VenueForm({
         {!canWrite && <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">조회만 가능한 계정이에요.</span>}
       </div>
     </div>
-      <aside className={`${CARD} flex flex-col gap-3 lg:sticky lg:top-20`} aria-label="공개 준비">
+      <aside className={`${CARD} flex flex-col gap-3 lg:sticky lg:top-[calc(var(--admin-sticky-top,56px)+16px)]`} aria-label="공개 준비">
         <h2 className="font-bold text-[var(--text-strong)]">{venue?.status === 'published' ? '공개 중이에요' : left ? `${left}가지가 남았어요` : '공개할 수 있어요'}</h2>
         <ul className="flex flex-col gap-2 text-[length:var(--font-size-label)]">
           {checks.map((c) => (
@@ -274,6 +272,11 @@ export function VenueForm({
         ) : (
           <AdminButton variant="primary" disabled={!canWrite || pending || left > 0} onClick={() => void save(true)}>구장 공개하기</AdminButton>
         )}
+        {venue ? (
+          <div className="border-t border-[var(--list-row-border)] pt-3">
+            <VenueAdPanel embedded venue={venue} canWrite={canWrite} onDone={(message, tone) => showToast(message, tone)} />
+          </div>
+        ) : null}
       </aside>
       {onToast ? null : <AdminToasts toasts={toasts} onDismiss={dismiss} />}
     </div>

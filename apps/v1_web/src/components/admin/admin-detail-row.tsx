@@ -17,9 +17,9 @@ export function AdminDetailRow({
 }) {
   const isEmpty = value === null || value === undefined || value === '';
   return (
-    <div className="min-w-0 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-3">
-      <dt className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">{label}</dt>
-      <dd className="mt-1 break-words text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
+    <div className="min-w-0 border-b border-[var(--list-row-border)] py-2.5 last:border-b-0">
+      <dt className="text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">{label}</dt>
+      <dd className="mt-0.5 break-words text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">
         {isEmpty ? '-' : value}
       </dd>
     </div>
@@ -42,12 +42,12 @@ export function AdminSummaryItem({
 }) {
   const isEmpty = value === null || value === undefined || value === '';
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-3">
-      <dt className="flex min-w-0 items-center gap-2 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-muted)]">
+    <div className="flex items-center justify-between gap-3 border-b border-[var(--list-row-border)] py-2.5 last:border-b-0">
+      <dt className="flex min-w-0 items-center gap-2 text-[length:var(--font-size-label)] font-medium text-[var(--text-muted)]">
         <span className="shrink-0 text-[var(--text-muted)]" aria-hidden="true">{icon}</span>
         <span className="truncate">{label}</span>
       </dt>
-      <dd className="shrink-0 text-[length:var(--font-size-body-sm)] font-bold tabular-nums text-[var(--text-strong)]">
+      <dd className="shrink-0 text-[length:var(--font-size-label)] font-bold tabular-nums text-[var(--text-strong)]">
         {isEmpty ? '-' : value}
       </dd>
     </div>

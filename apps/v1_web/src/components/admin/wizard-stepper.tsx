@@ -28,20 +28,20 @@ export function WizardStepper({
   const progressPct = Math.round(((currentStep + 1) / Math.max(1, steps.length)) * 100);
 
   return (
-    <div className="w-full rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-3 sm:p-4 shadow-[var(--shadow-card)]">
-      <div className="mb-3 flex items-center justify-between gap-3">
+    <div className="w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-3">
+      <div className="mb-2.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <span className="text-[length:var(--font-size-caption)] font-bold text-[var(--text-strong)]">
             개설 진행 단계
           </span>
-          <span className="rounded-full bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold tabular-nums text-[var(--text-muted)]">
+          <span className="text-[length:var(--font-size-micro)] font-semibold tabular-nums text-[var(--text-muted)]">
             {steps.length}단계 중 {doneCount}단계 완료
           </span>
         </div>
         <div className="flex items-center gap-2">
           <div
             aria-hidden="true"
-            className="hidden h-1.5 w-32 overflow-hidden rounded-full bg-[var(--grey100)] sm:block"
+            className="hidden h-1.5 w-28 overflow-hidden rounded-full bg-[var(--grey100)] sm:block"
           >
             <div
               className="h-full rounded-full bg-[var(--blue500)] transition-[width] duration-150"
@@ -56,7 +56,7 @@ export function WizardStepper({
 
       <nav aria-label={ariaLabel}>
         <ol
-          className="grid gap-1.5 sm:gap-2.5"
+          className="grid gap-1.5 sm:gap-2"
           style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}
         >
           {steps.map((step, index) => {
@@ -74,20 +74,20 @@ export function WizardStepper({
                   aria-label={`${index + 1}단계 ${step.title}${statusLabel ? ` — ${statusLabel}` : ''}`}
                   title={step.description}
                   className={[
-                    'flex h-full min-h-[56px] w-full flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-center transition-colors sm:min-h-[60px] sm:flex-row sm:items-center sm:justify-start sm:gap-2.5 sm:px-3 sm:py-2.5 sm:text-left',
+                    'flex h-full min-h-[44px] w-full flex-col items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-center transition-colors sm:flex-row sm:items-center sm:justify-start sm:gap-2 sm:px-2.5 sm:py-2 sm:text-left',
                     'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
                     'disabled:cursor-not-allowed disabled:opacity-60',
                     active
-                      ? 'border-[var(--blue500)] bg-[var(--card-surface)] text-[var(--text-strong)] ring-1 ring-[var(--blue500)]/20'
+                      ? 'border-[var(--blue500)] bg-[var(--blue50)]/45 text-[var(--text-strong)]'
                       : done
-                        ? 'border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text-strong)] hover:bg-[var(--card-surface-muted)]'
+                        ? 'border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-strong)] hover:bg-[var(--surface-soft)]'
                         : 'border-transparent bg-[var(--surface-soft)]/70 text-[var(--text-muted)] hover:border-[var(--border)] hover:bg-[var(--surface-soft)] disabled:hover:border-transparent disabled:hover:bg-[var(--surface-soft)]/70',
                   ].join(' ')}
                 >
                   <span
                     aria-hidden="true"
                     className={[
-                      'grid h-7 w-7 shrink-0 place-items-center rounded-full text-[length:var(--font-size-caption)] font-bold tabular-nums',
+                      'grid h-6 w-6 shrink-0 place-items-center rounded-full text-[length:var(--font-size-micro)] font-bold tabular-nums',
                       active
                         ? 'bg-[var(--blue500)] text-white'
                         : done
@@ -95,7 +95,7 @@ export function WizardStepper({
                           : 'tm-on-tint bg-[var(--grey200)] text-[var(--text-muted)]',
                     ].join(' ')}
                   >
-                    {done ? <Check size={14} strokeWidth={2.5} /> : locked ? <Lock size={12} /> : index + 1}
+                    {done ? <Check size={12} strokeWidth={2.5} /> : locked ? <Lock size={11} /> : index + 1}
                   </span>
                   <span className="min-w-0 w-full sm:w-auto" aria-hidden="true">
                     <span
@@ -105,7 +105,7 @@ export function WizardStepper({
                     >
                       {step.title}
                     </span>
-                    <span className="mt-0.5 hidden truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)] sm:block">
+                    <span className="hidden truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)] sm:block">
                       {step.description}
                     </span>
                   </span>

@@ -166,9 +166,8 @@ export function LeagueCreateWizard({
   const createLeague = useV1CreateLeagueMatch();
   const savePeriods = useSaveTournamentPeriodSettings();
   const { data: lineupSizeOptions } = useV1LineupSizeOptions(sportId || null);
-  const defaultPeriodsKey = lineupSizeOptions?.supported
-    ? (lineupSizeOptions.defaultPeriods?.map((period) => period.durationMinutes).join(',') ?? '')
-    : '';
+  const defaultPeriodsKey =
+    lineupSizeOptions?.defaultPeriods?.map((period) => period.durationMinutes).join(',') ?? '';
   useEffect(() => {
     if (periodsDirty) return;
     setPeriodMinutes(defaultPeriodsKey === '' ? [] : defaultPeriodsKey.split(','));
@@ -345,19 +344,17 @@ export function LeagueCreateWizard({
           </p>
         </>
       ) : (
-        <>
-          <AdminPageHeader eyebrow="플랫폼 · 리그" title="리그 개설" description="만든 뒤 「접수 시작하기」로 신청을 받아요." />
-
-          {/* 이 폼은 항상 단발 리그만 만든다 — 승격·강등이 있는 리그 체계는 리그 체계 경로로만 생긴다. */}
-          <div className="mb-5 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)]">
-            <Link
-              href="/admin/league-series/new"
-              className="flex min-h-[44px] items-center font-medium text-[var(--blue700)] underline underline-offset-2"
-            >
-              승격·강등이 있는 리그는 「리그 체계 만들기」로 가요<span aria-hidden="true"> ›</span>
-            </Link>
-          </div>
-        </>
+        <AdminPageHeader
+          eyebrow="플랫폼 · 리그"
+          title="리그 개설"
+          description="만든 뒤 「접수 시작하기」로 신청을 받아요."
+          back={{ fallbackHref: '/admin/league-matches', label: '리그 목록' }}
+          action={
+            <AdminLinkButton href="/admin/league-series/new" variant="secondary" size="sm">
+              승격·강등이 있는 리그는 「리그 체계 만들기」로 가요
+            </AdminLinkButton>
+          }
+        />
       )}
 
       <WizardStepper
@@ -368,17 +365,17 @@ export function LeagueCreateWizard({
         isLocked={(index) => index > step && !canReach(index)}
       />
 
-      <div className="mt-5 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="min-w-0 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]">
-          <div className="border-b border-[var(--list-row-border)] px-5 py-5">
+      <div className="mt-4 grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)]">
+          <div className="border-b border-[var(--list-row-border)] px-5 py-4">
             <p className="text-[length:var(--font-size-caption)] font-bold text-[var(--blue700)]">STEP {step + 1} / {LEAGUE_CREATE_STEPS.length}</p>
-            <h2 ref={stepHeadingRef} tabIndex={-1} className="mt-1 text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)] focus:outline-none">
+            <h2 ref={stepHeadingRef} tabIndex={-1} className="mt-0.5 text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)] focus:outline-none">
               {LEAGUE_CREATE_STEPS[step].title}
             </h2>
-            <p className="mt-1 text-[length:var(--font-size-body-sm)] text-[var(--text-caption)]">{LEAGUE_CREATE_STEPS[step].description}</p>
+            <p className="mt-0.5 text-[length:var(--font-size-caption)] text-[var(--text-caption)]">{LEAGUE_CREATE_STEPS[step].description}</p>
           </div>
 
-          <div className="space-y-5 px-5 py-6">
+          <div className="space-y-4 px-5 py-5">
           {step === 0 && (
             <LeagueBasicFields
               value={{ title, sportId, regionId, startsOn, endsOn }}
@@ -425,15 +422,15 @@ export function LeagueCreateWizard({
                 <p className="mt-1 tm-text-caption text-[var(--text-muted)]">
                   팀을 넣지 않고 참가 신청으로만 모아도 돼요. 대진은 2팀 이상일 때 만들 수 있어요.
                 </p>
-                <ul className="mt-2 flex flex-wrap gap-2">
+                <ul className="mt-2 flex flex-wrap gap-1.5">
                   {selectedTeams.map((team) => (
-                    <li key={team.id} className="flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)]">
+                    <li key={team.id} className="flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--list-row-border)] bg-[var(--card-surface)] pl-3 pr-1 text-[length:var(--font-size-label)] text-[var(--text-strong)]">
                       {team.label}
                       <button
                         type="button"
                         aria-label={`${team.label} 제거`}
                         onClick={() => setSelectedTeams((prev) => prev.filter((t) => t.id !== team.id))}
-                        className="flex min-h-[44px] min-w-[44px] items-center justify-center"
+                        className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-[var(--surface-soft)]"
                       >
                         ×
                       </button>
@@ -444,8 +441,8 @@ export function LeagueCreateWizard({
 
               <LeagueTeamCapacityField value={maxTeams} onChange={setMaxTeams} minimumTeams={selectedTeams.length} disabled={locked} />
 
-              <fieldset className="space-y-4 rounded-xl border border-[var(--border)] p-4">
-                <legend className="px-1 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">참가 신청</legend>
+              <fieldset className="space-y-3.5 border-t border-[var(--list-row-border)] pt-4">
+                <legend className="text-[length:var(--font-size-label)] font-bold text-[var(--text-strong)]">참가 신청</legend>
                 <p className="tm-text-caption text-[var(--text-muted)]">
                   리그를 만든 뒤 리그 위의 &lsquo;접수 시작하기&rsquo;를 누르면 팀장이 신청할 수 있어요.
                 </p>
@@ -518,7 +515,7 @@ export function LeagueCreateWizard({
                 disabled={locked}
               />
 
-              {lineupSizeOptions?.supported && (
+              {(lineupSizeOptions?.supported || periodMinutes.length > 0) && (
                 <MatchRulesPanel
                   options={lineupSizeOptions}
                   rules={rules}
@@ -549,9 +546,9 @@ export function LeagueCreateWizard({
                 </>
               ) : null}
 
-              <div className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-3 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+              <p className="border-t border-[var(--list-row-border)] pt-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                 순위 규칙: {formatTieBreakRule(LEAGUE_TIE_BREAK_ORDER)} (고정값 — 리그별 변경 미지원)
-              </div>
+              </p>
             </>
           )}
 
@@ -602,7 +599,7 @@ export function LeagueCreateWizard({
 
         <aside
           aria-label="실시간 리그 미리보기 및 일정 시뮬레이터"
-          className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 lg:sticky lg:top-6"
+          className="space-y-3.5 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 lg:sticky lg:top-[calc(var(--admin-sticky-top,56px)+16px)]"
         >
           <div className="border-b border-[var(--list-row-border)] pb-3">
             <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)]">
@@ -626,7 +623,7 @@ export function LeagueCreateWizard({
             </div>
           </div>
 
-          <div className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-3 space-y-2">
+          <div className="space-y-2 border-b border-[var(--list-row-border)] pb-3">
             <p className="text-[length:var(--font-size-caption)] font-bold text-[var(--text-strong)]">
               예상 일정 시뮬레이터
             </p>

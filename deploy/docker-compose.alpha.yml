@@ -108,10 +108,16 @@ services:
 
   v1_web:
     image: ${ALPHA_WEB_IMAGE:?ALPHA_WEB_IMAGE must be an ECR digest URI}
+    environment:
+      # 대관 테스트 화면(/admin/rental-test)은 alpha 오버레이에서만 켠다.
+      # NODE_ENV 로는 alpha 와 프로덕션을 구분할 수 없어 전용 플래그를 쓴다.
+      V1_ENABLE_RENTAL_TEST: "true"
 
   # V1_WEB_REPLICAS=2(alpha 기본값)일 때만 뜬다 — docker-compose.prod.yml 의 같은 서비스 참조.
   v1_web_b:
     image: ${ALPHA_WEB_IMAGE:?ALPHA_WEB_IMAGE must be an ECR digest URI}
+    environment:
+      V1_ENABLE_RENTAL_TEST: "true"
 
   nginx:
     volumes:

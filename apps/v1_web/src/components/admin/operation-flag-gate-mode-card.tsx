@@ -46,7 +46,7 @@ export function GateModeCard({ gateStatus, isPending, isError, showToast }: Gate
   }
 
   return (
-    <div className="flex flex-col gap-3 bg-[var(--card-surface)] border border-[var(--border)] rounded-2xl p-5 md:p-6">
+    <div className="flex flex-col gap-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">

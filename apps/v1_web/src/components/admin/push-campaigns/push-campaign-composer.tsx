@@ -180,7 +180,7 @@ export function PushCampaignComposer({ open, editing, isOwner, adTemplateApprove
             type="button"
             onClick={requestClose}
             aria-label="닫기"
-            className="inline-flex size-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            className="relative tm-admin-hit inline-flex size-9 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
           >
             <X size={18} aria-hidden="true" />
           </button>
@@ -193,7 +193,7 @@ export function PushCampaignComposer({ open, editing, isOwner, adTemplateApprove
           <PushCampaignMessageFields form={form} errors={visibleErrors} onChange={patch} disabled={busy} now={now} isOwner={isOwner} adTemplateApproved={adTemplateApproved} />
           {visibleErrors.recipient && <p role="alert" className="text-[length:var(--font-size-caption)] text-[var(--red700)]">{visibleErrors.recipient}</p>}
 
-          <div className="flex flex-col gap-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
+          <div className="flex flex-col gap-2.5 border-t border-[var(--list-row-border)] pt-3">
             <PushNotificationPreview title={framed.title || '알림 제목을 입력해 주세요.'} body={framed.body} url={form.deepLink.trim() || null} layout="stack" isPlaceholder={!form.title.trim()} />
             <p data-testid="push-campaign-audience-estimate" className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] tabular-nums">
               {bulk ? estimate : '받는 사람 1명'}

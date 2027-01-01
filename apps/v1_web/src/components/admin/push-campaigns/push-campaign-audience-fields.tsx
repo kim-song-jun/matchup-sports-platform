@@ -8,13 +8,13 @@ import { useV1AdminUsers } from '@/hooks/admin/use-v1-admin-moderation';
 import { useV1AdminTournaments } from '@/hooks/admin/use-v1-admin-tournaments';
 import { LAST_LOGIN_PRESETS, type CampaignForm } from '@/lib/push-campaign';
 import type { V1AdminPushSendTarget } from '@/types/api';
+import { ADMIN_FIELD_LABEL_BASE_CLASS, ADMIN_INPUT_CLASS } from '../admin-form-styles';
 import { AdminSelect } from '../admin-select';
 import { EntityPicker, type EntityPickerItem } from '../entity-picker';
 import { SegmentedChoice } from './push-campaign-segmented';
 
-const FIELD_LABEL = 'text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]';
-const DATE_INPUT =
-  'h-[44px] rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
+const FIELD_LABEL = ADMIN_FIELD_LABEL_BASE_CLASS;
+const DATE_INPUT = `${ADMIN_INPUT_CLASS} w-auto`;
 
 const TARGET_OPTIONS = [
   { value: 'user', label: '특정 유저', icon: <User size={16} aria-hidden="true" /> },
@@ -135,7 +135,7 @@ function MultiPick({ id, label, ids, onChange, options, disabled }: { id: string
               disabled={disabled}
               onClick={() => onChange(ids.filter((value) => value !== chosen))}
               aria-label={`${names.get(chosen) ?? label} 빼기`}
-              className="tm-on-tint inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--blue50)] px-3 text-[length:var(--font-size-label)] font-semibold text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="relative tm-admin-hit tm-on-tint inline-flex min-h-[32px] items-center gap-1.5 rounded-full bg-[var(--blue50)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
             >
               {names.get(chosen) ?? label}
               <X size={14} aria-hidden="true" />
@@ -218,7 +218,6 @@ export function PushCampaignAudienceFields({ form, onChange, disabled, advertise
             disabled={disabled}
             value={form.lastLogin}
             onChange={(lastLogin) => onChange({ lastLogin })}
-            className="min-h-[44px]"
             options={[{ value: '', label: '조건을 골라 주세요' }, ...LAST_LOGIN_PRESETS]}
           />
         );
@@ -282,7 +281,7 @@ export function PushCampaignAudienceFields({ form, onChange, disabled, advertise
                       aria-expanded={open}
                       aria-label={`${CONDITION_LABEL[kind]} 조건 고치기: ${summary}`}
                       onClick={() => setEditing(open ? null : kind)}
-                      className="min-h-[44px] max-w-[16rem] truncate rounded-l-xl pl-3 pr-1 text-[length:var(--font-size-label)] font-semibold focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                      className="relative tm-admin-hit min-h-[32px] max-w-[16rem] truncate rounded-l-lg pl-2.5 pr-1 text-[length:var(--font-size-caption)] font-semibold focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                     >
                       {summary}
                     </button>
@@ -291,9 +290,9 @@ export function PushCampaignAudienceFields({ form, onChange, disabled, advertise
                       disabled={disabled}
                       onClick={() => dropCondition(kind)}
                       aria-label={`${CONDITION_LABEL[kind]} 조건 빼기`}
-                      className="inline-flex size-11 items-center justify-center rounded-r-xl focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                      className="relative tm-admin-hit inline-flex h-8 w-8 items-center justify-center rounded-r-lg focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                     >
-                      <X size={14} aria-hidden="true" />
+                      <X size={13} aria-hidden="true" />
                     </button>
                   </li>
                 );
@@ -301,7 +300,7 @@ export function PushCampaignAudienceFields({ form, onChange, disabled, advertise
             </ul>
           )}
           {editing && shown.includes(editing) && (
-            <div className="flex flex-col gap-2 rounded-xl border border-[var(--list-row-border)] p-3">
+            <div className="flex flex-col gap-2 border-t border-[var(--list-row-border)] pt-3">
               <span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">{CONDITION_LABEL[editing]}</span>
               {renderEditor(editing)}
             </div>
@@ -313,7 +312,6 @@ export function PushCampaignAudienceFields({ form, onChange, disabled, advertise
               disabled={disabled}
               value=""
               onChange={(kind) => kind && addCondition(kind as ConditionKind)}
-              className="min-h-[44px]"
               options={[{ value: '', label: '+ 조건 추가' }, ...availableKinds.map((kind) => ({ value: kind, label: CONDITION_LABEL[kind] }))]}
             />
           )}

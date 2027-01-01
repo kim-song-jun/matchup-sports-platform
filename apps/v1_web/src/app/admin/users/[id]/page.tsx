@@ -9,6 +9,7 @@ import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronRight, PhoneOff, Trash2 } from 'lucide-react';
 import {
   AdminButton,
+  AdminDetailRow,
   AdminDetailSkeleton,
   AdminEmpty,
   AdminLinkButton,
@@ -168,7 +169,7 @@ export default function AdminUserDetailPage() {
 
       <div className="tm-content-enter grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <section className="flex min-w-0 flex-col gap-4" aria-label="회원 상세 정보">
-          <article className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+          <article className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="break-words text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)]">{userTitle(user)}</h2>
@@ -188,28 +189,28 @@ export default function AdminUserDetailPage() {
               </div>
             </div>
 
-            <dl className="mt-5 grid grid-cols-1 border-t border-[var(--list-row-border)] sm:grid-cols-2 sm:gap-x-6">
-              <DetailField label="회원 ID" value={user.userId} />
-              <DetailField label="이름" value={user.displayName} />
-              <DetailField label="닉네임" value={user.nickname} />
-              <DetailField label="이메일 인증" value={formatVerification(user.emailVerifiedAt)} />
-              <DetailField label="전화번호" value={user.phone} />
-              <DetailField label="전화번호 인증" value={formatVerification(user.phoneVerifiedAt)} />
-              <DetailField label="성별" value={formatGender(user.gender)} />
-              <DetailField label="생년월일" value={user.birthDate} />
-              <DetailField label="활동 지역" value={user.displayRegion} />
-              <DetailField label="로그인 방식" value={formatAuthProviders(user.authProviders)} />
-              <DetailField label="온보딩" value={formatOnboardingStatus(user.onboardingStatus)} />
-              <DetailField label="가입일" value={formatAdminDateTime(user.createdAt)} />
-              <DetailField label="최근 로그인" value={formatAdminDateTime(user.lastLoginAt)} />
-              <DetailField label="삭제일" value={formatAdminDateTime(user.deletedAt)} />
-              <DetailField label="관리자 권한" value={user.adminRole ?? '없음'} />
-              {user.bio ? <DetailField label="소개" value={<span className="whitespace-pre-wrap">{user.bio}</span>} /> : null}
+            <dl className="mt-4 grid grid-cols-1 border-t border-[var(--list-row-border)] sm:grid-cols-2 sm:gap-x-6 sm:[&>*:nth-last-child(2):nth-child(odd)]:border-b-0">
+              <AdminDetailRow label="회원 ID" value={user.userId} />
+              <AdminDetailRow label="이름" value={user.displayName} />
+              <AdminDetailRow label="닉네임" value={user.nickname} />
+              <AdminDetailRow label="이메일 인증" value={formatVerification(user.emailVerifiedAt)} />
+              <AdminDetailRow label="전화번호" value={user.phone} />
+              <AdminDetailRow label="전화번호 인증" value={formatVerification(user.phoneVerifiedAt)} />
+              <AdminDetailRow label="성별" value={formatGender(user.gender)} />
+              <AdminDetailRow label="생년월일" value={user.birthDate} />
+              <AdminDetailRow label="활동 지역" value={user.displayRegion} />
+              <AdminDetailRow label="로그인 방식" value={formatAuthProviders(user.authProviders)} />
+              <AdminDetailRow label="온보딩" value={formatOnboardingStatus(user.onboardingStatus)} />
+              <AdminDetailRow label="가입일" value={formatAdminDateTime(user.createdAt)} />
+              <AdminDetailRow label="최근 로그인" value={formatAdminDateTime(user.lastLoginAt)} />
+              <AdminDetailRow label="삭제일" value={formatAdminDateTime(user.deletedAt)} />
+              <AdminDetailRow label="관리자 권한" value={user.adminRole ?? '없음'} />
+              {user.bio ? <AdminDetailRow label="소개" value={<span className="whitespace-pre-wrap">{user.bio}</span>} /> : null}
             </dl>
           </article>
 
           {user.withdrawalRequest ? (
-            <section className="rounded-2xl border border-[var(--tint-orange-border)] bg-[var(--tint-orange)] p-5" aria-label="탈퇴 요청 메시지">
+            <section className="rounded-xl border border-[var(--tint-orange-border)] bg-[var(--tint-orange)] p-4 md:p-5" aria-label="탈퇴 요청 메시지">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">탈퇴 요청 메시지</h2>
                 <time className="text-[length:var(--font-size-caption)] font-semibold text-[var(--orange700)]">
@@ -270,7 +271,7 @@ export default function AdminUserDetailPage() {
         <aside className="flex flex-col gap-4" aria-label="회원 운영 정보">
           <MemberAccessStartButton userId={userId} enabled={canWrite && user.accountStatus === 'active' && user.adminAccessStatus !== 'active'} />
           <MemberBracketPreviewButton userId={userId} enabled={user.accountStatus === 'active'} />
-          <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+          <section className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">활동 요약</h2>
             <dl className="mt-3 divide-y divide-[var(--list-row-border)]">
               {[
@@ -282,7 +283,7 @@ export default function AdminUserDetailPage() {
                 { label: '일반 멤버 팀', value: teamRoles.member },
                 { label: '리뷰 수', value: user.reputationSummary?.reviewCount ?? 0 },
               ].map((stat) => (
-                <div key={stat.label} className="flex items-center justify-between gap-3 py-2.5 text-[length:var(--font-size-body-sm)]">
+                <div key={stat.label} className="flex items-center justify-between gap-3 py-2 text-[length:var(--font-size-label)]">
                   <dt className="text-[var(--text-muted)]">{stat.label}</dt>
                   <dd className="font-bold tabular-nums text-[var(--text-strong)]">{stat.value}</dd>
                 </div>
@@ -291,7 +292,7 @@ export default function AdminUserDetailPage() {
           </section>
 
           {hasReleasablePhone ? (
-            <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+            <section className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
               <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">휴대폰 번호 해제</h2>
               <p className="mt-2 text-[length:var(--font-size-body-sm)] leading-relaxed text-[var(--text-muted)]">
                 번호만 빠지고 계정은 그대로예요. 통신사가 번호를 다시 배정했을 때 써요.
@@ -308,7 +309,7 @@ export default function AdminUserDetailPage() {
             </section>
           ) : null}
 
-          <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+          <section className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">삭제 처리</h2>
             <p className="mt-2 text-[length:var(--font-size-body-sm)] leading-relaxed text-[var(--text-muted)]">
               삭제하면 되돌릴 수 없어요. 이메일·전화번호·카카오 같은 로그인 정보는 다시 가입할 수 있게 가려져요.
@@ -395,18 +396,6 @@ export default function AdminUserDetailPage() {
   }
 }
 
-function DetailField({ label, value }: { label: string; value: ReactNode }) {
-  const isEmpty = value === null || value === undefined || value === '';
-  return (
-    <div className="min-w-0 border-b border-[var(--list-row-border)] py-3">
-      <dt className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">{label}</dt>
-      <dd className="mt-1 break-words text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
-        {isEmpty ? '-' : value}
-      </dd>
-    </div>
-  );
-}
-
 function ListSection({
   title,
   manageHref,
@@ -421,21 +410,21 @@ function ListSection({
   children: ReactNode[];
 }) {
   return (
-    <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+    <section className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">{title}</h2>
         <Link
           href={manageHref}
-          className="inline-flex min-h-[44px] items-center gap-0.5 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+          className="relative tm-admin-hit inline-flex min-h-[36px] items-center gap-0.5 text-[length:var(--font-size-label)] font-semibold text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
         >
           {manageLabel}
-          <ChevronRight size={16} aria-hidden="true" />
+          <ChevronRight size={15} aria-hidden="true" />
         </Link>
       </div>
       {children.length > 0 ? (
         <ul className="mt-1">{children}</ul>
       ) : (
-        <p className="py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">{empty}</p>
+        <p className="py-5 text-center text-[length:var(--font-size-label)] text-[var(--text-muted)]">{empty}</p>
       )}
     </section>
   );

@@ -2,13 +2,13 @@
 
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { Download, Table2, BarChart3 } from 'lucide-react';
-import { AdminButton } from '@/components/admin/admin-button';
+import { AdminButton, AdminLinkButton } from '@/components/admin/admin-button';
+import { AdminEmpty } from '@/components/admin/admin-empty';
 import { AdminKpiGridSkeleton, AdminTableSkeleton } from '@/components/admin/admin-skeleton';
 import { AdminPageHeader } from '@/components/admin/admin-page-header';
 import { MetricsFunnel } from '@/components/admin/metrics/metrics-funnel';
 import { MetricsLineChart, type LineSeries } from '@/components/admin/metrics/metrics-line-chart';
 import { MetricsTable, TableValue, type MetricsTableColumn } from '@/components/admin/metrics/metrics-table';
-import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { useAdminMetrics } from '@/hooks/use-admin-metrics';
 import { V1ApiError } from '@/lib/api-client';
 import { formatAdminKstDateTime, formatKstMonthDaySlash, formatKstWeekday, formatMonthDay } from '@/lib/date-utils';
@@ -33,8 +33,6 @@ import {
 } from './metrics-model';
 
 const DEFAULT_PERIOD: AdminMetricsPeriod = 30;
-// AdminButton sm 은 데스크톱에서 32px 로 줄어든다. 이 화면의 도구줄은 어느 폭에서도 44px 를 지킨다.
-const TOUCH_TARGET = '!min-h-[44px] md:!h-[44px]';
 
 function hasAnyRecord(daily: readonly AdminMetricsDay[]): boolean {
   return daily.some(
@@ -64,7 +62,7 @@ function PeriodSwitch({ value, onChange }: { value: AdminMetricsPeriod; onChange
             aria-pressed={selected}
             onClick={() => onChange(period)}
             className={[
-              'min-h-[44px] rounded-chip px-4 text-[length:var(--font-size-label)] transition-colors',
+              'relative tm-admin-hit min-h-[var(--admin-control-h,36px)] rounded-chip px-3 text-[length:var(--font-size-label)] transition-colors',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue500)]',
               selected
                 ? 'bg-[var(--card-surface)] font-semibold text-[var(--text-strong)]'
@@ -119,7 +117,7 @@ function KpiTile({ label, value, change, unit = '%', versus, note }: { label: st
 function ChartCard({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="min-w-0 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
+    <section aria-labelledby={headingId} className="min-w-0 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
       <h2 id={headingId} className="text-[length:var(--font-size-body)] font-semibold text-[var(--text-strong)]">
         {title}
       </h2>
@@ -212,7 +210,7 @@ function MetricsBody({ data, tableView, refreshing }: { data: AdminMetricsRespon
   return (
     <div className="flex flex-col gap-4">
       <div
-        className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--list-row-border)] lg:grid-cols-4"
+        className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[var(--list-row-border)] bg-[var(--list-row-border)] lg:grid-cols-4"
         role="group"
         aria-label={`${rangeLabel(current.from, current.to)} 요약`}
       >
@@ -339,10 +337,14 @@ export function MetricsClient() {
     return (
       <>
         <AdminPageHeader eyebrow="운영" title="사용자 지표" />
-        <ErrorState
+        <AdminEmpty
           title="지표를 볼 수 없는 계정이에요"
-          message="지표는 최고운영자와 운영 권한 계정만 볼 수 있어요. 필요하면 최고운영자에게 권한을 요청해 주세요."
-          back={{ href: '/admin', label: '대시보드로 돌아가기' }}
+          description="지표는 최고운영자와 운영 권한 계정만 볼 수 있어요. 필요하면 최고운영자에게 권한을 요청해 주세요."
+          action={
+            <AdminLinkButton href="/admin" variant="secondary" size="sm">
+              대시보드로 돌아가기
+            </AdminLinkButton>
+          }
         />
       </>
     );
@@ -351,12 +353,11 @@ export function MetricsClient() {
   return (
     <>
       <AdminPageHeader eyebrow="운영" title="사용자 지표" description={description} />
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="mb-4 flex flex-wrap items-center gap-x-2.5 gap-y-2">
         <PeriodSwitch value={days} onChange={setDays} />
         <AdminButton
           size="sm"
           variant="secondary"
-          className={TOUCH_TARGET}
           aria-pressed={tableView}
           icon={tableView ? <BarChart3 size={14} aria-hidden="true" /> : <Table2 size={14} aria-hidden="true" />}
           onClick={() => setTableView((prev) => !prev)}
@@ -366,7 +367,6 @@ export function MetricsClient() {
         <AdminButton
           size="sm"
           variant="secondary"
-          className={TOUCH_TARGET}
           icon={<Download size={14} aria-hidden="true" />}
           // 기간을 바꾸는 동안에는 직전 기간 데이터가 남아 있어, 선택한 기간과 다른 파일이 나가지 않게 막는다.
           disabled={!data || !records || isPlaceholderData}
@@ -387,13 +387,21 @@ export function MetricsClient() {
           <AdminTableSkeleton rows={6} cols={4} />
         </div>
       ) : isError || !data ? (
-        <ErrorState
+        <AdminEmpty
+          role="alert"
           title="지표를 불러오지 못했어요"
-          message={extractOperatorErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
-          onRetry={() => void refetch()}
+          description={extractOperatorErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
+          action={
+            <AdminButton variant="secondary" size="sm" onClick={() => void refetch()}>
+              다시 시도하기
+            </AdminButton>
+          }
         />
       ) : !records ? (
-        <EmptyState title="아직 집계된 지표가 없어요" sub="매일 00:10에 어제 숫자를 계산해요. 첫 집계가 끝나면 이곳에서 볼 수 있어요." />
+        <AdminEmpty
+          title="아직 집계된 지표가 없어요"
+          description="매일 00:10에 어제 숫자를 계산해요. 첫 집계가 끝나면 이곳에서 볼 수 있어요."
+        />
       ) : (
         <MetricsBody data={data} tableView={tableView} refreshing={isPlaceholderData} />
       )}

@@ -5,6 +5,7 @@ import { v1Post } from '@/lib/api-client';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { AdminButton } from './admin-button';
+import { ADMIN_FIELD_LABEL_BASE_CLASS, ADMIN_INPUT_CLASS, ADMIN_TEXTAREA_CLASS } from './admin-form-styles';
 
 export function MemberBracketPreviewButton({ userId, enabled }: { userId: string; enabled: boolean }) {
   const canWrite = useAdminCanWrite();
@@ -61,22 +62,22 @@ export function MemberBracketPreviewButton({ userId, enabled }: { userId: string
         회원 화면으로 보기
       </AdminButton>
       {open ? (
-        <form onSubmit={submit} className="mt-4 flex flex-col gap-3 border-t border-[var(--list-row-border)] pt-4">
+        <form onSubmit={submit} className="mt-3 flex flex-col gap-2.5 border-t border-[var(--list-row-border)] pt-3">
           <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">회원의 기기 상태는 재현하지 않아요.</p>
-          <label htmlFor={inputId} className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">대진표 링크</label>
+          <label htmlFor={inputId} className={ADMIN_FIELD_LABEL_BASE_CLASS}>대진표 링크</label>
           <input
             id={inputId}
-            className="h-[40px] rounded-xl border border-transparent bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/15"
+            className={ADMIN_INPUT_CLASS}
             required
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder="확인할 대진표 주소를 붙여 넣어 주세요"
           />
-          <label htmlFor={reasonId} className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">확인 사유</label>
+          <label htmlFor={reasonId} className={ADMIN_FIELD_LABEL_BASE_CLASS}>확인 사유</label>
           <textarea
             id={reasonId}
             rows={2}
-            className="rounded-xl border border-transparent bg-[var(--surface-soft)] px-3 py-2.5 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-[var(--blue500)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/15"
+            className={ADMIN_TEXTAREA_CLASS}
             required
             minLength={5}
             maxLength={500}

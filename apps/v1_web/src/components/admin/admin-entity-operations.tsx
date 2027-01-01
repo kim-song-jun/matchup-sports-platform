@@ -20,10 +20,10 @@ function OperationsList({ entity, id, section }: { entity: 'users' | 'teams'; id
   return <>
     <p className="mt-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">전체 {pageInfo.total}건</p>
     {items.length === 0 ? <AdminEmpty title="해당 기록이 없어요." /> : <ul className="divide-y divide-[var(--border)]">
-      {items.map((item) => <li key={item.id} className="py-4">
+      {items.map((item) => <li key={item.id} className="py-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          {item.href ? <Link className="min-h-[44px] min-w-0 break-words py-2 font-semibold text-[var(--blue700)]" href={item.href}>{item.title}</Link> : <span className="py-2 font-semibold">{item.title}</span>}
-          <div className="flex flex-wrap items-center gap-2 py-2">
+          {item.href ? <Link className="relative tm-admin-hit min-w-0 break-words py-1 text-[length:var(--font-size-label)] font-semibold text-[var(--blue700)] hover:underline" href={item.href}>{item.title}</Link> : <span className="py-1 text-[length:var(--font-size-label)] font-semibold">{item.title}</span>}
+          <div className="flex flex-wrap items-center gap-1.5 py-0.5">
             {item.fromStatus ? <><AdminStatusPill status={item.fromStatus} label={adminOperationStatusLabel(item.fromStatus)} /><span aria-label="변경 후">→</span></> : null}
             <AdminStatusPill status={item.status} label={adminOperationStatusLabel(item.status)} />
           </div>
@@ -44,9 +44,9 @@ function OperationsList({ entity, id, section }: { entity: 'users' | 'teams'; id
 function OperationsSection({ entity, id, section, title }: { entity: 'users' | 'teams'; id: string; section: AdminOperationSection; title: string }) {
   const [open, setOpen] = useState(section === 'history');
   const panelId = useId();
-  return <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
+  return <section className="px-4 py-3.5 md:px-5">
     <div className="flex items-center justify-between gap-3">
-      <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">{title}</h2>
+      <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">{title}</h2>
       <AdminButton
         variant="ghost"
         size="sm"
@@ -71,24 +71,26 @@ export function AdminEntityOperations({ entity, id }: { entity: 'users' | 'teams
     ...(entity === 'users' ? [['appearances', '공식 경기 출전 기록'] as [AdminOperationSection, string]] : []),
   ];
   return <section aria-label="운영 정보와 이력" className="flex min-w-0 flex-col gap-4">
-    <article className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
+    <article className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
       <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">
         {entity === 'users' ? '가입·계정 확인' : '팀 운영 확인'}
       </h2>
       {context.isPending ? <p className="mt-3" role="status">운영 요약을 불러오는 중이에요.</p> : null}
       {context.isError ? <AdminInlineError message={extractOperatorErrorMessage(context.error, '운영 요약을 불러오지 못했어요.')} onRetry={() => void context.refetch()} /> : null}
-      {data?.kind === 'user' ? <div className="mt-3 flex flex-col gap-2 text-[length:var(--font-size-body-sm)]">
+      {data?.kind === 'user' ? <div className="mt-3 flex flex-col gap-1.5 text-[length:var(--font-size-label)]">
         <p>보완할 항목: {data.missingItems.length ? data.missingItems.map(adminMissingItemLabel).join(' · ') : '없음'}</p>
         <p>삭제 처리: {data.deletionFinalized ? '최종 삭제 완료 · 복구 불가' : '최종 삭제 전'}</p>
         {data.withdrawalScheduledAt ? <p>탈퇴 예정일: {formatAdminDateTime(data.withdrawalScheduledAt)}</p> : null}
       </div> : null}
-      {data?.kind === 'team' ? <dl className="mt-3 grid gap-3 text-[length:var(--font-size-body-sm)] sm:grid-cols-2">
+      {data?.kind === 'team' ? <dl className="mt-3 grid gap-3 text-[length:var(--font-size-label)] sm:grid-cols-2">
         <div><dt className="text-[var(--text-muted)]">팀장 계정 상태</dt><dd className="mt-1"><AdminStatusPill status={data.ownerAccountStatus} /></dd></div>
         <div><dt className="text-[var(--text-muted)]">팀장 최근 로그인</dt><dd className="mt-1">{formatAdminDateTime(data.ownerLastLoginAt)}</dd></div>
         <div><dt className="text-[var(--text-muted)]">가입 신청 대기</dt><dd className="mt-1">{data.pendingJoinCount}명</dd></div>
         <div><dt className="text-[var(--text-muted)]">최근 경기 활동일</dt><dd className="mt-1">{data.lastPlayedAt ? formatAdminDateTime(data.lastPlayedAt) : '완료된 경기 없음'}</dd></div>
       </dl> : null}
     </article>
-    {sections.map(([section, title]) => <OperationsSection key={`${id}:${section}`} entity={entity} id={id} section={section} title={title} />)}
+    <div className="divide-y divide-[var(--list-row-border)] rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)]">
+      {sections.map(([section, title]) => <OperationsSection key={`${id}:${section}`} entity={entity} id={id} section={section} title={title} />)}
+    </div>
   </section>;
 }

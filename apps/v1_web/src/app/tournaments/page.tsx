@@ -38,8 +38,8 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
   const nonFirstPage = Number.isSafeInteger(parsedPage) && parsedPage > 1;
   const sports = nonFirstPage ? [] : await fetchSeoMasterSports();
   const query = nonFirstPage ? null : competitionDiscoverySeedPath(filters, sports);
-  // 배너와 「오늘 경기」는 모든 페이지에 있고 종류 탭만 따른다.
-  const promoQuery = tournamentPromoSeedPath(kind);
+  // 배너와 「오늘 경기」는 모든 페이지에 있다. 배너는 탭과 무관하고 「오늘 경기」만 종류 탭을 따른다.
+  const promoQuery = tournamentPromoSeedPath('all');
   const read = (path: string | null, label: string) => path
     ? fetchSeoSeedWithTime<V1TournamentListPage>(path, label, { cache: 'no-store' })
     : null;

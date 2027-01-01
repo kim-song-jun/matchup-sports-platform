@@ -264,15 +264,15 @@ describe('/tournaments 추천 캐러셀 seed', () => {
   });
 
   it.each([
-    ['', 'all'], ['kind=league', 'league'], ['page=2', 'all'],
-    // 배너는 종류 탭만 따르고 종목 필터에는 반응하지 않는다.
-    [`sportId=${FUTSAL_ID}`, 'all'],
-  ])('홍보 대회가 있으면 "%s" 의 첫 HTML 에 캐러셀이 바로 들어간다', async (query, kind) => {
+    [''], ['kind=league'], ['page=2'],
+    // 배너는 종류 탭에도 종목 필터에도 반응하지 않는다.
+    [`sportId=${FUTSAL_ID}`],
+  ])('홍보 대회가 있으면 "%s" 의 첫 HTML 에 캐러셀이 바로 들어간다', async (query) => {
     stubLists(() => envelope({ items: [promoted('p-1', '홍보 대회')], pageInfo: { nextCursor: null, hasNext: false } }));
 
     const html = await serverHtml(query);
 
-    expect(requestedPath(`/tournaments?status=open&promo=list&kind=${kind}&limit=50`)).toBe(true);
+    expect(requestedPath(`/tournaments?status=open&promo=list&kind=all&limit=50`)).toBe(true);
     expect(markup(html)).toContain('홍보 대회 자세히 보기');
     expect(html).not.toContain('추천 대회 불러오는 중');
   });

@@ -27,6 +27,7 @@ export function AdminVisibilityFilter({
       label="공개 여부"
       hideLabel={hideLabel}
       fullWidth={fullWidth}
+      active={Boolean(value)}
       value={value}
       onChange={onChange}
       options={ADMIN_VISIBILITY_OPTIONS}

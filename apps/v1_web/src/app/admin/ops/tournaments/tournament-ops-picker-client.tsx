@@ -114,6 +114,7 @@ function OpsTable({ rows, empty }: { rows: OpsRow[]; empty: string }) {
   const router = useRouter();
   return (
     <AdminDataTable<OpsRow>
+      tableId="ops-tournaments"
       rows={rows}
       keyExtractor={(row) => row.key}
       tableMaxWidth="max-w-none"

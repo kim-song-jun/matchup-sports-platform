@@ -1,7 +1,10 @@
 'use client';
 
-import { useState } from 'react';
-import { AdminButton, AdminStatusPill } from '@/components/admin';
+import { useMemo, useState } from 'react';
+import { AdminButton } from '../admin-button';
+import { AdminStatusPill } from '../admin-status-pill';
+import { AdminInteractiveTh, AdminTableColumnPopover } from '../admin-table-column-popover';
+import { compareAdminValues, useAdminTableState } from '../admin-table-state';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useStagePlan } from '@/hooks/use-stage-plan';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
@@ -64,11 +67,58 @@ function RankEditor({ pool, teamNames, canWrite, saving, onConfirm }: {
   const [error, setError] = useState('');
   const canSelectRanks = pool.complete && !pool.stale && candidates.length === pool.capacity && candidates.every(list => list.length > 0);
   const eligibleTeams = pool.registrationIds.filter((id): id is string => id !== null);
-  const confirmedPositions = new Map(confirmed?.map((id, index) => [id, index + 1]));
-  const standings = [...pool.standings].sort((a, b) =>
-    (confirmedPositions.get(a.registrationId) ?? a.position ?? 0) - (confirmedPositions.get(b.registrationId) ?? b.position ?? 0));
+  const confirmedPositions = useMemo(
+    () => new Map(confirmed?.map((id, index) => [id, index + 1])),
+    [confirmed],
+  );
+  const standings = useMemo(
+    () =>
+      [...pool.standings].sort((a, b) =>
+        (confirmedPositions.get(a.registrationId) ?? a.position ?? 0) -
+        (confirmedPositions.get(b.registrationId) ?? b.position ?? 0)),
+    [pool.standings, confirmedPositions],
+  );
   const ready = ids.every(Boolean) && new Set(ids).size === ids.length && reason.trim() && ids.some((id, index) => id !== confirmed?.[index]);
-  const columns = ['순위', '팀', '경기', '승', '무', '패', '득점', '실점', '득실차', '승점', '페어플레이'];
+  const rankColumns = useMemo(
+    () => [
+      { key: 'rank', header: '순위', numeric: true },
+      { key: 'team', header: '팀', numeric: false },
+      { key: 'played', header: '경기', numeric: true },
+      { key: 'wins', header: '승', numeric: true },
+      { key: 'draws', header: '무', numeric: true },
+      { key: 'losses', header: '패', numeric: true },
+      { key: 'gf', header: '득점', numeric: true },
+      { key: 'ga', header: '실점', numeric: true },
+      { key: 'gd', header: '득실차', numeric: true },
+      { key: 'points', header: '승점', numeric: true },
+      { key: 'fairPlay', header: '페어플레이', numeric: true },
+    ],
+    [],
+  );
+  const tableState = useAdminTableState({
+    tableId: `stage-rank:${pool.key}`,
+    columns: rankColumns,
+  });
+  const displayStandings = useMemo(() => {
+    if (!tableState.internalSort) return standings;
+    const { key, direction } = tableState.internalSort;
+    return [...standings].sort((a, b) => {
+      const valOf = (row: (typeof standings)[number]) => {
+        if (key === 'rank') return confirmedPositions.get(row.registrationId) ?? row.position ?? null;
+        if (key === 'team') return teamNames.get(row.registrationId) ?? '참가팀';
+        if (key === 'played') return row.wins + row.draws + row.losses;
+        if (key === 'wins') return row.wins;
+        if (key === 'draws') return row.draws;
+        if (key === 'losses') return row.losses;
+        if (key === 'gf') return row.goalsFor;
+        if (key === 'ga') return row.goalsAgainst;
+        if (key === 'gd') return row.goalsFor - row.goalsAgainst;
+        if (key === 'points') return row.points;
+        return row.fairPlayPoints ?? null;
+      };
+      return compareAdminValues(valOf(a), valOf(b), direction);
+    });
+  }, [standings, tableState.internalSort, confirmedPositions, teamNames]);
 
   async function save() {
     setError('');
@@ -80,17 +130,76 @@ function RankEditor({ pool, teamNames, canWrite, saving, onConfirm }: {
   }
 
   return <div className="space-y-4">
-    {standings.length > 0 ? <div className="overflow-x-auto">
-      <table className="w-full whitespace-nowrap text-left tm-text-caption" aria-label={`${pool.stageName} ${pool.name} 순위표`}>
-        <thead><tr>{columns.map(column => <th key={column} scope="col" className="border-b border-[var(--border)] p-2">{column}</th>)}</tr></thead>
-        <tbody>{standings.map(row => {
-          const tiedIndex = candidates.findIndex(list => list.length > 1 && list.includes(row.registrationId));
-          const position = confirmedPositions.get(row.registrationId) ?? (tiedIndex >= 0 ? `공동 ${tiedIndex + 1}` : row.position ?? '–');
-          const values = [position, teamNames.get(row.registrationId) ?? '참가팀', row.wins + row.draws + row.losses,
-            row.wins, row.draws, row.losses, row.goalsFor, row.goalsAgainst, row.goalsFor - row.goalsAgainst, row.points, row.fairPlayPoints ?? '–'];
-          return <tr key={row.registrationId}>{values.map((value, index) => <td key={columns[index]} className={`border-b border-[var(--border)] p-2 ${index !== 1 ? 'tabular-nums' : ''}`}>{value}</td>)}</tr>;
-        })}</tbody>
-      </table>
+    {standings.length > 0 ? <div className="space-y-1.5">
+      <div className="flex items-center justify-end">
+        <AdminTableColumnPopover
+          orderedColumns={tableState.orderedColumns}
+          hiddenSet={tableState.hiddenSet}
+          columnWidths={tableState.columnWidths}
+          isCustomized={tableState.isCustomized}
+          onToggleVisibility={tableState.toggleColumnVisibility}
+          onMoveByStep={tableState.moveColumnByStep}
+          onResetColumnWidth={tableState.resetColumnWidth}
+          onResetAll={tableState.resetAll}
+        />
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full whitespace-nowrap text-left tm-text-caption" aria-label={`${pool.stageName} ${pool.name} 순위표`}>
+          <thead>
+            <tr>
+              {tableState.visibleColumns.map((col) => (
+                <AdminInteractiveTh
+                  key={col.key}
+                  colKey={col.key}
+                  header={col.header}
+                  align="left"
+                  customWidth={tableState.columnWidths[col.key]}
+                  isSorted={tableState.internalSort?.key === col.key}
+                  sortDirection={tableState.internalSort?.direction ?? 'asc'}
+                  onSortClick={() => tableState.toggleInternalSort(col.key)}
+                  canReorder={tableState.visibleColumns.length > 1}
+                  isDragging={tableState.draggingKey === col.key}
+                  dropSide={tableState.dragOverKey === col.key ? tableState.dragOverSide : null}
+                  onDragStart={(event) => tableState.onHeaderDragStart(col.key, event)}
+                  onDragOver={(event) => tableState.onHeaderDragOver(col.key, event)}
+                  onDragLeave={(event) => tableState.onHeaderDragLeave(col.key, event)}
+                  onDrop={(event) => tableState.onHeaderDrop(col.key, event)}
+                  onDragEnd={tableState.onHeaderDragEnd}
+                  isResizing={tableState.resizingKey === col.key}
+                  onStartResize={(x, w) => tableState.startResize(col.key, x, w)}
+                  onResetWidth={() => tableState.resetColumnWidth(col.key)}
+                  className="border-b border-[var(--border)] p-2"
+                />
+              ))}
+            </tr>
+          </thead>
+          <tbody>{displayStandings.map(row => {
+            const tiedIndex = candidates.findIndex(list => list.length > 1 && list.includes(row.registrationId));
+            const position = confirmedPositions.get(row.registrationId) ?? (tiedIndex >= 0 ? `공동 ${tiedIndex + 1}` : row.position ?? '–');
+            const cellMap: Record<string, string | number> = {
+              rank: position,
+              team: teamNames.get(row.registrationId) ?? '참가팀',
+              played: row.wins + row.draws + row.losses,
+              wins: row.wins,
+              draws: row.draws,
+              losses: row.losses,
+              gf: row.goalsFor,
+              ga: row.goalsAgainst,
+              gd: row.goalsFor - row.goalsAgainst,
+              points: row.points,
+              fairPlay: row.fairPlayPoints ?? '–',
+            };
+            return <tr key={row.registrationId}>{tableState.visibleColumns.map((col) => {
+              const customWidth = tableState.columnWidths[col.key];
+              return <td
+                key={col.key}
+                style={typeof customWidth === 'number' ? { width: `${customWidth}px`, minWidth: `${customWidth}px`, maxWidth: `${customWidth}px` } : undefined}
+                className={`border-b border-[var(--border)] p-2 ${col.numeric ? 'tabular-nums' : ''} ${customWidth ? 'overflow-hidden' : ''}`}
+              >{cellMap[col.key]}</td>;
+            })}</tr>;
+          })}</tbody>
+        </table>
+      </div>
     </div> : <p>표시할 순위가 없어요.</p>}
     {!pool.complete || pool.stale ? <p>이 편성의 공식 결과가 모두 확정되면 순위를 정할 수 있어요.</p> : null}
     {pool.complete && !canSelectRanks ? <p>이 편성의 순위표가 준비되면 순위를 정할 수 있어요.</p> : null}

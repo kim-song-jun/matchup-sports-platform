@@ -248,7 +248,7 @@ export function ErrorLogsClient() {
   return (
     <div className="flex flex-col gap-3">
       {/* ── Option A Filter Toolbar ────────────────────────────────── */}
-      <div className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 flex flex-col gap-3">
+      <div className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 flex flex-col gap-3">
         <AdminFilterBar
           searchLabel="에러 검색"
           searchPlaceholder="요청 ID·메시지·경로 검색"
@@ -262,6 +262,7 @@ export function ErrorLogsClient() {
           rightSlot={
             <AdminSelect
               label="level"
+              active={Boolean(level)}
               value={level}
               onChange={(value) => setLevel(value as LevelFilter)}
               options={LEVEL_OPTIONS}

@@ -18,6 +18,16 @@ export { AdminDetailRow, AdminSummaryItem } from './admin-detail-row';
 // ── Data display ──────────────────────────────────────────────────────────
 export { AdminDataTable } from './admin-data-table';
 export type { AdminTableColumn, AdminTablePagination, AdminTableSortDirection } from './admin-data-table';
+export { AdminTableColumnPopover, AdminInteractiveTh } from './admin-table-column-popover';
+export type { AdminTableColumnPopoverProps, AdminInteractiveThProps } from './admin-table-column-popover';
+export {
+  ADMIN_TABLE_MIN_COL_WIDTH,
+  ADMIN_TABLE_MAX_COL_WIDTH,
+  compareAdminValues,
+  extractReactText,
+  useAdminTableState,
+} from './admin-table-state';
+export type { AdminTableBaseColumn, AdminTableSortState } from './admin-table-state';
 export { AdminRankingCard } from './admin-ranking-card';
 export type { AdminRankingRow, AdminRankingBarTone } from './admin-ranking-card';
 export { AdminRowMenu } from './admin-row-menu';

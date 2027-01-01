@@ -192,6 +192,7 @@ function AdminUsersPageContent() {
                 <span className="shrink-0 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] sm:w-20 sm:pt-3">가입 상태</span>
                 <div className="min-w-0 flex-1">
                   <AdminFilterBar
+                    variant="plain"
                     hideSearch searchValue="" onSearchChange={() => {}}
                     statusGroupLabel="가입 상태 필터"
                     statusOptions={ADMIN_USER_SIGNUP_OPTIONS.map((option) => ({ ...option, count: option.value ? firstPage?.summary.bySignup?.[option.value] : firstPage?.summary.signupTotal }))}
@@ -204,6 +205,7 @@ function AdminUsersPageContent() {
                 <span className="shrink-0 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] sm:w-20 sm:pt-3">로그인 수단</span>
                 <div className="min-w-0 flex-1">
                   <AdminFilterBar
+                    variant="plain"
                     hideSearch searchValue="" onSearchChange={() => {}}
                     statusGroupLabel="로그인 수단 필터"
                     statusOptions={ADMIN_USER_PROVIDER_OPTIONS.map((option) => ({ ...option, count: option.value ? firstPage?.summary.byProvider?.[option.value] : firstPage?.summary.providerTotal }))}
@@ -323,6 +325,7 @@ function AdminUsersPageContent() {
               header: '매치 / 소유팀',
               align: 'center',
               width: 'w-[110px]',
+              sortValue: (row) => row.hostedMatchCount + row.ownedTeamCount,
               render: (row) => (
                 <span className="tabular-nums whitespace-nowrap text-[var(--text-muted)]">
                   {row.hostedMatchCount} / {row.ownedTeamCount}
@@ -334,6 +337,7 @@ function AdminUsersPageContent() {
               header: '소속 (팀장/매니저/멤버)',
               align: 'center',
               width: 'w-[168px]',
+              sortValue: (row) => row.membershipCount,
               render: (row) => {
                 const teamRoles = getTeamRoleCounts(row);
                 return (
@@ -351,6 +355,7 @@ function AdminUsersPageContent() {
               key: 'createdAt',
               header: '가입',
               width: 'w-[104px]',
+              sortValue: (row) => row.createdAt,
               render: (row) => (
                 <span className="whitespace-nowrap text-[var(--text-muted)]">{formatAdminDate(row.createdAt)}</span>
               ),
@@ -359,6 +364,7 @@ function AdminUsersPageContent() {
               key: 'lastLoginAt',
               header: '최근 로그인',
               width: 'w-[112px]',
+              sortValue: (row) => row.lastLoginAt ?? null,
               render: (row) => (
                 <span className="whitespace-nowrap text-[var(--text-muted)]">{formatAdminDate(row.lastLoginAt)}</span>
               ),

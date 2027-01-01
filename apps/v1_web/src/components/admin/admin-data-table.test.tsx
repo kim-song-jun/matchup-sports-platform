@@ -7,7 +7,7 @@
  * 모바일 검증은 <ul role="list"> 안쪽으로 스코프를 좁혀서 본다.
  */
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminDataTable } from './admin-data-table';
 
 interface Row {
@@ -273,5 +273,121 @@ describe('AdminDataTable 정렬 및 일괄 선택', () => {
 
     fireEvent.click(within(region).getByRole('button', { name: '선택 해제' }));
     expect(onSelectionChange).toHaveBeenCalledWith([]);
+  });
+});
+
+describe('AdminDataTable Power-Grid (내장 정렬 · 너비 조절 · 순서 변경 · 컬럼 설정)', () => {
+  interface Item {
+    id: string;
+    name: string;
+    fee: number;
+    teams: number;
+  }
+
+  const gridCols = [
+    { key: 'name', header: '대회명', render: (r: Item) => r.name },
+    {
+      key: 'fee',
+      header: '참가비',
+      align: 'right' as const,
+      sortValue: (r: Item) => r.fee,
+      render: (r: Item) => (r.fee === 0 ? '무료' : `${r.fee.toLocaleString('ko-KR')}원`),
+    },
+    { key: 'teams', header: '참가팀', align: 'center' as const, render: (r: Item) => `${r.teams}팀` },
+  ];
+
+  const gridRows: Item[] = [
+    { id: '1', name: '다 대회', fee: 100000, teams: 12 },
+    { id: '2', name: '가 대회', fee: 0, teams: 3 },
+    { id: '3', name: '나 대회', fee: 20000, teams: 20 },
+  ];
+
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it('onSortChange 없이도 모든 컬럼 헤더 클릭으로 오름차순 → 내림차순 → 해제가 동작한다', () => {
+    render(<AdminDataTable<Item> tableId="test-sort" columns={gridCols} rows={gridRows} keyExtractor={(r) => r.id} />);
+    const table = screen.getByRole('table');
+    const feeHeader = within(table).getByRole('columnheader', { name: '참가비' });
+
+    expect(feeHeader).toHaveAttribute('aria-sort', 'none');
+
+    // 1st click: asc (무료 -> 20,000원 -> 100,000원)
+    fireEvent.click(within(feeHeader).getByRole('button', { name: '참가비' }));
+    expect(feeHeader).toHaveAttribute('aria-sort', 'ascending');
+    const ascNames = within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((tr) => within(tr).getAllByRole('cell')[0].textContent);
+    expect(ascNames).toEqual(['가 대회', '나 대회', '다 대회']);
+
+    // 2nd click: desc (100,000원 -> 20,000원 -> 무료)
+    fireEvent.click(within(feeHeader).getByRole('button', { name: '참가비' }));
+    expect(feeHeader).toHaveAttribute('aria-sort', 'descending');
+    const descNames = within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((tr) => within(tr).getAllByRole('cell')[0].textContent);
+    expect(descNames).toEqual(['다 대회', '나 대회', '가 대회']);
+
+    // 3rd click: none (original order restored)
+    fireEvent.click(within(feeHeader).getByRole('button', { name: '참가비' }));
+    expect(feeHeader).toHaveAttribute('aria-sort', 'none');
+    const origNames = within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((tr) => within(tr).getAllByRole('cell')[0].textContent);
+    expect(origNames).toEqual(['다 대회', '가 대회', '나 대회']);
+  });
+
+  it('컬럼 경계선 드래그로 너비를 조절하고 더블클릭으로 기본 너비를 복원한다', () => {
+    const { container } = render(
+      <AdminDataTable<Item> tableId="test-resize" columns={gridCols} rows={gridRows} keyExtractor={(r) => r.id} />,
+    );
+    const table = screen.getByRole('table');
+    const nameHeader = within(table).getByRole('columnheader', { name: '대회명' });
+    const resizer = container.querySelector('[data-col-resize="name"]') as HTMLElement;
+    expect(resizer).toBeTruthy();
+
+    // jsdom에는 PointerEvent가 없어 clientX가 보존되는 MouseEvent로 pointer 이벤트를 발송한다.
+    // jsdom width=0 fallback은 140px -> +60px 드래그 시 200px
+    fireEvent(resizer, new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 100 }));
+    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 160 }));
+    fireEvent(window, new MouseEvent('pointerup', { bubbles: true }));
+    expect(nameHeader.style.width).toBe('200px');
+
+    // 더블클릭 시 기본 너비 복원
+    fireEvent.doubleClick(resizer);
+    expect(nameHeader.style.width).toBe('');
+  });
+
+  it('컬럼 설정 팝오버로 순서 이동·표시/숨김·전체 초기화를 수행하고 마지막 1개 컬럼 숨김은 차단한다', () => {
+    render(<AdminDataTable<Item> tableId="test-columns" columns={gridCols} rows={gridRows} keyExtractor={(r) => r.id} />);
+    const table = screen.getByRole('table');
+    const getHeaders = () => within(table).getAllByRole('columnheader').map((th) => th.textContent?.trim());
+
+    expect(getHeaders()).toEqual(['대회명', '참가비', '참가팀']);
+
+    fireEvent.click(screen.getByRole('button', { name: '컬럼 설정' }));
+    const dialog = screen.getByRole('dialog', { name: '테이블 컬럼 설정' });
+
+    // 참가비를 왼쪽으로 이동 -> ['참가비', '대회명', '참가팀']
+    fireEvent.click(within(dialog).getByRole('button', { name: '참가비 왼쪽으로 이동' }));
+    expect(getHeaders()).toEqual(['참가비', '대회명', '참가팀']);
+
+    // 참가팀 숨기기
+    const teamsCheckbox = within(dialog).getByRole('checkbox', { name: '참가팀' });
+    fireEvent.click(teamsCheckbox);
+    expect(getHeaders()).toEqual(['참가비', '대회명']);
+
+    // 대회명도 숨기면 남은 1개(참가비)는 체크박스가 비활성화된다
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '대회명' }));
+    expect(getHeaders()).toEqual(['참가비']);
+    expect(within(dialog).getByRole('checkbox', { name: '참가비' })).toBeDisabled();
+
+    // 모든 설정 초기화
+    fireEvent.click(within(dialog).getByRole('button', { name: '모든 설정 초기화' }));
+    expect(getHeaders()).toEqual(['대회명', '참가비', '참가팀']);
   });
 });

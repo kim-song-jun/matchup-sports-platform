@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { SlidersHorizontal, X } from 'lucide-react';
+import { RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import { MD_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { AdminButton } from './admin-button';
 import { AdminFilterBar, type AdminFilterBarProps } from './admin-filter-bar';
@@ -65,7 +65,7 @@ export function AdminListFilterBar({ inline, panel, detailLabel, tags, hasAnyFil
           <div className="flex flex-wrap items-center gap-1.5">
             {inline}
             {hasAnyFilter ? (
-              <AdminButton variant="ghost" size="sm" onClick={onReset}>
+              <AdminButton variant="ghost" size="sm" onClick={onReset} icon={<RotateCcw size={13} aria-hidden="true" />}>
                 필터 초기화
               </AdminButton>
             ) : null}
@@ -125,7 +125,7 @@ function DetailFilterBar({ panel, detailLabel, tags, hasAnyFilter, onReset, pane
               )}
             </AdminButton>
             {hasAnyFilter ? (
-              <AdminButton variant="ghost" size="sm" onClick={onReset}>
+              <AdminButton variant="ghost" size="sm" onClick={onReset} icon={<RotateCcw size={13} aria-hidden="true" />}>
                 필터 초기화
               </AdminButton>
             ) : null}
@@ -141,7 +141,7 @@ function DetailFilterBar({ panel, detailLabel, tags, hasAnyFilter, onReset, pane
               type="button"
               aria-label={`${tag.label} 해제`}
               onClick={tag.onRemove}
-              className="tm-admin-hit relative inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[var(--blue50)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] transition-colors hover:bg-[var(--blue100)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="tm-admin-hit relative inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[var(--tint-blue-border)] bg-[var(--blue50)] px-2.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] transition-colors hover:bg-[var(--blue100)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
             >
               <span>{tag.label}</span>
               <X size={12} aria-hidden="true" />
@@ -155,7 +155,7 @@ function DetailFilterBar({ panel, detailLabel, tags, hasAnyFilter, onReset, pane
           id={panelId}
           role="region"
           aria-label={detailLabel}
-          className="flex flex-col gap-3.5 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4"
+          className="flex flex-col gap-3.5 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-4"
         >
           {panel}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">

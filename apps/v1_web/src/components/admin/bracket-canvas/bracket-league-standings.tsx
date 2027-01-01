@@ -1,61 +1,149 @@
+'use client';
+
+import { useMemo } from 'react';
 import { AlertTriangle } from 'lucide-react';
+import { AdminInteractiveTh, AdminTableColumnPopover } from '../admin-table-column-popover';
+import { compareAdminValues, useAdminTableState } from '../admin-table-state';
 import type { LeagueStandingsGroup } from '@/lib/bracket-league-standings-model';
 
-const HEADERS = ['순위', '팀', '경기', '승', '무', '패', '득실', '승점'] as const;
+const STANDINGS_COLUMNS = [
+  { key: 'rank', header: '순위', align: 'center' as const, defaultWidth: 36 },
+  { key: 'team', header: '팀', align: 'left' as const, defaultWidth: undefined },
+  { key: 'played', header: '경기', align: 'center' as const, defaultWidth: 32 },
+  { key: 'wins', header: '승', align: 'center' as const, defaultWidth: 32 },
+  { key: 'draws', header: '무', align: 'center' as const, defaultWidth: 32 },
+  { key: 'losses', header: '패', align: 'center' as const, defaultWidth: 32 },
+  { key: 'gd', header: '득실', align: 'center' as const, defaultWidth: 32 },
+  { key: 'points', header: '승점', align: 'center' as const, defaultWidth: 32 },
+] as const;
+
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
+
+function GroupStandingsTable({ group }: { group: LeagueStandingsGroup }) {
+  const tableState = useAdminTableState({
+    tableId: `bracket-standings:${group.groupId}`,
+    columns: STANDINGS_COLUMNS,
+  });
+
+  const displayRows = useMemo(() => {
+    if (!tableState.internalSort) return group.rows;
+    const { key, direction } = tableState.internalSort;
+    return [...group.rows].sort((a, b) => {
+      const valOf = (row: LeagueStandingsGroup['rows'][number]) => {
+        if (key === 'rank') return row.rankUndecided ? null : row.rank;
+        if (key === 'team') return row.teamName;
+        if (key === 'played') return row.played;
+        if (key === 'wins') return row.wins;
+        if (key === 'draws') return row.draws;
+        if (key === 'losses') return row.losses;
+        if (key === 'gd') return row.goalDifference;
+        return row.points;
+      };
+      return compareAdminValues(valOf(a), valOf(b), direction);
+    });
+  }, [group.rows, tableState.internalSort]);
+
+  return (
+    <section
+      aria-label={`${group.name} 순위`}
+      style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-container)', background: 'var(--card-surface)' }}
+    >
+      <div className="flex items-center justify-between gap-2 px-3 pt-3">
+        <h3 className="tm-text-caption-strong">{group.name} 순위</h3>
+        <AdminTableColumnPopover
+          orderedColumns={tableState.orderedColumns}
+          hiddenSet={tableState.hiddenSet}
+          columnWidths={tableState.columnWidths}
+          isCustomized={tableState.isCustomized}
+          onToggleVisibility={tableState.toggleColumnVisibility}
+          onMoveByStep={tableState.moveColumnByStep}
+          onResetColumnWidth={tableState.resetColumnWidth}
+          onResetAll={tableState.resetAll}
+        />
+      </div>
+      <div className="overflow-x-auto">
+        <table className={tableState.hasCustomWidths ? 'w-max min-w-full' : 'w-full table-fixed'}>
+          <caption className="sr-only">{group.name} 순위표</caption>
+          <thead>
+            <tr style={{ color: 'var(--text-muted)' }}>
+              {tableState.visibleColumns.map((col) => (
+                <AdminInteractiveTh
+                  key={col.key}
+                  colKey={col.key}
+                  header={col.header}
+                  align={col.align}
+                  defaultWidth={col.defaultWidth}
+                  customWidth={tableState.columnWidths[col.key]}
+                  isSorted={tableState.internalSort?.key === col.key}
+                  sortDirection={tableState.internalSort?.direction ?? 'asc'}
+                  onSortClick={() => tableState.toggleInternalSort(col.key)}
+                  canReorder={tableState.visibleColumns.length > 1}
+                  isDragging={tableState.draggingKey === col.key}
+                  dropSide={tableState.dragOverKey === col.key ? tableState.dragOverSide : null}
+                  onDragStart={(event) => tableState.onHeaderDragStart(col.key, event)}
+                  onDragOver={(event) => tableState.onHeaderDragOver(col.key, event)}
+                  onDragLeave={(event) => tableState.onHeaderDragLeave(col.key, event)}
+                  onDrop={(event) => tableState.onHeaderDrop(col.key, event)}
+                  onDragEnd={tableState.onHeaderDragEnd}
+                  isResizing={tableState.resizingKey === col.key}
+                  onStartResize={(x, w) => tableState.startResize(col.key, x, w)}
+                  onResetWidth={() => tableState.resetColumnWidth(col.key)}
+                  className="tm-text-caption px-1 py-2 font-medium"
+                />
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {displayRows.map((row) => (
+              <tr key={row.registrationId} className="border-t border-[var(--border)]">
+                {tableState.visibleColumns.map((col) => {
+                  const customWidth = tableState.columnWidths[col.key];
+                  const widthStyle =
+                    typeof customWidth === 'number'
+                      ? { width: `${customWidth}px`, minWidth: `${customWidth}px`, maxWidth: `${customWidth}px` }
+                      : undefined;
+                  if (col.key === 'rank') {
+                    return row.rankUndecided ? (
+                      <th key={col.key} scope="row" style={widthStyle} className="tm-text-caption px-1 py-2 text-center font-bold text-[var(--orange700)]">동률</th>
+                    ) : (
+                      <th key={col.key} scope="row" style={widthStyle} className="tab-num tm-text-caption px-1 py-2 text-center font-normal">{row.rank}</th>
+                    );
+                  }
+                  if (col.key === 'team') {
+                    return row.tied ? (
+                      <td key={col.key} style={widthStyle} className="tm-text-label px-1 py-2 font-semibold" title={row.teamName}>
+                        <span className="flex min-w-0 flex-col items-start gap-1">
+                          <span className="max-w-full break-keep wrap-anywhere">{row.teamName}</span>
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--orange50)] px-2 py-0.5 tm-text-caption font-bold text-[var(--orange700)]">
+                            <AlertTriangle size={12} aria-hidden="true" />동률
+                          </span>
+                        </span>
+                      </td>
+                    ) : (
+                      <td key={col.key} style={widthStyle} className="tm-text-label break-keep wrap-anywhere px-1 py-2 font-semibold" title={row.teamName}>{row.teamName}</td>
+                    );
+                  }
+                  if (col.key === 'played') return <td key={col.key} style={widthStyle} className="tab-num tm-text-caption px-1 py-2 text-center">{row.played}</td>;
+                  if (col.key === 'wins') return <td key={col.key} style={widthStyle} className="tab-num tm-text-caption px-1 py-2 text-center">{row.wins}</td>;
+                  if (col.key === 'draws') return <td key={col.key} style={widthStyle} className="tab-num tm-text-caption px-1 py-2 text-center">{row.draws}</td>;
+                  if (col.key === 'losses') return <td key={col.key} style={widthStyle} className="tab-num tm-text-caption px-1 py-2 text-center">{row.losses}</td>;
+                  if (col.key === 'gd') return <td key={col.key} style={widthStyle} className="tab-num tm-text-caption px-1 py-2 text-center">{signed(row.goalDifference)}</td>;
+                  return <td key={col.key} style={widthStyle} className="tab-num tm-text-label px-1 py-2 text-center font-bold">{row.points}</td>;
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
 
 export function BracketLeagueStandings({ groups }: { groups: LeagueStandingsGroup[] }) {
   return (
     <div className="flex flex-col gap-3">
       {groups.map((group) => (
-        <section
-          key={group.groupId}
-          aria-label={`${group.name} 순위`}
-          className="overflow-hidden"
-          style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-container)', background: 'var(--card-surface)' }}
-        >
-          <h3 className="tm-text-caption-strong px-3 pt-3">{group.name} 순위</h3>
-          <table className="w-full table-fixed">
-            <caption className="sr-only">{group.name} 순위표</caption>
-            <thead>
-              <tr style={{ color: 'var(--text-muted)' }}>
-                {HEADERS.map((header, index) => (
-                  <th key={header} scope="col" className={`tm-text-caption px-1 py-2 font-medium ${index === 1 ? 'text-left' : 'text-center'}`} style={{ width: index === 1 ? undefined : index === 0 ? 36 : 32 }}>
-                    {header}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {group.rows.map((row) => (
-                <tr key={row.registrationId} className="border-t border-[var(--border)]">
-                  {row.rankUndecided ? (
-                    <th scope="row" className="tm-text-caption px-1 py-2 text-center font-bold text-[var(--orange700)]">동률</th>
-                  ) : (
-                    <th scope="row" className="tab-num tm-text-caption px-1 py-2 text-center font-normal">{row.rank}</th>
-                  )}
-                  {row.tied ? (
-                    <td className="tm-text-label px-1 py-2 font-semibold" title={row.teamName}>
-                      <span className="flex min-w-0 flex-col items-start gap-1">
-                        <span className="max-w-full break-keep wrap-anywhere">{row.teamName}</span>
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--orange50)] px-2 py-0.5 tm-text-caption font-bold text-[var(--orange700)]">
-                          <AlertTriangle size={12} aria-hidden="true" />동률
-                        </span>
-                      </span>
-                    </td>
-                  ) : (
-                    <td className="tm-text-label break-keep wrap-anywhere px-1 py-2 font-semibold" title={row.teamName}>{row.teamName}</td>
-                  )}
-                  {[row.played, row.wins, row.draws, row.losses].map((value, index) => (
-                    <td key={index} className="tab-num tm-text-caption px-1 py-2 text-center">{value}</td>
-                  ))}
-                  <td className="tab-num tm-text-caption px-1 py-2 text-center">{signed(row.goalDifference)}</td>
-                  <td className="tab-num tm-text-label px-1 py-2 text-center font-bold">{row.points}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
+        <GroupStandingsTable key={group.groupId} group={group} />
       ))}
     </div>
   );

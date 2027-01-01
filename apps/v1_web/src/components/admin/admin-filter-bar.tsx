@@ -56,17 +56,29 @@ export function AdminFilterBar({
   const hasAnyChipCount = statusOptions?.some((o) => typeof o.count === 'number') ?? false;
   const hasChips = Boolean(statusOptions && statusOptions.length > 0 && (onStatusChange || onStatusesChange));
 
-  const wrapperClass =
-    variant === 'card'
-      ? 'flex flex-col gap-3'
-      : 'flex flex-col gap-2.5';
+  const hasControlsRow = !hideSearch || Boolean(rightSlot);
+  const isCard = variant === 'card';
+
+  const wrapperClass = isCard
+    ? [
+        'rounded-xl border border-[var(--border)] bg-[var(--card-surface)] flex flex-col',
+        hasControlsRow ? 'px-4 py-3 gap-3' : 'px-4 py-0',
+      ].join(' ')
+    : 'flex flex-col gap-2.5';
 
   return (
     <div className={wrapperClass}>
       {/* Status underline tabs row */}
       {hasChips && (
         <div
-          className="flex min-w-0 flex-nowrap overflow-x-auto no-scrollbar -mx-1 px-1 md:mx-0 md:px-0 md:flex-wrap md:overflow-visible items-center gap-5 border-b border-[var(--list-row-border)]"
+          className={[
+            'flex min-w-0 flex-nowrap overflow-x-auto no-scrollbar md:flex-wrap md:overflow-visible items-center gap-5',
+            isCard
+              ? hasControlsRow
+                ? '-mx-4 px-4 -mt-1 border-b border-[var(--list-row-border)]'
+                : 'border-b border-transparent'
+              : '-mx-1 px-1 md:mx-0 md:px-0 border-b border-[var(--list-row-border)]',
+          ].join(' ')}
           role="group"
           aria-label={statusGroupLabel}
         >
@@ -100,7 +112,9 @@ export function AdminFilterBar({
                   <span
                     className={[
                       'text-[length:var(--font-size-caption)] font-semibold tabular-nums',
-                      active ? 'text-[var(--blue600)]' : 'text-[var(--text-muted)]',
+                      active
+                        ? 'rounded-full bg-[var(--blue50)] px-1.5 py-0.5 text-[var(--blue700)]'
+                        : 'text-[var(--text-muted)]',
                     ].join(' ')}
                     aria-hidden="true"
                   >
@@ -113,7 +127,7 @@ export function AdminFilterBar({
         </div>
       )}
 
-      {(!hideSearch || rightSlot) && (
+      {hasControlsRow && (
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           {!hideSearch && (
             <AdminSearchInput

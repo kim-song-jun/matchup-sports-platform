@@ -302,12 +302,14 @@ function RentalBookingsAdminContent() {
             key: 'when',
             header: '이용 일시',
             className: 'min-w-[140px]',
+            sortValue: (b) => b.startsAt,
             render: (b) => when.format(new Date(b.startsAt)),
           },
           {
             key: 'who',
             header: '예약자',
             className: 'min-w-[120px]',
+            sortValue: (b) => nameOf(b) || '',
             render: (b) => nameOf(b) || '—',
           },
           {
@@ -315,12 +317,14 @@ function RentalBookingsAdminContent() {
             header: '금액',
             align: 'right',
             width: 'w-[104px]',
+            sortValue: (b) => b.amountWon,
             render: (b) => `${b.amountWon.toLocaleString('ko-KR')}원`,
           },
           {
             key: 'status',
             header: '상태',
             width: 'w-[108px]',
+            sortValue: (b) => BOOKING_STATUS_LABEL[b.status],
             render: (b) => <AdminStatusPill status={b.status} label={BOOKING_STATUS_LABEL[b.status]} />,
           },
         ]}

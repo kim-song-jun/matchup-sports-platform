@@ -95,6 +95,7 @@ export function FailureLogTable<T extends { id: string; acknowledgedAt: string |
       header: '확인',
       align: 'center',
       width: 'w-[88px]',
+      sortable: false,
       render: renderAckControl,
     },
   ];

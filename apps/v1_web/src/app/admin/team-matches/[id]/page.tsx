@@ -363,7 +363,7 @@ export default function AdminTeamMatchDetailPage() {
 
             <TeamMatchImagesPreview images={teamMatch} sport={teamMatch.sportName} />
 
-            <dl className="mt-5 grid gap-3 sm:grid-cols-2">
+            <dl className="mt-5 grid gap-x-6 sm:grid-cols-2 sm:[&>*:nth-last-child(2):nth-child(odd)]:border-b-0">
               <AdminDetailRow label="팀매치 ID" value={teamMatch.teamMatchId} />
               <AdminDetailRow label="종목" value={teamMatch.sportName} />
               <AdminDetailRow label="주최" value={teamMatch.hostTeamName ?? 'Teameet 운영'} />
@@ -380,7 +380,7 @@ export default function AdminTeamMatchDetailPage() {
 
             <section className="mt-6 border-t border-[var(--list-row-border)] pt-5" aria-label="경기 조건">
               <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">경기 조건</h2>
-              <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+              <dl className="mt-3 grid gap-x-6 sm:grid-cols-2 sm:[&>*:nth-last-child(2):nth-child(odd)]:border-b-0">
                 <AdminDetailRow label="실력 등급" value={teamMatch.levelLabel} />
                 <AdminDetailRow label="경기 형식" value={teamMatch.matchFormat} />
                 <AdminDetailRow label="형식 메모" value={teamMatch.formatNote} />
@@ -429,7 +429,7 @@ export default function AdminTeamMatchDetailPage() {
           )}
           <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">운영 요약</h2>
-            <dl className="mt-4 grid gap-3">
+            <dl className="mt-3 grid">
               <AdminSummaryItem icon={<Users size={16} />} label="상대팀 신청" value={`${teamMatch.applicationCount}건`} />
               <AdminSummaryItem icon={<ListOrdered size={16} />} label={teamMatch.league ? '정규 리그' : teamMatch.tournament ? '대회' : '경기 유형'} value={teamMatch.league?.title ?? teamMatch.tournament?.title ?? '단발 경기'} />
               <AdminSummaryItem icon={<CalendarClock size={16} />} label="경기 기록" value={teamMatch.hasGame ? '연결됨' : '없음'} />

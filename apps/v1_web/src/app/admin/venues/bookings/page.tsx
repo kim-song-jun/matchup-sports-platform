@@ -31,6 +31,7 @@ import {
   useUpdateBooking,
 } from '@/hooks/use-v1-rental';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
+import { DATE_INPUT_MAX } from '@/lib/kst-calendar';
 import { BOOKING_STATUS_LABEL, type RentalBooking, type RentalBookingStatus } from '@/types/rental';
 
 const DELETABLE: RentalBookingStatus[] = ['waiting', 'rejected', 'expired', 'cancelled'];
@@ -336,7 +337,7 @@ function RentalBookingsAdminContent() {
                   <AdminButton
                     size="sm"
                     variant="accent"
-                    disabled={update.isPending}
+                    disabled={anyActionPending}
                     onClick={() => change(b.id, 'awaiting_payment', '승인했어요.')}
                   >
                     승인
@@ -492,7 +493,7 @@ function RentalBookingsAdminContent() {
             </AdminButton>
             <AdminButton
               variant="primary"
-              disabled={createPhone.isPending || !activePhoneCourtId || !phoneGuestName.trim()}
+              disabled={createPhone.isPending || !activePhoneCourtId || !phoneGuestName.trim() || !phoneDate || !phoneStartTime}
               onClick={submitPhoneBooking}
             >
               {createPhone.isPending ? '등록 중…' : '전화 예약 등록'}
@@ -523,7 +524,7 @@ function RentalBookingsAdminContent() {
                 options={
                   venuesQuery.data?.items.length
                     ? venuesQuery.data.items.map((v) => ({ value: v.id, label: v.name }))
-                    : [{ value: '', label: '등록된 구장이 없어요' }]
+                    : [{ value: '', label: venuesQuery.isLoading ? '구장 불러오는 중…' : '등록된 구장이 없어요' }]
                 }
               />
             </div>
@@ -538,7 +539,7 @@ function RentalBookingsAdminContent() {
                 options={
                   phoneCourts.length
                     ? phoneCourts.map((c) => ({ value: c.id, label: `${c.name} (${c.slotMinutes}분)` }))
-                    : [{ value: '', label: '코트 없음' }]
+                    : [{ value: '', label: venueDetailQuery.isLoading ? '코트 불러오는 중…' : '코트 없음' }]
                 }
               />
             </div>
@@ -547,6 +548,7 @@ function RentalBookingsAdminContent() {
               <input
                 id="phone-booking-date"
                 type="date"
+                max={DATE_INPUT_MAX}
                 value={phoneDate}
                 onChange={(e) => setPhoneDate(e.target.value)}
                 className={ADMIN_INPUT_CLASS}

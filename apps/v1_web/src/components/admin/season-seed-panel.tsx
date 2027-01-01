@@ -107,7 +107,7 @@ function TierSeedCard({
                 type="button"
                 aria-label={`${tier}부에서 ${team.label} 제거`}
                 onClick={() => onRemoveTeam(team.id)}
-                className="flex h-6 w-6 items-center justify-center rounded-full transition-colors hover:bg-[var(--blue100)]"
+                className="relative tm-admin-hit flex h-6 w-6 items-center justify-center rounded-full transition-colors hover:bg-[var(--blue100)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
               >
                 <X size={13} aria-hidden="true" />
               </button>

@@ -14,5 +14,7 @@ export const ADMIN_READONLY_INPUT_CLASS =
 export const ADMIN_TEXTAREA_CLASS =
   'w-full rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] leading-relaxed text-[var(--text-strong)] placeholder:text-[var(--text-muted)] transition-colors focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-blue-500/15 disabled:cursor-not-allowed disabled:opacity-50';
 
-export const ADMIN_FIELD_LABEL_CLASS =
-  'mb-1 block text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]';
+export const ADMIN_FIELD_LABEL_BASE_CLASS =
+  'block text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]';
+
+export const ADMIN_FIELD_LABEL_CLASS = `mb-1 ${ADMIN_FIELD_LABEL_BASE_CLASS}`;

@@ -1,7 +1,7 @@
 'use client';
 
 import { AlertCircle } from 'lucide-react';
-import { ADMIN_FIELD_LABEL_CLASS, ADMIN_INPUT_CLASS } from '@/components/admin/admin-form-styles';
+import { ADMIN_FIELD_LABEL_BASE_CLASS, ADMIN_INPUT_CLASS } from '@/components/admin/admin-form-styles';
 
 type TournamentDatetimeFieldProps = {
   id: string;
@@ -35,7 +35,7 @@ export function TournamentDatetimeField({
     <div className="flex flex-col gap-1">
       <label
         htmlFor={id}
-        className={`${ADMIN_FIELD_LABEL_CLASS} mb-0`}
+        className={ADMIN_FIELD_LABEL_BASE_CLASS}
       >
         {label}
         {required ? (

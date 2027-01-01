@@ -4,7 +4,7 @@ import { useEffect, useId, useReducer, useRef, useState, type FormEvent } from '
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, Check, ChevronDown, Info } from 'lucide-react';
-import { ADMIN_FIELD_LABEL_CLASS, ADMIN_INPUT_CLASS, ADMIN_TEXTAREA_CLASS, AdminButton, AdminPageHeader } from '@/components/admin';
+import { ADMIN_FIELD_LABEL_BASE_CLASS, ADMIN_INPUT_CLASS, ADMIN_TEXTAREA_CLASS, AdminButton, AdminPageHeader } from '@/components/admin';
 import { deciderFieldId } from '@/components/admin/match-decider-fields';
 import { MatchRulesPanel, useMatchRules } from '@/components/admin/match-rules-panel';
 import { PrizeBreakdownEditor } from '@/components/admin/tournaments/prize-breakdown-editor';
@@ -48,7 +48,7 @@ import {
 } from './create-form-model';
 import { CreateTeamCountField } from './create-team-count-field';
 
-const LABEL_CLASS = `${ADMIN_FIELD_LABEL_CLASS} mb-0`;
+const LABEL_CLASS = ADMIN_FIELD_LABEL_BASE_CLASS;
 const CHIP_BASE =
   'relative flex min-h-[var(--admin-field-h,36px)] cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-[length:var(--font-size-label)] transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-500';
 const CHIP_SELECTED = 'border-[var(--blue500)] bg-[var(--blue50)]/45 font-bold text-[var(--blue700)]';

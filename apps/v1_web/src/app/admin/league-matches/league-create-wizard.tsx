@@ -430,7 +430,7 @@ export function LeagueCreateWizard({
                         type="button"
                         aria-label={`${team.label} 제거`}
                         onClick={() => setSelectedTeams((prev) => prev.filter((t) => t.id !== team.id))}
-                        className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-[var(--surface-soft)]"
+                        className="relative tm-admin-hit flex h-6 w-6 items-center justify-center rounded-full hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                       >
                         ×
                       </button>

@@ -1,7 +1,7 @@
 'use client';
 
 import { Plus, X } from 'lucide-react';
-import { ADMIN_FIELD_LABEL_CLASS, ADMIN_INPUT_CLASS, AdminButton } from '@/components/admin';
+import { ADMIN_FIELD_LABEL_BASE_CLASS, ADMIN_INPUT_CLASS, AdminButton } from '@/components/admin';
 import { GroupedPrizes } from '@/components/tournaments/grouped-prizes';
 import {
   PRIZE_CATEGORIES,
@@ -60,7 +60,7 @@ export function PrizeBreakdownEditor({
   return (
     <div className="grid gap-3.5">
       <div className="grid gap-1">
-        <label htmlFor="tournament-prize-pool" className={`${ADMIN_FIELD_LABEL_CLASS} mb-0`}>
+        <label htmlFor="tournament-prize-pool" className={ADMIN_FIELD_LABEL_BASE_CLASS}>
           총상금
         </label>
         <div className="relative flex items-center">
@@ -85,7 +85,7 @@ export function PrizeBreakdownEditor({
 
       <div className="grid gap-2">
         <div>
-          <p className={`${ADMIN_FIELD_LABEL_CLASS} mb-0`}>상금 배분</p>
+          <p className={ADMIN_FIELD_LABEL_BASE_CLASS}>상금 배분</p>
           <p className="mt-0.5 text-[length:var(--font-size-caption)] leading-5 text-[var(--text-caption)]">
             트로피·상품권 같은 물품도 적어도 돼요.
           </p>
@@ -95,7 +95,7 @@ export function PrizeBreakdownEditor({
           return (
             <div
               key={row.id}
-              className="grid grid-cols-[minmax(0,1fr)_36px] gap-2 sm:grid-cols-[108px_minmax(0,0.8fr)_minmax(0,1.2fr)_36px]"
+              className="grid grid-cols-[minmax(0,1fr)_var(--admin-field-h,36px)] gap-2 sm:grid-cols-[108px_minmax(0,0.8fr)_minmax(0,1.2fr)_var(--admin-field-h,36px)]"
             >
               <select
                 value={category}
@@ -132,11 +132,11 @@ export function PrizeBreakdownEditor({
               <AdminButton
                 type="button"
                 variant="ghost"
-                size="sm"
+                size="md"
                 onClick={() => onChange(rows.filter((candidate) => candidate.id !== row.id))}
                 disabled={disabled}
                 aria-label={`상금 항목 ${index + 1} 삭제`}
-                className="col-start-2 row-start-2 h-[var(--admin-field-h,36px)] w-[var(--admin-field-h,36px)] px-0 text-[var(--text-caption)] hover:bg-[var(--red50)] hover:text-[var(--red700)] sm:col-start-4 sm:row-start-1"
+                className="col-start-2 row-start-2 h-[var(--admin-field-h,36px)] md:h-[var(--admin-field-h,36px)] w-[var(--admin-field-h,36px)] px-0 text-[var(--text-caption)] hover:bg-[var(--red50)] hover:text-[var(--red700)] sm:col-start-4 sm:row-start-1"
               >
                 <X size={15} aria-hidden="true" />
               </AdminButton>

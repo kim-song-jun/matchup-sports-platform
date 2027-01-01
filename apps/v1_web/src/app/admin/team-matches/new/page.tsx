@@ -143,7 +143,7 @@ export default function AdminTeamMatchNewPage() {
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
             <div className="space-y-5">
-              <section className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
+              <section className="space-y-4 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">모집 조건</h2>
             <div className="grid gap-4 md:grid-cols-2">
               <div className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
@@ -175,7 +175,7 @@ export default function AdminTeamMatchNewPage() {
             </div>
           </section>
 
-          <section className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
+          <section className="space-y-4 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">경기 정보</h2>
             <label className="block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
               매치 제목
@@ -191,7 +191,7 @@ export default function AdminTeamMatchNewPage() {
           </section>
             </div>
             <div className="space-y-5">
-          <section className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
+          <section className="space-y-4 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">경기 조건</h2>
             <div className="grid gap-4 md:grid-cols-2">
               <div className="md:col-span-2"><TeamMatchLevelRangeField value={grade} onChange={setGrade} /></div>
@@ -248,7 +248,7 @@ export default function AdminTeamMatchNewPage() {
             {costExceeded && <p role="alert" className="text-[length:var(--font-size-body-sm)] text-[var(--red700)]">상대팀 부담금은 총비용보다 클 수 없어요.</p>}
           </section>
 
-          <section className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
+          <section className="space-y-4 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">장소와 시간</h2>
             <PlacePicker label="경기 장소" value={place} onChange={setPlace} maxLength={PLACE_NAME_MAX_LENGTH.match} />
             <div className="grid gap-4 md:grid-cols-2">

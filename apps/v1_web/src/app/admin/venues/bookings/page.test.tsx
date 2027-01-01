@@ -170,6 +170,15 @@ describe('RentalBookingsAdminPage', () => {
   });
 
   it('전화 예약 넣기 모달에서 매주 반복 예약을 등록하고, 반복 취소 및 종료 예약 삭제를 실행할 수 있다', () => {
+    createPhoneSpy.mockImplementation((_vars, opts: { onSuccess?: () => void }) => {
+      opts.onSuccess?.();
+    });
+    cancelSeriesSpy.mockImplementation((_id, opts: { onSuccess?: () => void }) => {
+      opts.onSuccess?.();
+    });
+    deleteBookingSpy.mockImplementation((_id, opts: { onSuccess?: () => void }) => {
+      opts.onSuccess?.();
+    });
     bookingsState.items = [
       { ...sampleBookings[1], seriesId: 'ser-1' },
       { ...sampleBookings[0], id: 'bk-3', bookingNo: 'TM-1099', status: 'cancelled' },

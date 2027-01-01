@@ -1,7 +1,7 @@
 'use client';
 
 import { AlertCircle, Minus, Plus } from 'lucide-react';
-import { ADMIN_FIELD_LABEL_CLASS, ADMIN_INPUT_CLASS } from '@/components/admin/admin-form-styles';
+import { ADMIN_FIELD_LABEL_BASE_CLASS, ADMIN_INPUT_CLASS } from '@/components/admin/admin-form-styles';
 import { onlyDigits } from '@/lib/number-format';
 import {
   TEAM_COUNT_MIN,
@@ -36,7 +36,7 @@ export function CreateTeamCountField({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={INPUT_ID} className={`${ADMIN_FIELD_LABEL_CLASS} mb-0`}>
+      <label htmlFor={INPUT_ID} className={ADMIN_FIELD_LABEL_BASE_CLASS}>
         팀 수
         <span aria-hidden="true" className="ml-0.5 text-[var(--red700)]">*</span>
         <span className="sr-only"> (필수)</span>

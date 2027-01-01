@@ -195,7 +195,7 @@ export function EntityPicker({
           onClick={() => onChange(null)}
           disabled={disabled}
           aria-label="선택 해제"
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--blue700)] transition-colors hover:bg-[var(--blue100)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50"
+          className="relative tm-admin-hit flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--blue700)] transition-colors hover:bg-[var(--blue100)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50"
         >
           <X size={14} aria-hidden="true" />
         </button>

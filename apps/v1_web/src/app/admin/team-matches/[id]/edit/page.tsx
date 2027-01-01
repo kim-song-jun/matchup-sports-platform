@@ -115,7 +115,7 @@ function EditForm({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
         <div role="alert" className="rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] p-4 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">모집을 수정할 권한이 없어요.</div>
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
-          <section className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+          <section className="space-y-4 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">기본 정보</h2>
             <label className="block text-[length:var(--font-size-body-sm)] font-medium">종목<input aria-label="종목" value={teamMatch.sportName} disabled className={inputClass} /></label>
             <label className="block text-[length:var(--font-size-body-sm)] font-medium">제목<input aria-label="제목" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={100} className={inputClass} /></label>
@@ -139,7 +139,7 @@ function EditForm({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
           </section>
 
           <div className="space-y-5">
-          <section className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+          <section className="space-y-4 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">장소와 시간</h2>
             <PlacePicker label="경기 장소" value={place} onChange={setPlace} maxLength={PLACE_NAME_MAX_LENGTH.match} />
             <div className="grid gap-4 md:grid-cols-2">
@@ -150,7 +150,7 @@ function EditForm({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
             {Object.entries(dateErrors).map(([field, message]) => <p key={field} role="alert" className="text-[length:var(--font-size-body-sm)] text-[var(--red700)]">{message}</p>)}
           </section>
 
-          <section className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+          <section className="space-y-4 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">경기 조건</h2>
             <div className="grid gap-4 md:grid-cols-2">
               <div className="text-[length:var(--font-size-body-sm)] font-medium">

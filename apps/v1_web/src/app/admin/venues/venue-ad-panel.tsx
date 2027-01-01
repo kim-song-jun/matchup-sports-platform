@@ -6,7 +6,7 @@ import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { AD_DAYS, type RentalVenue } from '@/types/rental';
 
 const STATE = { none: '광고 안 함', requested: '구장주가 신청했어요', active: '광고 중' } as const;
-const STATE_STATUS = { none: 'closed', requested: 'pending', active: 'active' } as const;
+const STATE_STATUS = { none: 'draft', requested: 'requested', active: 'active' } as const;
 const day = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : '');
 
 /** 대관 목록 맨 위 광고. 구장주가 신청하면 여기서 승인·반려하고, 광고 중에는 멈출 수 있다. */

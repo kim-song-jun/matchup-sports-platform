@@ -425,7 +425,7 @@ describe('Wave 3 real-Postgres contracts: /admin/ops/launcher, addTeamsByAdmin, 
           { label: '시드2', registrationId: addedB.registrationId },
         ],
       })
-      .expect(201);
+      .expect(200);
 
     expect(assignRes.body.data).toEqual({ fixtureCount: 2, sideCount: 4 });
 
@@ -434,7 +434,7 @@ describe('Wave 3 real-Postgres contracts: /admin/ops/launcher, addTeamsByAdmin, 
       .post(`/admin/tournaments/${tournament.id}/fixtures/assign-labels`, {
         assignments: [{ label: '시드3', registrationId: addedA.registrationId }],
       })
-      .expect(201);
+      .expect(200);
     expect(assignUnscheduledRes.body.data).toEqual({ fixtureCount: 1, sideCount: 1 });
 
     const f3Detail = await db.v1TournamentMatchDetails.findUniqueOrThrow({ where: { teamMatchId: f3Unscheduled.tm.id } });

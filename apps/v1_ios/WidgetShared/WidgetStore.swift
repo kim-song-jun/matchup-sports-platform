@@ -1,7 +1,7 @@
 import Foundation
 import Darwin
 
-/// One encoded value in App Group defaults. A cross-process file lock and session revision
+/// One encoded value in an App Group file. A cross-process file lock and session revision
 /// make read/modify/write atomic across the shell, provider and App Intent processes.
 struct WidgetStore: Sendable {
     struct State: Codable, Sendable {
@@ -14,6 +14,7 @@ struct WidgetStore: Sendable {
         var attemptedAt: Int64 = -1
         var refreshAttemptedAt: Int64 = -1
     }
+    private static let legacyKey = "widget.state.v1"
     static let cacheLifetime: Int64 = 3 * 60 * 60 * 1000
     let group: String
     let directory: URL
@@ -24,23 +25,46 @@ struct WidgetStore: Sendable {
         self.init(group: environment.group, directory: directory)
     }
     init(group: String, directory: URL) { self.group = group; self.directory = directory }
-    private func transaction<T>(_ change: (inout State) throws -> T) throws -> T {
+    private func transaction<T>(write: Bool = true, _ change: (inout State) throws -> T) throws -> T {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let fd = open(directory.appendingPathComponent("widget.lock").path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
         guard fd >= 0 else { throw WidgetFailure.storage("잠금 파일") }
         defer { close(fd) }
         guard flock(fd, LOCK_EX) == 0 else { throw WidgetFailure.storage("잠금") }
         defer { flock(fd, LOCK_UN) }
-        guard let defaults = UserDefaults(suiteName: group) else { throw WidgetFailure.storage("앱 그룹 설정") }
-        defaults.synchronize()
+        // 상태는 앱 그룹 폴더의 파일 하나다. 예전에는 앱 그룹 UserDefaults 에 넣고 `synchronize()` 의 반환값을 확인했는데,
+        // 그 값은 신뢰할 수 없어서(실기기에서 폴더·잠금이 모두 열린 뒤에도 false) 위젯이 「저장 확인」에서 막혔다.
+        // 파일 쓰기는 실패하면 던지고, 같은 잠금(flock) 안에서 읽고 쓰므로 프로세스 사이에서도 어긋나지 않는다.
         var state = State()
-        if let data = defaults.data(forKey: "widget.state.v1") { state = try JSONDecoder().decode(State.self, from: data) }
+        var fileMissing = false
+        var legacyToClean: UserDefaults?
+        let file = directory.appendingPathComponent("widget.state.v1.json")
+        do { state = try JSONDecoder().decode(State.self, from: Data(contentsOf: file)) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            fileMissing = true
+            // 0.1.9 까지는 앱 그룹 UserDefaults 에 저장했다. 파일이 아직 없을 때만 그 값을 이어받아 토큰·세션을 잃지 않는다.
+            if let legacy = UserDefaults(suiteName: group), legacy.object(forKey: Self.legacyKey) != nil {
+                if let old = legacy.data(forKey: Self.legacyKey),
+                   let migrated = try? JSONDecoder().decode(State.self, from: old) {
+                    state = migrated
+                }
+                legacyToClean = legacy
+            }
+        }
         let result = try change(&state)
-        defaults.set(try JSONEncoder().encode(state), forKey: "widget.state.v1")
-        guard defaults.synchronize() else { throw WidgetFailure.storage("저장 확인") }
+        if write || fileMissing {
+            do {
+                try JSONEncoder().encode(state).write(
+                    to: file,
+                    options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+                )
+            }
+            catch { throw WidgetFailure.storage("저장 확인") }
+            legacyToClean?.removeObject(forKey: Self.legacyKey) // 파일 쓰기가 성공한 뒤에만 옛 값을 지운다
+        }
         return result
     }
-    func read() throws -> State { try transaction { $0 } }
+    func read() throws -> State { try transaction(write: false) { $0 } }
     @discardableResult
     func update(revision: String, _ change: (inout State) throws -> Void) throws -> Bool {
         try transaction { state in

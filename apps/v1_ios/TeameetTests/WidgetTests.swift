@@ -68,6 +68,82 @@ final class WidgetTests: XCTestCase {
         XCTAssertNil(try store.read().token)
         XCTAssertNil(try store.read().model)
     }
+    /// 같은 앱 그룹 폴더를 가리키는 두 저장소(앱·위젯 프로세스)는 서로의 쓰기를 보고, 처음 읽을 때는 빈 상태에서 같은 세션 번호를 유지한다.
+    func testStoreSharesStateAcrossInstancesAndStartsEmpty() throws {
+        let group = "WidgetTests." + UUID().uuidString
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(group)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let app = WidgetStore(group: group, directory: dir)
+        let widget = WidgetStore(group: group, directory: dir)
+        let first = try app.read()
+        XCTAssertNil(first.token)
+        XCTAssertEqual(try widget.read().revision, first.revision)
+        XCTAssertTrue(try app.update(revision: first.revision) { $0.token = "test-only-placeholder"; $0.model = .init(); $0.updatedAt = now })
+        XCTAssertEqual(try widget.read().token, "test-only-placeholder")
+        XCTAssertTrue(try widget.update(revision: first.revision) { $0.notice = "확인" })
+        XCTAssertEqual(try app.read().notice, "확인")
+    }
+    /// 0.1.9 가 UserDefaults 에 저장한 상태는 첫 읽기에서 파일로 옮겨지고, 옛 값은 지워진다.
+    func testStoreMigratesLegacyDefaultsOnce() throws {
+        let group = "WidgetTests." + UUID().uuidString
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(group)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: group))
+        defer { defaults.removePersistentDomain(forName: group); try? FileManager.default.removeItem(at: dir) }
+        var old = WidgetStore.State(); old.owner = "account-a"; old.token = "test-only-placeholder"
+        defaults.set(try JSONEncoder().encode(old), forKey: "widget.state.v1")
+        let store = WidgetStore(group: group, directory: dir)
+        let migrated = try store.read()
+        XCTAssertEqual(migrated.token, "test-only-placeholder")
+        XCTAssertEqual(migrated.revision, old.revision)
+        XCTAssertNil(defaults.data(forKey: "widget.state.v1"))
+        XCTAssertEqual(try WidgetStore(group: group, directory: dir).read().token, "test-only-placeholder")
+    }
+    /// 파일이 이미 있으면 정상 상태의 read() 는 파일을 다시 쓰지 않고 UserDefaults 도 건드리지 않는다.
+    func testStoreReadDoesNotRewriteExistingFileOrTouchLegacyDefaults() throws {
+        let group = "WidgetTests." + UUID().uuidString
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(group)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: group))
+        defer { defaults.removePersistentDomain(forName: group); try? FileManager.default.removeItem(at: dir) }
+        let store = WidgetStore(group: group, directory: dir)
+        let first = try store.read()
+        let file = dir.appendingPathComponent("widget.state.v1.json")
+        let inodeBefore = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: file.path)[.systemFileNumber] as? NSNumber)
+        let sentinel = Data("sentinel".utf8)
+        defaults.set(sentinel, forKey: "widget.state.v1")
+        let second = try store.read()
+        let inodeAfter = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: file.path)[.systemFileNumber] as? NSNumber)
+        XCTAssertEqual(second.revision, first.revision)
+        XCTAssertEqual(inodeAfter, inodeBefore)
+        XCTAssertEqual(defaults.data(forKey: "widget.state.v1"), sentinel)
+    }
+    /// 손상된 0.1.9 UserDefaults 값이 남아 있어도 크래시 없이 빈 상태로 초기화하고 옛 키를 정리한다.
+    func testStoreMigrationHandlesCorruptLegacyDefaultsAndCleansUp() throws {
+        let group = "WidgetTests." + UUID().uuidString
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(group)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: group))
+        defer { defaults.removePersistentDomain(forName: group); try? FileManager.default.removeItem(at: dir) }
+        defaults.set(Data("not-json".utf8), forKey: "widget.state.v1")
+        let store = WidgetStore(group: group, directory: dir)
+        let state = try store.read()
+        XCTAssertNil(state.token)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("widget.state.v1.json").path))
+        XCTAssertNil(defaults.object(forKey: "widget.state.v1"))
+    }
+    /// 0.1.9 -> 0.1.10 직후 첫 호출이 transition(owner:) 이어도 옛 토큰을 oldToken 으로 돌려줘 서버 폐기를 누락하지 않는다.
+    func testStoreTransitionMigratesAndReturnsLegacyTokenForRevocation() throws {
+        let group = "WidgetTests." + UUID().uuidString
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(group)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: group))
+        defer { defaults.removePersistentDomain(forName: group); try? FileManager.default.removeItem(at: dir) }
+        var old = WidgetStore.State(); old.owner = "account-a"; old.token = "legacy-token-placeholder"
+        defaults.set(try JSONEncoder().encode(old), forKey: "widget.state.v1")
+        let store = WidgetStore(group: group, directory: dir)
+        let result = try store.transition(owner: "account-b")
+        XCTAssertEqual(result.oldToken, "legacy-token-placeholder")
+        XCTAssertEqual(result.state.owner, "account-b")
+        XCTAssertNil(result.state.token)
+        XCTAssertNil(defaults.object(forKey: "widget.state.v1"))
+    }
     func testAnsweredMovesScheduleOutOfPendingAndKeepsSavedStatus() {
         let p = WidgetModel.Schedule(scheduleId: "p", canRespond: true)
         let other = WidgetModel.Schedule(scheduleId: "o", canRespond: true)

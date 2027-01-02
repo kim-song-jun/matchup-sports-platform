@@ -234,9 +234,9 @@ function TournamentsListContent({ calendarOpen, onCalendarOpen, datePicked, sear
     regionPreference.hold.defaultOrder,
   );
   const regionHold = useListRegionHold(regionPreference.hold, isPending || isPlaceholderData, Boolean(data));
-  // 배너와 「오늘 경기」는 종류 탭만 따르고 종목·필터에는 반응하지 않는다.
-  const matchedPromoSeed = promoSeed?.query === tournamentPromoSeedPath(activeKind) ? promoSeed : undefined;
-  const promoTournaments = useV1AllTournaments({ status: 'open', promo: 'list', kind: activeKind },
+  // 배너는 모든 종류 탭에서 같다. 「오늘 경기」만 종류 탭을 따르고, 둘 다 종목·필터에는 반응하지 않는다.
+  const matchedPromoSeed = promoSeed?.query === tournamentPromoSeedPath('all') ? promoSeed : undefined;
+  const promoTournaments = useV1AllTournaments({ status: 'open', promo: 'list', kind: 'all' },
     { seed: matchedPromoSeed?.items, seedFetchedAt: matchedPromoSeed?.fetchedAt });
   const matchedDaySeed = matchDaySeed?.kind === activeKind ? matchDaySeed : undefined;
   const matchDay = useCompetitionMatchDay(activeKind, matchedDaySeed?.data, matchedDaySeed?.fetchedAt);

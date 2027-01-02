@@ -156,7 +156,7 @@ describe('addTeamsByAdmin (set-based bulk)', () => {
     expect(tx.v1TournamentRegistration.createManyAndReturn).not.toHaveBeenCalled();
   });
 
-  it('취소했던 신청은 되살리고 옛 명단을 지우며, 충돌하는 기존 선수 행은 단일 unnest UPDATE 로 복구한다', async () => {
+  it('취소했던 신청은 되살리고 옛 명단을 지우며, 충돌하는 기존 선수 행은 단일 jsonb_to_recordset UPDATE 로 복구한다', async () => {
     const tx = fakeTx({
       registrations: [{ id: 'reg-1', teamId: 'team-1', status: 'cancelled' }],
       existingRevivedPlayers: [{ id: 'tp-existing-a', registrationId: 'reg-1', userId: 'a' }],
@@ -165,11 +165,13 @@ describe('addTeamsByAdmin (set-based bulk)', () => {
     expect(result.added[0]).toMatchObject({ registrationId: 'reg-1', playerCount: 2 });
     expect(tx.v1TournamentRegistration.updateMany).toHaveBeenCalledTimes(1);
     expect(tx.v1TournamentPlayer.updateMany).toHaveBeenCalledTimes(1);
-    // 'b' is newly inserted via createMany, 'a' is revived via $executeRaw unnest UPDATE
+    // 'b' is newly inserted via createMany, 'a' is revived via single $executeRaw jsonb_to_recordset UPDATE (+ 1 outbox resync insert)
     expect(tx.v1TournamentPlayer.createMany).toHaveBeenCalledWith({
       data: [expect.objectContaining({ registrationId: 'reg-1', userId: 'b' })],
     });
-    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    const rawSqlStrings = tx.$executeRaw.mock.calls.map((call: unknown[]) => (call[0] as readonly string[]).join(' '));
+    expect(rawSqlStrings.filter((sql) => sql.includes('UPDATE "v1_tournament_players"'))).toHaveLength(1);
+    expect(rawSqlStrings.filter((sql) => sql.includes('INSERT INTO v1_outbox_events'))).toHaveLength(1);
   });
 
   it.each([

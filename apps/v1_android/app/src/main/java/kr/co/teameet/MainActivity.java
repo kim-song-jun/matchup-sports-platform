@@ -82,6 +82,7 @@ public final class MainActivity extends AppCompatActivity {
     private long lastBackPressAtMillis = BackNavigationPolicy.NO_PREVIOUS_PRESS_MILLIS;
     private long webDocumentGeneration;
     private final HomeRootReset homeRootReset = new HomeRootReset();
+    private final OverlayBackPress overlayBackPress = new OverlayBackPress();
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -851,27 +852,43 @@ public final class MainActivity extends AppCompatActivity {
     private void registerBackHandler() {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
-                long now = SystemClock.elapsedRealtime();
-                homeRootReset.onBackPressed();
-                BackNavigationPolicy.Action action = BackNavigationPolicy.decide(
-                    webView.canGoBack(), webView.getUrl(), lastBackPressAtMillis, now);
-                // 종료 힌트 뒤 다른 동작이 끼면 두 번째 누름으로 치지 않는다.
-                if (action != BackNavigationPolicy.Action.SHOW_EXIT_HINT) lastBackPressAtMillis = BackNavigationPolicy.NO_PREVIOUS_PRESS_MILLIS;
-                switch (action) {
-                    case GO_BACK -> webView.goBack();
-                    case NAVIGATE_HOME -> {
-                        homeRootReset.onNavigateHome();
-                        webView.loadUrl(BuildConfig.WEB_ORIGIN + "/home");
-                    }
-                    case SHOW_EXIT_HINT -> {
-                        lastBackPressAtMillis = now;
-                        Toast.makeText(MainActivity.this, R.string.exit_confirmation_hint, Toast.LENGTH_SHORT)
-                            .show();
-                    }
-                    case EXIT -> finish();
-                }
+                overlayBackPress.press(
+                    webView.copyBackForwardList().getCurrentIndex() > 0,
+                    answer -> webView.evaluateJavascript(OverlayBackPress.QUERY_SCRIPT, answer::accept),
+                    webView::postDelayed,
+                    MainActivity.this::closeWebOverlay,
+                    MainActivity.this::navigateBack);
             }
         });
+    }
+
+    private void closeWebOverlay() {
+        if (isDestroyed()) return;
+        homeRootReset.onBackPressed();
+        lastBackPressAtMillis = BackNavigationPolicy.NO_PREVIOUS_PRESS_MILLIS;
+        webView.evaluateJavascript(OverlayBackPress.CLOSE_SCRIPT, null);
+    }
+
+    private void navigateBack() {
+        if (isDestroyed()) return;
+        long now = SystemClock.elapsedRealtime();
+        homeRootReset.onBackPressed();
+        BackNavigationPolicy.Action action = BackNavigationPolicy.decide(
+            webView.canGoBack(), webView.getUrl(), lastBackPressAtMillis, now);
+        // 종료 힌트 뒤 다른 동작이 끼면 두 번째 누름으로 치지 않는다.
+        if (action != BackNavigationPolicy.Action.SHOW_EXIT_HINT) lastBackPressAtMillis = BackNavigationPolicy.NO_PREVIOUS_PRESS_MILLIS;
+        switch (action) {
+            case GO_BACK -> webView.goBack();
+            case NAVIGATE_HOME -> {
+                homeRootReset.onNavigateHome();
+                webView.loadUrl(BuildConfig.WEB_ORIGIN + "/home");
+            }
+            case SHOW_EXIT_HINT -> {
+                lastBackPressAtMillis = now;
+                Toast.makeText(this, R.string.exit_confirmation_hint, Toast.LENGTH_SHORT).show();
+            }
+            case EXIT -> finish();
+        }
     }
 
     /** WebView 는 쿠키를 늦게 디스크에 쓴다 — 로그인 직후 앱이 종료돼도 세션이 남게 화면을 떠날 때 바로 저장한다. */

@@ -1,6 +1,11 @@
 'use client';
 
-import { useV1AckSmsFailures, useV1RecentSmsFailures } from '@/hooks/admin/use-v1-admin-console';
+import {
+  useV1AckAllSmsFailures,
+  useV1AckSmsFailures,
+  useV1AdminMonitoringSummary,
+  useV1RecentSmsFailures,
+} from '@/hooks/admin/use-v1-admin-console';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
@@ -87,7 +92,9 @@ export function SmsFailureTable() {
   const canWrite = useAdminCanWrite();
   const { toasts, showToast } = useAdminToast();
   const { data: failures, isLoading, isError, error, refetch } = useV1RecentSmsFailures(100);
+  const { data: monitoringSummary } = useV1AdminMonitoringSummary();
   const ackMutation = useV1AckSmsFailures();
+  const ackAllMutation = useV1AckAllSmsFailures();
 
   return (
     <>
@@ -105,7 +112,15 @@ export function SmsFailureTable() {
             onError: (err) => showToast(extractOperatorErrorMessage(err, '확인 처리에 실패했어요.'), 'error'),
           })
         }
-        ackPending={ackMutation.isPending}
+        onAckAll={() =>
+          ackAllMutation.mutate(undefined, {
+            onSuccess: (res) =>
+              showToast(`${res.acknowledgedCount.toLocaleString('ko-KR')}건을 모두 확인 처리했어요.`, 'success'),
+            onError: (err) => showToast(extractOperatorErrorMessage(err, '일괄 확인 처리에 실패했어요.'), 'error'),
+          })
+        }
+        totalUnackedCount={monitoringSummary?.smsUnacked}
+        ackPending={ackMutation.isPending || ackAllMutation.isPending}
         // 유형 라벨에 이미 '실패'가 들어가는 경우가 많아 '… 실패 확인'은 중복이 된다.
         // 대상까지 붙여 같은 유형의 행끼리도 스크린리더에서 구분되게 한다.
         ackAriaLabel={(failure) => `${eventTypeLabel(failure.eventType)} (대상 ${failure.phoneMasked}) 확인 처리`}

@@ -8,6 +8,7 @@ import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import {
   useCreateOpenTime,
+  useCreateOpenTimesBatch,
   useDeleteOpenTime,
   useRentalSlots,
   useUpdateOpenTime,
@@ -94,6 +95,7 @@ function CourtOpenTimesBody({
 }) {
   const canWrite = useAdminCanWrite();
   const createOpenTime = useCreateOpenTime();
+  const createOpenTimesBatch = useCreateOpenTimesBatch();
   const updateOpenTime = useUpdateOpenTime();
   const deleteOpenTime = useDeleteOpenTime();
   const { confirm, ConfirmModal } = useConfirm();
@@ -112,10 +114,7 @@ function CourtOpenTimesBody({
   const [validFrom, setValidFrom] = useState('');
   const [validUntil, setValidUntil] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
-  const [batchPending, setBatchPending] = useState(false);
 
-  // 다중 요일 순차 저장 중 중복 제출·언마운트 후 잔여 요청을 막는다.
-  const batchPendingRef = useRef(false);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -130,7 +129,11 @@ function CourtOpenTimesBody({
   const [editDraft, setEditDraft] = useState<EditRuleDraft | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
 
-  const pending = batchPending || createOpenTime.isPending || updateOpenTime.isPending || deleteOpenTime.isPending;
+  const pending =
+    createOpenTimesBatch.isPending ||
+    createOpenTime.isPending ||
+    updateOpenTime.isPending ||
+    deleteOpenTime.isPending;
 
   const sortedOpenTimes = useMemo(() => sortOpenTimes(court.openTimes), [court.openTimes]);
 
@@ -169,7 +172,7 @@ function CourtOpenTimesBody({
   }
 
   async function submitAdd() {
-    if (batchPendingRef.current) return;
+    if (pending) return;
     if (startMinute >= endMinute) {
       setFormError('끝나는 시각은 시작 시각보다 늦어야 해요.');
       return;
@@ -194,51 +197,31 @@ function CourtOpenTimesBody({
         return;
       }
       setFormError(null);
-      batchPendingRef.current = true;
-      setBatchPending(true);
       onBusyChange(true);
       const orderedDays = [...weekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
-      let savedCount = 0;
       try {
-        for (const day of orderedDays) {
-          if (!mountedRef.current) return;
-          try {
-            await createOpenTime.mutateAsync({
-              courtId: court.id,
-              body: {
-                kind: 'weekly',
-                weekday: day,
-                startMinute,
-                endMinute,
-                priceWon: parsedPrice.value,
-                validFrom: validFrom || null,
-                validUntil: validUntil || null,
-              },
-            });
-            savedCount += 1;
-          } catch (error) {
-            if (!mountedRef.current) return;
-            const reason = extractOperatorErrorMessage(error, '영업시간을 저장하지 못했어요.');
-            const msg =
-              savedCount > 0
-                ? `${savedCount}건 저장 후 ${WEEKDAYS[day]}요일에서 실패했어요: ${reason}`
-                : reason;
-            // 이미 저장된 요일은 선택에서 빼 두어 재시도 시 중복 행이 생기지 않게 한다.
-            if (savedCount > 0) setWeekdays(orderedDays.slice(savedCount));
-            setFormError(msg);
-            onToast(msg, 'error');
-            return;
-          }
-        }
+        await createOpenTimesBatch.mutateAsync({
+          courtId: court.id,
+          items: orderedDays.map((day) => ({
+            kind: 'weekly' as const,
+            weekday: day,
+            startMinute,
+            endMinute,
+            priceWon: parsedPrice.value,
+            validFrom: validFrom || null,
+            validUntil: validUntil || null,
+          })),
+        });
         if (!mountedRef.current) return;
         setPriceWon('');
-        onToast(`매주 영업시간 ${savedCount}건을 추가했어요.`);
+        onToast(`매주 영업시간 ${orderedDays.length}건을 추가했어요.`);
+      } catch (error) {
+        if (!mountedRef.current) return;
+        const msg = extractOperatorErrorMessage(error, '영업시간을 저장하지 못했어요.');
+        setFormError(msg);
+        onToast(msg, 'error');
       } finally {
-        batchPendingRef.current = false;
-        if (mountedRef.current) {
-          setBatchPending(false);
-          onBusyChange(false);
-        }
+        if (mountedRef.current) onBusyChange(false);
       }
       return;
     }

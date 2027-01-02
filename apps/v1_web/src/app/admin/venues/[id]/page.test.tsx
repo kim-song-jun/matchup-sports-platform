@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   updateCourt: vi.fn(),
   deleteCourt: vi.fn(),
   createOpenTime: vi.fn(),
+  createOpenTimesBatch: vi.fn(),
   updateOpenTime: vi.fn(),
   deleteOpenTime: vi.fn(),
 }));
@@ -44,6 +45,7 @@ vi.mock('@/hooks/use-v1-rental', () => ({
   useUpdateCourt: () => ({ mutateAsync: state.updateCourt, isPending: false }),
   useDeleteCourt: () => ({ mutateAsync: state.deleteCourt, isPending: false }),
   useCreateOpenTime: () => ({ mutateAsync: state.createOpenTime, isPending: false }),
+  useCreateOpenTimesBatch: () => ({ mutateAsync: state.createOpenTimesBatch, isPending: false }),
   useUpdateOpenTime: () => ({ mutateAsync: state.updateOpenTime, isPending: false }),
   useDeleteOpenTime: () => ({ mutateAsync: state.deleteOpenTime, isPending: false }),
   useRentalSlots: () => ({
@@ -161,6 +163,7 @@ describe('VenueDetailPage', () => {
     state.updateCourt.mockReset();
     state.deleteCourt.mockReset();
     state.createOpenTime.mockReset();
+    state.createOpenTimesBatch.mockReset();
     state.updateOpenTime.mockReset();
     state.deleteOpenTime.mockReset();
   });
@@ -249,11 +252,12 @@ describe('VenueDetailPage', () => {
     });
   });
 
-  it('?tab=times 딥링크에서 요일 요약·가격 수정·특정 날짜 추가·다중 요일 부분 실패 재시도 안전성·슬롯 미리보기를 동작시킨다', async () => {
+  it('?tab=times 딥링크에서 요일 요약·가격 수정·특정 날짜 추가·다중 요일 원자적 배치 추가·슬롯 미리보기를 동작시킨다', async () => {
     state.tab = 'times';
     state.venue = sampleVenue;
     state.slots = sampleSlots;
     state.createOpenTime.mockResolvedValue({ openTime: { id: 'ot-3' } });
+    state.createOpenTimesBatch.mockResolvedValue({ openTimes: [{ id: 'ot-sat' }, { id: 'ot-sun' }] });
     state.updateOpenTime.mockResolvedValue({ openTime: { id: 'ot-1' } });
     state.deleteOpenTime.mockResolvedValue({ deleted: true });
 
@@ -283,21 +287,51 @@ describe('VenueDetailPage', () => {
       });
     });
 
-    // 다중 요일(주말: 토·일) 추가 중 일요일 실패 → 이미 저장된 토요일 선택 해제 확인
+    // 다중 요일(주말: 토·일) 추가: 단건 순차 호출 대신 원자적 배치 엔드포인트 1회 호출
     const addBox = screen.getByRole('region', { name: '영업시간 추가' });
     // 기본 평일 해제 후 주말 선택
     fireEvent.click(within(addBox).getByRole('button', { name: '평일' }));
     fireEvent.click(within(addBox).getByRole('button', { name: '주말' }));
-    state.createOpenTime
-      .mockResolvedValueOnce({ openTime: { id: 'ot-sat' } })
-      .mockRejectedValueOnce(new Error('일요일 충돌'));
+    state.createOpenTimesBatch.mockRejectedValueOnce(new Error('일요일 충돌'));
     fireEvent.click(within(addBox).getByRole('button', { name: '매주 영업시간 추가' }));
 
     await waitFor(() => {
-      expect(within(addBox).getByRole('alert')).toHaveTextContent('1건 저장 후 일요일에서 실패했어요: 일요일 충돌');
+      expect(within(addBox).getByRole('alert')).toHaveTextContent('일요일 충돌');
     });
-    expect(within(addBox).getByRole('button', { name: '토' })).toHaveAttribute('aria-pressed', 'false');
+    expect(state.createOpenTimesBatch).toHaveBeenCalledTimes(1);
+    expect(state.createOpenTimesBatch).toHaveBeenCalledWith({
+      courtId: 'ct-1',
+      items: [
+        {
+          kind: 'weekly',
+          weekday: 6,
+          startMinute: 1080,
+          endMinute: 1320,
+          priceWon: null,
+          validFrom: null,
+          validUntil: null,
+        },
+        {
+          kind: 'weekly',
+          weekday: 0,
+          startMinute: 1080,
+          endMinute: 1320,
+          priceWon: null,
+          validFrom: null,
+          validUntil: null,
+        },
+      ],
+    });
+    expect(state.createOpenTime).not.toHaveBeenCalled();
+    // 원자적 롤백이므로 재시도 시 토·일 선택이 모두 유지된다
+    expect(within(addBox).getByRole('button', { name: '토' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(addBox).getByRole('button', { name: '일' })).toHaveAttribute('aria-pressed', 'true');
+
+    // 재시도 성공
+    fireEvent.click(within(addBox).getByRole('button', { name: '매주 영업시간 추가' }));
+    await waitFor(() => {
+      expect(state.createOpenTimesBatch).toHaveBeenCalledTimes(2);
+    });
 
     // 특정 날짜 추가: weekday·validFrom·validUntil 미포함 검증
     state.createOpenTime.mockReset();

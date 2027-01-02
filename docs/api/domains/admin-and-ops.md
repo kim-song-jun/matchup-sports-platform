@@ -37,11 +37,17 @@
 
 | Method | Path | DTO / Query | 권한 | 용도 |
 |---|---|---|---|---|
-| `GET` | `/api/v1/admin/me` | - | active admin | 내 운영자 역할·capability·실명(`displayName`)·이메일(`email`) |
-| `GET` | `/api/v1/admin/search` | `AdminGlobalSearchQueryDto` (`q`) | active admin | 어드민 전역 검색(⌘K) — 회원·팀·대회·리그·매치·팀매치·구장·대관 예약(`TM-XXXX` 포함)·문의 도메인별 최대 5건 |
+| `GET` | `/api/v1/admin/me` | - | active admin | 내 운영자 역할·capability·실명(`displayName`)·이메일(`email`) (단일 조인 조회) |
+| `GET` | `/api/v1/admin/shell-badges` | - | active admin | 어드민 셸 배지·운영 알림 4대 큐 통합 집계 `{ registrations, inquiries, teamMatchApplications, pushApprovals }` (단일 SQL 왕복; `support`는 `pushApprovals: 0`) |
+| `GET` | `/api/v1/admin/search` | `AdminGlobalSearchQueryDto` (`q`) | active admin | 어드민 전역 검색(⌘K) — 회원·팀·대회·리그·매치·팀매치·구장·대관 예약(`TM-XXXX` 포함)·문의(제목 기준) 도메인별 최대 5건 (단일 `UNION ALL` 왕복) |
 | `GET` | `/api/v1/admin/hub/inbox` | - | active admin | 처리할 대회 신청·결과 검토·문의·진행 중 대회 집계 |
 | `GET` | `/api/v1/admin/registrations` | `AdminGlobalRegistrationListQueryDto` (`scope?`, `status?`, `kind?`, `tournamentId?`, `q?`, `cursor?`, `limit?`) | active admin | 전체 대회·정규 리그 통합 신청·입금·명단 심사함 목록 및 상태별 집계(`summary`). 상세 계약은 [Tournaments](./tournaments.md) |
-| `GET` | `/api/v1/admin/registrations/pending-count` | - | active admin | 전체 대회·정규 리그 처리 대기 신청 건수(`{ count }`, 어드민 셸 배지용) |
+| `POST` | `/api/v1/admin/registrations/confirm-payments` | `AdminBulkConfirmPaymentDto` (`registrationIds[1..100]`, `note?`) | owner/ops | 통합 심사함 일괄 입금 확인(단일 트랜잭션·정렬된 대회 잠금, `{ confirmedIds, failed }`). 상세 계약은 [Tournaments](./tournaments.md) |
+| `GET` | `/api/v1/admin/registrations/pending-count` | - | active admin | 전체 대회·정규 리그 처리 대기 신청 건수(`{ count }`, 레거시 개별 배지 엔드포인트) |
+| `GET` | `/api/v1/admin/ops/recent-push-failures` | `limit? (1..100)`, `unackedOnly? (boolean)` | active admin | 최근 웹 푸시 실패 목록(미확인 행 우선 정렬 — 100건 초과 확인됨 뒤에 미확인이 매몰되지 않도록 보장) |
+| `POST` | `/api/v1/admin/ops/push-failures/ack-all` | - | owner/ops | 미확인 웹 푸시 실패 전체를 단일 트랜잭션으로 일괄 확인(`{ acknowledgedCount }`) + 요약 감사 로그 1건 |
+| `GET` | `/api/v1/admin/ops/recent-sms-failures` | `limit? (1..100)`, `unackedOnly? (boolean)` | active admin | 최근 SMS·인증 실패 목록(미확인 행 우선 정렬) |
+| `POST` | `/api/v1/admin/ops/sms-failures/ack-all` | - | owner/ops | 미확인 SMS·인증 실패 전체를 단일 트랜잭션으로 일괄 확인(`{ acknowledgedCount }`) + 요약 감사 로그 1건 |
 | `GET` | `/api/v1/admin/monitoring/summary` | - | active admin | 모니터링 허브 신호 스트립 `{ errorsLast24h, server5xxToday, lastServerErrorAt, lastClientErrorAt, pushUnacked, smsUnacked, auditToday, loginAnomalies }`. `server5xxToday`는 KST 자정 이후 저장된 서버 5xx 발생 횟수 합계. 최근 서버·브라우저 수신 시각은 ISO 문자열 또는 null. `loginAnomalies = { last24hCount, latest }` — 최근 24시간에 시작된 로그인 실패 급증(password spray) 감지 수와, 시점과 무관한 가장 최근 1건 `{ startedAt, lastDetectedAt, failedCount, accountCount, ipCount, active }`(없으면 `null`). `active` 는 마지막 감지 후 30분 안 = 지금 모든 이메일 로그인이 추가 인증을 요구하는 중. 상세는 [Auth](./auth.md#email-login-step-up) |
 | `GET` | `/api/v1/admin/overview` | `AdminOverviewQueryDto` | active admin | 운영 현황 요약 |
 | `GET` | `/api/v1/admin/action-logs` | `AdminLogsQueryDto` (`targetType?`, `targetId?`, `actionType?`, `adminUserId?`, `q?`, `from?`, `to?`, `page?`, `cursor?`, `limit?`) | active admin | 관리자 액션 로그 (검색어·기간 필터 지원) |

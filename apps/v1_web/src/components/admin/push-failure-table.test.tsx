@@ -4,9 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PushFailureTable } from './push-failure-table';
 
 const ackMutate = vi.fn();
+const ackAllMutate = vi.fn();
 const canWriteState = vi.hoisted(() => ({ value: true }));
 const state = vi.hoisted(() => ({
   failures: [] as Array<Record<string, unknown>>,
+  pushUnacked: undefined as number | undefined,
 }));
 const oneFailure = {
   id: 'fail-1',
@@ -26,7 +28,11 @@ vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
     data: state.failures,
     isLoading: false,
   }),
+  useV1AdminMonitoringSummary: () => ({
+    data: state.pushUnacked !== undefined ? { pushUnacked: state.pushUnacked } : undefined,
+  }),
   useV1AckPushFailures: () => ({ mutate: ackMutate, isPending: false }),
+  useV1AckAllPushFailures: () => ({ mutate: ackAllMutate, isPending: false }),
 }));
 
 describe('PushFailureTable', () => {
@@ -34,6 +40,7 @@ describe('PushFailureTable', () => {
     vi.clearAllMocks();
     canWriteState.value = true;
     state.failures = [oneFailure];
+    state.pushUnacked = undefined;
   });
 
   // AdminDataTable dual-renders a desktop <table> and a mobile card <ul>
@@ -78,23 +85,26 @@ describe('PushFailureTable', () => {
     expect(screen.queryByText(/여기에 표시돼요/)).not.toBeInTheDocument();
   });
 
-  it('미확인 실패가 2건 이상이면 미확인 모두 확인 버튼과 체크박스 일괄 확인을 제공한다(최대 100건)', async () => {
-    state.failures = Array.from({ length: 105 }, (_, i) => ({
+  it('미확인 실패가 100건을 초과해도 ack-all 단일 호출로 전체 미확인 건수를 모두 확인 처리한다', async () => {
+    state.failures = Array.from({ length: 100 }, (_, i) => ({
       ...oneFailure,
       id: `fail-${i + 1}`,
       userIdHash: `hash${String(i + 1).padStart(4, '0')}`,
       acknowledgedAt: null,
     }));
+    state.pushUnacked = 250;
+    ackAllMutate.mockImplementation((_arg, opts) => {
+      opts?.onSuccess?.({ acknowledgedCount: 250 });
+    });
     const user = userEvent.setup();
     render(<PushFailureTable />);
 
-    const bulkAllBtn = screen.getByRole('button', { name: '미확인 모두 확인 (100건)' });
+    const bulkAllBtn = screen.getByRole('button', { name: '미확인 모두 확인 (250건)' });
     await user.click(bulkAllBtn);
 
-    expect(ackMutate).toHaveBeenCalledTimes(1);
-    expect(ackMutate.mock.calls[0][0]).toHaveLength(100);
-    expect(ackMutate.mock.calls[0][0][0]).toBe('fail-1');
-    expect(ackMutate.mock.calls[0][0][99]).toBe('fail-100');
+    expect(ackAllMutate).toHaveBeenCalledTimes(1);
+    expect(ackMutate).not.toHaveBeenCalled();
+    expect(await screen.findByText('250건을 모두 확인 처리했어요.')).toBeInTheDocument();
   });
 
   it('체크박스로 특정 미확인 행만 골라 선택 일괄 확인을 실행하고 이미 확인된 행은 선택 비활성화된다', async () => {

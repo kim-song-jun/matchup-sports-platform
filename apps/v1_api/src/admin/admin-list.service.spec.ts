@@ -18,7 +18,6 @@ import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { TOURNAMENT_SURFACE_KIND } from '../tournaments/tournament-surface';
 import { AdminService } from './admin.service';
 
 // ─── Shared fixtures ──────────────────────────────────────────────────────────
@@ -188,6 +187,7 @@ describe('AdminService — list/detail endpoints', () => {
     v1PostEventReview: { findMany: jest.Mock };
     v1Venue: { findMany: jest.Mock };
     v1VenueBooking: { findMany: jest.Mock };
+    $queryRaw: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -218,6 +218,7 @@ describe('AdminService — list/detail endpoints', () => {
       v1PostEventReview: { findMany: jest.fn().mockResolvedValue([]) },
       v1Venue: { findMany: jest.fn().mockResolvedValue([]) },
       v1VenueBooking: { findMany: jest.fn().mockResolvedValue([]) },
+      $queryRaw: jest.fn().mockResolvedValue([]),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -313,10 +314,23 @@ describe('AdminService — list/detail endpoints', () => {
     it('returns items and pageInfo with correct shape for active admin', async () => {
       const row = makeUserRow();
       prisma.v1User.findMany.mockResolvedValue([row]);
-      prisma.v1User.count.mockResolvedValue(23);
-      prisma.v1User.groupBy.mockResolvedValue([
-        { accountStatus: 'active', _count: { _all: 21 } },
-        { accountStatus: 'suspended', _count: { _all: 2 } },
+      prisma.$queryRaw.mockResolvedValueOnce([
+        {
+          total: 23,
+          status_active: 21,
+          status_suspended: 2,
+          status_blocked: 0,
+          status_withdrawal_pending: 0,
+          status_deleted: 0,
+          signup_total: 23,
+          signup_required_complete: 20,
+          signup_onboarding_complete: 18,
+          signup_incomplete: 3,
+          signup_terms_required: 1,
+          signup_profile_required: 1,
+          signup_profile_deferred: 1,
+          provider_total: 23,
+        },
       ]);
 
       const result = await service.listUsers(adminAuthUser, {});
@@ -423,9 +437,26 @@ describe('AdminService — list/detail endpoints', () => {
       expect(call).toMatchObject({ cursor: { id: 'some-cursor-id' }, skip: 1 });
     });
 
-    it('reuses total for signupTotal/providerTotal when filters are empty and groups providers once via v1AuthIdentity', async () => {
+    it('aggregates total, status, and all 6 signup facets in 1 single SQL rollup plus 1 provider groupBy (3 queries total)', async () => {
       prisma.v1User.findMany.mockResolvedValue([]);
-      prisma.v1User.count.mockResolvedValue(42);
+      prisma.$queryRaw.mockResolvedValueOnce([
+        {
+          total: 42,
+          status_active: 42,
+          status_suspended: 0,
+          status_blocked: 0,
+          status_withdrawal_pending: 0,
+          status_deleted: 0,
+          signup_total: 42,
+          signup_required_complete: 30,
+          signup_onboarding_complete: 25,
+          signup_incomplete: 12,
+          signup_terms_required: 4,
+          signup_profile_required: 5,
+          signup_profile_deferred: 3,
+          provider_total: 42,
+        },
+      ]);
       prisma.v1AuthIdentity.groupBy.mockResolvedValue([
         { provider: 'email', _count: { _all: 15 } },
         { provider: 'kakao', _count: { _all: 22 } },
@@ -436,8 +467,18 @@ describe('AdminService — list/detail endpoints', () => {
       expect(result.summary.signupTotal).toBe(42);
       expect(result.summary.providerTotal).toBe(42);
       expect(result.summary.byProvider).toEqual({ email: 15, kakao: 22, apple: 0 });
-      // 1 query for total + 6 signup facet counts (no redundant signupBase/providerBase/provider-relation counts)
-      expect(prisma.v1User.count).toHaveBeenCalledTimes(7);
+      expect(result.summary.bySignup).toEqual({
+        required_complete: 30,
+        onboarding_complete: 25,
+        incomplete: 12,
+        terms_required: 4,
+        profile_required: 5,
+        profile_deferred: 3,
+      });
+      // 9 count/groupBy queries collapsed into 1 single $queryRaw rollup
+      expect(prisma.v1User.count).not.toHaveBeenCalled();
+      expect(prisma.v1User.groupBy).not.toHaveBeenCalled();
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
       expect(prisma.v1AuthIdentity.groupBy).toHaveBeenCalledTimes(1);
       expect(prisma.v1AuthIdentity.groupBy).toHaveBeenCalledWith({
         by: ['provider'],
@@ -450,12 +491,26 @@ describe('AdminService — list/detail endpoints', () => {
       });
     });
 
-    it('queries signupBase and providerBase totals separately when signup and providers filters are active', async () => {
+    it('returns distinct total, signupTotal, and providerTotal from the single facet rollup when multiple filters are active', async () => {
       prisma.v1User.findMany.mockResolvedValue([]);
-      prisma.v1User.count
-        .mockResolvedValueOnce(5) // total
-        .mockResolvedValueOnce(9) // signupTotal
-        .mockResolvedValueOnce(7); // providerTotal
+      prisma.$queryRaw.mockResolvedValueOnce([
+        {
+          total: 5,
+          status_active: 5,
+          status_suspended: 0,
+          status_blocked: 0,
+          status_withdrawal_pending: 0,
+          status_deleted: 0,
+          signup_total: 9,
+          signup_required_complete: 4,
+          signup_onboarding_complete: 3,
+          signup_incomplete: 5,
+          signup_terms_required: 2,
+          signup_profile_required: 2,
+          signup_profile_deferred: 1,
+          provider_total: 7,
+        },
+      ]);
       prisma.v1AuthIdentity.groupBy.mockResolvedValue([{ provider: 'apple', _count: { _all: 4 } }]);
 
       const result = await service.listUsers(adminAuthUser, {
@@ -467,7 +522,8 @@ describe('AdminService — list/detail endpoints', () => {
       expect(result.summary.signupTotal).toBe(9);
       expect(result.summary.providerTotal).toBe(7);
       expect(result.summary.byProvider).toEqual({ email: 0, kakao: 0, apple: 4 });
-      expect(prisma.v1User.count).toHaveBeenCalledTimes(9);
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.v1User.count).not.toHaveBeenCalled();
       expect(prisma.v1AuthIdentity.groupBy).toHaveBeenCalledTimes(1);
     });
   });
@@ -1414,65 +1470,24 @@ describe('AdminService — list/detail endpoints', () => {
         rentalBookings: [],
         inquiries: [],
       });
-      expect(prisma.v1User.findMany).not.toHaveBeenCalled();
-      expect(prisma.v1Team.findMany).not.toHaveBeenCalled();
-      expect(prisma.v1Tournament.findMany).not.toHaveBeenCalled();
-      expect(prisma.v1Match.findMany).not.toHaveBeenCalled();
-      expect(prisma.v1TeamMatch.findMany).not.toHaveBeenCalled();
-      expect(prisma.v1Venue.findMany).not.toHaveBeenCalled();
-      expect(prisma.v1VenueBooking.findMany).not.toHaveBeenCalled();
-      expect(prisma.v1Inquiry.findMany).not.toHaveBeenCalled();
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
     });
 
-    it('searches teamMatches, venues, rentalBookings (including TM-XXXX seq), and inquiries', async () => {
+    it('executes 1 single UNION ALL SQL query and maps all 9 domains including TM-XXXX seq', async () => {
       prisma.v1AdminUser.findUnique.mockResolvedValue(activeAdminRecord);
-      prisma.v1User.findMany.mockResolvedValue([]);
-      prisma.v1Team.findMany.mockResolvedValue([]);
-      prisma.v1Tournament.findMany.mockResolvedValue([]);
-      prisma.v1Match.findMany.mockResolvedValue([]);
-      prisma.v1TeamMatch.findMany.mockResolvedValue([
-        { id: 'tm-1', title: '광교 팀매치', placeName: '케이풋살파크', status: 'recruiting' },
-      ]);
-      prisma.v1Venue.findMany.mockResolvedValue([
-        { id: 'v-1', name: '케이풋살파크 광교점', address: '수원시 영통구', status: 'published' },
-      ]);
-      prisma.v1VenueBooking.findMany.mockResolvedValue([
-        {
-          id: 'b-1',
-          seq: 12,
-          status: 'requested',
-          guestName: null,
-          court: { name: 'C코트', venue: { name: '케이풋살파크 광교점' } },
-        },
-      ]);
-      prisma.v1Inquiry.findMany.mockResolvedValue([
-        { id: 'inq-1', title: 'TM-1012 환불 문의', category: 'payment', status: 'received' },
+      prisma.$queryRaw.mockResolvedValueOnce([
+        { domain: 'teamMatches', id: 'tm-1', label: '광교 팀매치', sublabel: '케이풋살파크', status: 'recruiting', extra_int: null },
+        { domain: 'venues', id: 'v-1', label: '케이풋살파크 광교점', sublabel: '수원시 영통구', status: 'published', extra_int: null },
+        { domain: 'rentalBookings', id: 'b-1', label: 'TM-1012', sublabel: '케이풋살파크 광교점 · C코트', status: 'requested', extra_int: 12 },
+        { domain: 'inquiries', id: 'inq-1', label: 'TM-1012 환불 문의', sublabel: 'payment', status: 'received', extra_int: null },
       ]);
 
       const result = await service.globalSearch(adminAuthUser, { q: 'TM-1012' });
 
-      expect(prisma.v1TeamMatch.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({ tournamentId: null, deletedAt: null }),
-          take: 5,
-        }),
-      );
-      expect(prisma.v1Venue.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({ deletedAt: null }),
-          take: 5,
-        }),
-      );
-      expect(prisma.v1VenueBooking.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
-            deletedAt: null,
-            court: { deletedAt: null, venue: { deletedAt: null } },
-            OR: expect.arrayContaining([{ seq: 12 }]),
-          }),
-          take: 5,
-        }),
-      );
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      const sqlArg = prisma.$queryRaw.mock.calls[0][0] as Prisma.Sql;
+      expect(sqlArg.values).toContain(12);
+      expect(sqlArg.values).toContain('%TM-1012%');
       expect(result.teamMatches).toEqual([
         { teamMatchId: 'tm-1', label: '광교 팀매치', sublabel: '케이풋살파크', status: 'recruiting' },
       ]);
@@ -1493,34 +1508,35 @@ describe('AdminService — list/detail endpoints', () => {
       ]);
     });
 
-    it('omits seq filter when numeric query exceeds PostgreSQL INT4 max (avoids 500 overflow)', async () => {
+    it('passes null bookingSeq when numeric query exceeds PostgreSQL INT4 max (avoids 500 overflow) and escapes LIKE wildcards', async () => {
       prisma.v1AdminUser.findUnique.mockResolvedValue(activeAdminRecord);
-      prisma.v1User.findMany.mockResolvedValue([]);
-      prisma.v1Team.findMany.mockResolvedValue([]);
-      prisma.v1Tournament.findMany.mockResolvedValue([]);
-      prisma.v1Match.findMany.mockResolvedValue([]);
-      prisma.v1TeamMatch.findMany.mockResolvedValue([]);
-      prisma.v1Venue.findMany.mockResolvedValue([]);
-      prisma.v1VenueBooking.findMany.mockResolvedValue([]);
-      prisma.v1Inquiry.findMany.mockResolvedValue([]);
+      prisma.$queryRaw.mockResolvedValueOnce([]);
 
       await service.globalSearch(adminAuthUser, { q: '202612310001' });
 
-      const bookingCall = prisma.v1VenueBooking.findMany.mock.calls[0][0] as {
-        where: { OR: Array<Record<string, unknown>> };
-      };
-      expect(bookingCall.where.OR.some((clause) => 'seq' in clause)).toBe(false);
+      const sqlArg = prisma.$queryRaw.mock.calls[0][0] as Prisma.Sql;
+      expect(sqlArg.values).toContain(null);
+      expect(sqlArg.values.some((v) => typeof v === 'number' && v > 2_147_483_647)).toBe(false);
+
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+      await service.globalSearch(adminAuthUser, { q: '100%_test' });
+      const escapedSql = prisma.$queryRaw.mock.calls[1][0] as Prisma.Sql;
+      expect(escapedSql.values).toContain('%100\\%\\_test%');
     });
 
-    it('me() returns admin displayName from profile realName/nickname and email', async () => {
-      prisma.v1AdminUser.findUnique.mockResolvedValue(activeAdminRecord);
-      prisma.v1User.findUnique.mockResolvedValue({
-        email: 'admin@teameet.v1',
-        profile: { realName: '박성준', nickname: '운영닉', displayName: '표시명' },
+    it('me() returns admin displayName and email in 1 single query without calling v1User.findUnique', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue({
+        ...activeAdminRecord,
+        user: {
+          accountStatus: 'active' as const,
+          email: 'admin@teameet.v1',
+          profile: { realName: '박성준', nickname: '운영닉', displayName: '표시명' },
+        },
       });
 
       const me = await service.me(adminAuthUser);
 
+      expect(prisma.v1User.findUnique).not.toHaveBeenCalled();
       expect(me).toMatchObject({
         userId: 'admin-user-id',
         adminRole: 'owner',
@@ -1529,28 +1545,41 @@ describe('AdminService — list/detail endpoints', () => {
       });
     });
 
-    it('finds tournaments by title within the admin tournament list scope', async () => {
+    it('shellBadges returns all 4 badge counts in 1 SQL roundtrip and returns 0 pushApprovals for support', async () => {
       prisma.v1AdminUser.findUnique.mockResolvedValue(activeAdminRecord);
-      prisma.v1User.findMany.mockResolvedValue([]);
-      prisma.v1Team.findMany.mockResolvedValue([]);
-      prisma.v1Match.findMany.mockResolvedValue([]);
-      prisma.v1Tournament.findMany.mockResolvedValue([
-        { id: 'tour-1', title: 'KUFF 대학왕중왕전', venue: 'KUFF 중앙 풋살 스타디움', status: 'in_progress' },
+      prisma.$queryRaw.mockResolvedValueOnce([
+        { registrations: 4, inquiries: 2, teamMatchApplications: 5, pushApprovals: 3 },
+      ]);
+
+      const badges = await service.shellBadges(adminAuthUser);
+      expect(badges).toEqual({
+        registrations: 4,
+        inquiries: 2,
+        teamMatchApplications: 5,
+        pushApprovals: 3,
+      });
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+
+      prisma.v1AdminUser.findUnique.mockResolvedValue({
+        ...activeAdminRecord,
+        adminRole: 'support' as const,
+      });
+      prisma.$queryRaw.mockResolvedValueOnce([
+        { registrations: 4, inquiries: 2, teamMatchApplications: 5, pushApprovals: 0 },
+      ]);
+      const supportBadges = await service.shellBadges(adminAuthUser);
+      expect(supportBadges.pushApprovals).toBe(0);
+    });
+
+    it('separates tournaments and regular leagues cleanly from UNION ALL results', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(activeAdminRecord);
+      prisma.$queryRaw.mockResolvedValueOnce([
+        { domain: 'tournaments', id: 'tour-1', label: 'KUFF 대학왕중왕전', sublabel: 'KUFF 중앙 풋살 스타디움', status: 'in_progress', extra_int: null },
+        { domain: 'leagues', id: 'lg-1', label: 'KUFF 정규 리그', sublabel: 'KUFF 체계', status: 'in_progress', extra_int: null },
       ]);
 
       const result = await service.globalSearch(adminAuthUser, { q: ' kuff ' });
 
-      // 대회 목록과 같은 범위: 정규 리그·지운 대회는 제외한다.
-      expect(prisma.v1Tournament.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: {
-            ...TOURNAMENT_SURFACE_KIND,
-            deletedAt: null,
-            title: { contains: 'kuff', mode: 'insensitive' },
-          },
-          take: 5,
-        }),
-      );
       expect(result.tournaments).toEqual([
         {
           tournamentId: 'tour-1',
@@ -1559,90 +1588,30 @@ describe('AdminService — list/detail endpoints', () => {
           status: 'in_progress',
         },
       ]);
-    });
-
-    it('finds regular leagues by league or series title, separately from tournaments', async () => {
-      prisma.v1AdminUser.findUnique.mockResolvedValue(activeAdminRecord);
-      prisma.v1User.findMany.mockResolvedValue([]);
-      prisma.v1Team.findMany.mockResolvedValue([]);
-      prisma.v1Match.findMany.mockResolvedValue([]);
-      prisma.v1Tournament.findMany.mockImplementation(async (args: { where: { kind?: string } }) =>
-        args.where.kind === 'regular_league'
-          ? [{ id: 'lg-1', title: 'KUFF 정규 리그', status: 'in_progress', series: { title: 'KUFF 체계' } }]
-          : [],
-      );
-
-      const result = await service.globalSearch(adminAuthUser, { q: 'kuff' });
-
-      const contains = { contains: 'kuff', mode: 'insensitive' };
-      expect(prisma.v1Tournament.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
-            kind: 'regular_league',
-            deletedAt: null,
-            OR: [{ title: contains }, { series: { title: contains } }],
-          }),
-          take: 5,
-        }),
-      );
-      expect(result.tournaments).toEqual([]);
       expect(result.leagues).toEqual([
         { leagueId: 'lg-1', label: 'KUFF 정규 리그', sublabel: 'KUFF 체계', status: 'in_progress' },
       ]);
     });
 
-    it('queries the same q fields as the list endpoints and maps slim palette rows', async () => {
+    it('maps users, teams, and matches from UNION ALL results including email fallback when nickname is missing', async () => {
       prisma.v1AdminUser.findUnique.mockResolvedValue(activeAdminRecord);
-      prisma.v1User.findMany.mockResolvedValue([
-        {
-          id: 'u-1',
-          email: 'host@teameet.v1',
-          accountStatus: 'active',
-          profile: { nickname: '호스트민', displayName: '호스트민' },
-        },
-      ]);
-      prisma.v1Team.findMany.mockResolvedValue([
-        { id: 't-1', name: '민FC', status: 'active' },
-      ]);
-      prisma.v1Match.findMany.mockResolvedValue([
-        { id: 'm-1', title: '민 매치', placeName: '서울 풋살장', status: 'open' },
+      prisma.$queryRaw.mockResolvedValueOnce([
+        { domain: 'users', id: 'u-1', label: '호스트민', sublabel: 'host@teameet.v1', status: 'active', extra_int: null },
+        { domain: 'users', id: 'u-2', label: 'no-nick@teameet.v1', sublabel: 'no-nick@teameet.v1', status: 'active', extra_int: null },
+        { domain: 'teams', id: 't-1', label: '민FC', sublabel: null, status: 'active', extra_int: null },
+        { domain: 'matches', id: 'm-1', label: '민 매치', sublabel: '서울 풋살장', status: 'open', extra_int: null },
       ]);
 
       const result = await service.globalSearch(adminAuthUser, { q: ' 민 ' });
 
-      // 회원 검색은 목록 API와 동일한 4개 필드 OR (nickname/realName/displayName/email)
-      const userWhere = prisma.v1User.findMany.mock.calls[0][0].where;
-      expect(userWhere.OR).toHaveLength(4);
-      expect(userWhere.OR).toEqual(
-        expect.arrayContaining([
-          { profile: { nickname: { contains: '민', mode: 'insensitive' } } },
-          { email: { contains: '민', mode: 'insensitive' } },
-        ]),
-      );
-      // 도메인당 최대 5건
-      expect(prisma.v1User.findMany.mock.calls[0][0].take).toBe(5);
-      expect(prisma.v1Team.findMany.mock.calls[0][0].take).toBe(5);
-      expect(prisma.v1Match.findMany.mock.calls[0][0].take).toBe(5);
-
       expect(result.users).toEqual([
         { userId: 'u-1', label: '호스트민', sublabel: 'host@teameet.v1', status: 'active' },
+        { userId: 'u-2', label: 'no-nick@teameet.v1', sublabel: 'no-nick@teameet.v1', status: 'active' },
       ]);
       expect(result.teams).toEqual([{ teamId: 't-1', label: '민FC', status: 'active' }]);
       expect(result.matches).toEqual([
         { matchId: 'm-1', label: '민 매치', sublabel: '서울 풋살장', status: 'open' },
       ]);
-    });
-
-    it('falls back to displayName then email when nickname is missing', async () => {
-      prisma.v1AdminUser.findUnique.mockResolvedValue(activeAdminRecord);
-      prisma.v1User.findMany.mockResolvedValue([
-        { id: 'u-2', email: 'no-nick@teameet.v1', accountStatus: 'active', profile: null },
-      ]);
-      prisma.v1Team.findMany.mockResolvedValue([]);
-      prisma.v1Match.findMany.mockResolvedValue([]);
-
-      const result = await service.globalSearch(adminAuthUser, { q: 'no-nick' });
-      expect(result.users[0].label).toBe('no-nick@teameet.v1');
     });
   });
 

@@ -194,6 +194,16 @@ export class OpenTimeInputDto {
 
 export class UpdateOpenTimeDto extends PartialType(OpenTimeInputDto) {}
 
+/** 여러 요일·시간대 여는 시간을 1회 트랜잭션으로 일괄 생성한다. */
+export class BatchOpenTimesInputDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(14)
+  @ValidateNested({ each: true })
+  @Type(() => OpenTimeInputDto)
+  items!: OpenTimeInputDto[];
+}
+
 export class CreateBookingDto {
   @IsUUID()
   courtId!: string;
@@ -282,6 +292,16 @@ export class BookingListQueryDto {
 
   @IsOptional() @Matches(DATE_ONLY, { message: DATE_MESSAGE })
   to?: string;
+
+  /** 예약 번호(TM-XXXX)·구장·코트·예약자 검색어. */
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(100)
+  q?: string;
+
+  @IsOptional() @IsUUID()
+  cursor?: string;
+
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200)
+  limit?: number;
 }
 
 // ── 이용자·구장주 ─────────────────────────────────────────────────────────

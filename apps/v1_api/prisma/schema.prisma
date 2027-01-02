@@ -2676,6 +2676,7 @@ model V1WebPushFailureLog {
 
   @@index([occurredAt])
   @@index([acknowledgedAt])
+  @@index([acknowledgedAt, occurredAt(sort: Desc), id(sort: Desc)], map: "v1_web_push_failure_logs_ack_occurred_id_idx")
   @@index([userId])
   @@index([subscriptionId])
   @@map("v1_web_push_failure_logs")
@@ -2698,6 +2699,7 @@ model V1SmsEventLog {
 
   @@index([createdAt])
   @@index([acknowledgedAt])
+  @@index([acknowledgedAt, createdAt(sort: Desc), id(sort: Desc)], map: "v1_sms_event_logs_ack_created_id_idx")
   @@map("v1_sms_event_logs")
 }
 
@@ -2790,6 +2792,8 @@ model V1ErrorLog {
   @@unique([fingerprint, windowBucket])
   @@index([lastSeenAt])
   @@index([source, statusCode])
+  @@index([source, lastSeenAt(sort: Desc)], map: "v1_error_logs_source_last_seen_idx")
+  @@index([source, statusCode, windowBucket], map: "v1_error_logs_source_status_bucket_idx")
   @@map("v1_error_logs")
 }
 
@@ -2882,6 +2886,7 @@ model V1AdminActionLog {
 
   @@index([adminUserId, createdAt])
   @@index([targetType, targetId, createdAt])
+  @@index([createdAt(sort: Desc), id(sort: Desc)], map: "v1_admin_action_logs_created_at_id_idx")
   @@map("v1_admin_action_logs")
 }
 
@@ -2903,6 +2908,7 @@ model V1StatusChangeLog {
   @@index([targetType, targetId, createdAt])
   @@index([actorUserId])
   @@index([adminUserId])
+  @@index([createdAt(sort: Desc), id(sort: Desc)], map: "v1_status_change_logs_created_at_id_idx")
   @@map("v1_status_change_logs")
 }
 
@@ -2939,6 +2945,7 @@ model V1Inquiry {
   @@index([relatedType, relatedId])
   @@index([reportReason, createdAt])
   @@index([reportedTeamId, createdAt])
+  @@index([status, createdAt(sort: Desc), id(sort: Desc)], map: "v1_inquiries_status_created_id_idx")
   @@map("v1_inquiries")
 }
 
@@ -3494,6 +3501,7 @@ model V1TournamentRegistration {
   @@index([teamId])
   @@index([appliedByUserId])
   @@index([createdAt])
+  @@index([status, createdAt(sort: Desc), id(sort: Desc)], map: "v1_tournament_registrations_status_created_id_idx")
   @@map("v1_tournament_registrations")
 }
 
@@ -4588,6 +4596,8 @@ model V1OperationAudit {
   @@index([tournamentId, createdAt], map: "v1_operation_audits_tournament_idx")
   @@index([teamMatchId, createdAt], map: "v1_operation_audits_team_match_idx")
   @@index([fieldId, createdAt], map: "v1_operation_audits_field_idx")
+  @@index([createdAt(sort: Desc), id(sort: Desc)], map: "v1_operation_audits_created_at_id_idx")
+  @@index([action, resourceType, createdAt(sort: Desc), id(sort: Desc)], map: "v1_operation_audits_action_resource_created_idx")
   @@map("v1_operation_audits")
 }
 
@@ -5084,6 +5094,8 @@ model V1VenueBooking {
   @@index([status, startsAt])
   @@index([bookerUserId])
   @@index([seriesId])
+  @@index([deletedAt, startsAt(sort: Desc), seq(sort: Desc)], map: "v1_venue_bookings_deleted_starts_seq_idx")
+  @@index([deletedAt, status, startsAt(sort: Desc), seq(sort: Desc)], map: "v1_venue_bookings_deleted_status_starts_seq_idx")
   @@map("v1_venue_bookings")
 }
 

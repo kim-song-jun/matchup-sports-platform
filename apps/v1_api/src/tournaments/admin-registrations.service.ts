@@ -12,6 +12,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import {
   AdminAddTeamsDto,
+  AdminBulkConfirmPaymentDto,
   AdminCancelRegistrationDto,
   AdminConfirmPaymentDto,
   AdminConfirmRegistrationDto,
@@ -152,30 +153,26 @@ export class AdminRegistrationsService {
     const pageItems = hasNext ? rows.slice(0, limit) : rows;
 
     const pageTournamentIds = Array.from(new Set(pageItems.map((row) => row.tournamentId)));
-    const [confirmedGroups, reservedGroups] =
+    const capacityGroups =
       pageTournamentIds.length > 0
-        ? await Promise.all([
-            this.prisma.v1TournamentRegistration.groupBy({
-              by: ['tournamentId'],
-              where: { tournamentId: { in: pageTournamentIds }, status: 'confirmed' },
-              _count: { _all: true },
-            }),
-            this.prisma.v1TournamentRegistration.groupBy({
-              by: ['tournamentId'],
-              where: {
-                tournamentId: { in: pageTournamentIds },
-                status: { in: [...CAPACITY_HOLD_STATUSES] },
-              },
-              _count: { _all: true },
-            }),
-          ])
-        : [[], []];
-    const confirmedCountByTournament = new Map<string, number>(
-      confirmedGroups.map((group) => [group.tournamentId, group._count._all]),
-    );
-    const reservedCountByTournament = new Map<string, number>(
-      reservedGroups.map((group) => [group.tournamentId, group._count._all]),
-    );
+        ? await this.prisma.v1TournamentRegistration.groupBy({
+            by: ['tournamentId', 'status'],
+            where: {
+              tournamentId: { in: pageTournamentIds },
+              status: { in: [...CAPACITY_HOLD_STATUSES] },
+            },
+            _count: { _all: true },
+          })
+        : [];
+    const confirmedCountByTournament = new Map<string, number>();
+    const reservedCountByTournament = new Map<string, number>();
+    for (const group of capacityGroups) {
+      const prevReserved = reservedCountByTournament.get(group.tournamentId) ?? 0;
+      reservedCountByTournament.set(group.tournamentId, prevReserved + group._count._all);
+      if (group.status === 'confirmed') {
+        confirmedCountByTournament.set(group.tournamentId, group._count._all);
+      }
+    }
 
     const countOf = (st: V1TournamentRegistration['status']) =>
       statusGroups.find((g) => g.status === st)?._count._all ?? 0;
@@ -315,6 +312,153 @@ export class AdminRegistrationsService {
       }
       return result;
     }, { timeout: 60_000 });
+  }
+
+  async confirmPaymentsBulk(user: V1AuthUser, dto: AdminBulkConfirmPaymentDto) {
+    await this.adminContext.getMutationAdmin(user.id);
+    const uniqueIds = Array.from(new Set(dto.registrationIds));
+    if (uniqueIds.length === 0) {
+      return { confirmedIds: [] as string[], failed: [] as Array<{ registrationId: string; code: string; message: string }> };
+    }
+
+    const { confirmedIds, failed, notifyTargets } = await this.prisma.$transaction(async (tx) => {
+      // 1) 대상 신청이 속한 대회 id를 읽어 정렬된 순서로 잠가 교착을 방지한다.
+      const preliminary = await tx.v1TournamentRegistration.findMany({
+        where: { id: { in: uniqueIds } },
+        select: { id: true, tournamentId: true },
+      });
+      const sortedTournamentIds = Array.from(new Set(preliminary.map((row) => row.tournamentId))).sort();
+      if (sortedTournamentIds.length > 0) {
+        await tx.$queryRaw`
+          SELECT id
+          FROM "v1_tournaments"
+          WHERE id = ANY(${sortedTournamentIds}::text[])
+          ORDER BY id ASC
+          FOR UPDATE
+        `;
+      }
+
+      // 잠금 획득 후 트랜잭션 안에서 운영자 권한을 재검증한다(단건 confirmPayment와 동일 계약).
+      const txAdmin = await this.adminContext.getMutationAdmin(user.id, tx);
+
+      // 2) 잠금 획득 후 신청·결제·대회 상태를 일괄 재조회해 부분 성공·실패를 안전하게 판정한다.
+      const lockedRows = await tx.v1TournamentRegistration.findMany({
+        where: { id: { in: uniqueIds } },
+        include: {
+          payment: true,
+          tournament: { select: { title: true, kind: true } },
+        },
+      });
+      const byId = new Map(lockedRows.map((row) => [row.id, row]));
+
+      const eligible: typeof lockedRows = [];
+      const failedItems: Array<{ registrationId: string; code: string; message: string }> = [];
+
+      for (const id of uniqueIds) {
+        const current = byId.get(id);
+        if (!current) {
+          failedItems.push({ registrationId: id, code: 'REGISTRATION_NOT_FOUND', message: '신청 내역을 찾을 수 없어요.' });
+          continue;
+        }
+        if (current.status !== 'awaiting_payment') {
+          failedItems.push({ registrationId: id, code: 'REGISTRATION_STATUS_INVALID', message: '현재 상태에서는 입금 확인을 할 수 없어요.' });
+          continue;
+        }
+        if (!current.payment) {
+          failedItems.push({ registrationId: id, code: 'PAYMENT_NOT_FOUND', message: '결제 정보를 찾을 수 없어요.' });
+          continue;
+        }
+        if (current.payment.status !== 'ready') {
+          failedItems.push({ registrationId: id, code: 'PAYMENT_STATUS_INVALID', message: '이미 처리된 결제예요.' });
+          continue;
+        }
+        eligible.push(current);
+      }
+
+      if (eligible.length === 0) {
+        return { confirmedIds: [] as string[], failed: failedItems, notifyTargets: [] as typeof lockedRows };
+      }
+
+      const eligibleIds = eligible.map((row) => row.id);
+      const now = new Date();
+      const note = dto.note ?? null;
+
+      // requestCancel 등 대회 락을 잡지 않는 동시 변경과의 split-brain 방지를 위해
+      // 실제 전이된 id 만 RETURNING 으로 돌려받아 그 집합에만 결제·감사·알림을 기록한다.
+      const transitioned = await tx.$queryRaw<Array<{ id: string }>>`
+        UPDATE "v1_tournament_registrations"
+        SET status = 'payment_checking'::"V1TournamentRegistrationStatus",
+            updated_at = ${now}
+        WHERE id = ANY(${eligibleIds}::text[])
+          AND status = 'awaiting_payment'::"V1TournamentRegistrationStatus"
+        RETURNING id
+      `;
+      const transitionedSet = new Set(transitioned.map((row) => row.id));
+      const transitionedRows = eligible.filter((row) => transitionedSet.has(row.id));
+      for (const row of eligible) {
+        if (!transitionedSet.has(row.id)) {
+          failedItems.push({
+            registrationId: row.id,
+            code: 'REGISTRATION_STATUS_INVALID',
+            message: '현재 상태에서는 입금 확인을 할 수 없어요.',
+          });
+        }
+      }
+
+      if (transitionedRows.length === 0) {
+        return { confirmedIds: [] as string[], failed: failedItems, notifyTargets: [] as typeof lockedRows };
+      }
+
+      const transitionedIds = transitionedRows.map((row) => row.id);
+      const paymentResult = await tx.v1TournamentPayment.updateMany({
+        where: { registrationId: { in: transitionedIds }, status: 'ready' },
+        data: { status: 'paid', paidAt: now, confirmedByAdminUserId: txAdmin.id },
+      });
+      if (paymentResult.count !== transitionedIds.length) {
+        throw new ConflictException({
+          code: 'PAYMENT_STATUS_INVALID',
+          message: '결제 상태가 동시에 변경되었어요. 다시 시도해 주세요.',
+        });
+      }
+
+      await tx.v1AdminActionLog.createMany({
+        data: transitionedRows.map((row) => ({
+          adminUserId: txAdmin.id,
+          action: 'registration.confirm_payment',
+          targetType: 'tournament_registration',
+          targetId: row.id,
+          reason: note,
+          beforeJson: { registrationStatus: row.status, paymentStatus: row.payment!.status },
+          afterJson: { registrationStatus: 'payment_checking', paymentStatus: 'paid' },
+        })),
+      });
+      await tx.v1StatusChangeLog.createMany({
+        data: transitionedRows.map((row) => ({
+          targetType: 'tournament_registration',
+          targetId: row.id,
+          fromStatus: row.status,
+          toStatus: 'payment_checking',
+          actorType: 'admin' as const,
+          actorUserId: txAdmin.userId,
+          adminUserId: txAdmin.id,
+          reason: note,
+        })),
+      });
+
+      return { confirmedIds: transitionedIds, failed: failedItems, notifyTargets: transitionedRows };
+    });
+
+    for (const row of notifyTargets) {
+      void this.notifications.emitNotification(
+        row.appliedByUserId,
+        'tournament_payment_confirmed',
+        row.tournamentId,
+        `"${row.tournament.title}" ${competitionNounFor(row.tournament.kind)} 운영진 확정을 기다려 주세요.`,
+        { competitionKind: row.tournament.kind },
+      );
+    }
+
+    return { confirmedIds, failed };
   }
 
   async confirmPayment(user: V1AuthUser, registrationId: string, dto: AdminConfirmPaymentDto) {

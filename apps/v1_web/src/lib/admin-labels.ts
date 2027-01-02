@@ -193,7 +193,10 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   'push_campaign.urgent_send': '긴급 공지 발송',
   'push_campaign.test_send': '내 기기로 시험 발송',
   'sms_event_log.ack': 'SMS·인증 실패 확인 처리',
+  'sms_event_log.ack_all': 'SMS·인증 실패 전체 확인 처리',
   'web_push_failure_log.ack': '웹 푸시 실패 확인 처리',
+  'web_push_failure_log.ack_all': '웹 푸시 실패 전체 확인 처리',
+  'rental.open_time.create': '구장 영업시간 추가',
   // 설정 · 약관
   'integration_settings.update': '연동 설정 수정',
   'review_policy_settings.update': '후기 정책 수정',
@@ -387,6 +390,7 @@ const TARGET_TYPE_LABEL_MAP: Record<string, string> = {
   push_campaign: '발송 캠페인',
   sms_event_log: 'SMS·인증 실패 기록',
   web_push_failure_log: '웹 푸시 실패 기록',
+  rental_open_time: '구장 영업시간',
   integration_settings: '연동 설정',
   review_policy_settings: '후기 정책 설정',
   site_info_settings: '사이트 정보 설정',

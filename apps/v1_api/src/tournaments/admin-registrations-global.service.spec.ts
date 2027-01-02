@@ -97,19 +97,32 @@ function makeGlobalRow(overrides: Record<string, unknown> = {}) {
 
 describe('AdminRegistrationsService.listGlobal', () => {
   let service: AdminRegistrationsService;
+  let notifications: { emitNotification: jest.Mock };
   let prisma: {
     v1AdminUser: { findUnique: jest.Mock };
-    v1TournamentRegistration: { findMany: jest.Mock; groupBy: jest.Mock; count: jest.Mock };
+    v1TournamentRegistration: { findMany: jest.Mock; groupBy: jest.Mock; count: jest.Mock; updateMany: jest.Mock };
+    v1TournamentPayment: { updateMany: jest.Mock };
+    v1AdminActionLog: { createMany: jest.Mock };
+    v1StatusChangeLog: { createMany: jest.Mock };
+    $queryRaw: jest.Mock;
+    $transaction: jest.Mock;
   };
 
   beforeEach(async () => {
+    notifications = { emitNotification: jest.fn() };
     prisma = {
       v1AdminUser: { findUnique: jest.fn() },
       v1TournamentRegistration: {
         findMany: jest.fn().mockResolvedValue([]),
         groupBy: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
+      v1TournamentPayment: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      v1AdminActionLog: { createMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      v1StatusChangeLog: { createMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      $transaction: jest.fn((cb: (tx: typeof prisma) => Promise<unknown>) => cb(prisma)),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -117,7 +130,7 @@ describe('AdminRegistrationsService.listGlobal', () => {
         AdminRegistrationsService,
         AdminContextService,
         { provide: PrismaService, useValue: prisma },
-        { provide: NotificationsService, useValue: { emitNotification: jest.fn() } },
+        { provide: NotificationsService, useValue: notifications },
         { provide: TournamentSlotService, useValue: { releaseForRegistrationInTx: jest.fn() } },
       ],
     }).compile();
@@ -142,8 +155,12 @@ describe('AdminRegistrationsService.listGlobal', () => {
         { status: 'confirmed', _count: { _all: 9 } },
         { status: 'waitlisted', _count: { _all: 1 } },
       ])
-      .mockResolvedValueOnce([{ tournamentId: 'tour-1', _count: { _all: 9 } }])
-      .mockResolvedValueOnce([{ tournamentId: 'tour-1', _count: { _all: 15 } }]);
+      .mockResolvedValueOnce([
+        { tournamentId: 'tour-1', status: 'confirmed', _count: { _all: 9 } },
+        { tournamentId: 'tour-1', status: 'awaiting_payment', _count: { _all: 3 } },
+        { tournamentId: 'tour-1', status: 'payment_checking', _count: { _all: 2 } },
+        { tournamentId: 'tour-1', status: 'paid', _count: { _all: 1 } },
+      ]);
 
     const res = await service.listGlobal(supportAuth, {});
 
@@ -204,8 +221,10 @@ describe('AdminRegistrationsService.listGlobal', () => {
     prisma.v1TournamentRegistration.findMany.mockResolvedValue([leagueRow1, leagueRow2]);
     prisma.v1TournamentRegistration.groupBy
       .mockResolvedValueOnce([{ status: 'payment_checking', _count: { _all: 2 } }])
-      .mockResolvedValueOnce([{ tournamentId: 'lg-1', _count: { _all: 5 } }])
-      .mockResolvedValueOnce([{ tournamentId: 'lg-1', _count: { _all: 7 } }]);
+      .mockResolvedValueOnce([
+        { tournamentId: 'lg-1', status: 'confirmed', _count: { _all: 5 } },
+        { tournamentId: 'lg-1', status: 'payment_checking', _count: { _all: 2 } },
+      ]);
 
     const res = await service.listGlobal(opsAuth, {
       kind: 'league',
@@ -258,5 +277,95 @@ describe('AdminRegistrationsService.listGlobal', () => {
       },
     });
     expect(res).toEqual({ count: 7 });
+  });
+
+  it('confirmPaymentsBulk rejects support admins with 403', async () => {
+    prisma.v1AdminUser.findUnique.mockResolvedValue(supportAdminRecord);
+    await expect(service.confirmPaymentsBulk(supportAuth, { registrationIds: ['reg-1'] })).rejects.toThrow(
+      ForbiddenException,
+    );
+  });
+
+  it('confirmPaymentsBulk locks distinct tournaments in sorted order, atomically transitions eligible rows, logs audits, notifies, and reports per-row failures', async () => {
+    prisma.v1AdminUser.findUnique.mockResolvedValue(opsAdminRecord);
+    prisma.v1TournamentRegistration.findMany
+      .mockResolvedValueOnce([
+        { id: 'reg-1', tournamentId: 'tour-b' },
+        { id: 'reg-2', tournamentId: 'tour-a' },
+        { id: 'reg-3', tournamentId: 'tour-a' },
+      ])
+      .mockResolvedValueOnce([
+        makeGlobalRow({ id: 'reg-1', tournamentId: 'tour-b', status: 'awaiting_payment', appliedByUserId: 'u-1' }),
+        makeGlobalRow({
+          id: 'reg-2',
+          tournamentId: 'tour-a',
+          status: 'confirmed',
+          appliedByUserId: 'u-2',
+        }),
+        makeGlobalRow({
+          id: 'reg-3',
+          tournamentId: 'tour-a',
+          status: 'awaiting_payment',
+          appliedByUserId: 'u-3',
+          payment: { id: 'pay-3', registrationId: 'reg-3', status: 'paid' },
+        }),
+      ]);
+    prisma.$queryRaw
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: 'reg-1' }]);
+    prisma.v1TournamentPayment.updateMany.mockResolvedValueOnce({ count: 1 });
+
+    const res = await service.confirmPaymentsBulk(opsAuth, {
+      registrationIds: ['reg-1', 'reg-2', 'reg-3', 'reg-missing', 'reg-1'],
+      note: '일괄 입금 확인',
+    });
+
+    expect(res.confirmedIds).toEqual(['reg-1']);
+    expect(res.failed).toEqual([
+      { registrationId: 'reg-2', code: 'REGISTRATION_STATUS_INVALID', message: '현재 상태에서는 입금 확인을 할 수 없어요.' },
+      { registrationId: 'reg-3', code: 'PAYMENT_STATUS_INVALID', message: '이미 처리된 결제예요.' },
+      { registrationId: 'reg-missing', code: 'REGISTRATION_NOT_FOUND', message: '신청 내역을 찾을 수 없어요.' },
+    ]);
+    // 1) Sorted tournament IDs locked deterministically, 2) Atomic UPDATE ... RETURNING id
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+    expect(prisma.$queryRaw.mock.calls[0][1]).toEqual(['tour-a', 'tour-b']);
+    expect(prisma.$queryRaw.mock.calls[1][2]).toEqual(['reg-1']);
+    expect(prisma.v1AdminUser.findUnique).toHaveBeenCalledTimes(2);
+    expect(prisma.v1TournamentPayment.updateMany).toHaveBeenCalledWith({
+      where: { registrationId: { in: ['reg-1'] }, status: 'ready' },
+      data: { status: 'paid', paidAt: expect.any(Date), confirmedByAdminUserId: 'ops-admin-id' },
+    });
+    expect(prisma.v1AdminActionLog.createMany).toHaveBeenCalledTimes(1);
+    expect(prisma.v1StatusChangeLog.createMany).toHaveBeenCalledTimes(1);
+    expect(notifications.emitNotification).toHaveBeenCalledTimes(1);
+  });
+
+  it('confirmPaymentsBulk avoids split-brain payment/audit corruption when a concurrent cancel changes status before UPDATE RETURNING', async () => {
+    prisma.v1AdminUser.findUnique.mockResolvedValue(opsAdminRecord);
+    prisma.v1TournamentRegistration.findMany
+      .mockResolvedValueOnce([{ id: 'reg-race', tournamentId: 'tour-1' }])
+      .mockResolvedValueOnce([
+        makeGlobalRow({ id: 'reg-race', tournamentId: 'tour-1', status: 'awaiting_payment', appliedByUserId: 'u-1' }),
+      ]);
+    prisma.$queryRaw
+      .mockResolvedValueOnce([]) // FOR UPDATE
+      .mockResolvedValueOnce([]); // UPDATE ... RETURNING id matched 0 rows (concurrent requestCancel)
+
+    const res = await service.confirmPaymentsBulk(opsAuth, {
+      registrationIds: ['reg-race'],
+    });
+
+    expect(res.confirmedIds).toEqual([]);
+    expect(res.failed).toEqual([
+      {
+        registrationId: 'reg-race',
+        code: 'REGISTRATION_STATUS_INVALID',
+        message: '현재 상태에서는 입금 확인을 할 수 없어요.',
+      },
+    ]);
+    expect(prisma.v1TournamentPayment.updateMany).not.toHaveBeenCalled();
+    expect(prisma.v1AdminActionLog.createMany).not.toHaveBeenCalled();
+    expect(prisma.v1StatusChangeLog.createMany).not.toHaveBeenCalled();
+    expect(notifications.emitNotification).not.toHaveBeenCalled();
   });
 });

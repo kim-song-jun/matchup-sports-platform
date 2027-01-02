@@ -4,9 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SmsFailureTable } from './sms-failure-table';
 
 const ackMutate = vi.fn();
+const ackAllMutate = vi.fn();
 const canWriteState = vi.hoisted(() => ({ value: true }));
 const rowsState = vi.hoisted(() => ({
   rows: [] as Array<Record<string, unknown>>,
+  smsUnacked: undefined as number | undefined,
 }));
 
 const defaultRows = [
@@ -41,7 +43,11 @@ vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
     data: rowsState.rows,
     isLoading: false,
   }),
+  useV1AdminMonitoringSummary: () => ({
+    data: rowsState.smsUnacked !== undefined ? { smsUnacked: rowsState.smsUnacked } : undefined,
+  }),
   useV1AckSmsFailures: () => ({ mutate: ackMutate, isPending: false }),
+  useV1AckAllSmsFailures: () => ({ mutate: ackAllMutate, isPending: false }),
 }));
 
 describe('SmsFailureTable', () => {
@@ -49,6 +55,7 @@ describe('SmsFailureTable', () => {
     vi.clearAllMocks();
     canWriteState.value = true;
     rowsState.rows = defaultRows;
+    rowsState.smsUnacked = undefined;
   });
 
   // AdminDataTable dual-renders a desktop <table> and a mobile card <ul>
@@ -92,19 +99,22 @@ describe('SmsFailureTable', () => {
     expect(screen.getAllByText('미확인').length).toBeGreaterThan(0);
   });
 
-  it('미확인 SMS 실패가 2건 이상이면 미확인 모두 확인 버튼으로 한 번에 확인 처리한다', async () => {
+  it('미확인 SMS 실패가 2건 이상이면 ack-all 단일 호출로 전체 미확인 건수를 한 번에 확인 처리한다', async () => {
     rowsState.rows = [
       defaultRows[0],
       { ...defaultRows[0], id: 'sms-3', phoneMasked: '9999' },
       defaultRows[1],
     ];
+    rowsState.smsUnacked = 180;
+    ackAllMutate.mockImplementation((_arg, opts) => {
+      opts?.onSuccess?.({ acknowledgedCount: 180 });
+    });
     const user = userEvent.setup();
     render(<SmsFailureTable />);
 
-    await user.click(screen.getByRole('button', { name: '미확인 모두 확인 (2건)' }));
-    expect(ackMutate).toHaveBeenCalledWith(
-      ['sms-1', 'sms-3'],
-      expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) }),
-    );
+    await user.click(screen.getByRole('button', { name: '미확인 모두 확인 (180건)' }));
+    expect(ackAllMutate).toHaveBeenCalledTimes(1);
+    expect(ackMutate).not.toHaveBeenCalled();
+    expect(await screen.findByText('180건을 모두 확인 처리했어요.')).toBeInTheDocument();
   });
 });

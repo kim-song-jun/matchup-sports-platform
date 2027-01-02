@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AdminRegistrationsInboxPage from './page';
 import type { V1AdminGlobalRegistrationItem, V1AdminGlobalRegistrationListResponse } from '@/types/api';
@@ -8,6 +8,7 @@ const canWriteState = vi.hoisted(() => ({ value: true }));
 const listHookSpy = vi.hoisted(() => vi.fn());
 const confirmPaymentSpy = vi.hoisted(() => vi.fn());
 const confirmPaymentAsyncSpy = vi.hoisted(() => vi.fn());
+const bulkConfirmPaymentsAsyncSpy = vi.hoisted(() => vi.fn());
 const confirmRegSpy = vi.hoisted(() => vi.fn());
 const cancelRegSpy = vi.hoisted(() => vi.fn());
 const rejectCancelSpy = vi.hoisted(() => vi.fn());
@@ -31,6 +32,10 @@ vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1ConfirmPayment: () => ({
     mutate: confirmPaymentSpy,
     mutateAsync: confirmPaymentAsyncSpy,
+    isPending: false,
+  }),
+  useV1BulkConfirmPayments: () => ({
+    mutateAsync: bulkConfirmPaymentsAsyncSpy,
     isPending: false,
   }),
   useV1ConfirmRegistration: () => ({
@@ -109,6 +114,7 @@ function mockResponse(items: V1AdminGlobalRegistrationItem[], overrides: Partial
       pageInfo: { nextCursor: null, hasNext: false },
     },
     isLoading: false,
+    isFetching: false,
     isError: false,
     refetch: vi.fn(),
   });
@@ -123,6 +129,7 @@ describe('AdminRegistrationsInboxPage', () => {
     listHookSpy.mockReset();
     confirmPaymentSpy.mockReset();
     confirmPaymentAsyncSpy.mockReset();
+    bulkConfirmPaymentsAsyncSpy.mockReset();
     confirmRegSpy.mockReset();
     cancelRegSpy.mockReset();
     rejectCancelSpy.mockReset();
@@ -259,5 +266,37 @@ describe('AdminRegistrationsInboxPage', () => {
 
     fireEvent.click(within(kindGroup).getByRole('button', { name: '전체' }));
     expect(listHookSpy).toHaveBeenLastCalledWith(expect.objectContaining({ kind: '' }));
+  });
+
+  it('다건 입금 대기를 선택해 일괄 확인하면 단건 반복 대신 confirm-payments 벌크 엔드포인트를 1회 호출하고 부분 실패만 선택 유지한다', async () => {
+    mockResponse([
+      makeItem({ id: 'reg-1', teamName: '성수FC' }),
+      makeItem({ id: 'reg-2', teamName: '잠실FC' }),
+    ]);
+    bulkConfirmPaymentsAsyncSpy.mockResolvedValue({
+      confirmedIds: ['reg-1'],
+      failed: [{ registrationId: 'reg-2', code: 'REGISTRATION_STATUS_INVALID', message: '이미 처리된 신청이에요.' }],
+    });
+
+    render(<AdminRegistrationsInboxPage />);
+
+    const table = screen.getByRole('table');
+    fireEvent.click(within(table).getByRole('checkbox', { name: '성수FC 신청 상세 열기 선택' }));
+    fireEvent.click(within(table).getByRole('checkbox', { name: '잠실FC 신청 상세 열기 선택' }));
+
+    fireEvent.click(screen.getByRole('button', { name: '선택 입금 확인 (2건)' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: '2건 일괄 확인' }));
+
+    await waitFor(() => {
+      expect(bulkConfirmPaymentsAsyncSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(bulkConfirmPaymentsAsyncSpy).toHaveBeenCalledWith({
+      registrationIds: ['reg-1', 'reg-2'],
+    });
+    expect(confirmPaymentAsyncSpy).not.toHaveBeenCalled();
+    expect(await screen.findByText(/1건 완료, 1건 실패했어요/)).toBeInTheDocument();
+    expect(within(table).getByRole('checkbox', { name: '성수FC 신청 상세 열기 선택' })).not.toBeChecked();
+    expect(within(table).getByRole('checkbox', { name: '잠실FC 신청 상세 열기 선택' })).toBeChecked();
   });
 });

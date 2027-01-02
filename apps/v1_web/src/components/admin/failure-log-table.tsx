@@ -22,6 +22,8 @@ export function FailureLogTable<T extends { id: string; acknowledgedAt: string |
   error,
   onRetry,
   onAck,
+  onAckAll,
+  totalUnackedCount,
   ackPending,
   ackAriaLabel,
   canWrite = true,
@@ -37,6 +39,10 @@ export function FailureLogTable<T extends { id: string; acknowledgedAt: string |
   error: unknown;
   onRetry: () => void;
   onAck: (ids: string[]) => void;
+  /** 미확인 전체를 1회 트랜잭션으로 확인하는 서버 일괄 엔드포인트 콜백(100건 초과 잠김 해소). */
+  onAckAll?: () => void;
+  /** 서버 전체 미확인 누적 건수(100건 초과 시 실제 전체 건수 표기용). */
+  totalUnackedCount?: number;
   ackPending: boolean;
   /** 같은 유형의 행끼리도 스크린리더에서 구분되게 하는 행별 라벨 */
   ackAriaLabel: (row: T) => string;
@@ -65,7 +71,8 @@ export function FailureLogTable<T extends { id: string; acknowledgedAt: string |
     const selectedSet = new Set(selectedKeys);
     return unackedIds.filter((id) => selectedSet.has(id));
   }, [unackedIds, selectedKeys]);
-  const showBulkControls = canWrite && unackedIds.length >= 2;
+  const effectiveTotalUnacked = Math.max(totalUnackedCount ?? 0, unackedIds.length);
+  const showBulkControls = canWrite && effectiveTotalUnacked >= 2;
 
   const renderAckControl = (row: T) =>
     row.acknowledgedAt ? (
@@ -102,23 +109,24 @@ export function FailureLogTable<T extends { id: string; acknowledgedAt: string |
 
   const ackAllBatch = unackedIds.slice(0, MAX_BULK_ACK);
   const selectedBatch = selectedUnackedIds.slice(0, MAX_BULK_ACK);
+  const ackAllCount = onAckAll ? effectiveTotalUnacked : ackAllBatch.length;
 
   return (
     <div className="flex flex-col gap-3">
       {showBulkControls ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-            미확인 <strong className="font-semibold tabular-nums text-[var(--text-strong)]">{unackedIds.length}건</strong>
-            {unackedIds.length > MAX_BULK_ACK ? ` (최대 ${MAX_BULK_ACK}건씩 일괄 확인)` : null}
+            미확인 <strong className="font-semibold tabular-nums text-[var(--text-strong)]">{effectiveTotalUnacked.toLocaleString('ko-KR')}건</strong>
+            {!onAckAll && unackedIds.length > MAX_BULK_ACK ? ` (최대 ${MAX_BULK_ACK}건씩 일괄 확인)` : null}
           </p>
           <AdminButton
             type="button"
             variant="secondary"
             size="sm"
             disabled={ackPending}
-            onClick={() => onAck(ackAllBatch)}
+            onClick={() => (onAckAll ? onAckAll() : onAck(ackAllBatch))}
           >
-            미확인 모두 확인 ({ackAllBatch.length}건)
+            미확인 모두 확인 ({ackAllCount}건)
           </AdminButton>
         </div>
       ) : null}

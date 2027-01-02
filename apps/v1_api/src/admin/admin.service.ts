@@ -1,6 +1,6 @@
 import { normalizeGenderRule } from '../common/gender-rule';
 import { OUTBOX_AUDIT_REASON_PREFIX } from '../game-operations/game-result-projection-watermark.service';
-import { authProviderWhere, signupFilterWhere, signupStage, userSearchWhere, USER_AUTH_PROVIDERS, USER_SIGNUP_FILTERS, USER_SIGNUP_WHERE } from './admin-user-filters';
+import { authProviderWhere, phoneSearchDigits, signupFilterWhere, signupStage, userSearchWhere, USER_AUTH_PROVIDERS, USER_SIGNUP_FILTERS } from './admin-user-filters';
 import { OPERATOR_ACTIONABLE_APPLICATION_WHERE } from './admin-team-match-pending';
 import { completePersonalMatch } from '../matches/complete-personal-match';
 import { cascadeCancelTeamMatchSchedulesInTx } from '../team-schedules/team-schedules.service';
@@ -194,30 +194,96 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
   }
 
   async me(user: V1AuthUser) {
-    const admin = await this.getActiveAdmin(user.id);
-    const userRow = await this.prisma.v1User?.findUnique?.({
-      where: { id: admin.userId },
+    const admin = await this.prisma.v1AdminUser.findUnique({
+      where: { userId: user.id },
       select: {
-        email: true,
-        profile: { select: { realName: true, nickname: true, displayName: true } },
+        id: true,
+        userId: true,
+        adminRole: true,
+        status: true,
+        user: {
+          select: {
+            accountStatus: true,
+            email: true,
+            profile: { select: { realName: true, nickname: true, displayName: true } },
+          },
+        },
       },
     });
-    const profile = userRow?.profile;
+    if (!admin || admin.status !== 'active' || admin.user.accountStatus !== 'active') {
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Active admin access is required' });
+    }
+    const profile = admin.user.profile;
     const displayName =
       profile?.realName?.trim() ||
       profile?.nickname?.trim() ||
       profile?.displayName?.trim() ||
-      userRow?.email?.trim() ||
+      admin.user.email?.trim() ||
       null;
     return {
       userId: admin.userId,
       adminUserId: admin.id,
       adminRole: admin.adminRole,
-      status: admin.status,
+      status: 'active' as const,
       capabilities: getCapabilities(admin.adminRole),
       lastActiveAt: null,
       displayName,
-      email: userRow?.email ?? null,
+      email: admin.user.email ?? null,
+    };
+  }
+
+  /**
+   * 어드민 셸(사이드바·상단 알림 팝오버) 배지 4종을 단일 SQL 왕복으로 반환한다.
+   * 기존 개별 pending-count·push-campaigns/summary 계약과 100% 동일한 필터를 유지한다.
+   */
+  async shellBadges(user: V1AuthUser) {
+    const admin = await this.getActiveAdmin(user.id);
+    const pushApprovalsSql =
+      admin.adminRole === 'support'
+        ? Prisma.sql`0::int`
+        : admin.adminRole === 'owner'
+          ? Prisma.sql`(SELECT COUNT(*)::int FROM v1_push_campaigns WHERE status = 'pending_approval' AND (created_by_admin_user_id <> ${admin.id} OR is_advertisement = false))`
+          : Prisma.sql`(SELECT COUNT(*)::int FROM v1_push_campaigns WHERE status = 'pending_approval' AND created_by_admin_user_id <> ${admin.id} AND is_advertisement = false)`;
+
+    const [row] = await this.prisma.$queryRaw<
+      Array<{
+        registrations: number;
+        inquiries: number;
+        teamMatchApplications: number;
+        pushApprovals: number;
+      }>
+    >(Prisma.sql`
+      SELECT
+        (
+          SELECT COUNT(*)::int
+          FROM v1_tournament_registrations r
+          INNER JOIN v1_tournaments t ON t.id = r.tournament_id
+          WHERE t.deleted_at IS NULL
+            AND r.status IN ('awaiting_payment', 'payment_checking', 'paid', 'cancel_requested')
+        ) AS "registrations",
+        (
+          SELECT COUNT(*)::int
+          FROM v1_inquiries
+          WHERE status IN ('received', 'reviewing')
+        ) AS "inquiries",
+        (
+          SELECT COUNT(*)::int
+          FROM v1_team_match_applications a
+          INNER JOIN v1_team_matches m ON m.id = a.team_match_id
+          WHERE a.status = 'requested'
+            AND m.platform_managed = true
+            AND m.league_id IS NULL
+            AND m.tournament_id IS NULL
+            AND m.status = 'recruiting'
+        ) AS "teamMatchApplications",
+        ${pushApprovalsSql} AS "pushApprovals"
+    `);
+
+    return {
+      registrations: Number(row?.registrations ?? 0),
+      inquiries: Number(row?.inquiries ?? 0),
+      teamMatchApplications: Number(row?.teamMatchApplications ?? 0),
+      pushApprovals: Number(row?.pushApprovals ?? 0),
     };
   }
 
@@ -909,7 +975,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     const [logs, total] = await Promise.all([
       this.prisma.v1AdminActionLog.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: limit + 1,
         ...paginationArgs(query, limit),
       }),
@@ -980,7 +1046,15 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     const createdAt = this.buildAuditCreatedAtFilter(query.from, query.to);
     const q = query.q?.trim();
     const where: Prisma.V1OperationAuditWhereInput = {
-      ...(query.targetType ? { resourceType: { equals: query.targetType, mode: 'insensitive' } } : {}),
+      ...(query.targetType
+        ? {
+            resourceType: {
+              in: Array.from(
+                new Set([query.targetType, query.targetType.toUpperCase(), query.targetType.toLowerCase()]),
+              ),
+            },
+          }
+        : {}),
       ...(query.targetId ? { resourceId: query.targetId } : {}),
       ...(query.actorUserId ? { actorUserId: query.actorUserId } : {}),
       ...(createdAt ? { createdAt } : {}),
@@ -1057,7 +1131,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     const [logs, total] = await Promise.all([
       this.prisma.v1StatusChangeLog.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: limit + 1,
         ...paginationArgs(query, limit),
       }),
@@ -1100,64 +1174,166 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     const providerWhere = authProviderWhere(query.providers);
     const where: Prisma.V1UserWhereInput = { AND: [searchWhere, accountWhere, signupWhere, providerWhere] };
     // Each facet excludes only its own selection so operators can add another OR option.
-    const signupBase: Prisma.V1UserWhereInput = { AND: [searchWhere, accountWhere, providerWhere] };
     const providerBase: Prisma.V1UserWhereInput = { AND: [searchWhere, accountWhere, signupWhere] };
-    const hasSignupFilter = Boolean(query.signup?.length);
-    const hasProviderFilter = Boolean(query.providers?.length);
-    const [rows, statusGroups, total, signupTotalMaybe, providerTotalMaybe, signupCounts, providerGroups] = await Promise.all([this.prisma.v1User.findMany({
-      where,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: limit + 1,
-      ...paginationArgs(query, limit),
-      select: {
-        id: true,
-        email: true,
-        accountStatus: true,
-        onboardingStatus: true,
-        lastLoginAt: true,
-        createdAt: true,
-        deletedAt: true,
-        profile: { select: { nickname: true, displayName: true, realName: true, gender: true } },
-        termsConsents: { take: 1, select: { id: true } },
-        authIdentities: {
-          where: { status: 'active' },
-          select: { provider: true },
-        },
-        adminUser: { select: { adminRole: true, status: true } },
-        teamMemberships: {
-          where: { status: 'active' },
-          select: { role: true },
-        },
-        _count: {
-          select: {
-            hostedMatches: true,
-            ownedTeams: true,
+
+    const qPattern = query.q ? `%${escapeSqlLike(query.q)}%` : null;
+    const phoneDigits = query.q ? phoneSearchDigits(query.q) : null;
+    const phonePattern = phoneDigits ? `%${escapeSqlLike(phoneDigits)}%` : null;
+    const searchSql = qPattern
+      ? Prisma.sql`(
+          p.nickname ILIKE ${qPattern} ESCAPE '\\'
+          OR p.real_name ILIKE ${qPattern} ESCAPE '\\'
+          OR p.display_name ILIKE ${qPattern} ESCAPE '\\'
+          OR u.email ILIKE ${qPattern} ESCAPE '\\'
+          ${phonePattern ? Prisma.sql`OR u.phone LIKE ${phonePattern} ESCAPE '\\'` : Prisma.empty}
+        )`
+      : Prisma.sql`TRUE`;
+    const statusMatchSql = query.status
+      ? Prisma.sql`u.account_status::text = ${query.status}`
+      : Prisma.sql`TRUE`;
+    const providerMatchSql = query.providers?.length
+      ? Prisma.sql`EXISTS (
+          SELECT 1
+          FROM v1_auth_identities ai
+          WHERE ai.user_id = u.id
+            AND ai.status = 'active'
+            AND ai.provider::text = ANY(${query.providers}::text[])
+        )`
+      : Prisma.sql`TRUE`;
+    const signupExprByKey: Record<(typeof USER_SIGNUP_FILTERS)[number], Prisma.Sql> = {
+      required_complete: Prisma.sql`f.required_complete`,
+      onboarding_complete: Prisma.sql`f.onboarding_complete`,
+      incomplete: Prisma.sql`f.incomplete`,
+      terms_required: Prisma.sql`f.terms_required`,
+      profile_required: Prisma.sql`f.profile_required`,
+      profile_deferred: Prisma.sql`f.profile_deferred`,
+    };
+    const signupMatchSql = query.signup?.length
+      ? Prisma.sql`(${Prisma.join(query.signup.map((key) => signupExprByKey[key]), ' OR ')})`
+      : Prisma.sql`TRUE`;
+
+    const [rows, facetRows, providerGroups] = await Promise.all([
+      this.prisma.v1User.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: limit + 1,
+        ...paginationArgs(query, limit),
+        select: {
+          id: true,
+          email: true,
+          accountStatus: true,
+          onboardingStatus: true,
+          lastLoginAt: true,
+          createdAt: true,
+          deletedAt: true,
+          profile: { select: { nickname: true, displayName: true, realName: true, gender: true } },
+          termsConsents: { take: 1, select: { id: true } },
+          authIdentities: {
+            where: { status: 'active' },
+            select: { provider: true },
+          },
+          adminUser: { select: { adminRole: true, status: true } },
+          teamMemberships: {
+            where: { status: 'active' },
+            select: { role: true },
+          },
+          _count: {
+            select: {
+              hostedMatches: true,
+              ownedTeams: true,
+            },
           },
         },
-      },
-    }), this.prisma.v1User.groupBy({
-      by: ['accountStatus'],
-      where: { AND: [searchWhere, signupWhere, providerWhere] },
-      _count: { _all: true },
-    }), this.prisma.v1User.count({ where }),
-    hasSignupFilter ? this.prisma.v1User.count({ where: signupBase }) : Promise.resolve<number | null>(null),
-    hasProviderFilter ? this.prisma.v1User.count({ where: providerBase }) : Promise.resolve<number | null>(null),
-    Promise.all(USER_SIGNUP_FILTERS.map((key) => this.prisma.v1User.count({
-      where: { AND: [signupBase, USER_SIGNUP_WHERE[key]] },
-    }))),
-    this.prisma.v1AuthIdentity.groupBy({
-      by: ['provider'],
-      where: {
-        status: 'active',
-        provider: { in: [...USER_AUTH_PROVIDERS] },
-        user: providerBase,
-      },
-      _count: { _all: true },
-    }),
+      }),
+      this.prisma.$queryRaw<
+        Array<{
+          total: number;
+          status_active: number;
+          status_suspended: number;
+          status_blocked: number;
+          status_withdrawal_pending: number;
+          status_deleted: number;
+          signup_total: number;
+          signup_required_complete: number;
+          signup_onboarding_complete: number;
+          signup_incomplete: number;
+          signup_terms_required: number;
+          signup_profile_required: number;
+          signup_profile_deferred: number;
+          provider_total: number;
+        }>
+      >(Prisma.sql`
+        WITH base AS (
+          SELECT
+            u.account_status::text AS account_status,
+            (${statusMatchSql}) AS m_status,
+            (${providerMatchSql}) AS m_provider,
+            f.terms_required,
+            f.profile_deferred,
+            f.profile_required,
+            f.incomplete,
+            f.required_complete,
+            f.onboarding_complete,
+            (${signupMatchSql}) AS m_signup
+          FROM v1_users u
+          LEFT JOIN v1_user_profiles p ON p.user_id = u.id
+          CROSS JOIN LATERAL (
+            SELECT
+              (u.onboarding_status = 'social_terms_required'
+                OR (u.onboarding_status = 'not_started'
+                  AND NOT EXISTS (SELECT 1 FROM v1_user_terms_consents tc WHERE tc.user_id = u.id))) AS terms_required,
+              (u.onboarding_status = 'social_profile_deferred') AS profile_deferred
+          ) s1
+          CROSS JOIN LATERAL (
+            SELECT
+              s1.terms_required,
+              s1.profile_deferred,
+              (NOT s1.terms_required AND NOT s1.profile_deferred
+                AND (u.onboarding_status IN ('terms_done', 'social_profile_required') OR COALESCE(p.nickname, '') = '')) AS profile_required
+          ) s2
+          CROSS JOIN LATERAL (
+            SELECT
+              s2.terms_required,
+              s2.profile_deferred,
+              s2.profile_required,
+              (s2.terms_required OR s2.profile_deferred OR s2.profile_required) AS incomplete,
+              NOT (s2.terms_required OR s2.profile_deferred OR s2.profile_required) AS required_complete,
+              (NOT (s2.terms_required OR s2.profile_deferred OR s2.profile_required) AND u.onboarding_status = 'completed') AS onboarding_complete
+          ) f
+          WHERE ${searchSql}
+        )
+        SELECT
+          COUNT(*) FILTER (WHERE m_status AND m_signup AND m_provider)::int AS total,
+          COUNT(*) FILTER (WHERE account_status = 'active' AND m_signup AND m_provider)::int AS status_active,
+          COUNT(*) FILTER (WHERE account_status = 'suspended' AND m_signup AND m_provider)::int AS status_suspended,
+          COUNT(*) FILTER (WHERE account_status = 'blocked' AND m_signup AND m_provider)::int AS status_blocked,
+          COUNT(*) FILTER (WHERE account_status = 'withdrawal_pending' AND m_signup AND m_provider)::int AS status_withdrawal_pending,
+          COUNT(*) FILTER (WHERE account_status = 'deleted' AND m_signup AND m_provider)::int AS status_deleted,
+          COUNT(*) FILTER (WHERE m_status AND m_provider)::int AS signup_total,
+          COUNT(*) FILTER (WHERE m_status AND m_provider AND required_complete)::int AS signup_required_complete,
+          COUNT(*) FILTER (WHERE m_status AND m_provider AND onboarding_complete)::int AS signup_onboarding_complete,
+          COUNT(*) FILTER (WHERE m_status AND m_provider AND incomplete)::int AS signup_incomplete,
+          COUNT(*) FILTER (WHERE m_status AND m_provider AND terms_required)::int AS signup_terms_required,
+          COUNT(*) FILTER (WHERE m_status AND m_provider AND profile_required)::int AS signup_profile_required,
+          COUNT(*) FILTER (WHERE m_status AND m_provider AND profile_deferred)::int AS signup_profile_deferred,
+          COUNT(*) FILTER (WHERE m_status AND m_signup)::int AS provider_total
+        FROM base
+      `),
+      this.prisma.v1AuthIdentity.groupBy({
+        by: ['provider'],
+        where: {
+          status: 'active',
+          provider: { in: [...USER_AUTH_PROVIDERS] },
+          user: providerBase,
+        },
+        _count: { _all: true },
+      }),
     ]);
 
-    const signupTotal = signupTotalMaybe ?? total;
-    const providerTotal = providerTotalMaybe ?? total;
+    const facets = facetRows[0];
+    const total = Number(facets?.total ?? 0);
+    const signupTotal = Number(facets?.signup_total ?? 0);
+    const providerTotal = Number(facets?.provider_total ?? 0);
     const byProvider = buildCountMap(
       USER_AUTH_PROVIDERS,
       providerGroups.map((group) => ({ key: group.provider, count: group._count._all })),
@@ -1166,10 +1342,22 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     const pageItems = rows.slice(0, limit);
     const hasNext = rows.length > limit;
 
-    const summary = buildListSummary(
-      USER_LIST_STATUSES,
-      statusGroups.map((group) => ({ key: group.accountStatus, count: group._count._all })),
-    );
+    const statusGroups: CountGroup[] = [
+      { key: 'active', count: Number(facets?.status_active ?? 0) },
+      { key: 'suspended', count: Number(facets?.status_suspended ?? 0) },
+      { key: 'blocked', count: Number(facets?.status_blocked ?? 0) },
+      { key: 'withdrawal_pending', count: Number(facets?.status_withdrawal_pending ?? 0) },
+      { key: 'deleted', count: Number(facets?.status_deleted ?? 0) },
+    ];
+    const summary = buildListSummary(USER_LIST_STATUSES, statusGroups);
+    const bySignup: Record<(typeof USER_SIGNUP_FILTERS)[number], number> = {
+      required_complete: Number(facets?.signup_required_complete ?? 0),
+      onboarding_complete: Number(facets?.signup_onboarding_complete ?? 0),
+      incomplete: Number(facets?.signup_incomplete ?? 0),
+      terms_required: Number(facets?.signup_terms_required ?? 0),
+      profile_required: Number(facets?.signup_profile_required ?? 0),
+      profile_deferred: Number(facets?.signup_profile_deferred ?? 0),
+    };
 
     return {
       items: pageItems.map((row) => ({
@@ -1208,7 +1396,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
         ...summary,
         signupTotal,
         providerTotal,
-        bySignup: Object.fromEntries(USER_SIGNUP_FILTERS.map((key, index) => [key, signupCounts[index]])),
+        bySignup,
         byProvider,
       },
     };
@@ -1669,8 +1857,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       };
     }
 
-    const contains = { contains: q, mode: 'insensitive' as const };
-    const TAKE = 5;
+    const pattern = `%${escapeSqlLike(q)}%`;
     const MAX_PG_INT4 = 2_147_483_647;
     const bookingSeqMatch = /^(?:tm-)?(\d{4,})$/i.exec(q);
     const bookingSeq = bookingSeqMatch ? Number(bookingSeqMatch[1]) - 1000 : null;
@@ -1679,158 +1866,180 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
         ? bookingSeq
         : null;
 
-    const [users, teams, tournaments, leagues, matches, teamMatches, venues, rentalBookings, inquiries] = await Promise.all([
-      this.prisma.v1User.findMany({
-        where: {
-          OR: [
-            { profile: { nickname: contains } },
-            { profile: { realName: contains } },
-            { profile: { displayName: contains } },
-            { email: contains },
-          ],
-        },
-        orderBy: { createdAt: 'desc' },
-        take: TAKE,
-        select: {
-          id: true,
-          email: true,
-          accountStatus: true,
-          profile: { select: { nickname: true, displayName: true } },
-        },
-      }),
-      this.prisma.v1Team.findMany({
-        where: { name: contains },
-        orderBy: { createdAt: 'desc' },
-        take: TAKE,
-        select: { id: true, name: true, status: true },
-      }),
-      // 대회 목록(TournamentsAdminService.list)과 같은 범위 — 정규 리그와 지운 대회는 빼고, 숨긴 대회는 찾는다.
-      this.prisma.v1Tournament.findMany({
-        where: { ...TOURNAMENT_SURFACE_KIND, deletedAt: null, title: contains },
-        orderBy: { createdAt: 'desc' },
-        take: TAKE,
-        select: { id: true, title: true, venue: true, status: true },
-      }),
-      // 리그 관리 목록과 같은 범위·검색 조건(리그 이름 또는 체계 이름). 일정·지역이 빈 거울 행은
-      // 그 목록처럼 뺀다 — 눌러도 상세가 LEAGUE_MIRROR_MISSING 으로 끊긴다.
-      this.prisma.v1Tournament.findMany({
-        where: {
-          kind: 'regular_league',
-          deletedAt: null,
-          scheduledAt: { not: null },
-          scheduledEndAt: { not: null },
-          regionId: { not: null },
-          OR: [{ title: contains }, { series: { title: contains } }],
-        },
-        orderBy: { createdAt: 'desc' },
-        take: TAKE,
-        select: { id: true, title: true, status: true, series: { select: { title: true } } },
-      }),
-      this.prisma.v1Match.findMany({
-        where: { OR: [{ title: contains }, { placeName: contains }] },
-        orderBy: { createdAt: 'desc' },
-        take: TAKE,
-        select: { id: true, title: true, placeName: true, status: true },
-      }),
-      this.prisma.v1TeamMatch?.findMany
-        ? this.prisma.v1TeamMatch.findMany({
-            where: { tournamentId: null, deletedAt: null, OR: [{ title: contains }, { placeName: contains }] },
-            orderBy: { createdAt: 'desc' },
-            take: TAKE,
-            select: { id: true, title: true, placeName: true, status: true },
-          })
-        : Promise.resolve([]),
-      this.prisma.v1Venue?.findMany
-        ? this.prisma.v1Venue.findMany({
-            where: { deletedAt: null, OR: [{ name: contains }, { address: contains }] },
-            orderBy: { createdAt: 'desc' },
-            take: TAKE,
-            select: { id: true, name: true, address: true, status: true },
-          })
-        : Promise.resolve([]),
-      this.prisma.v1VenueBooking?.findMany
-        ? this.prisma.v1VenueBooking.findMany({
-            where: {
-              deletedAt: null,
-              court: { deletedAt: null, venue: { deletedAt: null } },
-              OR: [
-                { guestName: contains },
-                { court: { venue: { name: contains } } },
-                ...(validBookingSeq !== null ? [{ seq: validBookingSeq }] : []),
-              ],
-            },
-            orderBy: { createdAt: 'desc' },
-            take: TAKE,
-            select: {
-              id: true,
-              seq: true,
-              status: true,
-              guestName: true,
-              court: { select: { name: true, venue: { select: { name: true } } } },
-            },
-          })
-        : Promise.resolve([]),
-      this.prisma.v1Inquiry?.findMany
-        ? this.prisma.v1Inquiry.findMany({
-            where: { OR: [{ title: contains }, { body: contains }] },
-            orderBy: { createdAt: 'desc' },
-            take: TAKE,
-            select: { id: true, title: true, category: true, status: true },
-          })
-        : Promise.resolve([]),
-    ]);
+    // 9개 도메인을 단일 커넥션·단일 SQL UNION ALL 왕복으로 조회한다(커넥션 풀 9배 점유·v1_inquiries.body TOAST 풀스캔 제거).
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        domain: string;
+        id: string;
+        label: string;
+        sublabel: string | null;
+        status: string;
+        extra_int: number | null;
+      }>
+    >(Prisma.sql`
+      (
+        SELECT 'users'::text AS domain, u.id::text AS id,
+               COALESCE(p.nickname, p.display_name, u.email, '프로필 없음')::text AS label,
+               u.email::text AS sublabel,
+               u.account_status::text AS status,
+               NULL::int AS extra_int
+        FROM v1_users u
+        LEFT JOIN v1_user_profiles p ON p.user_id = u.id
+        WHERE p.nickname ILIKE ${pattern} ESCAPE '\\'
+           OR p.real_name ILIKE ${pattern} ESCAPE '\\'
+           OR p.display_name ILIKE ${pattern} ESCAPE '\\'
+           OR u.email ILIKE ${pattern} ESCAPE '\\'
+        ORDER BY u.created_at DESC
+        LIMIT 5
+      )
+      UNION ALL
+      (
+        SELECT 'teams'::text, id::text, name::text, NULL::text, status::text, NULL::int
+        FROM v1_teams
+        WHERE name ILIKE ${pattern} ESCAPE '\\'
+        ORDER BY created_at DESC
+        LIMIT 5
+      )
+      UNION ALL
+      (
+        SELECT 'tournaments'::text, id::text, title::text, venue::text, status::text, NULL::int
+        FROM v1_tournaments
+        WHERE (kind::text = 'regular_tournament' OR kind IS NULL)
+          AND deleted_at IS NULL
+          AND title ILIKE ${pattern} ESCAPE '\\'
+        ORDER BY created_at DESC
+        LIMIT 5
+      )
+      UNION ALL
+      (
+        SELECT 'leagues'::text, t.id::text, t.title::text, s.title::text, t.status::text, NULL::int
+        FROM v1_tournaments t
+        LEFT JOIN v1_league_series s ON s.id = t.series_id
+        WHERE t.kind::text = 'regular_league'
+          AND t.deleted_at IS NULL
+          AND t.scheduled_at IS NOT NULL
+          AND t.scheduled_end_at IS NOT NULL
+          AND t.region_id IS NOT NULL
+          AND (t.title ILIKE ${pattern} ESCAPE '\\' OR s.title ILIKE ${pattern} ESCAPE '\\')
+        ORDER BY t.created_at DESC
+        LIMIT 5
+      )
+      UNION ALL
+      (
+        SELECT 'matches'::text, id::text, title::text, place_name::text, status::text, NULL::int
+        FROM v1_matches
+        WHERE title ILIKE ${pattern} ESCAPE '\\' OR place_name ILIKE ${pattern} ESCAPE '\\'
+        ORDER BY created_at DESC
+        LIMIT 5
+      )
+      UNION ALL
+      (
+        SELECT 'teamMatches'::text, id::text, title::text, place_name::text, status::text, NULL::int
+        FROM v1_team_matches
+        WHERE tournament_id IS NULL
+          AND deleted_at IS NULL
+          AND (title ILIKE ${pattern} ESCAPE '\\' OR place_name ILIKE ${pattern} ESCAPE '\\')
+        ORDER BY created_at DESC
+        LIMIT 5
+      )
+      UNION ALL
+      (
+        SELECT 'venues'::text, id::text, name::text, address::text, status::text, NULL::int
+        FROM v1_venues
+        WHERE deleted_at IS NULL
+          AND (name ILIKE ${pattern} ESCAPE '\\' OR address ILIKE ${pattern} ESCAPE '\\')
+        ORDER BY created_at DESC
+        LIMIT 5
+      )
+      UNION ALL
+      (
+        SELECT 'rentalBookings'::text, b.id::text,
+               ('TM-' || (1000 + b.seq))::text,
+               NULLIF(CONCAT_WS(' · ', NULLIF(v.name, ''), NULLIF(c.name, ''), NULLIF(b.guest_name, '')), '')::text,
+               b.status::text,
+               b.seq::int
+        FROM v1_venue_bookings b
+        INNER JOIN v1_venue_courts c ON c.id = b.court_id AND c.deleted_at IS NULL
+        INNER JOIN v1_venues v ON v.id = c.venue_id AND v.deleted_at IS NULL
+        WHERE b.deleted_at IS NULL
+          AND (
+            b.guest_name ILIKE ${pattern} ESCAPE '\\'
+            OR v.name ILIKE ${pattern} ESCAPE '\\'
+            OR (${validBookingSeq}::int IS NOT NULL AND b.seq = ${validBookingSeq}::int)
+          )
+        ORDER BY b.created_at DESC
+        LIMIT 5
+      )
+      UNION ALL
+      (
+        SELECT 'inquiries'::text, id::text, title::text, category::text, status::text, NULL::int
+        FROM v1_inquiries
+        WHERE title ILIKE ${pattern} ESCAPE '\\'
+        ORDER BY created_at DESC
+        LIMIT 5
+      )
+    `);
+
+    const users: Array<{ userId: string; label: string; sublabel: string | null; status: string }> = [];
+    const teams: Array<{ teamId: string; label: string; status: string }> = [];
+    const tournaments: Array<{ tournamentId: string; label: string; sublabel: string | null; status: string }> = [];
+    const leagues: Array<{ leagueId: string; label: string; sublabel: string | null; status: string }> = [];
+    const matches: Array<{ matchId: string; label: string; sublabel: string | null; status: string }> = [];
+    const teamMatches: Array<{ teamMatchId: string; label: string; sublabel: string | null; status: string }> = [];
+    const venues: Array<{ venueId: string; label: string; sublabel: string | null; status: string }> = [];
+    const rentalBookings: Array<{ bookingId: string; bookingNo: string; label: string; sublabel: string | null; status: string }> = [];
+    const inquiries: Array<{ inquiryId: string; label: string; sublabel: string | null; status: string }> = [];
+
+    for (const row of rows) {
+      switch (row.domain) {
+        case 'users':
+          users.push({ userId: row.id, label: row.label, sublabel: row.sublabel, status: row.status });
+          break;
+        case 'teams':
+          teams.push({ teamId: row.id, label: row.label, status: row.status });
+          break;
+        case 'tournaments':
+          tournaments.push({ tournamentId: row.id, label: row.label, sublabel: row.sublabel, status: row.status });
+          break;
+        case 'leagues':
+          leagues.push({ leagueId: row.id, label: row.label, sublabel: row.sublabel, status: row.status });
+          break;
+        case 'matches':
+          matches.push({ matchId: row.id, label: row.label, sublabel: row.sublabel, status: row.status });
+          break;
+        case 'teamMatches':
+          teamMatches.push({ teamMatchId: row.id, label: row.label, sublabel: row.sublabel, status: row.status });
+          break;
+        case 'venues':
+          venues.push({ venueId: row.id, label: row.label, sublabel: row.sublabel, status: row.status });
+          break;
+        case 'rentalBookings': {
+          const bookingNo = row.extra_int !== null ? `TM-${1000 + Number(row.extra_int)}` : row.label;
+          rentalBookings.push({
+            bookingId: row.id,
+            bookingNo,
+            label: bookingNo,
+            sublabel: row.sublabel,
+            status: row.status,
+          });
+          break;
+        }
+        case 'inquiries':
+          inquiries.push({ inquiryId: row.id, label: row.label, sublabel: row.sublabel, status: row.status });
+          break;
+      }
+    }
 
     return {
-      users: users.map((row) => ({
-        userId: row.id,
-        label: row.profile?.nickname ?? row.profile?.displayName ?? row.email ?? '프로필 없음',
-        sublabel: row.email,
-        status: row.accountStatus,
-      })),
-      teams: teams.map((row) => ({ teamId: row.id, label: row.name, status: row.status })),
-      tournaments: tournaments.map((row) => ({
-        tournamentId: row.id,
-        label: row.title,
-        sublabel: row.venue,
-        status: row.status,
-      })),
-      leagues: leagues.map((row) => ({
-        leagueId: row.id,
-        label: row.title,
-        sublabel: row.series?.title ?? null,
-        status: row.status,
-      })),
-      matches: matches.map((row) => ({
-        matchId: row.id,
-        label: row.title,
-        sublabel: row.placeName,
-        status: row.status,
-      })),
-      teamMatches: (teamMatches ?? []).map((row) => ({
-        teamMatchId: row.id,
-        label: row.title,
-        sublabel: row.placeName,
-        status: row.status,
-      })),
-      venues: (venues ?? []).map((row) => ({
-        venueId: row.id,
-        label: row.name,
-        sublabel: row.address,
-        status: row.status,
-      })),
-      rentalBookings: (rentalBookings ?? []).map((row) => ({
-        bookingId: row.id,
-        bookingNo: `TM-${1000 + row.seq}`,
-        label: `TM-${1000 + row.seq}`,
-        sublabel: [row.court?.venue?.name, row.court?.name, row.guestName].filter(Boolean).join(' · ') || null,
-        status: row.status,
-      })),
-      inquiries: (inquiries ?? []).map((row) => ({
-        inquiryId: row.id,
-        label: row.title,
-        sublabel: row.category,
-        status: row.status,
-      })),
+      users,
+      teams,
+      tournaments,
+      leagues,
+      matches,
+      teamMatches,
+      venues,
+      rentalBookings,
+      inquiries,
     };
   }
 
@@ -3982,6 +4191,10 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       ),
     };
   }
+}
+
+function escapeSqlLike(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
 }
 
 function normalizeProfileGender(value: string | null | undefined): 'male' | 'female' | null {

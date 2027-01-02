@@ -92,7 +92,9 @@ m11_sha="$(sha256sum "$m11" | awk '{print $1}')"
 # 2026-12-29: additive V1TeamSchedule.hiddenAt nullable column (20261229120000_v1_team_schedule_hidden); M11 remains unchanged.
 # 2026-12-31: additive nullable V1Tournament.substitutionRules + V1Game.substitutionRules (20261231100000_v1_substitution_rules); M11 remains unchanged.
 # 2026-12-31: additive V1Venue.nearbyStation/nearbyParking/ad*, V1Team.homeVenueId, V1VenueReview (20261231120000_v1_rental_parity); M11 remains unchanged.
-[[ ( "$schema_sha" == 123a6ee19850f3f85fc2fea8b2ec15a210bcd39bac4f7c381d3dd5c707f7f79c \
+# 2027-01-02: additive 12 composite B-tree admin perf indexes (20270102120000_v1_admin_perf_indexes); M11 remains unchanged.
+[[ ( "$schema_sha" == 9f362c7d3fba91a088f13b218651b7d557c015b9e94bd919a34e00ff86101081 \
+  || "$schema_sha" == 123a6ee19850f3f85fc2fea8b2ec15a210bcd39bac4f7c381d3dd5c707f7f79c \
   || "$schema_sha" == 84655a510c3d7bbaf31d7933c6402cc803cc7ac95ff79f0c3119d58eac81d7ca \
   || "$schema_sha" == 0de421f6df73961c5777554901ebb88d1a143bcbd7e2232709e43b3b0cd529e4 \
   || "$schema_sha" == 0958e9ed6482de217485d16fcce921407722b82e06cde6b25507de68eb336dc2 \

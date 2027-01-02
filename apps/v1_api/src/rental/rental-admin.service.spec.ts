@@ -56,6 +56,7 @@ describe('RentalAdminService & RentalOwnerService Wave 2 perf contracts', () => 
     v1VenueOpenTime: { createManyAndReturn: jest.Mock; updateMany: jest.Mock; createMany: jest.Mock };
     v1AdminActionLog: { createMany: jest.Mock };
     $queryRaw: jest.Mock;
+    $executeRaw: jest.Mock;
     $transaction: jest.Mock;
   };
 
@@ -71,6 +72,7 @@ describe('RentalAdminService & RentalOwnerService Wave 2 perf contracts', () => 
       },
       v1AdminActionLog: { createMany: jest.fn().mockResolvedValue({ count: 0 }) },
       $queryRaw: jest.fn().mockResolvedValue([]),
+      $executeRaw: jest.fn().mockResolvedValue(0),
       $transaction: jest.fn((cb: (tx: typeof prisma) => Promise<unknown>) => cb(prisma)),
     };
 
@@ -170,6 +172,7 @@ describe('RentalAdminService & RentalOwnerService Wave 2 perf contracts', () => 
     });
 
     expect(res).toEqual({ updated: true });
+    expect(prisma.$executeRaw).toHaveBeenCalledTimes(2);
     expect(prisma.v1VenueCourt.findMany).toHaveBeenCalledTimes(1);
     expect(prisma.v1VenueOpenTime.updateMany).toHaveBeenCalledTimes(1);
     expect(prisma.v1VenueOpenTime.updateMany).toHaveBeenCalledWith({

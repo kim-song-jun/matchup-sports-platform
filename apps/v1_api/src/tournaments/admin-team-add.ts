@@ -257,7 +257,7 @@ export async function addTeamsByAdmin(
     allCandidateUserIds.add(member.userId);
   }
 
-  const previousByTeamId = new Map<string, typeof allPrevious>();
+  const previousByTeamId = new Map<string, Array<(typeof allPrevious)[number]>>();
   for (const prev of allPrevious) {
     const tId = prev.registration.teamId;
     const list = previousByTeamId.get(tId);

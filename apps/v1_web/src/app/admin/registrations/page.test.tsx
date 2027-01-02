@@ -281,8 +281,8 @@ describe('AdminRegistrationsInboxPage', () => {
     render(<AdminRegistrationsInboxPage />);
 
     const table = screen.getByRole('table');
-    fireEvent.click(within(table).getByRole('checkbox', { name: 'reg-1 선택' }));
-    fireEvent.click(within(table).getByRole('checkbox', { name: 'reg-2 선택' }));
+    fireEvent.click(within(table).getByRole('checkbox', { name: '성수FC 신청 상세 열기 선택' }));
+    fireEvent.click(within(table).getByRole('checkbox', { name: '잠실FC 신청 상세 열기 선택' }));
 
     fireEvent.click(screen.getByRole('button', { name: '선택 입금 확인 (2건)' }));
     const dialog = screen.getByRole('dialog');
@@ -296,7 +296,7 @@ describe('AdminRegistrationsInboxPage', () => {
     });
     expect(confirmPaymentAsyncSpy).not.toHaveBeenCalled();
     expect(await screen.findByText(/1건 완료, 1건 실패했어요/)).toBeInTheDocument();
-    expect(within(table).getByRole('checkbox', { name: 'reg-1 선택' })).not.toBeChecked();
-    expect(within(table).getByRole('checkbox', { name: 'reg-2 선택' })).toBeChecked();
+    expect(within(table).getByRole('checkbox', { name: '성수FC 신청 상세 열기 선택' })).not.toBeChecked();
+    expect(within(table).getByRole('checkbox', { name: '잠실FC 신청 상세 열기 선택' })).toBeChecked();
   });
 });

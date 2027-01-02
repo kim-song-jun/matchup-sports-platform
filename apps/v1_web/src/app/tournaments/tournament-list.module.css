@@ -1,5 +1,5 @@
 .duo { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-4); padding: var(--spacing-2) 20px 0; }
-.search { margin: var(--spacing-1) 20px 0; }
+.search { margin: var(--spacing-3) 20px 0; }
 .body { margin-top: var(--spacing-5); padding: 0 20px; }
 .notice { margin: 0; padding: 0 20px; }
 
@@ -62,9 +62,7 @@
   .badge { padding-inline: 4px; }
 }
 @media (min-width: 1024px) {
-  /* 종류 탭은 위 여백 12px 뒤에 44px 높이로 놓인다. 검색 칸도 같은 줄에 맞춘다. */
-  .top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--spacing-5); }
-  .search { flex: 0 1 360px; margin: var(--spacing-3) 0 0; }
+  .search { margin-inline: 0; }
   .duo { gap: 20px; padding-inline: 0; }
   .duo.paired { grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr); }
   .body, .notice { padding-inline: 0; }

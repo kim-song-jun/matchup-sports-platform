@@ -13,8 +13,8 @@ export type CompetitionDiscoveryFilters = {
   /** 카드 오른쪽 위 상태 배지와 1:1인 상태 필터. 목록 순서는 서버가 같은 상태 그룹으로 고정한다. */
   stage?: CompetitionStage;
   sportId?: string;
-  /** 시·도 짧은 이름(「경기」). */
-  sido?: (typeof SIDO_NAMES)[number];
+  /** 고른 시·도 짧은 이름. 여러 곳은 쉼표로 잇는다(「서울,경기」) — 주소·서버가 받는 모양 그대로다. */
+  sido?: string;
   genderCategory?: 'mixed' | 'male' | 'female';
   /** 날짜 줄에서 고른 하루. 서버는 기간을 받으므로 `dateFrom`·`dateTo` 에 같은 날을 넣는다. */
   dateFrom?: string;
@@ -28,6 +28,16 @@ export type CompetitionDiscoveryPage = Omit<V1TournamentListPage, 'items'> & { i
 
 function choice<T extends string>(raw: string | null, values: readonly T[]): T | undefined {
   return values.includes(raw as T) ? raw as T : undefined;
+}
+/** 모르는 값은 버리고 `SIDO_NAMES` 순서로 맞춘다 — 고른 순서가 달라도 주소와 캐시 키가 같다. */
+function sidoParam(raw: string | null): string | undefined {
+  const picked = raw?.split(',') ?? [];
+  return SIDO_NAMES.filter((name) => picked.includes(name)).join(',') || undefined;
+}
+/** 대회 화면에서 당분간 빼는 종목(2027-01-02). 다른 화면은 그대로다. */
+const HIDDEN_SPORT_CODES: readonly string[] = ['running', 'swimming'];
+export function competitionSports<T extends { code?: string }>(sports: readonly T[]): T[] {
+  return sports.filter((sport) => !HIDDEN_SPORT_CODES.includes(sport.code ?? ''));
 }
 function date(raw: string | null): string | undefined {
   if (!raw || !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(raw)) return undefined;
@@ -62,7 +72,7 @@ export function readCompetitionDiscovery(params: URLSearchParams, kind: Competit
     // 대회 초안은 공개하지 않으므로 대회 탭에는 '준비 중' 상태가 없다.
     stage: effectiveKind === 'tournament' && stage === 'preparing' ? undefined : stage,
     sportId: params.get('sportId') || undefined,
-    sido: choice(params.get('sido'), SIDO_NAMES),
+    sido: sidoParam(params.get('sido')),
     dateFrom: day,
     dateTo: day,
     genderCategory: choice(params.get('genderCategory'), ['male', 'female', 'mixed'] as const),

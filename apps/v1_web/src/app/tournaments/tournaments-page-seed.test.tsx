@@ -153,12 +153,12 @@ describe('/tournaments 서버 렌더', () => {
     expect(ld?.url).toBe(`https://teameet.co.kr${metadata.alternates?.canonical}`);
   });
 
-  it('필터가 열린 주소에서도 실제 목록과 결과 보기 폼을 함께 렌더한다', async () => {
+  it('필터가 열린 주소에서도 실제 목록과 필터 적용 폼을 함께 렌더한다', async () => {
     stubApi(() => envelope({ items: [item('t-filter-open', '필터 시트 연결 대회')], pageInfo: { nextCursor: null, hasNext: false } }));
     const html = await serverHtml('kind=tournament&filter=1');
     expect(markup(html)).toContain('필터 시트 연결 대회');
     expect(markup(html)).toContain('대회·리그 필터');
-    expect(markup(html)).toContain('결과 보기');
+    expect(markup(html)).toContain('>적용</button>');
   });
 
   it('API 가 실패하면 빈 상태 대신 로딩 스켈레톤으로 넘기고 ItemList 를 내지 않는다', async () => {

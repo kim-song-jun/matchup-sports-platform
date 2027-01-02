@@ -125,7 +125,7 @@ function buildFilterSql(query: TournamentListQueryDto): Prisma.Sql {
   }
   // The card's single state badge is the list's group, so the filter selects exactly the rows showing that badge.
   if (query.stage) conditions.push(Prisma.sql`(${GROUP_RANK_SQL}) = ${STAGES.indexOf(query.stage)}`);
-  if (query.sido) conditions.push(sidoSql(query.sido));
+  if (query.sido) conditions.push(Prisma.sql`(${Prisma.join(query.sido.map(sidoSql), ' OR ')})`);
   if (query.genderCategory) conditions.push(Prisma.sql`t.gender_category::text = ${query.genderCategory}`);
   if (query.format) conditions.push(Prisma.sql`t.format::text = ${query.format}`);
   if (query.feeMin !== undefined) conditions.push(Prisma.sql`t.entry_fee >= ${query.feeMin}`);

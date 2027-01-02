@@ -697,20 +697,20 @@ function AdminShellFrame({
 
   const notificationItems = useMemo(() => {
     const list = [
-      { label: '신청·입금 심사 대기', href: '/admin/registrations', count: badgeCounts.registrations ?? 0 },
-      { label: '미답변 문의', href: '/admin/inquiries', count: badgeCounts.inquiries ?? 0 },
-      { label: '팀매치 대기 신청', href: '/admin/team-matches', count: badgeCounts.teamMatchApplications ?? 0 },
+      { label: '신청·입금 심사 대기', href: '/admin/registrations', count: pendingRegCount ?? 0 },
+      { label: '미답변 문의', href: '/admin/inquiries', count: pendingInqCount ?? 0 },
+      { label: '팀매치 대기 신청', href: '/admin/team-matches', count: pendingTmCount ?? 0 },
     ];
     if (canViewMetrics) {
-      list.push({ label: '푸시 발송 승인 대기', href: '/admin/ops/push-send', count: badgeCounts.pushApprovals ?? 0 });
+      list.push({ label: '푸시 발송 승인 대기', href: '/admin/ops/push-send', count: pushApprovalsCount ?? 0 });
     }
     return list;
   }, [
     canViewMetrics,
-    badgeCounts.registrations,
-    badgeCounts.inquiries,
-    badgeCounts.teamMatchApplications,
-    badgeCounts.pushApprovals,
+    pendingRegCount,
+    pendingInqCount,
+    pendingTmCount,
+    pushApprovalsCount,
   ]);
   const totalNotifications = notificationItems.reduce((sum, item) => sum + item.count, 0);
 

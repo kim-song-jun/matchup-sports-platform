@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, GripVertical, X } from 'lucide-react';
 import { AdminButton } from './admin-button';
 import { AdminEmpty } from './admin-empty';
@@ -8,13 +8,44 @@ import { PaginationBar, type PaginationBarProps } from '../v1-ui/pagination-bar'
 import { AdminListSkeleton } from './admin-skeleton';
 import { AdminTableColumnPopover } from './admin-table-column-popover';
 import {
-  compareAdminValues,
   extractReactText,
+  sortAdminRows,
   useAdminTableState,
   type AdminTableSortDirection,
 } from './admin-table-state';
 
 export type { AdminTableSortDirection };
+
+type TableViewportMode = 'both' | 'desktop' | 'mobile';
+
+/**
+ * 실제 브라우저에서는 활성 브레이크포인트(md 이상/미만) 트리 1개만 마운트해
+ * 숨겨진 모바일 <li> + 중복 renderActions 훅 비용을 0으로 줄인다.
+ * SSR 첫 페인트 및 jsdom(matchMedia 스텁이 양쪽 모두 false 반환)에서는 'both'를 유지한다.
+ */
+function useAdminTableViewportMode(): TableViewportMode {
+  const [mode, setMode] = useState<TableViewportMode>('both');
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mdUp = window.matchMedia('(min-width: 768px)');
+    const ltMd = window.matchMedia('(max-width: 767px)');
+    const sync = () => {
+      if (mdUp.matches) setMode('desktop');
+      else if (ltMd.matches) setMode('mobile');
+      else setMode('both');
+    };
+    sync();
+    mdUp.addEventListener('change', sync);
+    ltMd.addEventListener('change', sync);
+    return () => {
+      mdUp.removeEventListener('change', sync);
+      ltMd.removeEventListener('change', sync);
+    };
+  }, []);
+
+  return mode;
+}
 
 // ── Column definition ─────────────────────────────────────────────────────
 export interface AdminTableColumn<T> {
@@ -200,6 +231,7 @@ export function AdminDataTable<T>({
   disableColumnControls = false,
 }: AdminDataTableProps<T>) {
   const isControlledSort = Boolean(onSortChange);
+  const viewportMode = useAdminTableViewportMode();
   const tableState = useAdminTableState<AdminTableColumn<T>>({
     tableId,
     columns,
@@ -207,29 +239,31 @@ export function AdminDataTable<T>({
     persist: !disableColumnControls,
   });
 
+  const columnsRef = useRef(columns);
+  columnsRef.current = columns;
+
   const activeSortKey = isControlledSort ? sortKey : tableState.internalSort?.key;
   const activeSortDirection: AdminTableSortDirection = isControlledSort
     ? sortDirection
     : (tableState.internalSort?.direction ?? 'asc');
 
+  // 인라인 columns={[...]} 호출부에서도 정렬 키·행 데이터가 같으면 O(N log N) 재정렬을 건너뛴다.
   const displayRows = useMemo(() => {
     if (isControlledSort || !tableState.internalSort) return rows;
-    const targetCol = columns.find((c) => c.key === tableState.internalSort?.key);
+    const targetCol = columnsRef.current.find((c) => c.key === tableState.internalSort?.key);
     if (!targetCol || targetCol.sortable === false) return rows;
-    const direction = tableState.internalSort.direction;
-    return rows
-      .map((row, index) => {
-        const value = targetCol.sortValue
-          ? targetCol.sortValue(row)
-          : extractReactText(targetCol.render(row)) || (row as Record<string, unknown>)[targetCol.key];
-        return { row, index, value };
-      })
-      .sort((a, b) => {
-        const cmp = compareAdminValues(a.value, b.value, direction);
-        return cmp !== 0 ? cmp : a.index - b.index;
-      })
-      .map((entry) => entry.row);
-  }, [isControlledSort, tableState.internalSort, rows, columns]);
+    const sortKeyName = targetCol.key;
+    const sortValueFn = targetCol.sortValue;
+    const renderFn = targetCol.render;
+    return sortAdminRows(
+      rows,
+      (row) =>
+        sortValueFn
+          ? sortValueFn(row)
+          : extractReactText(renderFn(row)) || (row as Record<string, unknown>)[sortKeyName],
+      tableState.internalSort.direction,
+    );
+  }, [isControlledSort, tableState.internalSort, tableState.colSignature, rows]);
 
   // Error state
   if (error) {
@@ -323,6 +357,22 @@ export function AdminDataTable<T>({
 
     return (
       <table className={tableClassName}>
+        {!compact && !disableColumnControls ? (
+          <colgroup>
+            {selectionEnabled ? <col className="w-[44px]" /> : null}
+            {visibleColumns.map((col) => {
+              const customWidth = tableState.columnWidths[col.key];
+              return (
+                <col
+                  key={col.key}
+                  data-col-key={col.key}
+                  style={typeof customWidth === 'number' ? { width: `${customWidth}px` } : undefined}
+                />
+              );
+            })}
+            {hasActions ? <col /> : null}
+          </colgroup>
+        ) : null}
         <thead className="sticky top-0 bg-[var(--card-surface)] border-b border-[var(--list-row-border)] z-10">
           <tr>
             {selectionEnabled && (
@@ -343,15 +393,12 @@ export function AdminDataTable<T>({
               const canResize = !compact && !disableColumnControls && col.resizable !== false;
               const canReorder = !compact && !disableColumnControls && col.reorderable !== false && visibleColumns.length > 1;
               const customWidth = !compact && !disableColumnControls ? tableState.columnWidths[col.key] : undefined;
-              const isDragging = tableState.draggingKey === col.key;
-              const isDropLeft = tableState.dragOverKey === col.key && tableState.dragOverSide === 'left';
-              const isDropRight = tableState.dragOverKey === col.key && tableState.dragOverSide === 'right';
-              const isResizing = tableState.resizingKey === col.key;
 
               return (
                 <th
                   key={col.key}
                   scope="col"
+                  data-col-key={col.key}
                   aria-sort={ariaSort}
                   draggable={canReorder ? true : undefined}
                   onDragStart={canReorder ? (event) => tableState.onHeaderDragStart(col.key, event) : undefined}
@@ -367,12 +414,12 @@ export function AdminDataTable<T>({
                   className={[
                     headerPad,
                     'relative group/th font-semibold text-[var(--text-muted)] text-[length:var(--font-size-caption)] tracking-normal whitespace-nowrap select-none',
+                    'data-[dragging=true]:opacity-50',
+                    'data-[drop-side=left]:shadow-[inset_2px_0_0_var(--blue500)]',
+                    'data-[drop-side=right]:shadow-[inset_-2px_0_0_var(--blue500)]',
                     alignClass(col.align),
                     typeof customWidth === 'number' ? 'overflow-hidden' : (col.width ?? ''),
                     col.className ?? '',
-                    isDragging ? 'opacity-50' : '',
-                    isDropLeft ? 'shadow-[inset_2px_0_0_var(--blue500)]' : '',
-                    isDropRight ? 'shadow-[inset_-2px_0_0_var(--blue500)]' : '',
                   ].filter(Boolean).join(' ')}
                 >
                   <div
@@ -435,7 +482,7 @@ export function AdminDataTable<T>({
                         const thEl = event.currentTarget.closest('th');
                         const measured = thEl ? Math.round(thEl.getBoundingClientRect().width) : 0;
                         const startWidth = customWidth ?? (measured > 0 ? measured : 140);
-                        tableState.startResize(col.key, event.clientX, startWidth);
+                        tableState.startResize(col.key, event.clientX, startWidth, thEl);
                       }}
                       onDoubleClick={(event) => {
                         event.stopPropagation();
@@ -444,12 +491,7 @@ export function AdminDataTable<T>({
                       className="group/resizer absolute right-0 top-0 bottom-0 z-10 flex w-2 cursor-col-resize items-center justify-center select-none"
                     >
                       <span
-                        className={[
-                          'h-4 w-[2px] rounded-full transition-colors',
-                          isResizing
-                            ? 'bg-[var(--blue500)]'
-                            : 'bg-transparent group-hover/th:bg-[var(--border-strong)] group-hover/resizer:bg-[var(--blue500)]',
-                        ].join(' ')}
+                        className="h-4 w-[2px] rounded-full bg-transparent transition-colors group-hover/th:bg-[var(--border-strong)] group-hover/resizer:bg-[var(--blue500)] group-data-[resizing=true]/th:bg-[var(--blue500)]"
                       />
                     </div>
                   ) : null}
@@ -539,13 +581,7 @@ export function AdminDataTable<T>({
                         col.className ?? '',
                       ].filter(Boolean).join(' ')}
                     >
-                      {typeof customWidth === 'number' ? (
-                        <div className="overflow-hidden" style={{ maxWidth: `${customWidth}px` }}>
-                          {col.render(row)}
-                        </div>
-                      ) : (
-                        col.render(row)
-                      )}
+                      {col.render(row)}
                     </td>
                   );
                 })}
@@ -602,6 +638,7 @@ export function AdminDataTable<T>({
       )}
 
       {/* ── Tablet / Desktop table (md+) — Quiet Grid white container on Level 2 canvas ── */}
+      {viewportMode !== 'mobile' ? (
       <div className={['hidden md:block bg-[var(--card-surface)] rounded-xl border border-[var(--border)]', tableMaxWidth ?? 'max-w-none'].join(' ')}>
         {!disableColumnControls && (
           <div className="flex items-center justify-between gap-2 rounded-t-xl border-b border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 py-1.5">
@@ -653,9 +690,10 @@ export function AdminDataTable<T>({
           {renderTable(false)}
         </div>
       </div>
+      ) : null}
 
       {/* ── Mobile (<md) ─────────────────────────────────────────────────── */}
-      {scrollOnMobile ? (
+      {viewportMode !== 'desktop' ? (scrollOnMobile ? (
         <div className="md:hidden overflow-x-auto -mx-[var(--admin-gutter,1rem)] px-[var(--admin-gutter,1rem)]">
           {/* w-max min-w-full: 카드가 테이블 콘텐츠 폭만큼 자라야 바깥 래퍼가 스크롤된다 —
               카드 폭이 뷰포트에 갇히면 overflow-hidden이 넘친 컬럼을 잘라낸다 */}
@@ -754,7 +792,7 @@ export function AdminDataTable<T>({
           })}
           </ul>
         </>
-      )}
+      )) : null}
 
       {pagination && pagination.totalPages > 1 && (
         <PaginationBar {...pagination} />

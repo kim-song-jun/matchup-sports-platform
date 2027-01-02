@@ -239,8 +239,7 @@ function findActiveCategory(pathname: string, categories: NavCategory[]): NavCat
   return matched ?? categories[0];
 }
 
-function useSectionLabel(pathname: string, access: NavAccess): string {
-  const categories = buildNavCategories(access);
+function findSectionLabel(pathname: string, categories: NavCategory[]): string {
   for (const cat of categories) {
     const match = cat.items.find((item) => matchesNavItem(pathname, item));
     if (match) return match.label;
@@ -345,13 +344,18 @@ function Drawer({
   useOverlayHistory({ open, onClose });
   const panelRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = open;
     if (open) {
-      const id = setTimeout(() => closeButtonRef.current?.focus(), 50);
-      return () => clearTimeout(id);
+      const rafId = window.requestAnimationFrame(() => closeButtonRef.current?.focus());
+      return () => window.cancelAnimationFrame(rafId);
     }
-    triggerRef.current?.focus();
+    if (wasOpen) {
+      triggerRef.current?.focus();
+    }
   }, [open, triggerRef]);
 
   useEffect(() => {
@@ -531,21 +535,32 @@ function AdminShellFrame({
   const { data: pendingRegistrations } = useV1AdminRegistrationsPendingCount();
   const { data: pendingInquiries } = useV1AdminInquiriesPendingCount();
   const { data: pendingTeamMatchApplications } = useV1AdminTeamMatchPendingApplicationCount();
-  const { data: pushSummary } = useAdminPushCampaignSummary();
-  const badgeCounts: NavBadgeCounts = {
-    registrations: pendingRegistrations?.count,
-    inquiries: pendingInquiries?.count,
-    teamMatchApplications: pendingTeamMatchApplications?.count,
-    pushApprovals: canViewMetrics ? pushSummary?.awaitingMyApproval : 0,
-  };
-  const categories = buildNavCategories({ canManageAdmins, canViewMetrics }, badgeCounts);
+  const { data: pushSummary } = useAdminPushCampaignSummary({ enabled: canViewMetrics });
+  const pendingRegCount = pendingRegistrations?.count;
+  const pendingInqCount = pendingInquiries?.count;
+  const pendingTmCount = pendingTeamMatchApplications?.count;
+  const pushApprovalsCount = canViewMetrics ? pushSummary?.awaitingMyApproval : 0;
+
+  const categories = useMemo(
+    () =>
+      buildNavCategories(
+        { canManageAdmins, canViewMetrics },
+        {
+          registrations: pendingRegCount,
+          inquiries: pendingInqCount,
+          teamMatchApplications: pendingTmCount,
+          pushApprovals: pushApprovalsCount,
+        },
+      ),
+    [canManageAdmins, canViewMetrics, pendingRegCount, pendingInqCount, pendingTmCount, pushApprovalsCount],
+  );
   // 브레드크럼과 모바일 제목은 메뉴 권한 노출과 무관하게 전체 트리에서 찾는다(support 직접 접속 시 오표시 방지).
   const fullCategories = useMemo(
     () => buildNavCategories({ canManageAdmins: true, canViewMetrics: true }),
     [],
   );
   const activeCategory = findActiveCategory(pathname, fullCategories);
-  const sectionLabel = useSectionLabel(pathname, { canManageAdmins: true, canViewMetrics: true });
+  const sectionLabel = findSectionLabel(pathname, fullCategories);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -790,7 +805,7 @@ function AdminShellFrame({
       </div>
 
       {/* ── Right Column: Action-Only Sticky Top Bar + Main Canvas ─────────── */}
-      <div className="flex flex-col flex-1 min-w-0 lg:pl-[var(--admin-sidebar-width)] transition-[padding] duration-150">
+      <div className="flex flex-col flex-1 min-w-0 lg:pl-[var(--admin-sidebar-width)]">
         <header className="sticky top-0 z-30 h-[var(--admin-topbar-h)] bg-[var(--card-surface)] border-b border-[var(--border)] flex items-center px-2 lg:px-5 gap-2 lg:gap-3 shrink-0">
           {/* Mobile (<lg): Hamburger + Left-aligned Section Title */}
           <button
@@ -1023,7 +1038,9 @@ function AdminShellFrame({
         </main>
       </div>
 
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} menuItems={paletteMenuItems} />
+      {paletteOpen ? (
+        <CommandPalette open onClose={() => setPaletteOpen(false)} menuItems={paletteMenuItems} />
+      ) : null}
     </div>
   );
 }

@@ -296,6 +296,10 @@ function AdminUsersPageContent() {
               key: 'accountStatus',
               header: '상태',
               width: 'w-[104px]',
+              sortValue: (row) =>
+                row.accountStatus === 'deleted'
+                  ? (row.deletedAt ? '최종 삭제 완료' : '이용 중지(삭제 상태)')
+                  : (STATUS_META[row.accountStatus]?.label ?? row.accountStatus),
               render: (row) => <AdminStatusPill status={row.accountStatus} label={row.accountStatus === 'deleted' ? (row.deletedAt ? '최종 삭제 완료' : '이용 중지(삭제 상태)') : undefined} />,
             },
             {

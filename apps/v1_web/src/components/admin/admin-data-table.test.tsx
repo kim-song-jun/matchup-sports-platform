@@ -390,4 +390,29 @@ describe('AdminDataTable Power-Grid (내장 정렬 · 너비 조절 · 순서 �
     fireEvent.click(within(dialog).getByRole('button', { name: '모든 설정 초기화' }));
     expect(getHeaders()).toEqual(['대회명', '참가비', '참가팀']);
   });
+
+  it('헤더 드래그 시 data-drop-side 표시가 인접 열 경계에서 지워지지 않고 드롭 시 순서가 바뀐다', () => {
+    render(<AdminDataTable<Item> tableId="test-dnd" columns={gridCols} rows={gridRows} keyExtractor={(r) => r.id} />);
+    const table = screen.getByRole('table');
+    const getHeaders = () => within(table).getAllByRole('columnheader').map((th) => th.textContent?.trim());
+    const nameTh = within(table).getByRole('columnheader', { name: '대회명' });
+    const feeTh = within(table).getByRole('columnheader', { name: '참가비' });
+    const teamsTh = within(table).getByRole('columnheader', { name: '참가팀' });
+
+    fireEvent.dragStart(nameTh);
+    expect(nameTh).toHaveAttribute('data-dragging', 'true');
+
+    // 참가비 → 참가팀 순서로 경계를 넘을 때 이전 열의 dragLeave가 새 열의 data-drop-side를 지우지 않는다.
+    fireEvent.dragOver(feeTh, { clientX: 50 });
+    expect(feeTh).toHaveAttribute('data-drop-side');
+    fireEvent.dragOver(teamsTh, { clientX: 50 });
+    expect(teamsTh).toHaveAttribute('data-drop-side');
+    fireEvent.dragLeave(feeTh, { relatedTarget: teamsTh });
+    expect(teamsTh).toHaveAttribute('data-drop-side');
+
+    fireEvent.drop(teamsTh);
+    expect(nameTh).not.toHaveAttribute('data-dragging');
+    expect(teamsTh).not.toHaveAttribute('data-drop-side');
+    expect(getHeaders()).toEqual(['참가비', '참가팀', '대회명']);
+  });
 });

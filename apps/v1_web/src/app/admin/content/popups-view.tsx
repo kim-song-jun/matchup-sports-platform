@@ -193,22 +193,25 @@ function AdminPopupsPageContent() {
     }),
   );
 
+  const isEditingMode = mode === 'create' || mode === 'edit';
   const currentSerializedDraft = useMemo(
     () =>
-      serializePopupDraft({
-        title,
-        content,
-        status,
-        targetScreens,
-        targetPath,
-        linkUrl,
-        linkLabel,
-        displayStartAt,
-        displayEndAt,
-      }),
-    [title, content, status, targetScreens, targetPath, linkUrl, linkLabel, displayStartAt, displayEndAt],
+      isEditingMode
+        ? serializePopupDraft({
+            title,
+            content,
+            status,
+            targetScreens,
+            targetPath,
+            linkUrl,
+            linkLabel,
+            displayStartAt,
+            displayEndAt,
+          })
+        : '',
+    [isEditingMode, title, content, status, targetScreens, targetPath, linkUrl, linkLabel, displayStartAt, displayEndAt],
   );
-  const isDirty = (mode === 'create' || mode === 'edit') && currentSerializedDraft !== draftBaseline;
+  const isDirty = isEditingMode && currentSerializedDraft !== draftBaseline;
   const { UnsavedChangesModal, confirmLeave } = useUnsavedChangesGuard(isDirty);
 
   const { toasts, showToast } = useAdminToast();

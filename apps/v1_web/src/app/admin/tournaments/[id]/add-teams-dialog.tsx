@@ -1,7 +1,8 @@
 'use client';
 
-import { useDeferredValue, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { AdminSearchInput } from '@/components/admin';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useV1AdminTeams } from '@/hooks/admin/use-v1-admin-moderation';
 import {
   useV1AddTournamentTeams,
@@ -82,13 +83,13 @@ function AddTeamsBody({
   const [mode, setMode] = useState<Mode>('previous');
   const [sourceId, setSourceId] = useState('');
   const [query, setQuery] = useState('');
-  const deferredQuery = useDeferredValue(query.trim());
+  const debouncedQuery = useDebouncedValue(query.trim(), 250);
   const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map());
 
   const tournaments = useV1AdminTournaments({ sportId, limit: 50 });
   const sources = (tournaments.data?.items ?? []).filter((item) => item.id !== tournamentId);
   const previous = useV1AdminTournamentRegistrations(sourceId);
-  const search = useV1AdminTeams({ sportId, status: 'active', limit: 20, ...(deferredQuery ? { q: deferredQuery } : {}) });
+  const search = useV1AdminTeams({ sportId, status: 'active', limit: 20, ...(debouncedQuery ? { q: debouncedQuery } : {}) });
 
   const rows: Row[] =
     mode === 'previous'

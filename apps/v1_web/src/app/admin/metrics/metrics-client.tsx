@@ -138,6 +138,53 @@ function weekLabel(row: WeeklyRow): string {
   return `${start} 주`;
 }
 
+function dayName(day: AdminMetricsDay): string {
+  return `${formatMonthDay(day.date) ?? day.date} (${formatKstWeekday(day.date) ?? ''})`;
+}
+
+const ACTIVE_COLUMNS: MetricsTableColumn<AdminMetricsDay>[] = [
+  { key: 'date', header: '날짜', sortValue: (day) => day.date, render: dayName },
+  { key: 'active', header: '활성 사용자', numeric: true, sortValue: (day) => day.activeUsers, render: (day) => <TableValue text={formatCount(day.activeUsers)} /> },
+];
+const FUNNEL_COLUMNS: MetricsTableColumn<FunnelStep>[] = [
+  { key: 'step', header: '단계', sortValue: (step) => step.label, render: (step) => step.label },
+  { key: 'count', header: '인원', numeric: true, sortValue: (step) => step.count, render: (step) => <TableValue text={formatCount(step.count)} /> },
+  {
+    key: 'share',
+    header: '가입 완료 대비',
+    numeric: true,
+    sortValue: (step) => step.share,
+    render: (step) => <TableValue text={step.share === null ? '–' : `${Math.round(step.share * 100)}%`} />,
+  },
+];
+const APPLICATION_COLUMNS: MetricsTableColumn<AdminMetricsDay>[] = [
+  { key: 'date', header: '날짜', sortValue: (day) => day.date, render: dayName },
+  { key: 'match', header: '매치', numeric: true, sortValue: (day) => day.applications.match, render: (day) => <TableValue text={formatCount(day.applications.match)} /> },
+  { key: 'teamMatch', header: '팀매치', numeric: true, sortValue: (day) => day.applications.teamMatch, render: (day) => <TableValue text={formatCount(day.applications.teamMatch)} /> },
+  { key: 'tournament', header: '대회', numeric: true, sortValue: (day) => day.applications.tournament, render: (day) => <TableValue text={formatCount(day.applications.tournament)} /> },
+  { key: 'total', header: '합계', numeric: true, sortValue: (day) => dayApplicationsTotal(day), render: (day) => <TableValue text={formatCount(dayApplicationsTotal(day))} /> },
+];
+const NOTIFICATION_COLUMNS: MetricsTableColumn<AdminMetricsDay>[] = [
+  { key: 'date', header: '날짜', sortValue: (day) => day.date, render: dayName },
+  { key: 'sent', header: '보낸 알림', numeric: true, sortValue: (day) => day.notifications.sent, render: (day) => <TableValue text={formatCount(day.notifications.sent)} /> },
+  { key: 'read', header: '읽은 알림', numeric: true, sortValue: (day) => day.notifications.read, render: (day) => <TableValue text={formatCount(day.notifications.read)} /> },
+  {
+    key: 'rate',
+    header: '읽음률',
+    numeric: true,
+    sortValue: (day) => readRatePercent(day.notifications.sent, day.notifications.read),
+    render: (day) => <TableValue text={formatPercent(readRatePercent(day.notifications.sent, day.notifications.read))} />,
+  },
+];
+const WEEKLY_COLUMNS: MetricsTableColumn<WeeklyRow>[] = [
+  { key: 'week', header: '주 시작', sortValue: (row) => row.weekStart, render: weekLabel },
+  { key: 'active', header: '평균 활성', numeric: true, sortValue: (row) => row.activeAverage, render: (row) => <TableValue text={formatCount(row.activeAverage)} /> },
+  { key: 'signup', header: '가입 완료', numeric: true, sortValue: (row) => row.signupCompleted, render: (row) => <TableValue text={formatCount(row.signupCompleted)} /> },
+  { key: 'first', header: '첫 신청', numeric: true, sortValue: (row) => row.firstApplication, render: (row) => <TableValue text={formatCount(row.firstApplication)} /> },
+  { key: 'apps', header: '신청 합', numeric: true, sortValue: (row) => row.applicationsTotal, render: (row) => <TableValue text={formatCount(row.applicationsTotal)} /> },
+  { key: 'rate', header: '알림 읽음률', numeric: true, sortValue: (row) => row.readRate, render: (row) => <TableValue text={formatPercent(row.readRate)} /> },
+];
+
 // ── 본문 ───────────────────────────────────────────────────────────────────
 
 function MetricsBody({ data, tableView, refreshing }: { data: AdminMetricsResponse; tableView: boolean; refreshing: boolean }) {
@@ -158,56 +205,15 @@ function MetricsBody({ data, tableView, refreshing }: { data: AdminMetricsRespon
   const previousReadRate = readRatePercent(previous.notifications.sent, previous.notifications.read);
   const dailyRate = useMemo(() => daily.map((day) => readRatePercent(day.notifications.sent, day.notifications.read)), [daily]);
   const newestFirst = useMemo(() => [...daily].reverse(), [daily]);
-  const dayName = (day: AdminMetricsDay) => `${formatMonthDay(day.date) ?? day.date} (${formatKstWeekday(day.date) ?? ''})`;
 
-  const applicationSeries: LineSeries[] = [
-    { key: 'match', label: '매치', tone: 'blue', values: daily.map((day) => day.applications.match) },
-    { key: 'teamMatch', label: '팀매치', tone: 'orange', values: daily.map((day) => day.applications.teamMatch) },
-    { key: 'tournament', label: '대회', tone: 'purple', values: daily.map((day) => day.applications.tournament) },
-  ];
-
-  const activeColumns: MetricsTableColumn<AdminMetricsDay>[] = [
-    { key: 'date', header: '날짜', sortValue: (day) => day.date, render: dayName },
-    { key: 'active', header: '활성 사용자', numeric: true, sortValue: (day) => day.activeUsers, render: (day) => <TableValue text={formatCount(day.activeUsers)} /> },
-  ];
-  const funnelColumns: MetricsTableColumn<FunnelStep>[] = [
-    { key: 'step', header: '단계', sortValue: (step) => step.label, render: (step) => step.label },
-    { key: 'count', header: '인원', numeric: true, sortValue: (step) => step.count, render: (step) => <TableValue text={formatCount(step.count)} /> },
-    {
-      key: 'share',
-      header: '가입 완료 대비',
-      numeric: true,
-      sortValue: (step) => step.share,
-      render: (step) => <TableValue text={step.share === null ? '–' : `${Math.round(step.share * 100)}%`} />,
-    },
-  ];
-  const applicationColumns: MetricsTableColumn<AdminMetricsDay>[] = [
-    { key: 'date', header: '날짜', sortValue: (day) => day.date, render: dayName },
-    { key: 'match', header: '매치', numeric: true, sortValue: (day) => day.applications.match, render: (day) => <TableValue text={formatCount(day.applications.match)} /> },
-    { key: 'teamMatch', header: '팀매치', numeric: true, sortValue: (day) => day.applications.teamMatch, render: (day) => <TableValue text={formatCount(day.applications.teamMatch)} /> },
-    { key: 'tournament', header: '대회', numeric: true, sortValue: (day) => day.applications.tournament, render: (day) => <TableValue text={formatCount(day.applications.tournament)} /> },
-    { key: 'total', header: '합계', numeric: true, sortValue: (day) => dayApplicationsTotal(day), render: (day) => <TableValue text={formatCount(dayApplicationsTotal(day))} /> },
-  ];
-  const notificationColumns: MetricsTableColumn<AdminMetricsDay>[] = [
-    { key: 'date', header: '날짜', sortValue: (day) => day.date, render: dayName },
-    { key: 'sent', header: '보낸 알림', numeric: true, sortValue: (day) => day.notifications.sent, render: (day) => <TableValue text={formatCount(day.notifications.sent)} /> },
-    { key: 'read', header: '읽은 알림', numeric: true, sortValue: (day) => day.notifications.read, render: (day) => <TableValue text={formatCount(day.notifications.read)} /> },
-    {
-      key: 'rate',
-      header: '읽음률',
-      numeric: true,
-      sortValue: (day) => readRatePercent(day.notifications.sent, day.notifications.read),
-      render: (day) => <TableValue text={formatPercent(readRatePercent(day.notifications.sent, day.notifications.read))} />,
-    },
-  ];
-  const weeklyColumns: MetricsTableColumn<WeeklyRow>[] = [
-    { key: 'week', header: '주 시작', sortValue: (row) => row.weekStart, render: weekLabel },
-    { key: 'active', header: '평균 활성', numeric: true, sortValue: (row) => row.activeAverage, render: (row) => <TableValue text={formatCount(row.activeAverage)} /> },
-    { key: 'signup', header: '가입 완료', numeric: true, sortValue: (row) => row.signupCompleted, render: (row) => <TableValue text={formatCount(row.signupCompleted)} /> },
-    { key: 'first', header: '첫 신청', numeric: true, sortValue: (row) => row.firstApplication, render: (row) => <TableValue text={formatCount(row.firstApplication)} /> },
-    { key: 'apps', header: '신청 합', numeric: true, sortValue: (row) => row.applicationsTotal, render: (row) => <TableValue text={formatCount(row.applicationsTotal)} /> },
-    { key: 'rate', header: '알림 읽음률', numeric: true, sortValue: (row) => row.readRate, render: (row) => <TableValue text={formatPercent(row.readRate)} /> },
-  ];
+  const applicationSeries: LineSeries[] = useMemo(
+    () => [
+      { key: 'match', label: '매치', tone: 'blue', values: daily.map((day) => day.applications.match) },
+      { key: 'teamMatch', label: '팀매치', tone: 'orange', values: daily.map((day) => day.applications.teamMatch) },
+      { key: 'tournament', label: '대회', tone: 'purple', values: daily.map((day) => day.applications.tournament) },
+    ],
+    [daily],
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -247,7 +253,7 @@ function MetricsBody({ data, tableView, refreshing }: { data: AdminMetricsRespon
 
       <ChartCard title="하루 활성 사용자" description="그날 로그인 상태로 한 번이라도 쓴 회원 수예요.">
         {tableView ? (
-          <MetricsTable caption="하루 활성 사용자 표" columns={activeColumns} rows={newestFirst} getKey={(day) => day.date} scrollable />
+          <MetricsTable caption="하루 활성 사용자 표" columns={ACTIVE_COLUMNS} rows={newestFirst} getKey={(day) => day.date} scrollable />
         ) : (
           <MetricsLineChart
             title={`지난 ${data.days}일 하루 활성 사용자`}
@@ -265,7 +271,7 @@ function MetricsBody({ data, tableView, refreshing }: { data: AdminMetricsRespon
       <div className="grid gap-4 lg:grid-cols-2">
         <ChartCard title="가입 퍼널" description="이 기간에 계정을 만든 회원이 지금까지 어디까지 갔는지예요. 비율은 가입 완료 대비예요.">
           {tableView ? (
-            <MetricsTable caption="가입 퍼널 표" columns={funnelColumns} rows={funnel} getKey={(step) => step.key} />
+            <MetricsTable caption="가입 퍼널 표" columns={FUNNEL_COLUMNS} rows={funnel} getKey={(step) => step.key} />
           ) : (
             <MetricsFunnel rows={funnel} baseLabel="가입 완료" refreshing={refreshing} />
           )}
@@ -279,7 +285,7 @@ function MetricsBody({ data, tableView, refreshing }: { data: AdminMetricsRespon
 
         <ChartCard title="일별 신청 수" description="신청한 시각 기준이고, 취소·철회된 신청도 포함해요.">
           {tableView ? (
-            <MetricsTable caption="일별 신청 수 표" columns={applicationColumns} rows={newestFirst} getKey={(day) => day.date} scrollable />
+            <MetricsTable caption="일별 신청 수 표" columns={APPLICATION_COLUMNS} rows={newestFirst} getKey={(day) => day.date} scrollable />
           ) : (
             <MetricsLineChart
               title="일별 신청 수"
@@ -294,7 +300,7 @@ function MetricsBody({ data, tableView, refreshing }: { data: AdminMetricsRespon
 
         <ChartCard title="알림 열람률" description="보낸 앱 안 알림 중 읽은 비율이에요.">
           {tableView ? (
-            <MetricsTable caption="알림 열람률 표" columns={notificationColumns} rows={newestFirst} getKey={(day) => day.date} scrollable />
+            <MetricsTable caption="알림 열람률 표" columns={NOTIFICATION_COLUMNS} rows={newestFirst} getKey={(day) => day.date} scrollable />
           ) : (
             <MetricsLineChart
               title="일별 앱 안 알림 읽음률"
@@ -313,7 +319,7 @@ function MetricsBody({ data, tableView, refreshing }: { data: AdminMetricsRespon
         </ChartCard>
 
         <ChartCard title="주별 요약" description="월~일 주 단위 합계예요. CSV 로 내려받으면 일별 숫자 전체를 받아요.">
-          <MetricsTable caption="주별 요약 표" columns={weeklyColumns} rows={weeklyRows} getKey={(row) => row.weekStart} />
+          <MetricsTable caption="주별 요약 표" columns={WEEKLY_COLUMNS} rows={weeklyRows} getKey={(row) => row.weekStart} />
           <Note>7일이 안 되는 주는 이 기간 안의 날짜만 합쳤어요.</Note>
         </ChartCard>
       </div>

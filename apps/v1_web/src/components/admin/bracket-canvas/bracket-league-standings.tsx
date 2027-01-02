@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { AdminInteractiveTh, AdminTableColumnPopover } from '../admin-table-column-popover';
-import { compareAdminValues, useAdminTableState } from '../admin-table-state';
+import { sortAdminRows, useAdminTableState } from '../admin-table-state';
 import type { LeagueStandingsGroup } from '@/lib/bracket-league-standings-model';
 
 const STANDINGS_COLUMNS = [
@@ -28,8 +28,9 @@ function GroupStandingsTable({ group }: { group: LeagueStandingsGroup }) {
   const displayRows = useMemo(() => {
     if (!tableState.internalSort) return group.rows;
     const { key, direction } = tableState.internalSort;
-    return [...group.rows].sort((a, b) => {
-      const valOf = (row: LeagueStandingsGroup['rows'][number]) => {
+    return sortAdminRows(
+      group.rows,
+      (row) => {
         if (key === 'rank') return row.rankUndecided ? null : row.rank;
         if (key === 'team') return row.teamName;
         if (key === 'played') return row.played;
@@ -38,9 +39,9 @@ function GroupStandingsTable({ group }: { group: LeagueStandingsGroup }) {
         if (key === 'losses') return row.losses;
         if (key === 'gd') return row.goalDifference;
         return row.points;
-      };
-      return compareAdminValues(valOf(a), valOf(b), direction);
-    });
+      },
+      direction,
+    );
   }, [group.rows, tableState.internalSort]);
 
   return (
@@ -64,6 +65,18 @@ function GroupStandingsTable({ group }: { group: LeagueStandingsGroup }) {
       <div className="relative overflow-x-auto">
         <table className={tableState.hasCustomWidths ? 'w-max min-w-full' : 'w-full table-fixed'}>
           <caption className="sr-only">{group.name} 순위표</caption>
+          <colgroup>
+            {tableState.visibleColumns.map((col) => {
+              const customWidth = tableState.columnWidths[col.key];
+              return (
+                <col
+                  key={col.key}
+                  data-col-key={col.key}
+                  style={typeof customWidth === 'number' ? { width: `${customWidth}px` } : undefined}
+                />
+              );
+            })}
+          </colgroup>
           <thead>
             <tr style={{ color: 'var(--text-muted)' }}>
               {tableState.visibleColumns.map((col) => (
@@ -78,15 +91,12 @@ function GroupStandingsTable({ group }: { group: LeagueStandingsGroup }) {
                   sortDirection={tableState.internalSort?.direction ?? 'asc'}
                   onSortClick={() => tableState.toggleInternalSort(col.key)}
                   canReorder={tableState.visibleColumns.length > 1}
-                  isDragging={tableState.draggingKey === col.key}
-                  dropSide={tableState.dragOverKey === col.key ? tableState.dragOverSide : null}
                   onDragStart={(event) => tableState.onHeaderDragStart(col.key, event)}
                   onDragOver={(event) => tableState.onHeaderDragOver(col.key, event)}
                   onDragLeave={(event) => tableState.onHeaderDragLeave(col.key, event)}
                   onDrop={(event) => tableState.onHeaderDrop(col.key, event)}
                   onDragEnd={tableState.onHeaderDragEnd}
-                  isResizing={tableState.resizingKey === col.key}
-                  onStartResize={(x, w) => tableState.startResize(col.key, x, w)}
+                  onStartResize={(x, w, thEl) => tableState.startResize(col.key, x, w, thEl)}
                   onResetWidth={() => tableState.resetColumnWidth(col.key)}
                   className="tm-text-caption px-1 py-2 font-medium"
                 />

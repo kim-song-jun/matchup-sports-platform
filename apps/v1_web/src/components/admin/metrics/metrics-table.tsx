@@ -1,8 +1,8 @@
 'use client';
 
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useRef, type ReactNode } from 'react';
 import { AdminInteractiveTh, AdminTableColumnPopover } from '../admin-table-column-popover';
-import { compareAdminValues, extractReactText, useAdminTableState } from '../admin-table-state';
+import { extractReactText, sortAdminRows, useAdminTableState } from '../admin-table-state';
 
 export interface MetricsTableColumn<Row> {
   key: string;
@@ -38,23 +38,21 @@ export function MetricsTable<Row>({ caption, columns, rows, getKey, scrollable =
     columns,
   });
 
+  const columnsRef = useRef(columns);
+  columnsRef.current = columns;
+
   const displayRows = useMemo(() => {
     if (!tableState.internalSort) return rows;
-    const target = columns.find((col) => col.key === tableState.internalSort?.key);
+    const target = columnsRef.current.find((col) => col.key === tableState.internalSort?.key);
     if (!target) return rows;
-    const direction = tableState.internalSort.direction;
-    return [...rows]
-      .map((row, index) => ({
-        row,
-        index,
-        value: target.sortValue ? target.sortValue(row) : extractReactText(target.render(row)),
-      }))
-      .sort((a, b) => {
-        const cmp = compareAdminValues(a.value, b.value, direction);
-        return cmp !== 0 ? cmp : a.index - b.index;
-      })
-      .map((entry) => entry.row);
-  }, [rows, columns, tableState.internalSort]);
+    const sortValueFn = target.sortValue;
+    const renderFn = target.render;
+    return sortAdminRows(
+      rows,
+      (row) => (sortValueFn ? sortValueFn(row) : extractReactText(renderFn(row))),
+      tableState.internalSort.direction,
+    );
+  }, [rows, tableState.internalSort, tableState.colSignature]);
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -78,6 +76,18 @@ export function MetricsTable<Row>({ caption, columns, rows, getKey, scrollable =
       >
         <table className="w-full border-collapse text-[length:var(--font-size-label)]">
           <caption className="sr-only">{caption}</caption>
+          <colgroup>
+            {tableState.visibleColumns.map((column) => {
+              const customWidth = tableState.columnWidths[column.key];
+              return (
+                <col
+                  key={column.key}
+                  data-col-key={column.key}
+                  style={typeof customWidth === 'number' ? { width: `${customWidth}px` } : undefined}
+                />
+              );
+            })}
+          </colgroup>
           <thead className="sticky top-0 z-10 bg-[var(--card-surface)]">
             <tr className="border-b border-[var(--border)]">
               {tableState.visibleColumns.map((column) => (
@@ -91,15 +101,12 @@ export function MetricsTable<Row>({ caption, columns, rows, getKey, scrollable =
                   sortDirection={tableState.internalSort?.direction ?? 'asc'}
                   onSortClick={() => tableState.toggleInternalSort(column.key)}
                   canReorder={tableState.visibleColumns.length > 1}
-                  isDragging={tableState.draggingKey === column.key}
-                  dropSide={tableState.dragOverKey === column.key ? tableState.dragOverSide : null}
                   onDragStart={(event) => tableState.onHeaderDragStart(column.key, event)}
                   onDragOver={(event) => tableState.onHeaderDragOver(column.key, event)}
                   onDragLeave={(event) => tableState.onHeaderDragLeave(column.key, event)}
                   onDrop={(event) => tableState.onHeaderDrop(column.key, event)}
                   onDragEnd={tableState.onHeaderDragEnd}
-                  isResizing={tableState.resizingKey === column.key}
-                  onStartResize={(x, w) => tableState.startResize(column.key, x, w)}
+                  onStartResize={(x, w, thEl) => tableState.startResize(column.key, x, w, thEl)}
                   onResetWidth={() => tableState.resetColumnWidth(column.key)}
                   className="bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]"
                 />

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
   AdminButton,
@@ -13,10 +13,12 @@ import {
   AdminSlideDrawer,
   AdminStatusPill,
   AdminToasts,
+  STATUS_META,
   useAdminToast,
 } from '@/components/admin';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import {
   useV1AdminGlobalRegistrations,
   useV1CancelRegistrationAdmin,
@@ -96,10 +98,11 @@ function RegistrationsInboxContent() {
   const [statusTab, setStatusTab] = useState<StatusTabValue>(urlStatus);
   const [kind, setKind] = useState<KindFilterValue>(urlKind);
   const [query, setQuery] = useState(urlQ);
-  const deferredQuery = useDeferredValue(query);
+  const debouncedQuery = useDebouncedValue(query, 250);
   const [cursorStack, setCursorStack] = useState<Array<string | undefined>>([undefined]);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [drawerSnapshot, setDrawerSnapshot] = useState<V1AdminGlobalRegistrationItem | null>(null);
   const [drawerError, setDrawerError] = useState<string | null>(null);
   const [isBatchPending, setIsBatchPending] = useState(false);
   const [batchConfirmOpen, setBatchConfirmOpen] = useState(false);
@@ -109,7 +112,6 @@ function RegistrationsInboxContent() {
   const [cancelReason, setCancelReason] = useState('');
   const [cancelModalError, setCancelModalError] = useState<string | null>(null);
 
-  const lastSelectedRef = useRef<V1AdminGlobalRegistrationItem | null>(null);
   const { toasts, showToast, dismiss } = useAdminToast();
 
   useEffect(() => {
@@ -127,7 +129,7 @@ function RegistrationsInboxContent() {
   useEffect(() => {
     setCursorStack([undefined]);
     setSelectedKeys([]);
-  }, [statusTab, kind, deferredQuery]);
+  }, [statusTab, kind, debouncedQuery]);
 
   const currentCursor = cursorStack[cursorStack.length - 1];
 
@@ -142,7 +144,7 @@ function RegistrationsInboxContent() {
     scope: statusTab === 'all' ? 'all' : 'actionable',
     status: statusTab && statusTab !== 'all' ? statusTab : undefined,
     kind,
-    q: deferredQuery,
+    q: debouncedQuery,
     cursor: currentCursor,
     limit: 30,
   });
@@ -165,8 +167,10 @@ function RegistrationsInboxContent() {
     () => (selectedId ? items.find((item) => item.id === selectedId) ?? null : null),
     [items, selectedId],
   );
-  if (selected) lastSelectedRef.current = selected;
-  const drawerItem = selected ?? lastSelectedRef.current;
+  useEffect(() => {
+    if (selected) setDrawerSnapshot(selected);
+  }, [selected]);
+  const drawerItem = selected ?? drawerSnapshot;
 
   const selectedAwaitingPayment = useMemo(() => {
     const keySet = new Set(selectedKeys);
@@ -523,6 +527,7 @@ function RegistrationsInboxContent() {
             key: 'status',
             header: '상태',
             width: 'w-[112px]',
+            sortValue: (row) => STATUS_META[row.status]?.label ?? row.status,
             render: (row) => <AdminStatusPill status={row.status} />,
           },
           {

@@ -28,6 +28,7 @@ import {
   AdminStatusPill,
   AdminReasonModal,
   AdminEmpty,
+  STATUS_META,
   useAdminToast,
   AdminToasts,
 } from '@/components/admin';
@@ -434,6 +435,7 @@ export default function AdminAdminsPage() {
             {
               key: 'user',
               header: '운영자',
+              sortValue: (row) => formatUserTitle(row),
               render: (row) => (
                 <div className="min-w-0">
                   <span className="block truncate font-medium text-[var(--text-strong)]">
@@ -451,18 +453,21 @@ export default function AdminAdminsPage() {
               key: 'adminRole',
               header: '권한',
               width: 'w-[112px]',
+              sortValue: (row) => (row.adminRole === 'owner' ? '최고운영자' : row.adminRole === 'ops' ? '운영' : '지원'),
               render: (row) => <AdminRoleBadge role={row.adminRole} />,
             },
             {
               key: 'status',
               header: '상태',
               width: 'w-[88px]',
+              sortValue: (row) => STATUS_META[row.status]?.label ?? row.status,
               render: (row) => <AdminStatusPill status={row.status} />,
             },
             {
               key: 'grantedAt',
               header: '부여',
               width: 'w-[112px]',
+              sortValue: (row) => row.grantedAt,
               render: (row) => (
                 <span className="whitespace-nowrap text-[var(--text-muted)]">
                   {formatAdminDate(row.grantedAt)}

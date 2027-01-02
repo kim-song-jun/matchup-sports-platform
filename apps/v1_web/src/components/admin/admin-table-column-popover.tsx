@@ -210,16 +210,13 @@ export interface AdminInteractiveThProps {
   sortDirection?: AdminTableSortDirection;
   onSortClick?: () => void;
   canReorder?: boolean;
-  isDragging?: boolean;
-  dropSide?: 'left' | 'right' | null;
   onDragStart?: (event: DragEvent<HTMLElement>) => void;
   onDragOver?: (event: DragEvent<HTMLElement>) => void;
   onDragLeave?: (event: DragEvent<HTMLElement>) => void;
   onDrop?: (event: DragEvent<HTMLElement>) => void;
   onDragEnd?: () => void;
   canResize?: boolean;
-  isResizing?: boolean;
-  onStartResize?: (startClientX: number, startWidth: number) => void;
+  onStartResize?: (startClientX: number, startWidth: number, thElement: HTMLElement | null) => void;
   onResetWidth?: () => void;
 }
 
@@ -240,15 +237,12 @@ export function AdminInteractiveTh({
   sortDirection = 'asc',
   onSortClick,
   canReorder = true,
-  isDragging = false,
-  dropSide = null,
   onDragStart,
   onDragOver,
   onDragLeave,
   onDrop,
   onDragEnd,
   canResize = true,
-  isResizing = false,
   onStartResize,
   onResetWidth,
 }: AdminInteractiveThProps) {
@@ -270,6 +264,7 @@ export function AdminInteractiveTh({
   return (
     <th
       scope="col"
+      data-col-key={colKey}
       aria-sort={ariaSort}
       draggable={canReorder ? true : undefined}
       onDragStart={canReorder ? onDragStart : undefined}
@@ -280,11 +275,11 @@ export function AdminInteractiveTh({
       style={widthStyle}
       className={[
         'relative group/th whitespace-nowrap select-none',
+        'data-[dragging=true]:opacity-50',
+        'data-[drop-side=left]:shadow-[inset_2px_0_0_var(--blue500)]',
+        'data-[drop-side=right]:shadow-[inset_-2px_0_0_var(--blue500)]',
         align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left',
         typeof customWidth === 'number' ? 'overflow-hidden' : '',
-        isDragging ? 'opacity-50' : '',
-        dropSide === 'left' ? 'shadow-[inset_2px_0_0_var(--blue500)]' : '',
-        dropSide === 'right' ? 'shadow-[inset_-2px_0_0_var(--blue500)]' : '',
         className,
       ].filter(Boolean).join(' ')}
     >
@@ -348,7 +343,7 @@ export function AdminInteractiveTh({
             const thEl = event.currentTarget.closest('th');
             const measured = thEl ? Math.round(thEl.getBoundingClientRect().width) : 0;
             const startWidth = customWidth ?? (measured > 0 ? measured : (defaultWidth ?? 120));
-            onStartResize(event.clientX, startWidth);
+            onStartResize(event.clientX, startWidth, thEl);
           }}
           onDoubleClick={(event) => {
             event.stopPropagation();
@@ -357,12 +352,7 @@ export function AdminInteractiveTh({
           className="group/resizer absolute right-0 top-0 bottom-0 z-10 flex w-2 cursor-col-resize items-center justify-center select-none"
         >
           <span
-            className={[
-              'h-3.5 w-[2px] rounded-full transition-colors',
-              isResizing
-                ? 'bg-[var(--blue500)]'
-                : 'bg-transparent group-hover/th:bg-[var(--border-strong)] group-hover/resizer:bg-[var(--blue500)]',
-            ].join(' ')}
+            className="h-3.5 w-[2px] rounded-full bg-transparent transition-colors group-hover/th:bg-[var(--border-strong)] group-hover/resizer:bg-[var(--blue500)] group-data-[resizing=true]/th:bg-[var(--blue500)]"
           />
         </div>
       ) : null}

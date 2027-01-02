@@ -61,20 +61,22 @@ function withKstOffsetIfNaive(dateStr: string): string {
   return `${withSeconds}+09:00`;
 }
 
+const KST_TOURNAMENT_PARTS_FORMATTER = new Intl.DateTimeFormat('ko-KR', {
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+  weekday: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  // hour12:false 는 Node/ICU 버전에 따라 자정을 '24' 로 낸다 — h23 은 항상 '00'.
+  hourCycle: 'h23',
+  timeZone: 'Asia/Seoul',
+});
+
 function getTournamentKstParts(dateStr: string): TournamentKstParts | null {
   const d = new Date(withKstOffsetIfNaive(dateStr));
   if (Number.isNaN(d.getTime())) return null;
-  const parts = new Intl.DateTimeFormat('ko-KR', {
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    weekday: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    // hour12:false 는 Node/ICU 버전에 따라 자정을 '24' 로 낸다 — h23 은 항상 '00'.
-    hourCycle: 'h23',
-    timeZone: 'Asia/Seoul',
-  }).formatToParts(d);
+  const parts = KST_TOURNAMENT_PARTS_FORMATTER.formatToParts(d);
   const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
   return {
     year: get('year'),

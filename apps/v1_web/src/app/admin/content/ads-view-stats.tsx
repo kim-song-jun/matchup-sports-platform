@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import {
   AdminInteractiveTh,
   AdminTableColumnPopover,
-  compareAdminValues,
+  sortAdminRows,
   useAdminTableState,
 } from '@/components/admin';
 import { adChannelLabel } from '@/lib/admin-labels';
@@ -77,16 +77,17 @@ export function AdStatsPanel({
   const sortedDaily = useMemo(() => {
     if (!tableState.internalSort) return dailyRows;
     const { key, direction } = tableState.internalSort;
-    return [...dailyRows].sort((a, b) => {
-      const valOf = (row: (typeof dailyRows)[number]) => {
+    return sortAdminRows(
+      dailyRows,
+      (row) => {
         if (key === 'date') return row.date;
         if (key === 'channel') return adChannelLabel(row.channel);
         if (key === 'impressions') return row.impressions;
         if (key === 'clicks') return row.clicks;
         return row.impressions > 0 ? row.clicks / row.impressions : null;
-      };
-      return compareAdminValues(valOf(a), valOf(b), direction);
-    });
+      },
+      direction,
+    );
   }, [dailyRows, tableState.internalSort]);
 
   if (!detail) {
@@ -124,6 +125,18 @@ export function AdStatsPanel({
             <div className="relative max-h-[320px] overflow-auto border-y border-[var(--list-row-border)] bg-[var(--card-surface)]">
               <table className="w-full min-w-[320px] text-left text-[length:var(--font-size-label)] text-[var(--text-body)]">
                 <caption className="sr-only">일별 노출·클릭 (한국 시간 기준, 최신 날짜 먼저)</caption>
+                <colgroup>
+                  {tableState.visibleColumns.map((col) => {
+                    const customWidth = tableState.columnWidths[col.key];
+                    return (
+                      <col
+                        key={col.key}
+                        data-col-key={col.key}
+                        style={typeof customWidth === 'number' ? { width: `${customWidth}px` } : undefined}
+                      />
+                    );
+                  })}
+                </colgroup>
                 <thead className="sticky top-0 z-10 bg-[var(--card-surface)] border-b border-[var(--list-row-border)] text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                   <tr>
                     {tableState.visibleColumns.map((col) => (
@@ -137,15 +150,12 @@ export function AdStatsPanel({
                         sortDirection={tableState.internalSort?.direction ?? 'asc'}
                         onSortClick={() => tableState.toggleInternalSort(col.key)}
                         canReorder={tableState.visibleColumns.length > 1}
-                        isDragging={tableState.draggingKey === col.key}
-                        dropSide={tableState.dragOverKey === col.key ? tableState.dragOverSide : null}
                         onDragStart={(event) => tableState.onHeaderDragStart(col.key, event)}
                         onDragOver={(event) => tableState.onHeaderDragOver(col.key, event)}
                         onDragLeave={(event) => tableState.onHeaderDragLeave(col.key, event)}
                         onDrop={(event) => tableState.onHeaderDrop(col.key, event)}
                         onDragEnd={tableState.onHeaderDragEnd}
-                        isResizing={tableState.resizingKey === col.key}
-                        onStartResize={(x, w) => tableState.startResize(col.key, x, w)}
+                        onStartResize={(x, w, thEl) => tableState.startResize(col.key, x, w, thEl)}
                         onResetWidth={() => tableState.resetColumnWidth(col.key)}
                         className="px-3 py-2 font-semibold"
                       />

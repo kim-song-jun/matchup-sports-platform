@@ -47,15 +47,13 @@ const PAGE_SIZE = 20;
 // ── Helpers ───────────────────────────────────────────────────────────────
 
 /**
- * `<input type="date">`가 주는 YYYY-MM-DD를 조회 구간의 경계로 바꾼다.
- *
- * `new Date('2026-07-26')`는 UTC 자정으로 파싱된다 — 그대로 쓰면 KST에서 구간이 9시간
- * 어긋나 하루가 밀리고, 종료일은 그날 00:00:00이 되어 하루치 로그가 통째로 빠진다.
- * 시각을 붙이면 로컬 타임존으로 파싱되므로, 시작은 00:00:00 / 끝은 23:59:59.999로 맞춘다.
+ * `<input type="date">`가 주는 YYYY-MM-DD를 한국 시간(KST +09:00) 조회 구간의 경계로 바꾼다.
+ * 브라우저 로컬 타임존에 의존하지 않고 명시적으로 +09:00 오프셋을 붙여 해외/UTC 환경에서도
+ * audit-log-view와 동일한 일자 경계를 보장한다.
  */
 function dayBoundaryIso(value: string, edge: 'start' | 'end'): string | null {
   if (!value) return null;
-  const d = new Date(`${value}T${edge === 'start' ? '00:00:00.000' : '23:59:59.999'}`);
+  const d = new Date(`${value}T${edge === 'start' ? '00:00:00.000' : '23:59:59.999'}+09:00`);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
@@ -151,6 +149,7 @@ export function ErrorLogsClient() {
     {
       key: 'lastSeenAt',
       header: '마지막 발생',
+      sortValue: (row) => row.lastSeenAt,
       render: (row) => (
         <span className="text-[var(--text-muted)] whitespace-nowrap">{formatRelativeTime(row.lastSeenAt)}</span>
       ),
@@ -160,6 +159,7 @@ export function ErrorLogsClient() {
       header: 'source',
       align: 'center',
       width: 'w-[96px]',
+      sortValue: (row) => (row.source === 'server' ? '서버' : '클라이언트'),
       render: (row) => (
         <span
           className={[
@@ -176,6 +176,7 @@ export function ErrorLogsClient() {
       header: 'status',
       align: 'center',
       width: 'w-[96px]',
+      sortValue: (row) => row.statusCode,
       render: (row) => (
         <span
           className={[
@@ -190,6 +191,7 @@ export function ErrorLogsClient() {
     {
       key: 'route',
       header: 'route',
+      sortValue: (row) => row.route ?? '',
       render: (row) => (
         // route 가 길면(예: /tournaments/campaigns/...) 표 전체를 밀어내 오른쪽 컬럼과
         // 상세 버튼이 가로 스크롤 밖으로 사라진다. 잘라 보여주고 전문은 title 로 준다.
@@ -204,6 +206,7 @@ export function ErrorLogsClient() {
     {
       key: 'message',
       header: 'message',
+      sortValue: (row) => row.message,
       render: (row) => (
         <button
           type="button"
@@ -220,6 +223,7 @@ export function ErrorLogsClient() {
       header: '발생 횟수',
       align: 'center',
       width: 'w-[88px]',
+      sortValue: (row) => row.occurrenceCount,
       render: (row) => (
         <span className="tabular-nums font-semibold text-[var(--text-body)]">
           {row.occurrenceCount.toLocaleString('ko-KR')}
@@ -230,6 +234,7 @@ export function ErrorLogsClient() {
       key: 'releaseSha',
       header: '버전',
       width: 'w-[96px]',
+      sortValue: (row) => row.latestReleaseSha ?? row.releaseSha ?? '',
       render: (row) => (
         <span
           className="font-mono text-[length:var(--font-size-micro)] text-[var(--text-muted)] whitespace-nowrap"

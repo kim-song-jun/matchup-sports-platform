@@ -157,13 +157,14 @@ export function parseSortableScalar(raw: unknown): ParsedSortableScalar {
 }
 
 /**
- * 한국어·금액·단위 숫자·날짜를 자연스럽게 비교한다.
+ * 미리 파싱된 스칼라 쌍을 비교한다(Schwartzian Transform용 — 정렬 중 정규식 재실행 제거).
  * 빈 값(null/undefined/'—')은 정렬 방향과 무관하게 항상 목록 아래로 보낸다.
  */
-export function compareAdminValues(a: unknown, b: unknown, direction: AdminTableSortDirection): number {
-  const pa = parseSortableScalar(a);
-  const pb = parseSortableScalar(b);
-
+export function compareParsedScalars(
+  pa: ParsedSortableScalar,
+  pb: ParsedSortableScalar,
+  direction: AdminTableSortDirection,
+): number {
   if (pa.empty && pb.empty) return 0;
   if (pa.empty) return 1;
   if (pb.empty) return -1;
@@ -176,6 +177,36 @@ export function compareAdminValues(a: unknown, b: unknown, direction: AdminTable
   }
 
   return direction === 'asc' ? diff : -diff;
+}
+
+/**
+ * 한국어·금액·단위 숫자·날짜를 자연스럽게 비교한다.
+ * 빈 값(null/undefined/'—')은 정렬 방향과 무관하게 항상 목록 아래로 보낸다.
+ */
+export function compareAdminValues(a: unknown, b: unknown, direction: AdminTableSortDirection): number {
+  return compareParsedScalars(parseSortableScalar(a), parseSortableScalar(b), direction);
+}
+
+/**
+ * Schwartzian Transform 기반 O(N) 사전 파싱 정렬 —
+ * 행당 1회만 스칼라 파싱을 수행하고 비교기에서는 숫자/콜레이터 비교만 실행한다.
+ */
+export function sortAdminRows<T>(
+  rows: readonly T[],
+  getRawValue: (row: T) => unknown,
+  direction: AdminTableSortDirection,
+): T[] {
+  if (rows.length <= 1) return [...rows];
+  const decorated = new Array<{ row: T; index: number; parsed: ParsedSortableScalar }>(rows.length);
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    decorated[i] = { row, index: i, parsed: parseSortableScalar(getRawValue(row)) };
+  }
+  decorated.sort((a, b) => {
+    const cmp = compareParsedScalars(a.parsed, b.parsed, direction);
+    return cmp !== 0 ? cmp : a.index - b.index;
+  });
+  return decorated.map((entry) => entry.row);
 }
 
 export function clampColumnWidth(width: number): number {
@@ -255,39 +286,44 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
   controlledSort = false,
   persist = true,
 }: UseAdminTableStateOptions<Col>) {
-  const defaultKeys = useMemo(() => columns.map((c) => c.key), [columns]);
-  const colSignature = defaultKeys.join('|');
+  // colSignature로 defaultKeys를 안정화해 인라인 columns={[...]} 호출부에서도 메모가 깨지지 않게 한다.
+  const colSignature = columns.map((c) => c.key).join('|');
+  const defaultKeys = useMemo(() => (colSignature ? colSignature.split('|') : []), [colSignature]);
 
-  const [storageKey, setStorageKey] = useState<string | null>(null);
+  const storageKeyRef = useRef<string | null>(null);
   const [columnOrder, setColumnOrder] = useState<string[]>(defaultKeys);
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
   const [hiddenKeys, setHiddenKeys] = useState<string[]>([]);
   const [internalSort, setInternalSort] = useState<AdminTableSortState | null>(null);
 
-  // Drag-reorder UI state
-  const [draggingKey, setDraggingKey] = useState<string | null>(null);
-  const [dragOverKey, setDragOverKey] = useState<string | null>(null);
-  const [dragOverSide, setDragOverSide] = useState<'left' | 'right' | null>(null);
-  const [resizingKey, setResizingKey] = useState<string | null>(null);
+  // Drag-reorder & resize live state lives in refs + DOM data-* attributes (0 React re-renders during drag/resize)
   const resizingRef = useRef(false);
   const dirtyRef = useRef(false);
+  const draggingKeyRef = useRef<string | null>(null);
+  const draggingElRef = useRef<HTMLElement | null>(null);
+  const dragOverRef = useRef<{ key: string; side: 'left' | 'right'; el: HTMLElement } | null>(null);
+  const dragSnapshotRef = useRef<Map<string, { midX: number; el: HTMLElement }>>(new Map());
 
   // Hydrate persisted preferences after mount so SSR and initial client HTML match exactly.
+  // localStorage가 비어 있으면 상태가 이미 기본값일 때 setter를 건너뛰어 마운트 2중 렌더를 없앤다.
   useEffect(() => {
     dirtyRef.current = false;
     if (!persist || typeof window === 'undefined') {
-      setStorageKey(null);
+      storageKeyRef.current = null;
       return;
     }
     const resolvedKey = `${ADMIN_TABLE_STORAGE_PREFIX}${tableId ?? `${window.location.pathname}::${colSignature}`}`;
-    setStorageKey(resolvedKey);
+    storageKeyRef.current = resolvedKey;
+    const resetToDefaultsIfNeeded = () => {
+      setColumnOrder((prev) => (sameStringArray(prev, defaultKeys) ? prev : defaultKeys));
+      setColumnWidths((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+      setHiddenKeys((prev) => (prev.length === 0 ? prev : []));
+      setInternalSort((prev) => (prev === null ? prev : null));
+    };
     try {
       const raw = window.localStorage.getItem(resolvedKey);
       if (!raw) {
-        setColumnOrder(defaultKeys);
-        setColumnWidths({});
-        setHiddenKeys([]);
-        setInternalSort(null);
+        resetToDefaultsIfNeeded();
         return;
       }
       const parsed = JSON.parse(raw) as PersistedTableState;
@@ -315,18 +351,23 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
           ? parsed.sort
           : null;
 
-      setColumnOrder(nextOrder);
-      setColumnWidths(nextWidths);
-      setHiddenKeys(safeHidden);
-      setInternalSort(nextSort);
+      setColumnOrder((prev) => (sameStringArray(prev, nextOrder) ? prev : nextOrder));
+      setColumnWidths((prev) => {
+        const prevKeys = Object.keys(prev);
+        const nextKeys = Object.keys(nextWidths);
+        if (prevKeys.length === nextKeys.length && nextKeys.every((k) => prev[k] === nextWidths[k])) {
+          return prev;
+        }
+        return nextWidths;
+      });
+      setHiddenKeys((prev) => (sameStringArray(prev, safeHidden) ? prev : safeHidden));
+      setInternalSort((prev) =>
+        prev?.key === nextSort?.key && prev?.direction === nextSort?.direction ? prev : nextSort,
+      );
     } catch {
-      setColumnOrder(defaultKeys);
-      setColumnWidths({});
-      setHiddenKeys([]);
-      setInternalSort(null);
+      resetToDefaultsIfNeeded();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tableId, colSignature, persist, controlledSort]);
+  }, [tableId, colSignature, defaultKeys, persist, controlledSort]);
 
   // Keep order reconciled whenever columns prop changes dynamically (e.g., conditional columns).
   const reconciledOrder = useMemo(
@@ -336,6 +377,7 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
 
   const persistSnapshot = useCallback(
     (next: PersistedTableState) => {
+      const storageKey = storageKeyRef.current;
       if (!persist || !storageKey || typeof window === 'undefined') return;
       const hasOrderChange = next.order && !sameStringArray(next.order, defaultKeys);
       const hasWidths = next.widths && Object.keys(next.widths).length > 0;
@@ -351,12 +393,12 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
         // Ignore quota / private-mode storage errors
       }
     },
-    [persist, storageKey, defaultKeys, controlledSort],
+    [persist, defaultKeys, controlledSort],
   );
 
-  // Persist user-driven changes outside state updaters (StrictMode-safe) and once after resize ends.
+  // Persist user-driven changes outside state updaters (StrictMode-safe).
   useEffect(() => {
-    if (!dirtyRef.current || resizingKey !== null) return;
+    if (!dirtyRef.current) return;
     dirtyRef.current = false;
     persistSnapshot({
       order: reconciledOrder,
@@ -364,7 +406,7 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
       hidden: hiddenKeys,
       sort: controlledSort ? null : internalSort,
     });
-  }, [persistSnapshot, reconciledOrder, columnWidths, hiddenKeys, internalSort, controlledSort, resizingKey]);
+  }, [persistSnapshot, reconciledOrder, columnWidths, hiddenKeys, internalSort, controlledSort]);
 
   const hiddenSet = useMemo(() => new Set(hiddenKeys), [hiddenKeys]);
 
@@ -468,6 +510,7 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
     setColumnWidths({});
     setHiddenKeys([]);
     setInternalSort(null);
+    const storageKey = storageKeyRef.current;
     if (persist && storageKey && typeof window !== 'undefined') {
       try {
         window.localStorage.removeItem(storageKey);
@@ -475,9 +518,9 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
         // Ignore storage errors
       }
     }
-  }, [defaultKeys, persist, storageKey]);
+  }, [defaultKeys, persist]);
 
-  // ── Pointer resize lifecycle ───────────────────────────────────────────
+  // ── Pointer resize lifecycle (zero-React-rerender rAF during drag; single commit on pointerup) ──
   const resizeCleanupRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     return () => {
@@ -486,30 +529,70 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
   }, []);
 
   const startResize = useCallback(
-    (key: string, startClientX: number, startWidth: number) => {
+    (key: string, startClientX: number, startWidth: number, thElement?: HTMLElement | null) => {
       resizeCleanupRef.current?.();
       resizingRef.current = true;
-      setResizingKey(key);
+      thElement?.setAttribute('data-resizing', 'true');
+      const tableEl = thElement?.closest('table') ?? null;
+      const colEl =
+        tableEl && typeof tableEl.querySelectorAll === 'function'
+          ? Array.from(tableEl.querySelectorAll<HTMLTableColElement>('colgroup > col[data-col-key]')).find(
+              (el) => el.getAttribute('data-col-key') === key,
+            ) ?? null
+          : null;
+
       const prevUserSelect = document.body.style.userSelect;
       const prevCursor = document.body.style.cursor;
       document.body.style.userSelect = 'none';
       document.body.style.cursor = 'col-resize';
 
+      let pendingWidth: number | null = null;
+      let lastAppliedWidth: number | null = null;
+      let rafId: number | null = null;
+
+      const applyLiveWidth = () => {
+        rafId = null;
+        if (pendingWidth === null || pendingWidth === lastAppliedWidth) return;
+        lastAppliedWidth = pendingWidth;
+        if (colEl) {
+          colEl.setAttribute('style', `width:${pendingWidth}px`);
+        }
+        if (thElement) {
+          thElement.setAttribute(
+            'style',
+            `width:${pendingWidth}px;min-width:${pendingWidth}px;max-width:${pendingWidth}px`,
+          );
+        }
+      };
+
       const onMove = (event: PointerEvent) => {
         if (!Number.isFinite(event.clientX) || !Number.isFinite(startClientX)) return;
-        const nextWidth = clampColumnWidth(startWidth + (event.clientX - startClientX));
-        setColumnWidth(key, nextWidth);
+        pendingWidth = clampColumnWidth(startWidth + (event.clientX - startClientX));
+        if (rafId === null) {
+          if (typeof window.requestAnimationFrame === 'function') {
+            rafId = window.requestAnimationFrame(applyLiveWidth);
+          } else {
+            applyLiveWidth();
+          }
+        }
       };
 
       const finish = () => {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', finish);
         window.removeEventListener('pointercancel', finish);
+        if (rafId !== null && typeof window.cancelAnimationFrame === 'function') {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
         document.body.style.userSelect = prevUserSelect;
         document.body.style.cursor = prevCursor;
+        thElement?.removeAttribute('data-resizing');
         resizingRef.current = false;
-        setResizingKey(null);
         resizeCleanupRef.current = null;
+        if (pendingWidth !== null) {
+          setColumnWidth(key, pendingWidth);
+        }
       };
 
       window.addEventListener('pointermove', onMove);
@@ -520,30 +603,61 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
     [setColumnWidth],
   );
 
-  // ── HTML5 drag-and-drop column reorder handlers ────────────────────────
-  const onHeaderDragStart = useCallback(
-    (key: string, event: DragEvent<HTMLElement>) => {
-      if (resizingRef.current || resizingKey) {
-        event.preventDefault();
-        return;
+  // ── HTML5 drag-and-drop column reorder (cached rects + direct data-* DOM attrs, 0 re-renders) ──
+  const clearDropIndicator = useCallback(() => {
+    if (dragOverRef.current) {
+      dragOverRef.current.el.removeAttribute('data-drop-side');
+      dragOverRef.current = null;
+    }
+  }, []);
+
+  const clearDragSession = useCallback(() => {
+    clearDropIndicator();
+    if (draggingElRef.current) {
+      draggingElRef.current.removeAttribute('data-dragging');
+      draggingElRef.current = null;
+    }
+    draggingKeyRef.current = null;
+    dragSnapshotRef.current.clear();
+  }, [clearDropIndicator]);
+
+  const onHeaderDragStart = useCallback((key: string, event: DragEvent<HTMLElement>) => {
+    if (resizingRef.current) {
+      event.preventDefault();
+      return;
+    }
+    const target = event.currentTarget;
+    draggingKeyRef.current = key;
+    draggingElRef.current = target;
+    target.setAttribute('data-dragging', 'true');
+
+    // Snapshot sibling <th> midpoints once on dragstart -> 0 forced layout reads during dragover
+    const snapshot = new Map<string, { midX: number; el: HTMLElement }>();
+    const thead = target.closest('thead');
+    if (thead) {
+      for (const th of thead.querySelectorAll<HTMLElement>('th[data-col-key]')) {
+        const colKey = th.getAttribute('data-col-key');
+        if (!colKey) continue;
+        const rect = th.getBoundingClientRect();
+        snapshot.set(colKey, { midX: rect.left + rect.width / 2, el: th });
       }
-      setDraggingKey(key);
-      try {
-        event.dataTransfer.effectAllowed = 'move';
-        event.dataTransfer.setData('text/plain', key);
-      } catch {
-        // jsdom DragEvent may lack full dataTransfer
-      }
-    },
-    [resizingKey],
-  );
+    }
+    dragSnapshotRef.current = snapshot;
+
+    try {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', key);
+    } catch {
+      // jsdom DragEvent may lack full dataTransfer
+    }
+  }, []);
 
   const onHeaderDragOver = useCallback(
     (key: string, event: DragEvent<HTMLElement>) => {
-      if (!draggingKey) return;
-      if (draggingKey === key) {
-        setDragOverKey(null);
-        setDragOverSide(null);
+      const sourceKey = draggingKeyRef.current;
+      if (!sourceKey) return;
+      if (sourceKey === key) {
+        clearDropIndicator();
         return;
       }
       event.preventDefault();
@@ -552,26 +666,41 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
       } catch {
         // Ignore in jsdom
       }
-      const rect = event.currentTarget.getBoundingClientRect();
-      const side: 'left' | 'right' =
-        rect.width > 0 && event.clientX - rect.left < rect.width / 2 ? 'left' : 'right';
-      setDragOverKey(key);
-      setDragOverSide(side);
+      const cached = dragSnapshotRef.current.get(key);
+      let midX: number;
+      if (cached && cached.midX > 0) {
+        midX = cached.midX;
+      } else {
+        const rect = event.currentTarget.getBoundingClientRect();
+        midX = rect.left + rect.width / 2;
+      }
+      const side: 'left' | 'right' = event.clientX < midX ? 'left' : 'right';
+      const prev = dragOverRef.current;
+      if (prev && prev.key === key && prev.side === side) return;
+      if (prev && prev.el !== event.currentTarget) {
+        prev.el.removeAttribute('data-drop-side');
+      }
+      event.currentTarget.setAttribute('data-drop-side', side);
+      dragOverRef.current = { key, side, el: event.currentTarget };
     },
-    [draggingKey],
+    [clearDropIndicator],
   );
 
-  const onHeaderDragLeave = useCallback((key: string, event: DragEvent<HTMLElement>) => {
-    const related = event.relatedTarget as Node | null;
-    if (related && event.currentTarget.contains(related)) return;
-    setDragOverKey((prev) => (prev === key ? null : prev));
-    setDragOverSide((prev) => (prev ? null : prev));
-  }, []);
+  const onHeaderDragLeave = useCallback(
+    (key: string, event: DragEvent<HTMLElement>) => {
+      const related = event.relatedTarget as Node | null;
+      if (related && event.currentTarget.contains(related)) return;
+      if (dragOverRef.current?.key === key) {
+        clearDropIndicator();
+      }
+    },
+    [clearDropIndicator],
+  );
 
   const onHeaderDrop = useCallback(
     (targetKey: string, event: DragEvent<HTMLElement>) => {
       event.preventDefault();
-      let sourceKey = draggingKey;
+      let sourceKey = draggingKeyRef.current;
       if (!sourceKey) {
         try {
           sourceKey = event.dataTransfer.getData('text/plain') || null;
@@ -579,21 +708,18 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
           sourceKey = null;
         }
       }
+      const side = dragOverRef.current?.key === targetKey ? dragOverRef.current.side : undefined;
       if (sourceKey && sourceKey !== targetKey) {
-        moveColumn(sourceKey, targetKey, dragOverSide ?? undefined);
+        moveColumn(sourceKey, targetKey, side);
       }
-      setDraggingKey(null);
-      setDragOverKey(null);
-      setDragOverSide(null);
+      clearDragSession();
     },
-    [draggingKey, dragOverSide, moveColumn],
+    [moveColumn, clearDragSession],
   );
 
   const onHeaderDragEnd = useCallback(() => {
-    setDraggingKey(null);
-    setDragOverKey(null);
-    setDragOverSide(null);
-  }, []);
+    clearDragSession();
+  }, [clearDragSession]);
 
   const isOrderCustomized = !sameStringArray(reconciledOrder, defaultKeys);
   const hasCustomWidths = Object.keys(columnWidths).length > 0;
@@ -601,6 +727,7 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
   const isCustomized = isOrderCustomized || hasCustomWidths || hasHiddenColumns || (!controlledSort && internalSort !== null);
 
   return {
+    colSignature,
     orderedColumns,
     visibleColumns,
     columnOrder: reconciledOrder,
@@ -611,10 +738,6 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
     isOrderCustomized,
     hasCustomWidths,
     hasHiddenColumns,
-    draggingKey,
-    dragOverKey,
-    dragOverSide,
-    resizingKey,
     setColumnWidth,
     resetColumnWidth,
     moveColumn,

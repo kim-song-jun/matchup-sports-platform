@@ -24,7 +24,9 @@ export {
   ADMIN_TABLE_MIN_COL_WIDTH,
   ADMIN_TABLE_MAX_COL_WIDTH,
   compareAdminValues,
+  compareParsedScalars,
   extractReactText,
+  sortAdminRows,
   useAdminTableState,
 } from './admin-table-state';
 export type { AdminTableBaseColumn, AdminTableSortState } from './admin-table-state';

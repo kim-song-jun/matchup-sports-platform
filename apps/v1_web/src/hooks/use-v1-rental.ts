@@ -22,9 +22,13 @@ import type {
 
 const BASE = '/admin/rental';
 
-export function useRentalVenues() {
+export function useRentalVenues(options?: { enabled?: boolean }) {
   const { v1Get } = useV1DataSource();
-  return useQuery({ queryKey: [...v1Keys.adminRentalAll(), 'venues'], queryFn: () => v1Get<{ items: RentalVenue[] }>(`${BASE}/venues`) });
+  return useQuery({
+    queryKey: [...v1Keys.adminRentalAll(), 'venues'],
+    queryFn: () => v1Get<{ items: RentalVenue[] }>(`${BASE}/venues`),
+    enabled: options?.enabled ?? true,
+  });
 }
 
 export function useRentalVenue(id: string | null) {

@@ -363,6 +363,7 @@ function ActionLogPanel({
             key: 'createdAt',
             header: '시각',
             width: 'w-[140px]',
+            sortValue: (row) => row.createdAt,
             render: (row) => (
               <span className="whitespace-nowrap text-[var(--text-muted)]">{formatAdminDateTimeShort(row.createdAt)}</span>
             ),
@@ -371,6 +372,7 @@ function ActionLogPanel({
             key: 'targetType',
             header: '대상',
             width: 'w-[112px]',
+            sortValue: (row) => adminTargetTypeLabel(row.targetType),
             render: (row) => (
               <AdminStatusPill status={row.targetType} label={adminTargetTypeLabel(row.targetType)} />
             ),
@@ -378,6 +380,7 @@ function ActionLogPanel({
           {
             key: 'action',
             header: '액션',
+            sortValue: (row) => adminActionLabel(row.actionType),
             render: (row) => (
               // 나머지 열이 고정 폭이라, 최소 폭이 없으면 좁은 화면에서 이 열만 한 글자 폭까지 눌린다.
               <span className="block min-w-[140px] break-keep font-medium text-[var(--text-strong)]">{adminActionLabel(row.actionType)}</span>
@@ -387,21 +390,23 @@ function ActionLogPanel({
             key: 'targetId',
             header: '대상 ID',
             width: 'w-[120px]',
+            sortValue: (row) => row.targetId ?? '',
             render: (row) => <IdCell id={row.targetId} href={adminAuditTargetHref(row.targetType, row.targetId)} />,
           },
           {
             key: 'adminUserId',
             header: '실행자',
             width: 'w-[120px]',
+            sortValue: (row) => row.adminUserId ?? row.actorUserId ?? '',
             render: (row) => <IdCell id={row.adminUserId ?? row.actorUserId} href={adminAuditActorHref(row.actorUserId)} />,
           },
           ...(gameStartReverts || operationAudits
-            ? [{ key: 'gameName', header: '경기명', render: (row: V1AdminLog) => <ReasonCell reason={row.gameName} /> }]
+            ? [{ key: 'gameName', header: '경기명', sortValue: (row: V1AdminLog) => row.gameName ?? '', render: (row: V1AdminLog) => <ReasonCell reason={row.gameName} /> }]
             : []),
           // 경기 시작 취소 명령은 사유를 받지 않아 그 탭에는 채울 값이 없다.
           ...(gameStartReverts
             ? []
-            : [{ key: 'reason', header: '사유', render: (row: V1AdminLog) => <ReasonCell reason={row.reason} /> }]),
+            : [{ key: 'reason', header: '사유', sortValue: (row: V1AdminLog) => row.reason ?? '', render: (row: V1AdminLog) => <ReasonCell reason={row.reason} /> }]),
         ]}
         loading={isPending && rows.length === 0}
         empty={
@@ -516,6 +521,7 @@ function StatusLogPanel({
             key: 'createdAt',
             header: '시각',
             width: 'w-[140px]',
+            sortValue: (row) => row.createdAt,
             render: (row) => (
               <span className="whitespace-nowrap text-[var(--text-muted)]">{formatAdminDateTimeShort(row.createdAt)}</span>
             ),
@@ -524,6 +530,7 @@ function StatusLogPanel({
             key: 'targetType',
             header: '대상',
             width: 'w-[112px]',
+            sortValue: (row) => adminTargetTypeLabel(row.targetType),
             render: (row) => (
               <AdminStatusPill status={row.targetType} label={adminTargetTypeLabel(row.targetType)} />
             ),
@@ -531,6 +538,7 @@ function StatusLogPanel({
           {
             key: 'transition',
             header: '변경',
+            sortValue: (row) => `${row.fromStatus ?? ''}→${row.toStatus ?? ''}`,
             render: (row) => (
               <span className="flex items-center gap-1 flex-wrap">
                 <AdminStatusPill status={row.fromStatus} />
@@ -543,12 +551,14 @@ function StatusLogPanel({
             key: 'targetId',
             header: '대상 ID',
             width: 'w-[120px]',
+            sortValue: (row) => row.targetId ?? '',
             render: (row) => <IdCell id={row.targetId} href={adminAuditTargetHref(row.targetType, row.targetId)} />,
           },
           {
             key: 'actor',
             header: '실행자',
             width: 'w-[120px]',
+            sortValue: (row) => row.adminUserId ?? row.actorUserId ?? '',
             render: (row) => (
               <IdCell
                 id={row.adminUserId ?? row.actorUserId}
@@ -559,6 +569,7 @@ function StatusLogPanel({
           {
             key: 'reason',
             header: '사유',
+            sortValue: (row) => row.reason ?? '',
             render: (row) => <ReasonCell reason={row.reason} />,
           },
         ]}

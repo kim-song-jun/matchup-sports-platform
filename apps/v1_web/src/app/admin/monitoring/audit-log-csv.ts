@@ -79,5 +79,6 @@ export function downloadCsvFile(csv: string, filename: string): void {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  // Safari/WebKit은 클릭 직후 비동기 다운로드 핸드오프를 시작하므로 동기 revoke 시 다운로드가 실패할 수 있다.
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

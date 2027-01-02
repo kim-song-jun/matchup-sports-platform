@@ -539,6 +539,7 @@ export function useV1AdminGlobalRegistrations(filters: {
   return useQuery({
     queryKey: v1Keys.adminGlobalRegistrations(params),
     queryFn: () => v1Get<V1AdminGlobalRegistrationListResponse>('/admin/registrations', params),
+    placeholderData: keepPreviousData,
   });
 }
 

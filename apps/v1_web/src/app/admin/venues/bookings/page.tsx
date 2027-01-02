@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { PhoneCall } from 'lucide-react';
 import {
@@ -83,8 +83,8 @@ function RentalBookingsAdminContent() {
   const [status, setStatus] = useState<'' | RentalBookingStatus>('');
   const [query, setQuery] = useState(urlQ);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [drawerSnapshot, setDrawerSnapshot] = useState<RentalBooking | null>(null);
   const [drawerError, setDrawerError] = useState<string | null>(null);
-  const lastSelectedRef = useRef<RentalBooking | null>(null);
   const { data, isLoading, isError, refetch } = useRentalBookings({ status });
   const update = useUpdateBooking();
   const cancelSeries = useCancelSeries();
@@ -107,7 +107,7 @@ function RentalBookingsAdminContent() {
   const [phoneMemo, setPhoneMemo] = useState('');
   const [phoneRepeatWeeks, setPhoneRepeatWeeks] = useState('1');
   const [phoneError, setPhoneError] = useState<string | null>(null);
-  const venuesQuery = useRentalVenues();
+  const venuesQuery = useRentalVenues({ enabled: phoneOpen && canWrite });
   const activePhoneVenueId = phoneVenueId || venuesQuery.data?.items[0]?.id || null;
   const venueDetailQuery = useRentalVenue(phoneOpen ? activePhoneVenueId : null);
   const phoneCourts = venueDetailQuery.data?.venue.courts ?? [];
@@ -144,8 +144,10 @@ function RentalBookingsAdminContent() {
     () => (selectedId ? items.find((b) => b.id === selectedId) ?? null : null),
     [items, selectedId],
   );
-  if (selected) lastSelectedRef.current = selected;
-  const drawerBooking = selected ?? lastSelectedRef.current;
+  useEffect(() => {
+    if (selected) setDrawerSnapshot(selected);
+  }, [selected]);
+  const drawerBooking = selected ?? drawerSnapshot;
 
   const statusOptions = useMemo(
     () =>

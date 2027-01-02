@@ -74,6 +74,20 @@ export class AdminConfirmPaymentDto {
   note?: string;
 }
 
+/** POST confirm-payments — 통합 심사함 일괄 입금 확인(최대 100건, 단일 트랜잭션). */
+export class AdminBulkConfirmPaymentDto {
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(100)
+  @IsUUID('all', { each: true })
+  registrationIds!: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
+}
+
 /** PATCH confirm — 참가 확정 또는 대기 */
 export class AdminConfirmRegistrationDto {
   @IsIn(['confirm', 'waitlist'])

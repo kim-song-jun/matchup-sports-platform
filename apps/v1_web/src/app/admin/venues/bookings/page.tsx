@@ -21,6 +21,7 @@ import {
 } from '@/components/admin';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import {
   useCancelSeries,
   useCreatePhoneBooking,
@@ -82,10 +83,18 @@ function RentalBookingsAdminContent() {
   const canWrite = useAdminCanWrite();
   const [status, setStatus] = useState<'' | RentalBookingStatus>('');
   const [query, setQuery] = useState(urlQ);
+  const debouncedQuery = useDebouncedValue(query, 250);
+  const [cursorStack, setCursorStack] = useState<Array<string | undefined>>([undefined]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drawerSnapshot, setDrawerSnapshot] = useState<RentalBooking | null>(null);
   const [drawerError, setDrawerError] = useState<string | null>(null);
-  const { data, isLoading, isError, refetch } = useRentalBookings({ status });
+  const currentCursor = cursorStack[cursorStack.length - 1];
+  const { data, isLoading, isFetching, isError, refetch } = useRentalBookings({
+    status,
+    q: debouncedQuery.trim() || undefined,
+    cursor: currentCursor,
+    limit: 50,
+  });
   const update = useUpdateBooking();
   const cancelSeries = useCancelSeries();
   const deleteBooking = useDeleteBooking();
@@ -118,6 +127,10 @@ function RentalBookingsAdminContent() {
   useEffect(() => {
     setQuery(urlQ);
   }, [urlQ]);
+
+  useEffect(() => {
+    setCursorStack([undefined]);
+  }, [status, debouncedQuery]);
 
   useEffect(() => {
     setDrawerError(null);
@@ -360,6 +373,30 @@ function RentalBookingsAdminContent() {
           )
         }
       />
+
+      {(cursorStack.length > 1 || data?.pageInfo?.hasNext) && (
+        <div className="flex items-center justify-end gap-2">
+          <AdminButton
+            size="sm"
+            variant="secondary"
+            disabled={cursorStack.length <= 1 || isFetching}
+            onClick={() => setCursorStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev))}
+          >
+            이전 페이지
+          </AdminButton>
+          <AdminButton
+            size="sm"
+            variant="secondary"
+            disabled={!data?.pageInfo?.hasNext || !data?.pageInfo?.nextCursor || isFetching}
+            onClick={() => {
+              const next = data?.pageInfo?.nextCursor;
+              if (next) setCursorStack((prev) => [...prev, next]);
+            }}
+          >
+            다음 페이지
+          </AdminButton>
+        </div>
+      )}
 
       <AdminSlideDrawer
         open={Boolean(selected)}

@@ -225,22 +225,64 @@ export class RentalOwnerService {
       const court = await this.ownedCourt(tx, user, courtId);
       const ids = dto.allCourts ? (await this.ownedVenue(tx, user, court.venueId)).courts.map((c) => c.id) : [courtId];
       await lockCourts(tx, ids);
-      for (const id of ids) {
-        // 잠근 뒤에 읽는다 — 먼저 읽어 두면 함께 눌린 요청이 같은 규칙을 두 번 만든다.
-        const target = await this.ownedCourt(tx, user, id);
-        if (dto.endMinute - dto.startMinute < target.slotMinutes) throw bad('OPEN_TIME_RANGE', `${target.name}은(는) 한 번에 ${target.slotMinutes}분이라 그보다 길게 골라 주세요.`);
-        for (const weekday of new Set(dto.weekdays)) {
+      // 잠근 뒤에 대상 코트·규칙을 한 번에 읽고, 변경분을 모아 updateMany + createMany 2회로 커밋한다.
+      const targets = await tx.v1VenueCourt.findMany({
+        where: { id: { in: ids }, deletedAt: null, venue: { ownerUserId: user.id, deletedAt: null } },
+        include: { openTimes: ownedCourtsInclude.include.openTimes },
+      });
+      if (targets.length !== ids.length) throw notFound('COURT_NOT_FOUND', '코트를 찾을 수 없어요.');
+
+      for (const target of targets) {
+        if (dto.endMinute - dto.startMinute < target.slotMinutes) {
+          throw bad('OPEN_TIME_RANGE', `${target.name}은(는) 한 번에 ${target.slotMinutes}분이라 그보다 길게 골라 주세요.`);
+        }
+      }
+
+      const uniqueWeekdays = Array.from(new Set(dto.weekdays));
+      const toDeleteIds: string[] = [];
+      const toCreateRows: Prisma.V1VenueOpenTimeCreateManyInput[] = [];
+
+      for (const target of targets) {
+        for (const weekday of uniqueWeekdays) {
           const weekly = target.openTimes.filter((t) => t.kind === 'weekly' && t.weekday === weekday);
           const plan = planPriceRange(weekly, dto.startMinute, dto.endMinute, target.slotMinutes);
           for (const { id: ruleId, pieces } of plan.replace) {
             const rule = weekly.find((t) => t.id === ruleId)!;
-            await tx.v1VenueOpenTime.update({ where: { id: rule.id }, data: { deletedAt: new Date() } });
+            toDeleteIds.push(rule.id);
             for (const { startMinute, endMinute, priced } of pieces) {
-              await tx.v1VenueOpenTime.create({ data: { courtId: target.id, kind: 'weekly', weekday, validFrom: rule.validFrom, validUntil: rule.validUntil, startMinute, endMinute, priceWon: priced ? dto.priceWon : rule.priceWon } });
+              toCreateRows.push({
+                courtId: target.id,
+                kind: 'weekly',
+                weekday,
+                validFrom: rule.validFrom,
+                validUntil: rule.validUntil,
+                startMinute,
+                endMinute,
+                priceWon: priced ? dto.priceWon : rule.priceWon,
+              });
             }
           }
-          for (const { startMinute, endMinute } of plan.open) await tx.v1VenueOpenTime.create({ data: { courtId: target.id, kind: 'weekly', weekday, startMinute, endMinute, priceWon: dto.priceWon } });
+          for (const { startMinute, endMinute } of plan.open) {
+            toCreateRows.push({
+              courtId: target.id,
+              kind: 'weekly',
+              weekday,
+              startMinute,
+              endMinute,
+              priceWon: dto.priceWon,
+            });
+          }
         }
+      }
+
+      if (toDeleteIds.length > 0) {
+        await tx.v1VenueOpenTime.updateMany({
+          where: { id: { in: toDeleteIds } },
+          data: { deletedAt: new Date() },
+        });
+      }
+      if (toCreateRows.length > 0) {
+        await tx.v1VenueOpenTime.createMany({ data: toCreateRows });
       }
     });
     return { updated: true };

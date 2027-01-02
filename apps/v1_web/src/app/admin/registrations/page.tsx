@@ -21,6 +21,7 @@ import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import {
   useV1AdminGlobalRegistrations,
+  useV1BulkConfirmPayments,
   useV1CancelRegistrationAdmin,
   useV1ConfirmPayment,
   useV1ConfirmRegistration,
@@ -104,7 +105,6 @@ function RegistrationsInboxContent() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drawerSnapshot, setDrawerSnapshot] = useState<V1AdminGlobalRegistrationItem | null>(null);
   const [drawerError, setDrawerError] = useState<string | null>(null);
-  const [isBatchPending, setIsBatchPending] = useState(false);
   const [batchConfirmOpen, setBatchConfirmOpen] = useState(false);
 
   const [confirmModalTarget, setConfirmModalTarget] = useState<V1AdminGlobalRegistrationItem | null>(null);
@@ -140,7 +140,7 @@ function RegistrationsInboxContent() {
   useEffect(() => {
     setDrawerError(null);
   }, [selectedId]);
-  const { data, isLoading, isError, refetch } = useV1AdminGlobalRegistrations({
+  const { data, isLoading, isFetching, isError, refetch } = useV1AdminGlobalRegistrations({
     scope: statusTab === 'all' ? 'all' : 'actionable',
     status: statusTab && statusTab !== 'all' ? statusTab : undefined,
     kind,
@@ -150,6 +150,7 @@ function RegistrationsInboxContent() {
   });
 
   const confirmPayment = useV1ConfirmPayment();
+  const bulkConfirmPayments = useV1BulkConfirmPayments();
   const confirmRegistration = useV1ConfirmRegistration();
   const cancelRegistration = useV1CancelRegistrationAdmin();
   const rejectCancelRequest = useV1RejectCancelRequest();
@@ -158,10 +159,10 @@ function RegistrationsInboxContent() {
   const summary = data?.summary;
   const isMutating =
     confirmPayment.isPending ||
+    bulkConfirmPayments.isPending ||
     confirmRegistration.isPending ||
     cancelRegistration.isPending ||
-    rejectCancelRequest.isPending ||
-    isBatchPending;
+    rejectCancelRequest.isPending;
 
   const selected = useMemo(
     () => (selectedId ? items.find((item) => item.id === selectedId) ?? null : null),
@@ -299,35 +300,26 @@ function RegistrationsInboxContent() {
   };
 
   const handleBatchConfirmPayment = async () => {
-    if (selectedAwaitingPayment.length === 0 || isBatchPending) return;
-    setIsBatchPending(true);
-    let succeeded = 0;
-    const failedIds: string[] = [];
-    let firstError: string | null = null;
+    if (selectedAwaitingPayment.length === 0 || bulkConfirmPayments.isPending) return;
     try {
-      for (const item of selectedAwaitingPayment) {
-        try {
-          await confirmPayment.mutateAsync({ registrationId: item.id });
-          succeeded += 1;
-        } catch (err) {
-          failedIds.push(item.id);
-          if (!firstError) {
-            firstError = extractOperatorErrorMessage(err, '입금 확인에 실패했어요.');
-          }
-        }
-      }
+      const res = await bulkConfirmPayments.mutateAsync({
+        registrationIds: selectedAwaitingPayment.map((item) => item.id),
+      });
+      const failedIds = res.failed.map((f) => f.registrationId);
+      const firstError = res.failed[0]?.message ?? null;
       setBatchConfirmOpen(false);
       setSelectedKeys(failedIds);
       if (failedIds.length === 0) {
-        showToast(`${succeeded}건의 입금·신청 확인을 완료했어요.`);
+        showToast(`${res.confirmedIds.length}건의 입금·신청 확인을 완료했어요.`);
       } else {
         showToast(
-          `${succeeded}건 완료, ${failedIds.length}건 실패했어요.${firstError ? ` (${firstError})` : ''}`,
+          `${res.confirmedIds.length}건 완료, ${failedIds.length}건 실패했어요.${firstError ? ` (${firstError})` : ''}`,
           'error',
         );
       }
-    } finally {
-      setIsBatchPending(false);
+    } catch (err) {
+      setBatchConfirmOpen(false);
+      showToast(extractOperatorErrorMessage(err, '일괄 입금 확인에 실패했어요.'), 'error');
     }
   };
 
@@ -613,7 +605,7 @@ function RegistrationsInboxContent() {
           <AdminButton
             size="sm"
             variant="secondary"
-            disabled={cursorStack.length <= 1 || isLoading}
+            disabled={cursorStack.length <= 1 || isFetching}
             onClick={() => setCursorStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev))}
           >
             이전 페이지
@@ -621,7 +613,7 @@ function RegistrationsInboxContent() {
           <AdminButton
             size="sm"
             variant="secondary"
-            disabled={!data?.pageInfo.hasNext || !data?.pageInfo.nextCursor || isLoading}
+            disabled={!data?.pageInfo.hasNext || !data?.pageInfo.nextCursor || isFetching}
             onClick={() => {
               const next = data?.pageInfo.nextCursor;
               if (next) setCursorStack((prev) => [...prev, next]);
@@ -874,7 +866,7 @@ function RegistrationsInboxContent() {
         message={`선택한 입금 대기 ${selectedAwaitingPayment.length}건의 입금·신청 확인을 한 번에 처리해요. 각 팀에 확인 알림이 발송돼요.`}
         confirmLabel={`${selectedAwaitingPayment.length}건 일괄 확인`}
         cancelLabel="닫기"
-        busy={isBatchPending}
+        busy={bulkConfirmPayments.isPending}
         onCancel={() => setBatchConfirmOpen(false)}
         onConfirm={() => void handleBatchConfirmPayment()}
       />

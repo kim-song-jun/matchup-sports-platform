@@ -38,17 +38,14 @@ vi.mock('@/hooks/use-v1-api', () => ({}));
 vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   // CommandPalette(전역 검색)가 셸에 포함되면서 필요해졌다
   useV1AdminGlobalSearch: () => ({ data: undefined, isFetching: false }),
-}));
-vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
-  useV1AdminRegistrationsPendingCount: () => ({ data: { count: badgeCounts.registrations } }),
-}));
-vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
-  useV1AdminInquiriesPendingCount: () => ({ data: { count: badgeCounts.inquiries } }),
-  useV1AdminTeamMatchPendingApplicationCount: () => ({ data: { count: badgeCounts.teamMatches } }),
-}));
-
-vi.mock('@/hooks/use-admin-push-campaigns', () => ({
-  useAdminPushCampaignSummary: () => ({ data: { awaitingMyApproval: badgeCounts.pushApprovals } }),
+  useV1AdminShellBadges: () => ({
+    data: {
+      registrations: badgeCounts.registrations,
+      inquiries: badgeCounts.inquiries,
+      teamMatchApplications: badgeCounts.teamMatches,
+      pushApprovals: badgeCounts.pushApprovals,
+    },
+  }),
 }));
 
 describe('AdminShell pending badges & notification popover', () => {

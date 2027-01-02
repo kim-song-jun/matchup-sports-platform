@@ -14,6 +14,7 @@ const user = {
 describe('AdminController', () => {
   const adminService = {
     me: jest.fn(),
+    shellBadges: jest.fn(),
     overview: jest.fn(),
     changeUserStatus: jest.fn(),
     changeMatchStatus: jest.fn(),
@@ -65,6 +66,13 @@ describe('AdminController', () => {
   it('returns admin me', async () => {
     adminService.me.mockResolvedValue({ userId: 'admin-user-1', adminRole: 'owner' });
     await expect(controller.me(user)).resolves.toEqual({ userId: 'admin-user-1', adminRole: 'owner' });
+  });
+
+  it('delegates shellBadges to adminService', async () => {
+    const badges = { registrations: 3, inquiries: 2, teamMatchApplications: 1, pushApprovals: 4 };
+    adminService.shellBadges.mockResolvedValue(badges);
+    await expect(controller.shellBadges(user)).resolves.toEqual(badges);
+    expect(adminService.shellBadges).toHaveBeenCalledWith(user);
   });
 
   it('returns admin overview', async () => {

@@ -64,6 +64,12 @@ export class AdminController {
     return this.adminService.me(user);
   }
 
+  /** 사이드바·상단 운영 알림 4대 큐 배지 건수를 1회 왕복으로 집계한다. */
+  @Get('shell-badges')
+  shellBadges(@CurrentUser() user: V1AuthUser) {
+    return this.adminService.shellBadges(user);
+  }
+
   @Post('content-assets')
   // UploadsService.storeFiles() is the single content validator (mimetype + precise
   // 5MB) and returns clear 400s — see uploads.controller.ts's uploadFiles() for the

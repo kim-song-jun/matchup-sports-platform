@@ -3,6 +3,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { V1AuthGuard } from '../auth/v1-auth.guard';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import {
+  BatchOpenTimesInputDto,
   BookingListQueryDto,
   CourtInputDto,
   CreateBookingDto,
@@ -41,6 +42,7 @@ export class RentalAdminController {
   @Delete('courts/:id') @HttpCode(200) deleteCourt(@CurrentUser() u: V1AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.rental.deleteCourt(u, id); }
 
   @Post('courts/:id/open-times') createOpenTime(@CurrentUser() u: V1AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: OpenTimeInputDto) { return this.rental.createOpenTime(u, id, dto); }
+  @Post('courts/:id/open-times/batch') createOpenTimesBatch(@CurrentUser() u: V1AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: BatchOpenTimesInputDto) { return this.rental.createOpenTimesBatch(u, id, dto); }
   @Patch('open-times/:id') updateOpenTime(@CurrentUser() u: V1AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateOpenTimeDto) { return this.rental.updateOpenTime(u, id, dto); }
   @Delete('open-times/:id') @HttpCode(200) deleteOpenTime(@CurrentUser() u: V1AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.rental.deleteOpenTime(u, id); }
 

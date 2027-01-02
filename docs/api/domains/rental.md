@@ -37,6 +37,9 @@
 
 구장·코트·여는 시간·예약의 조회/저장/삭제. 조회는 모든 활성 관리자, 쓰기는 owner·ops.
 
+- `GET /api/v1/admin/rental/bookings`: `venueId?`, `courtId?`, `status?`, `from?`, `to?`, `q?`(예약 번호 `TM-XXXX`·구장·코트·예약자·팀명 검색), `cursor?`, `limit? (1..200, 기본 50)` → `{ items, pageInfo: { nextCursor, hasNext } }`.
+- `POST /api/v1/admin/rental/courts/:id/open-times/batch`: `{ items: OpenTimeInputDto[1..14] }` → 단일 트랜잭션·벌크 INSERT로 여러 요일/시간대 여는 시간을 원자적 생성(`{ openTimes }`).
+
 ## 상태와 기한
 
 `waiting` → `requested` → `awaiting_payment` → `confirmed`, 끝: `rejected`·`expired`·`cancelled`.

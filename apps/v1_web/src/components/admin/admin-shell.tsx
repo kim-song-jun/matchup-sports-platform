@@ -13,9 +13,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react';
-import { useAdminPushCampaignSummary } from '@/hooks/use-admin-push-campaigns';
-import { useV1AdminRegistrationsPendingCount } from '@/hooks/admin/use-v1-admin-tournaments';
-import { useV1AdminInquiriesPendingCount, useV1AdminTeamMatchPendingApplicationCount } from '@/hooks/admin/use-v1-admin-moderation';
+import { useV1AdminShellBadges } from '@/hooks/admin/use-v1-admin-console';
 import { useOptionalTheme } from '@/components/providers/theme-provider';
 import { useOverlayHistory } from '@/components/v1-ui/use-overlay-history';
 import { useTopmostEscape } from '@/components/v1-ui/use-topmost-escape';
@@ -532,14 +530,11 @@ function AdminShellFrame({
   const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
   const isDark = hydrated && theme?.effectiveTheme === 'dark';
 
-  const { data: pendingRegistrations } = useV1AdminRegistrationsPendingCount();
-  const { data: pendingInquiries } = useV1AdminInquiriesPendingCount();
-  const { data: pendingTeamMatchApplications } = useV1AdminTeamMatchPendingApplicationCount();
-  const { data: pushSummary } = useAdminPushCampaignSummary({ enabled: canViewMetrics });
-  const pendingRegCount = pendingRegistrations?.count;
-  const pendingInqCount = pendingInquiries?.count;
-  const pendingTmCount = pendingTeamMatchApplications?.count;
-  const pushApprovalsCount = canViewMetrics ? pushSummary?.awaitingMyApproval : 0;
+  const { data: shellBadges } = useV1AdminShellBadges();
+  const pendingRegCount = shellBadges?.registrations;
+  const pendingInqCount = shellBadges?.inquiries;
+  const pendingTmCount = shellBadges?.teamMatchApplications;
+  const pushApprovalsCount = canViewMetrics ? shellBadges?.pushApprovals : 0;
 
   const categories = useMemo(
     () =>

@@ -103,6 +103,7 @@ function useCampaignMutation<TVariables, TResult>(mutationFn: (variables: TVaria
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: v1Keys.adminPushCampaignsAll() });
       void queryClient.invalidateQueries({ queryKey: v1Keys.adminPushFailures() });
+      void queryClient.invalidateQueries({ queryKey: v1Keys.adminShellBadges() });
     },
   });
 }

@@ -184,6 +184,7 @@ export function useV1ReplyAdminInquiry(inquiryId: string) {
     onSuccess: (data) => {
       queryClient.setQueryData(v1Keys.adminInquiry(inquiryId), data);
       queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'inquiries'] });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminShellBadges() });
       queryClient.invalidateQueries({ queryKey: v1Keys.inquiry(inquiryId) });
     },
   });
@@ -197,6 +198,7 @@ export function useV1UpdateAdminInquiryReply(inquiryId: string) {
     onSuccess: (data) => {
       queryClient.setQueryData(v1Keys.adminInquiry(inquiryId), data);
       queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'inquiries'] });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminShellBadges() });
       queryClient.invalidateQueries({ queryKey: v1Keys.inquiry(inquiryId) });
     },
   });
@@ -210,6 +212,7 @@ export function useV1ChangeAdminInquiryStatus(inquiryId: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: v1Keys.adminInquiry(inquiryId) });
       queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'inquiries'] });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminShellBadges() });
       queryClient.invalidateQueries({ queryKey: v1Keys.inquiry(inquiryId) });
     },
   });
@@ -276,6 +279,7 @@ export function useV1ApproveAdminTeamMatchApplication(teamMatchId: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTeamMatch(teamMatchId) });
       queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'team-matches'] });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminShellBadges() });
       queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'team-matches'] });
     },
   });
@@ -292,6 +296,7 @@ export function useV1RejectAdminTeamMatchApplication(teamMatchId: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTeamMatch(teamMatchId) });
       queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'team-matches'] });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminShellBadges() });
       queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'team-matches'] });
     },
   });

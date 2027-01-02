@@ -15,7 +15,14 @@ const user = {
 const admin = { id: 'admin-row-1', userId: 'user-1', adminRole: 'ops' as const, status: 'active' as const };
 
 describe('AdminOpsController', () => {
-  const adminOpsService = { recentPushFailures: jest.fn(), acknowledgeFailures: jest.fn() };
+  const adminOpsService = {
+    recentPushFailures: jest.fn(),
+    acknowledgeFailures: jest.fn(),
+    ackAllPushFailures: jest.fn(),
+    recentSmsFailures: jest.fn(),
+    ackSmsFailures: jest.fn(),
+    ackAllSmsFailures: jest.fn(),
+  };
   const adminContext = {
     getActiveAdmin: jest.fn().mockResolvedValue(admin),
     getMutationAdmin: jest.fn().mockResolvedValue(admin),
@@ -39,14 +46,16 @@ describe('AdminOpsController', () => {
     controller = moduleRef.get(AdminOpsController);
   });
 
-  it('recentPushFailures gates on getActiveAdmin (read-only) and delegates to the service', async () => {
+  it('recentPushFailures gates on getActiveAdmin (read-only) and delegates limit + unackedOnly to the service', async () => {
     adminOpsService.recentPushFailures.mockResolvedValue([]);
 
     await controller.recentPushFailures(user, { limit: 10 });
-
     expect(adminContext.getActiveAdmin).toHaveBeenCalledWith('user-1');
     expect(adminContext.getMutationAdmin).not.toHaveBeenCalled();
-    expect(adminOpsService.recentPushFailures).toHaveBeenCalledWith(10);
+    expect(adminOpsService.recentPushFailures).toHaveBeenCalledWith(10, false);
+
+    await controller.recentPushFailures(user, { limit: 50, unackedOnly: true });
+    expect(adminOpsService.recentPushFailures).toHaveBeenCalledWith(50, true);
   });
 
   it('ackPushFailures gates on getMutationAdmin (support role blocked) and delegates the admin + ids to the service', async () => {
@@ -64,5 +73,16 @@ describe('AdminOpsController', () => {
     await expect(controller.ackPushFailures(user, { ids: ['fail-1'] })).rejects.toThrow('Support admins cannot mutate');
 
     expect(adminOpsService.acknowledgeFailures).not.toHaveBeenCalled();
+  });
+
+  it('ackAllPushFailures and ackAllSmsFailures require mutation admin and delegate to service', async () => {
+    adminOpsService.ackAllPushFailures.mockResolvedValue({ acknowledgedCount: 142 });
+    adminOpsService.ackAllSmsFailures.mockResolvedValue({ acknowledgedCount: 85 });
+
+    await expect(controller.ackAllPushFailures(user)).resolves.toEqual({ acknowledgedCount: 142 });
+    await expect(controller.ackAllSmsFailures(user)).resolves.toEqual({ acknowledgedCount: 85 });
+    expect(adminContext.getMutationAdmin).toHaveBeenCalledTimes(2);
+    expect(adminOpsService.ackAllPushFailures).toHaveBeenCalledWith(admin);
+    expect(adminOpsService.ackAllSmsFailures).toHaveBeenCalledWith(admin);
   });
 });

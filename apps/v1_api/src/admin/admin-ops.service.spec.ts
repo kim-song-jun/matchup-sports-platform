@@ -11,7 +11,7 @@ describe('AdminOpsService', () => {
     v1WebPushFailureLog: { findMany: jest.fn(), updateMany: jest.fn(), count: jest.fn() },
     v1SmsEventLog: { findMany: jest.fn(), updateMany: jest.fn(), count: jest.fn() },
     v1ErrorLog: { groupBy: jest.fn().mockResolvedValue([]), count: jest.fn(), aggregate: jest.fn().mockResolvedValue({ _sum: { occurrenceCount: 17 } }), findFirst: jest.fn().mockResolvedValue(null) },
-    v1AdminActionLog: { count: jest.fn(), createMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    v1AdminActionLog: { count: jest.fn(), create: jest.fn().mockResolvedValue({ id: 'audit-1' }), createMany: jest.fn().mockResolvedValue({ count: 0 }) },
     v1SecurityAnomaly: { count: jest.fn().mockResolvedValue(0), findFirst: jest.fn().mockResolvedValue(null) },
     $queryRaw: jest.fn().mockResolvedValue([]),
     $transaction: jest.fn(),
@@ -31,7 +31,7 @@ describe('AdminOpsService', () => {
     service = moduleRef.get(AdminOpsService);
   });
 
-  it('masks the userId as a sha256 8-char hash and keeps only the last 6 chars of the endpoint suffix', async () => {
+  it('masks the userId as a sha256 8-char hash, keeps only the last 6 chars of the endpoint suffix, and orders unacked rows first', async () => {
     prisma.v1WebPushFailureLog.findMany.mockResolvedValue([
       {
         id: 'fail-1',
@@ -45,14 +45,25 @@ describe('AdminOpsService', () => {
 
     const result = await service.recentPushFailures(20);
 
+    expect(prisma.v1WebPushFailureLog.findMany).toHaveBeenCalledWith({
+      orderBy: [{ acknowledgedAt: { sort: 'asc', nulls: 'first' } }, { occurredAt: 'desc' }, { id: 'desc' }],
+      take: 20,
+    });
     const expectedHash = createHash('sha256').update('user-1').digest('hex').slice(0, 8);
     expect(result[0].userIdHash).toBe(expectedHash);
     expect(result[0].endpointSuffix).toBe('ghijkl');
     expect(result[0]).not.toHaveProperty('userId');
+
+    await service.recentPushFailures(50, true);
+    expect(prisma.v1WebPushFailureLog.findMany).toHaveBeenLastCalledWith({
+      where: { acknowledgedAt: null },
+      orderBy: [{ acknowledgedAt: { sort: 'asc', nulls: 'first' } }, { occurredAt: 'desc' }, { id: 'desc' }],
+      take: 50,
+    });
   });
 
   // ── SMS / 인증 실패 로그 ───────────────────────────────────────────────
-  it('recentSmsFailures returns the stored masked tail as-is and never exposes a raw phone number', async () => {
+  it('recentSmsFailures returns the stored masked tail as-is, never exposes a raw phone number, and orders unacked rows first', async () => {
     prisma.v1SmsEventLog.findMany.mockResolvedValue([
       {
         id: 'sms-1',
@@ -69,7 +80,7 @@ describe('AdminOpsService', () => {
     const result = await service.recentSmsFailures(20);
 
     expect(prisma.v1SmsEventLog.findMany).toHaveBeenCalledWith({
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ acknowledgedAt: { sort: 'asc', nulls: 'first' } }, { createdAt: 'desc' }, { id: 'desc' }],
       take: 20,
     });
     // 마스킹은 기록 시점(SmsEventLogService)에 끝나므로 조회는 저장값을 그대로 통과시킨다.
@@ -92,14 +103,30 @@ describe('AdminOpsService', () => {
     expect(Date.now() - cutoff.getTime()).toBeLessThanOrEqual(5 * 60_000 + 1_000);
   });
 
-  it('monitoringSummary counts 24h error groups, unacked push/sms, and audit entries since KST midnight', async () => {
-    prisma.v1ErrorLog.count.mockResolvedValue(4);
-    prisma.v1WebPushFailureLog.count.mockResolvedValue(2);
-    prisma.v1SmsEventLog.count.mockResolvedValue(5);
-    prisma.v1AdminActionLog.count.mockResolvedValue(11);
+  it('monitoringSummary consolidates all signals and 5xx traffic into 2 parallel SQL queries with KST midnight cutoff', async () => {
+    prisma.$queryRaw
+      .mockResolvedValueOnce([
+        {
+          errorsLast24h: 4,
+          pushUnacked: 2,
+          smsUnacked: 5,
+          auditToday: 11,
+          server5xxToday: 17,
+          lastServerErrorAt: null,
+          lastClientErrorAt: null,
+          anomalyLast24hCount: 0,
+          anomalyStartedAt: null,
+          anomalyLastDetectedAt: null,
+          anomalyFailedCount: null,
+          anomalyAccountCount: null,
+          anomalyIpCount: null,
+        },
+      ])
+      .mockResolvedValueOnce([{ hours: [], routes: [], minutes: [] }]);
 
     const result = await service.monitoringSummary();
 
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
     expect(result).toEqual({
       errorsLast24h: 4,
       server5xxToday: 17,
@@ -114,37 +141,37 @@ describe('AdminOpsService', () => {
       loginAnomalies: { last24hCount: 0, latest: null },
     });
 
-    // 에러는 lastSeenAt 24시간 창 — occurredAt/createdAt 이 아니라 "마지막 활동" 기준이다.
-    const errorWhere = prisma.v1ErrorLog.count.mock.calls[0][0].where;
-    const errorCutoff = errorWhere.lastSeenAt.gte as Date;
-    expect(Date.now() - errorCutoff.getTime()).toBeGreaterThanOrEqual(24 * 60 * 60_000 - 1_000);
-    expect(Date.now() - errorCutoff.getTime()).toBeLessThanOrEqual(24 * 60 * 60_000 + 1_000);
-
-    // 푸시·SMS 는 시간 창이 아니라 미확인 누적이다.
-    expect(prisma.v1WebPushFailureLog.count).toHaveBeenCalledWith({ where: { acknowledgedAt: null } });
-    expect(prisma.v1SmsEventLog.count).toHaveBeenCalledWith({ where: { acknowledgedAt: null } });
-
-    // 감사 "오늘"은 KST 자정 — UTC 자정도, 최근 24시간도 아니다.
-    const auditWhere = prisma.v1AdminActionLog.count.mock.calls[0][0].where;
-    const auditCutoff = auditWhere.createdAt.gte as Date;
+    // 감사·5xx "오늘"은 KST 자정 — 첫 번째 SQL 파라미터로 전달된 날짜 중 KST 자정(UTC+9 경계)이 포함된다.
     const KST_OFFSET_MS = 9 * 60 * 60_000;
-    expect((auditCutoff.getTime() + KST_OFFSET_MS) % 86_400_000).toBe(0);
-    expect(auditCutoff.getTime()).toBeLessThanOrEqual(Date.now());
-    expect(Date.now() - auditCutoff.getTime()).toBeLessThan(86_400_000);
+    const summaryArgs = prisma.$queryRaw.mock.calls[0].slice(1) as unknown[];
+    const dates = summaryArgs.filter((v): v is Date => v instanceof Date);
+    expect(dates.some((d) => (d.getTime() + KST_OFFSET_MS) % 86_400_000 === 0 && Date.now() - d.getTime() < 86_400_000)).toBe(true);
+    expect(dates.some((d) => Math.abs(Date.now() - d.getTime() - 24 * 60 * 60_000) < 2_000)).toBe(true);
   });
 
   describe('monitoringSummary loginAnomalies', () => {
     const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
 
     it('reports the 24h count and the latest anomaly as active while the last detection is under 30 minutes old', async () => {
-      prisma.v1SecurityAnomaly.count.mockResolvedValue(2);
-      prisma.v1SecurityAnomaly.findFirst.mockResolvedValue({
-        startedAt: minutesAgo(50),
-        lastDetectedAt: minutesAgo(12),
-        failedCount: 128,
-        accountCount: 91,
-        ipCount: 37,
-      });
+      prisma.$queryRaw
+        .mockResolvedValueOnce([
+          {
+            errorsLast24h: 0,
+            pushUnacked: 0,
+            smsUnacked: 0,
+            auditToday: 0,
+            server5xxToday: 0,
+            lastServerErrorAt: null,
+            lastClientErrorAt: null,
+            anomalyLast24hCount: 2,
+            anomalyStartedAt: minutesAgo(50),
+            anomalyLastDetectedAt: minutesAgo(12),
+            anomalyFailedCount: 128,
+            anomalyAccountCount: 91,
+            anomalyIpCount: 37,
+          },
+        ])
+        .mockResolvedValueOnce([{ hours: [], routes: [], minutes: [] }]);
 
       const { loginAnomalies } = await service.monitoringSummary();
 
@@ -152,23 +179,28 @@ describe('AdminOpsService', () => {
         last24hCount: 2,
         latest: { failedCount: 128, accountCount: 91, ipCount: 37, active: true },
       });
-      const countWhere = prisma.v1SecurityAnomaly.count.mock.calls[0][0].where;
-      expect(countWhere.kind).toBe('login_spray');
-      expect(Date.now() - (countWhere.startedAt.gte as Date).getTime()).toBeGreaterThanOrEqual(24 * 60 * 60_000 - 1_000);
-      expect(prisma.v1SecurityAnomaly.findFirst).toHaveBeenCalledWith(
-        expect.objectContaining({ orderBy: { lastDetectedAt: 'desc' } }),
-      );
     });
 
     it('still shows an old latest anomaly but marks it inactive', async () => {
-      prisma.v1SecurityAnomaly.count.mockResolvedValue(0);
-      prisma.v1SecurityAnomaly.findFirst.mockResolvedValue({
-        startedAt: minutesAgo(3 * 24 * 60),
-        lastDetectedAt: minutesAgo(3 * 24 * 60 - 20),
-        failedCount: 40,
-        accountCount: 12,
-        ipCount: 5,
-      });
+      prisma.$queryRaw
+        .mockResolvedValueOnce([
+          {
+            errorsLast24h: 0,
+            pushUnacked: 0,
+            smsUnacked: 0,
+            auditToday: 0,
+            server5xxToday: 0,
+            lastServerErrorAt: null,
+            lastClientErrorAt: null,
+            anomalyLast24hCount: 0,
+            anomalyStartedAt: minutesAgo(3 * 24 * 60),
+            anomalyLastDetectedAt: minutesAgo(3 * 24 * 60 - 20),
+            anomalyFailedCount: 40,
+            anomalyAccountCount: 12,
+            anomalyIpCount: 5,
+          },
+        ])
+        .mockResolvedValueOnce([{ hours: [], routes: [], minutes: [] }]);
 
       const { loginAnomalies } = await service.monitoringSummary();
 
@@ -176,20 +208,14 @@ describe('AdminOpsService', () => {
     });
   });
 
-  it('ackSmsFailures updates only the still-unacknowledged ids and writes a batched audit insert in one transaction', async () => {
-    prisma.v1SmsEventLog.findMany.mockResolvedValue([{ id: 'sms-2' }, { id: 'sms-3' }]);
+  it('ackSmsFailures atomically updates still-unacknowledged ids via UPDATE ... RETURNING and writes batched audit logs in one transaction', async () => {
+    prisma.$queryRaw.mockResolvedValueOnce([{ id: 'sms-2' }, { id: 'sms-3' }]);
 
     await service.ackSmsFailures(['sms-1', 'sms-2', 'sms-3'], admin);
 
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(prisma.v1SmsEventLog.findMany).toHaveBeenCalledWith({
-      where: { id: { in: ['sms-1', 'sms-2', 'sms-3'] }, acknowledgedAt: null },
-      select: { id: true },
-    });
-    expect(prisma.v1SmsEventLog.updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['sms-2', 'sms-3'] } },
-      data: { acknowledgedAt: expect.any(Date) },
-    });
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(prisma.v1SmsEventLog.findMany).not.toHaveBeenCalled();
     expect(prisma.v1AdminActionLog.createMany).toHaveBeenCalledTimes(1);
     expect(prisma.v1AdminActionLog.createMany).toHaveBeenCalledWith({
       data: [
@@ -200,28 +226,21 @@ describe('AdminOpsService', () => {
   });
 
   it('ackSmsFailures does nothing when every id is already acknowledged', async () => {
-    prisma.v1SmsEventLog.findMany.mockResolvedValue([]);
+    prisma.$queryRaw.mockResolvedValueOnce([]);
 
     await service.ackSmsFailures(['sms-1'], admin);
 
-    expect(prisma.v1SmsEventLog.updateMany).not.toHaveBeenCalled();
     expect(prisma.v1AdminActionLog.createMany).not.toHaveBeenCalled();
   });
 
-  it('ack records acknowledgedAt/acknowledgedBy in one bulk update and batches audit logs via createMany inside one transaction', async () => {
-    prisma.v1WebPushFailureLog.findMany.mockResolvedValue([{ id: 'fail-1' }, { id: 'fail-2' }]);
+  it('acknowledgeFailures atomically updates unacked ids via UPDATE ... RETURNING and batches audit logs in one transaction', async () => {
+    prisma.$queryRaw.mockResolvedValueOnce([{ id: 'fail-1' }, { id: 'fail-2' }]);
 
     await service.acknowledgeFailures(['fail-1', 'fail-2'], admin);
 
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(prisma.v1WebPushFailureLog.findMany).toHaveBeenCalledWith({
-      where: { id: { in: ['fail-1', 'fail-2'] }, acknowledgedAt: null },
-      select: { id: true },
-    });
-    expect(prisma.v1WebPushFailureLog.updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['fail-1', 'fail-2'] } },
-      data: expect.objectContaining({ acknowledgedBy: 'admin-user-1' }),
-    });
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(prisma.v1WebPushFailureLog.findMany).not.toHaveBeenCalled();
     expect(prisma.v1AdminActionLog.createMany).toHaveBeenCalledTimes(1);
     expect(prisma.v1AdminActionLog.createMany).toHaveBeenCalledWith({
       data: [
@@ -231,17 +250,11 @@ describe('AdminOpsService', () => {
     });
   });
 
-  it('only updates and logs the ids that were actually still unacknowledged, skipping the rest silently', async () => {
-    // Caller asked to ack 3 ids, but only 'fail-2' is still unacknowledged
-    // (fail-1 was already acked, fail-3 doesn't exist / belongs to someone else's batch).
-    prisma.v1WebPushFailureLog.findMany.mockResolvedValue([{ id: 'fail-2' }]);
+  it('only logs the ids returned by UPDATE ... RETURNING when some were already acknowledged', async () => {
+    prisma.$queryRaw.mockResolvedValueOnce([{ id: 'fail-2' }]);
 
     await service.acknowledgeFailures(['fail-1', 'fail-2', 'fail-3'], admin);
 
-    expect(prisma.v1WebPushFailureLog.updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['fail-2'] } },
-      data: expect.objectContaining({ acknowledgedBy: 'admin-user-1' }),
-    });
     expect(prisma.v1AdminActionLog.createMany).toHaveBeenCalledTimes(1);
     expect(prisma.v1AdminActionLog.createMany).toHaveBeenCalledWith({
       data: [
@@ -250,12 +263,37 @@ describe('AdminOpsService', () => {
     });
   });
 
-  it('does nothing (no update, no audit log) when every id is already acknowledged', async () => {
-    prisma.v1WebPushFailureLog.findMany.mockResolvedValue([]);
+  it('ackAllPushFailures and ackAllSmsFailures acknowledge all unacked rows in one updateMany and write a single summary audit row', async () => {
+    prisma.v1WebPushFailureLog.updateMany.mockResolvedValueOnce({ count: 142 });
+    prisma.v1SmsEventLog.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    const pushRes = await service.ackAllPushFailures(admin);
+    expect(pushRes).toEqual({ acknowledgedCount: 142 });
+    expect(prisma.v1WebPushFailureLog.updateMany).toHaveBeenCalledWith({
+      where: { acknowledgedAt: null },
+      data: { acknowledgedAt: expect.any(Date), acknowledgedBy: admin.userId },
+    });
+    expect(prisma.v1AdminActionLog.create).toHaveBeenCalledTimes(1);
+    expect(prisma.v1AdminActionLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        adminUserId: admin.id,
+        action: 'web_push_failure_log.ack_all',
+        targetType: 'web_push_failure_log',
+        targetId: 'all',
+        afterJson: expect.objectContaining({ acknowledgedCount: 142 }),
+      }),
+    });
+
+    const smsRes = await service.ackAllSmsFailures(admin);
+    expect(smsRes).toEqual({ acknowledgedCount: 0 });
+    expect(prisma.v1AdminActionLog.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing (no audit log) when every id is already acknowledged', async () => {
+    prisma.$queryRaw.mockResolvedValueOnce([]);
 
     await service.acknowledgeFailures(['fail-1'], admin);
 
-    expect(prisma.v1WebPushFailureLog.updateMany).not.toHaveBeenCalled();
     expect(prisma.v1AdminActionLog.createMany).not.toHaveBeenCalled();
   });
 
@@ -265,7 +303,7 @@ describe('AdminOpsService', () => {
     // exercise real Prisma rollback/atomicity. Actual rollback behavior is Prisma's
     // responsibility and is covered by the real interactive-transaction contract, not
     // by this mock.
-    prisma.v1WebPushFailureLog.findMany.mockResolvedValue([{ id: 'fail-1' }]);
+    prisma.$queryRaw.mockResolvedValueOnce([{ id: 'fail-1' }]);
     prisma.v1AdminActionLog.createMany.mockRejectedValueOnce(new Error('audit log write failed'));
     prisma.$transaction.mockImplementation(async (cb: (tx: typeof prisma) => Promise<unknown>) => {
       // Mirrors the shape of a real Prisma interactive transaction (a thrown error inside

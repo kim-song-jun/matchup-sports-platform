@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 import { v1Keys } from '@/lib/query-keys';
 import type {
@@ -45,21 +45,55 @@ export function useRentalSlots(courtId: string | null, date: string) {
   });
 }
 
-export function useRentalBookings(filter: { venueId?: string | null; status?: string }) {
+export function useRentalBookings(filter: {
+  venueId?: string | null;
+  status?: string;
+  q?: string;
+  cursor?: string;
+  limit?: number;
+}) {
   const { v1Get } = useV1DataSource();
   return useQuery({
     queryKey: [...v1Keys.adminRentalAll(), 'bookings', filter],
-    queryFn: () => v1Get<{ items: RentalBooking[] }>(`${BASE}/bookings`, { venueId: filter.venueId ?? undefined, status: filter.status || undefined }),
+    queryFn: () =>
+      v1Get<{ items: RentalBooking[]; pageInfo?: { nextCursor: string | null; hasNext: boolean } }>(
+        `${BASE}/bookings`,
+        {
+          venueId: filter.venueId ?? undefined,
+          status: filter.status || undefined,
+          q: filter.q?.trim() || undefined,
+          cursor: filter.cursor || undefined,
+          limit: filter.limit,
+        },
+      ),
+    placeholderData: keepPreviousData,
   });
 }
 
-/** 쓰기는 성공하든 실패하든 대관 화면 전체를 다시 불러온다 — 겹침·상태 오류는 화면이 서버보다 낡았다는 뜻이다. */
-function useWrite<V, R>(run: (api: ReturnType<typeof useV1DataSource>, vars: V) => Promise<R>) {
+type AdminRentalScope = 'venues' | 'venue' | 'slots' | 'bookings';
+
+/**
+ * 쓰기는 성공하든 실패하든 영향받는 대관 캐시 범위만 다시 불러온다 — 겹침·상태 오류는 화면이 서버보다
+ * 낡았다는 뜻이지만, 예약 변경 때 전체 구장 목록까지 불필요하게 refetch 하지는 않는다.
+ */
+function useWrite<V, R>(
+  run: (api: ReturnType<typeof useV1DataSource>, vars: V) => Promise<R>,
+  scopes?: ReadonlyArray<AdminRentalScope>,
+) {
   const source = useV1DataSource();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (vars: V) => run(source, vars),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: v1Keys.adminRentalAll() }),
+    onSettled: () => {
+      if (!scopes || scopes.length === 0) {
+        return queryClient.invalidateQueries({ queryKey: v1Keys.adminRentalAll() });
+      }
+      return Promise.all(
+        scopes.map((scope) =>
+          queryClient.invalidateQueries({ queryKey: [...v1Keys.adminRentalAll(), scope] }),
+        ),
+      );
+    },
   });
 }
 
@@ -68,13 +102,13 @@ export function useAdminNearby() {
   const { v1Get } = useV1DataSource();
   return (latitude: number, longitude: number) => v1Get<{ station: string | null; parking: string | null }>(`${BASE}/nearby`, { lat: latitude, lng: longitude });
 }
-export const useVenueAdAction = () => useWrite((s, v: { id: string; action: 'approve' | 'reject' | 'stop'; days?: number }) => s.v1Post<{ venue: RentalVenue }>(`${BASE}/venues/${v.id}/ad`, { action: v.action, ...(v.days ? { days: v.days } : {}) }));
-export const useCreateVenue = () => useWrite((s, body: RentalVenueInput) => s.v1Post<{ venue: RentalVenue }>(`${BASE}/venues`, body));
-export const useUpdateVenue = () => useWrite((s, v: { id: string; body: RentalVenueInput }) => s.v1Patch<{ venue: RentalVenue }>(`${BASE}/venues/${v.id}`, v.body));
-export const useDeleteVenue = () => useWrite((s, id: string) => s.v1Delete(`${BASE}/venues/${id}`));
-export const useCreateCourt = () => useWrite((s, v: { venueId: string; body: RentalCourtInput }) => s.v1Post(`${BASE}/venues/${v.venueId}/courts`, v.body));
-export const useUpdateCourt = () => useWrite((s, v: { id: string; body: Partial<RentalCourtInput> }) => s.v1Patch(`${BASE}/courts/${v.id}`, v.body));
-export const useDeleteCourt = () => useWrite((s, id: string) => s.v1Delete(`${BASE}/courts/${id}`));
+export const useVenueAdAction = () => useWrite((s, v: { id: string; action: 'approve' | 'reject' | 'stop'; days?: number }) => s.v1Post<{ venue: RentalVenue }>(`${BASE}/venues/${v.id}/ad`, { action: v.action, ...(v.days ? { days: v.days } : {}) }), ['venues', 'venue']);
+export const useCreateVenue = () => useWrite((s, body: RentalVenueInput) => s.v1Post<{ venue: RentalVenue }>(`${BASE}/venues`, body), ['venues', 'venue']);
+export const useUpdateVenue = () => useWrite((s, v: { id: string; body: RentalVenueInput }) => s.v1Patch<{ venue: RentalVenue }>(`${BASE}/venues/${v.id}`, v.body), ['venues', 'venue']);
+export const useDeleteVenue = () => useWrite((s, id: string) => s.v1Delete(`${BASE}/venues/${id}`), ['venues', 'venue']);
+export const useCreateCourt = () => useWrite((s, v: { venueId: string; body: RentalCourtInput }) => s.v1Post(`${BASE}/venues/${v.venueId}/courts`, v.body), ['venues', 'venue', 'slots']);
+export const useUpdateCourt = () => useWrite((s, v: { id: string; body: Partial<RentalCourtInput> }) => s.v1Patch(`${BASE}/courts/${v.id}`, v.body), ['venues', 'venue', 'slots']);
+export const useDeleteCourt = () => useWrite((s, id: string) => s.v1Delete(`${BASE}/courts/${id}`), ['venues', 'venue', 'slots']);
 export type RentalOpenTimeInput = Pick<
   RentalOpenTime,
   'kind' | 'weekday' | 'date' | 'startMinute' | 'endMinute' | 'priceWon' | 'validFrom' | 'validUntil'
@@ -83,18 +117,30 @@ export type RentalOpenTimeCreateInput = Pick<RentalOpenTimeInput, 'kind' | 'star
   Partial<Omit<RentalOpenTimeInput, 'kind' | 'startMinute' | 'endMinute'>>;
 
 export const useCreateOpenTime = () =>
-  useWrite((s, v: { courtId: string; body: RentalOpenTimeCreateInput }) =>
-    s.v1Post<{ openTime: RentalOpenTime }>(`${BASE}/courts/${v.courtId}/open-times`, v.body),
+  useWrite(
+    (s, v: { courtId: string; body: RentalOpenTimeCreateInput }) =>
+      s.v1Post<{ openTime: RentalOpenTime }>(`${BASE}/courts/${v.courtId}/open-times`, v.body),
+    ['venue', 'slots'],
+  );
+export const useCreateOpenTimesBatch = () =>
+  useWrite(
+    (s, v: { courtId: string; items: RentalOpenTimeCreateInput[] }) =>
+      s.v1Post<{ openTimes: RentalOpenTime[] }>(`${BASE}/courts/${v.courtId}/open-times/batch`, {
+        items: v.items,
+      }),
+    ['venue', 'slots'],
   );
 export const useUpdateOpenTime = () =>
-  useWrite((s, v: { id: string; body: Partial<RentalOpenTimeInput> }) =>
-    s.v1Patch<{ openTime: RentalOpenTime }>(`${BASE}/open-times/${v.id}`, v.body),
+  useWrite(
+    (s, v: { id: string; body: Partial<RentalOpenTimeInput> }) =>
+      s.v1Patch<{ openTime: RentalOpenTime }>(`${BASE}/open-times/${v.id}`, v.body),
+    ['venue', 'slots'],
   );
-export const useDeleteOpenTime = () => useWrite((s, id: string) => s.v1Delete(`${BASE}/open-times/${id}`));
-export const useUpdateBooking = () => useWrite((s, v: { id: string; body: { status?: RentalBookingStatus; paymentMethod?: string; overlapNotified?: boolean } }) => s.v1Patch<{ booking: RentalBooking }>(`${BASE}/bookings/${v.id}`, v.body));
-export const useDeleteBooking = () => useWrite((s, id: string) => s.v1Delete(`${BASE}/bookings/${id}`));
-export const useCreatePhoneBooking = () => useWrite((s, body: { courtId: string; startsAt: string; guestName: string; guestPhone?: string; memo?: string; repeatWeeks?: number }) => s.v1Post<{ bookings: RentalBooking[] }>(`${BASE}/phone-bookings`, body));
-export const useCancelSeries = () => useWrite((s, id: string) => s.v1Post<{ cancelled: number }>(`${BASE}/bookings/${id}/cancel-series`, {}));
+export const useDeleteOpenTime = () => useWrite((s, id: string) => s.v1Delete(`${BASE}/open-times/${id}`), ['venue', 'slots']);
+export const useUpdateBooking = () => useWrite((s, v: { id: string; body: { status?: RentalBookingStatus; paymentMethod?: string; overlapNotified?: boolean } }) => s.v1Patch<{ booking: RentalBooking }>(`${BASE}/bookings/${v.id}`, v.body), ['bookings', 'slots']);
+export const useDeleteBooking = () => useWrite((s, id: string) => s.v1Delete(`${BASE}/bookings/${id}`), ['bookings', 'slots']);
+export const useCreatePhoneBooking = () => useWrite((s, body: { courtId: string; startsAt: string; guestName: string; guestPhone?: string; memo?: string; repeatWeeks?: number }) => s.v1Post<{ bookings: RentalBooking[] }>(`${BASE}/phone-bookings`, body), ['bookings', 'slots']);
+export const useCancelSeries = () => useWrite((s, id: string) => s.v1Post<{ cancelled: number }>(`${BASE}/bookings/${id}/cancel-series`, {}), ['bookings', 'slots']);
 
 // ── 이용자 ─────────────────────────────────────────────────────────────────
 

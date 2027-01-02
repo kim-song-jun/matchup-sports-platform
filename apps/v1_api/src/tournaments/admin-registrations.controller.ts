@@ -1,9 +1,10 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { V1AuthGuard } from '../auth/v1-auth.guard';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import {
   AdminAddTeamsDto,
+  AdminBulkConfirmPaymentDto,
   AdminCancelRegistrationDto,
   AdminConfirmPaymentDto,
   AdminConfirmRegistrationDto,
@@ -78,6 +79,19 @@ export class AdminRegistrationsController {
     @Body() dto: AdminAddTeamsDto,
   ) {
     return this.adminRegistrationsService.addTeams(user, tournamentId, dto);
+  }
+
+  /**
+   * POST /admin/registrations/confirm-payments
+   * 통합 심사함 일괄 입금 확인(플랫폼 owner·ops, 최대 100건, 단일 트랜잭션·정렬된 대회 잠금).
+   */
+  @Post('admin/registrations/confirm-payments')
+  @HttpCode(200)
+  confirmPaymentsBulk(
+    @CurrentUser() user: V1AuthUser,
+    @Body() dto: AdminBulkConfirmPaymentDto,
+  ) {
+    return this.adminRegistrationsService.confirmPaymentsBulk(user, dto);
   }
 
   /**

@@ -40,6 +40,8 @@ import type {
   V1AdminErrorLogDetail,
   V1AdminErrorLogFilters,
   V1AdminMe,
+  V1AdminShellBadges,
+  V1AdminAckAllResult,
   V1AdminOverview,
   V1AdminGlobalSearchResult,
   V1AdminHubInbox,
@@ -114,6 +116,18 @@ export function useV1AdminMe(options?: { enabled?: boolean }) {
     queryKey: v1Keys.adminMe(),
     queryFn: () => v1Get<V1AdminMe>('/admin/me'),
     enabled: options?.enabled ?? true,
+  });
+}
+
+/** 어드민 셸 배지·운영 알림 4대 큐 통합 집계(기존 4개 개별 요청 → 1회 왕복). */
+export function useV1AdminShellBadges() {
+  return useQuery({
+    queryKey: v1Keys.adminShellBadges(),
+    queryFn: () => v1Get<V1AdminShellBadges>('/admin/shell-badges'),
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    retry: false,
   });
 }
 
@@ -389,6 +403,17 @@ export function useV1AckPushFailures() {
   });
 }
 
+export function useV1AckAllPushFailures() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => v1Post<V1AdminAckAllResult>('/admin/ops/push-failures/ack-all', {}),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminPushFailures() });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminMonitoringSummary() });
+    },
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Admin — ops (SMS / 인증 실패 로그 + 운영 KPI 요약)
 // ---------------------------------------------------------------------------
@@ -408,6 +433,17 @@ export function useV1AckSmsFailures() {
       // 빈 filters는 partial match로 모든 limit 변형을 함께 무효화한다.
       queryClient.invalidateQueries({ queryKey: v1Keys.adminSmsFailures() });
       // 모니터링 신호 스트립의 "미확인 누적"은 ack 로 즉시 줄어야 한다.
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminMonitoringSummary() });
+    },
+  });
+}
+
+export function useV1AckAllSmsFailures() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => v1Post<V1AdminAckAllResult>('/admin/ops/sms-failures/ack-all', {}),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminSmsFailures() });
       queryClient.invalidateQueries({ queryKey: v1Keys.adminMonitoringSummary() });
     },
   });

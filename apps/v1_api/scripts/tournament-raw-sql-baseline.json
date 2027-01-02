@@ -5,8 +5,8 @@
     "why": "SELECT id ... FOR UPDATE — 잠금만 잡고 데이터를 돌려주지 않아 누출은 아니다. 다만 잠금은 리그 행에도 걸리고 실제 게이트는 그 뒤의 Prisma 검사다: 순서를 바꾸거나 뒤 검사를 지우면 곧바로 구멍이 된다."
   },
   "src/tournaments/admin-registrations.service.ts": {
-    "allowed": 3,
-    "why": "MD-QA #145: confirmPayment·confirm(확정/대기)·rejectCancelRequest의 SELECT id ... FOR UPDATE 세 곳. 기존 등록이 가리키는 부모 대회 행을 잠가 제출·직접 추가·정원 변경과 참가 상태 복원을 직렬화한다. 대회와 리그를 모두 처리하는 관리자 경로이며, 잠금 뒤 같은 트랜잭션에서 mutation 관리자 권한과 등록(id·tournamentId)·현재 상태를 재조회하고 status·updatedAt CAS로 최종 취소를 덮어쓰지 않는다. 종류별 정원·리그 판정은 findTournamentOnSurface(ALL_COMPETITION_KINDS/LEAGUE_KINDS)를 거친다. raw 결과는 응답 데이터를 만들지 않는다."
+    "allowed": 4,
+    "why": "MD-QA #145 + Wave 2 일괄 입금 확인: confirmPayment·confirmPaymentsBulk(ORDER BY id ASC FOR UPDATE)·confirm(확정/대기)·rejectCancelRequest의 SELECT id ... FOR UPDATE 네 곳. 기존 등록이 가리키는 부모 대회 행을 잠가 제출·직접 추가·정원 변경과 참가 상태 복원을 직렬화한다. 대회와 리그를 모두 처리하는 관리자 경로이며, 잠금 뒤 같은 트랜잭션에서 mutation 관리자 권한과 등록(id·tournamentId)·현재 상태를 재조회하고 상태 조건으로 최종 취소를 덮어쓰지 않는다. 종류별 정원·리그 판정은 findTournamentOnSurface(ALL_COMPETITION_KINDS/LEAGUE_KINDS)를 거친다. raw 결과는 응답 데이터를 만들지 않는다."
   },
   "src/league-matches/league-team-admission.ts": {
     "allowed": 1,
@@ -83,5 +83,9 @@
   "src/tournaments/admin-team-add.ts": {
     "allowed": 1,
     "why": "운영자 팀 추가의 SELECT id ... FOR UPDATE — 잠금만 잡는다. 바로 뒤에서 findTournamentOnSurface(TOURNAMENT_KINDS)가 리그·삭제 대회를 404 로 막는다."
+  },
+  "src/admin/admin.service.ts": {
+    "allowed": 3,
+    "why": "어드민 전용(active admin 가드 뒤) 읽기 경로 3곳: (1) shellBadges의 삭제되지 않은 대회·리그 통합 처리 대기 신청 건수 집계 1곳(AdminRegistrationsService.pendingCount와 동일 계약), (2) globalSearch(⌘K) 단일 UNION ALL 쿼리의 대회 분기 1곳((kind='regular_tournament' OR kind IS NULL) AND deleted_at IS NULL)과 (3) 정규 리그 분기 1곳(kind='regular_league' AND deleted_at IS NULL AND scheduled_at/scheduled_end_at/region_id NOT NULL). 공개 사용자 표면과 무관하며 종류 조건을 SQL에 명시해 교차 누출을 막는다."
   }
 }

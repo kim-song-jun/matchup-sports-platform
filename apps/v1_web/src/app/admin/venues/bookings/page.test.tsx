@@ -4,12 +4,14 @@ import RentalBookingsAdminPage from './page';
 import type { RentalBooking } from '@/types/rental';
 
 const searchParamsState = vi.hoisted(() => ({ q: '' }));
+const listBookingsSpy = vi.hoisted(() => vi.fn());
 const mutateSpy = vi.hoisted(() => vi.fn());
 const cancelSeriesSpy = vi.hoisted(() => vi.fn());
 const deleteBookingSpy = vi.hoisted(() => vi.fn());
 const createPhoneSpy = vi.hoisted(() => vi.fn());
 const bookingsState = vi.hoisted(() => ({
   items: [] as RentalBooking[],
+  pageInfo: { nextCursor: null as string | null, hasNext: false },
 }));
 
 vi.mock('next/navigation', () => ({
@@ -21,12 +23,16 @@ vi.mock('@/hooks/use-admin-can-write', () => ({
 }));
 
 vi.mock('@/hooks/use-v1-rental', () => ({
-  useRentalBookings: () => ({
-    data: { items: bookingsState.items },
-    isLoading: false,
-    isError: false,
-    refetch: vi.fn(),
-  }),
+  useRentalBookings: (filter: unknown) => {
+    listBookingsSpy(filter);
+    return {
+      data: { items: bookingsState.items, pageInfo: bookingsState.pageInfo },
+      isLoading: false,
+      isFetching: false,
+      isError: false,
+      refetch: vi.fn(),
+    };
+  },
   useRentalVenues: () => ({
     data: {
       items: [{ id: 'vn-1', name: '강남 풋살파크', status: 'published' }],
@@ -111,6 +117,8 @@ describe('RentalBookingsAdminPage', () => {
     cleanup();
     searchParamsState.q = '';
     bookingsState.items = [];
+    bookingsState.pageInfo = { nextCursor: null, hasNext: false };
+    listBookingsSpy.mockReset();
     mutateSpy.mockReset();
     cancelSeriesSpy.mockReset();
     deleteBookingSpy.mockReset();
@@ -210,5 +218,34 @@ describe('RentalBookingsAdminPage', () => {
     fireEvent.click(within(deleteDrawer).getByRole('button', { name: '예약 지우기' }));
     fireEvent.click(screen.getByRole('button', { name: '지우기' }));
     expect(deleteBookingSpy).toHaveBeenCalledWith('bk-3', expect.any(Object));
+  });
+
+  it('서버 cursor 페이지네이션으로 다음/이전 페이지를 이동하고 상태 변경 시 커서를 초기화한다', () => {
+    bookingsState.items = sampleBookings;
+    bookingsState.pageInfo = { nextCursor: 'cursor-page-2', hasNext: true };
+
+    render(<RentalBookingsAdminPage />);
+
+    expect(listBookingsSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: '', cursor: undefined, limit: 50 }),
+    );
+
+    const prevBtn = screen.getByRole('button', { name: '이전 페이지' });
+    const nextBtn = screen.getByRole('button', { name: '다음 페이지' });
+    expect(prevBtn).toBeDisabled();
+    expect(nextBtn).not.toBeDisabled();
+
+    fireEvent.click(nextBtn);
+    expect(listBookingsSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cursor: 'cursor-page-2', limit: 50 }),
+    );
+    expect(prevBtn).not.toBeDisabled();
+
+    // 상태 필터를 바꾸면 첫 페이지로 돌아간다
+    const statusGroup = screen.getByRole('group', { name: '대관 예약 상태 필터' });
+    fireEvent.click(within(statusGroup).getByRole('button', { name: '확정' }));
+    expect(listBookingsSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: 'confirmed', cursor: undefined, limit: 50 }),
+    );
   });
 });

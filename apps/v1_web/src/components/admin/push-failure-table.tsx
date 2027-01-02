@@ -1,6 +1,11 @@
 'use client';
 
-import { useV1AckPushFailures, useV1RecentPushFailures } from '@/hooks/admin/use-v1-admin-console';
+import {
+  useV1AckAllPushFailures,
+  useV1AckPushFailures,
+  useV1AdminMonitoringSummary,
+  useV1RecentPushFailures,
+} from '@/hooks/admin/use-v1-admin-console';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
@@ -53,7 +58,9 @@ export function PushFailureTable() {
   const canWrite = useAdminCanWrite();
   const { toasts, showToast } = useAdminToast();
   const { data: failures, isLoading, isError, error, refetch } = useV1RecentPushFailures(100);
+  const { data: monitoringSummary } = useV1AdminMonitoringSummary();
   const ackMutation = useV1AckPushFailures();
+  const ackAllMutation = useV1AckAllPushFailures();
 
   return (
     <>
@@ -71,7 +78,15 @@ export function PushFailureTable() {
             onError: (err) => showToast(extractOperatorErrorMessage(err, '확인 처리에 실패했어요.'), 'error'),
           })
         }
-        ackPending={ackMutation.isPending}
+        onAckAll={() =>
+          ackAllMutation.mutate(undefined, {
+            onSuccess: (res) =>
+              showToast(`${res.acknowledgedCount.toLocaleString('ko-KR')}건을 모두 확인 처리했어요.`, 'success'),
+            onError: (err) => showToast(extractOperatorErrorMessage(err, '일괄 확인 처리에 실패했어요.'), 'error'),
+          })
+        }
+        totalUnackedCount={monitoringSummary?.pushUnacked}
+        ackPending={ackMutation.isPending || ackAllMutation.isPending}
         ackAriaLabel={(failure) => `${failure.userIdHash} 실패 알림 확인`}
         canWrite={canWrite}
         emptyTitle="최근 실패 기록이 없어요"

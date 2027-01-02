@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { resolvePlaceSnapshot } from '../places/place-snapshot';
 import type { AdActionDto } from './dto/rental-extras.dto';
 import {
+  type BatchOpenTimesInputDto,
   type BookingListQueryDto,
   type CourtInputDto,
   type CreateBookingDto,
@@ -231,6 +232,29 @@ export class RentalAdminService {
     return { openTime: openTimeView(row) };
   }
 
+  /** 다중 요일·시간대 여는 시간을 1회 트랜잭션·1회 벌크 INSERT로 원자적 생성한다. */
+  async createOpenTimesBatch(user: V1AuthUser, courtId: string, dto: BatchOpenTimesInputDto) {
+    const admin = await this.adminContext.getMutationAdmin(user.id);
+    const parsedItems = dto.items.map((item) => openTimeData(item));
+    const created = await this.prisma.$transaction(async (tx) => {
+      await this.loadCourt(tx, courtId);
+      const rows = await tx.v1VenueOpenTime.createManyAndReturn({
+        data: parsedItems.map((data) => ({ ...data, courtId })),
+      });
+      await tx.v1AdminActionLog.createMany({
+        data: rows.map((row) => ({
+          adminUserId: admin.id,
+          action: 'rental.open_time.create',
+          targetType: 'rental_open_time',
+          targetId: row.id,
+          afterJson: openTimeView(row) as Prisma.InputJsonValue,
+        })),
+      });
+      return rows;
+    });
+    return { openTimes: created.map(openTimeView) };
+  }
+
   async updateOpenTime(user: V1AuthUser, id: string, dto: UpdateOpenTimeDto) {
     const admin = await this.adminContext.getMutationAdmin(user.id);
     const row = await this.prisma.$transaction(async (tx) => {
@@ -273,6 +297,15 @@ export class RentalAdminService {
 
   async listBookings(user: V1AuthUser, query: BookingListQueryDto) {
     await this.adminContext.getActiveAdmin(user.id);
+    const limit = Math.min(Math.max(query.limit ?? 50, 1), 200);
+    const trimmedQ = query.q?.trim() ?? '';
+    const contains = trimmedQ ? { contains: trimmedQ, mode: 'insensitive' as const } : null;
+    const MAX_PG_INT4 = 2_147_483_647;
+    const seqMatch = trimmedQ ? /^(?:tm-)?(\d{4,})$/i.exec(trimmedQ) : null;
+    const seqNum = seqMatch ? Number(seqMatch[1]) - 1000 : null;
+    const validSeq =
+      seqNum !== null && Number.isSafeInteger(seqNum) && seqNum > 0 && seqNum <= MAX_PG_INT4 ? seqNum : null;
+
     const where: Prisma.V1VenueBookingWhereInput = {
       deletedAt: null,
       ...(query.status ? { status: query.status } : {}),
@@ -281,10 +314,39 @@ export class RentalAdminService {
       ...((query.from || query.to) && {
         startsAt: { ...(query.from ? { gte: kstDayStart(toDate(query.from)) } : {}), ...(query.to ? { lt: new Date(kstDayStart(toDate(query.to)).getTime() + 86_400_000) } : {}) },
       }),
+      ...(contains
+        ? {
+            OR: [
+              ...(validSeq !== null ? [{ seq: validSeq }] : []),
+              { guestName: contains },
+              { guestPhone: contains },
+              { court: { name: contains } },
+              { court: { venue: { name: contains } } },
+              { team: { name: contains } },
+              { booker: { profile: { nickname: contains } } },
+              { booker: { profile: { realName: contains } } },
+              { booker: { profile: { displayName: contains } } },
+            ],
+          }
+        : {}),
     };
-    // ponytail: 테스트용 목록이라 최근 200건까지만 본다. 쌓이면 페이지 번호를 붙인다.
-    const rows = await this.prisma.v1VenueBooking.findMany({ where, include: BOOKING_INCLUDE, orderBy: [{ startsAt: 'desc' }, { seq: 'desc' }], take: 200 });
-    return { items: rows.map(bookingView) };
+
+    const rows = await this.prisma.v1VenueBooking.findMany({
+      where,
+      include: BOOKING_INCLUDE,
+      orderBy: [{ startsAt: 'desc' }, { seq: 'desc' }],
+      take: limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+    });
+    const hasNext = rows.length > limit;
+    const pageItems = hasNext ? rows.slice(0, limit) : rows;
+    return {
+      items: pageItems.map(bookingView),
+      pageInfo: {
+        nextCursor: hasNext ? pageItems.at(-1)?.id ?? null : null,
+        hasNext,
+      },
+    };
   }
 
   async getBooking(user: V1AuthUser, id: string) {

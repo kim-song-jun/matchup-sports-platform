@@ -6398,3 +6398,23 @@ export type V1AdminAddTeamsResult = {
   }>;
   alreadyRegisteredTeamIds: string[];
 };
+
+export interface V1AdminShellBadges {
+  registrations: number;
+  inquiries: number;
+  teamMatchApplications: number;
+  pushApprovals: number;
+}
+
+export interface V1AdminBulkConfirmPaymentResult {
+  confirmedIds: string[];
+  failed: Array<{
+    registrationId: string;
+    code: string;
+    message: string;
+  }>;
+}
+
+export interface V1AdminAckAllResult {
+  acknowledgedCount: number;
+}

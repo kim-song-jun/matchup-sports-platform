@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { AdminButton } from '../admin-button';
 import { AdminStatusPill } from '../admin-status-pill';
 import { AdminInteractiveTh, AdminTableColumnPopover } from '../admin-table-column-popover';
-import { compareAdminValues, useAdminTableState } from '../admin-table-state';
+import { getAdminTableCellWidthStyle, sortAdminRows, useAdminTableState } from '../admin-table-state';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useStagePlan } from '@/hooks/use-stage-plan';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
@@ -43,7 +43,7 @@ export function StageRankConfirmation({ tournamentId, canWrite, onSaved }: {
         label={pool.confirmedRankRegistrationIds ? '순위 확정됨' : pool.complete && !pool.stale ? '순위 확인 필요' : '경기 진행 중'}
       />
     </div>
-    <RankEditor key={JSON.stringify([pool.key, pool.rankVersion, revision])} pool={pool} teamNames={teamNames}
+    <RankEditor key={`${pool.key}:${pool.rankVersion ?? ''}:${revision}`} pool={pool} teamNames={teamNames}
       canWrite={canWrite} saving={confirmRanks.isPending}
       onConfirm={async (registrationIds, reason) => {
         if (!pool.rankVersion) return;
@@ -102,8 +102,9 @@ function RankEditor({ pool, teamNames, canWrite, saving, onConfirm }: {
   const displayStandings = useMemo(() => {
     if (!tableState.internalSort) return standings;
     const { key, direction } = tableState.internalSort;
-    return [...standings].sort((a, b) => {
-      const valOf = (row: (typeof standings)[number]) => {
+    return sortAdminRows(
+      standings,
+      (row) => {
         if (key === 'rank') return confirmedPositions.get(row.registrationId) ?? row.position ?? null;
         if (key === 'team') return teamNames.get(row.registrationId) ?? '참가팀';
         if (key === 'played') return row.wins + row.draws + row.losses;
@@ -115,9 +116,9 @@ function RankEditor({ pool, teamNames, canWrite, saving, onConfirm }: {
         if (key === 'gd') return row.goalsFor - row.goalsAgainst;
         if (key === 'points') return row.points;
         return row.fairPlayPoints ?? null;
-      };
-      return compareAdminValues(valOf(a), valOf(b), direction);
-    });
+      },
+      direction,
+    );
   }, [standings, tableState.internalSort, confirmedPositions, teamNames]);
 
   async function save() {
@@ -144,7 +145,19 @@ function RankEditor({ pool, teamNames, canWrite, saving, onConfirm }: {
         />
       </div>
       <div className="relative overflow-x-auto">
-        <table className="w-full whitespace-nowrap text-left tm-text-caption" aria-label={`${pool.stageName} ${pool.name} 순위표`}>
+        <table className="w-full whitespace-nowrap text-left tm-text-caption" aria-label={`${pool.stageName} ${pool.name} 순위표`} style={tableState.tableStyle}>
+          <colgroup>
+            {tableState.visibleColumns.map((col) => {
+              const customWidth = tableState.columnWidths[col.key];
+              return (
+                <col
+                  key={col.key}
+                  data-col-key={col.key}
+                  style={typeof customWidth === 'number' ? { width: `${customWidth}px` } : undefined}
+                />
+              );
+            })}
+          </colgroup>
           <thead>
             <tr>
               {tableState.visibleColumns.map((col) => (
@@ -158,15 +171,12 @@ function RankEditor({ pool, teamNames, canWrite, saving, onConfirm }: {
                   sortDirection={tableState.internalSort?.direction ?? 'asc'}
                   onSortClick={() => tableState.toggleInternalSort(col.key)}
                   canReorder={tableState.visibleColumns.length > 1}
-                  isDragging={tableState.draggingKey === col.key}
-                  dropSide={tableState.dragOverKey === col.key ? tableState.dragOverSide : null}
                   onDragStart={(event) => tableState.onHeaderDragStart(col.key, event)}
                   onDragOver={(event) => tableState.onHeaderDragOver(col.key, event)}
                   onDragLeave={(event) => tableState.onHeaderDragLeave(col.key, event)}
                   onDrop={(event) => tableState.onHeaderDrop(col.key, event)}
                   onDragEnd={tableState.onHeaderDragEnd}
-                  isResizing={tableState.resizingKey === col.key}
-                  onStartResize={(x, w) => tableState.startResize(col.key, x, w)}
+                  onStartResize={(x, w, thEl) => tableState.startResize(col.key, x, w, thEl)}
                   onResetWidth={() => tableState.resetColumnWidth(col.key)}
                   className="border-b border-[var(--border)] p-2"
                 />
@@ -193,7 +203,7 @@ function RankEditor({ pool, teamNames, canWrite, saving, onConfirm }: {
               const customWidth = tableState.columnWidths[col.key];
               return <td
                 key={col.key}
-                style={typeof customWidth === 'number' ? { width: `${customWidth}px`, minWidth: `${customWidth}px`, maxWidth: `${customWidth}px` } : undefined}
+                style={getAdminTableCellWidthStyle(col.key, customWidth)}
                 className={`border-b border-[var(--border)] p-2 ${col.numeric ? 'tabular-nums' : ''} ${customWidth ? 'overflow-hidden' : ''}`}
               >{cellMap[col.key]}</td>;
             })}</tr>;

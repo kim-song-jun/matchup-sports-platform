@@ -240,6 +240,7 @@ Active task가 불명확하면 새 작업을 시작하기 전에 관련 task doc
 - 기존 task/backlog 문서를 기반으로 후속 작업을 쪼갤 때는 문서만 믿지 말고 현재 코드와 `docs/scenarios/index.md`를 함께 교차 검증한다. stale 해진 task는 재분류하거나 supersede 문서를 남긴다.
 - 보호 경로 E2E는 인증 주입 직후 바로 진입하지 말고, 인증된 UI 상태가 실제로 hydrate된 뒤 다음 경로로 이동한다. 그렇지 않으면 간헐적으로 auth wall false negative가 난다.
 - Windows PowerShell에서 한글이 포함된 SQL을 문자열 파이프로 `docker compose exec ... psql`에 전달하지 않는다. PowerShell 5 파이프 인코딩이 비 ASCII 문자를 `?`로 치환할 수 있으므로, UTF-8 파일을 보존하는 migration runner 또는 parameterized Prisma script를 사용하고 DB/API 한글 round-trip을 검증한다.
+- **근본 원인 해결 & 물리적 한계 성능 원칙 (`CLAUDE.md` 미러, 2027-01-02 사용자 확정):** 임시방편(캐싱·타임아웃·임의 상한/캡·슬립 폴링)을 영구 해법으로 두지 않고 근본 원인을 해결한다. 성능 민감 경로(60/120Hz 프레임 예산, 핫 쿼리·인덱스·배치 트랜잭션·커넥션 풀)와 대규모 처리에서는 대역폭·사이클·코어·프레임 시간·DB RTT 한계를 계산해 측정으로 확인된 개선만 남기며, 성능 영향이 적은 버그 수정은 단순하게 유지한다.
 
 ## 4.1) Proven Pipeline Patterns
 

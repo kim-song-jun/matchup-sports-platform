@@ -8,6 +8,7 @@ import {
   parseSortableScalar,
   reconcileColumnOrder,
   reorderKeys,
+  sortAdminRows,
 } from './admin-table-state';
 
 function PropOnlyText({ text }: { text: string }) {
@@ -88,5 +89,28 @@ describe('admin-table-state 순수 유틸', () => {
     expect(reorderKeys(['a', 'b', 'c', 'd'], 'c', 'a', 'left')).toEqual(['c', 'a', 'b', 'd']);
     expect(reorderKeys(['a', 'b', 'c', 'd'], 'a', 'c', 'right')).toEqual(['b', 'c', 'a', 'd']);
     expect(reorderKeys(['a', 'b', 'c'], 'a', 'c')).toEqual(['b', 'c', 'a']);
+  });
+
+  it('sortAdminRows는 행당 1회만 값을 추출(Schwartzian)하고 동점 행의 원래 순서를 보존한다', () => {
+    const rows = [
+      { id: 'r1', fee: '30,000원' },
+      { id: 'r2', fee: '10,000원' },
+      { id: 'r3', fee: '30,000원' },
+      { id: 'r4', fee: null as string | null },
+    ];
+    let extractCalls = 0;
+    const asc = sortAdminRows(
+      rows,
+      (row) => {
+        extractCalls += 1;
+        return row.fee;
+      },
+      'asc',
+    );
+    expect(extractCalls).toBe(rows.length);
+    expect(asc.map((r) => r.id)).toEqual(['r2', 'r1', 'r3', 'r4']);
+
+    const desc = sortAdminRows(rows, (row) => row.fee, 'desc');
+    expect(desc.map((r) => r.id)).toEqual(['r1', 'r3', 'r2', 'r4']);
   });
 });

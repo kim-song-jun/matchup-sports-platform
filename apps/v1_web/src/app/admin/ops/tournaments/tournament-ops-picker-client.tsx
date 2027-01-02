@@ -9,7 +9,7 @@ import { useV1DataSource } from '@/components/providers/v1-data-source';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { formatAdminKstDateTime } from '@/lib/date-utils';
 import { v1Keys } from '@/lib/query-keys';
-import { AdminButton, AdminDataTable, AdminLeagueStatePill, AdminLinkButton, AdminStatusPill, AdminFilterBar, AdminEmpty, AdminListSkeleton } from '@/components/admin';
+import { AdminButton, AdminDataTable, AdminLeagueStatePill, AdminLinkButton, AdminStatusPill, AdminFilterBar, AdminEmpty, AdminListSkeleton, leagueStatePillLabel } from '@/components/admin';
 import { fetchOperationsBoardAll } from '@/components/tournament-live/use-operations-board-all';
 import { formatDayLabel, kstDayKey } from '@/components/tournament-live/ops-board-model';
 import type { v1Get } from '@/lib/api-client';
@@ -159,11 +159,13 @@ function OpsTable({ rows, empty }: { rows: OpsRow[]; empty: string }) {
           key: 'status',
           header: '상태',
           width: 'w-[104px]',
+          sortValue: (row) => (row.kind === 'league' ? leagueStatePillLabel(row.state, row.status) : tournamentStatusLabel(row.status)),
           render: (row) => (row.kind === 'league' ? <AdminLeagueStatePill state={row.state} status={row.status} /> : <AdminStatusPill status={row.status} label={tournamentStatusLabel(row.status)} />),
         },
         {
           key: 'title',
           header: '대회·리그',
+          sortValue: (row) => row.title,
           render: (row) => (
             <div className="min-w-0">
               <span className="flex min-w-0 items-center gap-2">
@@ -190,6 +192,7 @@ function OpsTable({ rows, empty }: { rows: OpsRow[]; empty: string }) {
           key: 'schedule',
           header: '시작 일정',
           width: 'w-[168px]',
+          sortValue: (row) => row.startsAt ?? null,
           render: (row) => <span className="whitespace-nowrap text-[var(--text-muted)]">{row.startsAt ? formatAdminKstDateTime(row.startsAt) : '미정'}</span>,
         },
       ]}

@@ -3,7 +3,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { AdminEmpty } from './admin-empty';
 import { AdminInteractiveTh, AdminTableColumnPopover } from './admin-table-column-popover';
-import { compareAdminValues, useAdminTableState } from './admin-table-state';
+import { getAdminTableCellWidthStyle, sortAdminRows, useAdminTableState } from './admin-table-state';
 
 export interface AdminRankingRow {
   key: string;
@@ -89,16 +89,16 @@ export function AdminRankingCard({
     const indexed = rows.map((row, index) => ({ row, originalIndex: index }));
     if (!tableState.internalSort) return indexed;
     const { key, direction } = tableState.internalSort;
-    return [...indexed].sort((a, b) => {
-      const valOf = (entry: { row: AdminRankingRow; originalIndex: number }) => {
+    return sortAdminRows(
+      indexed,
+      (entry) => {
         if (key === 'rank') return entry.row.rank ?? entry.originalIndex + 1;
         if (key === 'name') return entry.row.name;
         if (key === 'played') return entry.row.played ?? 0;
         return entry.row.value;
-      };
-      const cmp = compareAdminValues(valOf(a), valOf(b), direction);
-      return cmp !== 0 ? cmp : a.originalIndex - b.originalIndex;
-    });
+      },
+      direction,
+    );
   }, [rows, tableState.internalSort]);
 
   return (
@@ -153,7 +153,19 @@ export function AdminRankingCard({
         )
       ) : (
         <div className="relative overflow-x-auto rounded-b-xl">
-          <table className="w-full min-w-[340px] text-[length:var(--font-size-label)] text-[var(--text-body)]">
+          <table className="w-full min-w-[340px] text-[length:var(--font-size-label)] text-[var(--text-body)]" style={tableState.tableStyle}>
+            <colgroup>
+              {tableState.visibleColumns.map((col) => {
+                const customWidth = tableState.columnWidths[col.key];
+                return (
+                  <col
+                    key={col.key}
+                    data-col-key={col.key}
+                    style={typeof customWidth === 'number' ? { width: `${customWidth}px` } : undefined}
+                  />
+                );
+              })}
+            </colgroup>
             <thead className="sticky top-0 bg-[var(--card-surface)] border-b border-[var(--list-row-border)] text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
               <tr>
                 {tableState.visibleColumns.map((col) => (
@@ -167,15 +179,12 @@ export function AdminRankingCard({
                     sortDirection={tableState.internalSort?.direction ?? 'asc'}
                     onSortClick={() => tableState.toggleInternalSort(col.key)}
                     canReorder={tableState.visibleColumns.length > 1}
-                    isDragging={tableState.draggingKey === col.key}
-                    dropSide={tableState.dragOverKey === col.key ? tableState.dragOverSide : null}
                     onDragStart={(event) => tableState.onHeaderDragStart(col.key, event)}
                     onDragOver={(event) => tableState.onHeaderDragOver(col.key, event)}
                     onDragLeave={(event) => tableState.onHeaderDragLeave(col.key, event)}
                     onDrop={(event) => tableState.onHeaderDrop(col.key, event)}
                     onDragEnd={tableState.onHeaderDragEnd}
-                    isResizing={tableState.resizingKey === col.key}
-                    onStartResize={(x, w) => tableState.startResize(col.key, x, w)}
+                    onStartResize={(x, w, thEl) => tableState.startResize(col.key, x, w, thEl)}
                     onResetWidth={() => tableState.resetColumnWidth(col.key)}
                     className={`px-3 py-2.5 font-semibold ${tableState.columnWidths[col.key] ? '' : (col.widthClass ?? '')}`}
                   />
@@ -187,10 +196,7 @@ export function AdminRankingCard({
                 <tr key={row.key} className="hover:bg-[var(--card-surface-muted)] transition-colors">
                   {tableState.visibleColumns.map((col) => {
                     const customWidth = tableState.columnWidths[col.key];
-                    const widthStyle =
-                      typeof customWidth === 'number'
-                        ? { width: `${customWidth}px`, minWidth: `${customWidth}px`, maxWidth: `${customWidth}px` }
-                        : undefined;
+                    const widthStyle = getAdminTableCellWidthStyle(col.key, customWidth);
                     if (col.key === 'rank') {
                       return (
                         <td

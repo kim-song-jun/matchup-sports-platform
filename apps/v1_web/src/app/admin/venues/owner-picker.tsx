@@ -3,12 +3,14 @@
 import { useState } from 'react';
 import { ADMIN_INPUT_CLASS, AdminButton } from '@/components/admin';
 import { useV1AdminUsers } from '@/hooks/admin/use-v1-admin-moderation';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 
 const INPUT = ADMIN_INPUT_CLASS;
 
 /** 구장주를 회원 검색으로 고른다. 운영자가 회원 ID 를 옮겨 적지 않는다. */
 export function OwnerPicker({ value, connectedId, connectedName, onChange }: { value: string; connectedId: string | null; connectedName: string | null; onChange: (userId: string) => void }) {
   const [query, setQuery] = useState('');
+  const debouncedQuery = useDebouncedValue(query.trim(), 250);
   const [picked, setPicked] = useState<{ id: string; label: string } | null>(null);
   const label = !value ? null : picked?.id === value ? picked.label : connectedId === value ? connectedName : value;
 
@@ -26,9 +28,9 @@ export function OwnerPicker({ value, connectedId, connectedName, onChange }: { v
         회원 검색 (닉네임·이메일)
         <input className={INPUT} value={query} onChange={(event) => setQuery(event.target.value)} />
       </label>
-      {query.trim().length >= 2 ? (
+      {debouncedQuery.length >= 2 ? (
         <Results
-          q={query.trim()}
+          q={debouncedQuery}
           onPick={(user) => {
             setPicked(user);
             onChange(user.id);

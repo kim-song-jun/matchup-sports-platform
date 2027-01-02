@@ -34,12 +34,14 @@ export function useAdminPushCampaignList(status: PushCampaignStatus, scope: Push
 }
 
 /** Lane counts and the sidebar badge (`awaitingMyApproval`). */
-export function useAdminPushCampaignSummary() {
+export function useAdminPushCampaignSummary(options?: { enabled?: boolean }) {
+  const enabled = options?.enabled ?? true;
   return useQuery({
     queryKey: v1Keys.adminPushCampaignSummary(),
     queryFn: () => v1Get<PushCampaignSummary>(`${BASE}/summary`),
+    enabled,
     staleTime: 15_000,
-    refetchInterval: POLL_MS,
+    refetchInterval: enabled ? POLL_MS : false,
     refetchIntervalInBackground: false,
     retry: false,
   });

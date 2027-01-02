@@ -15,6 +15,7 @@ import {
   useAdminToast,
 } from '@/components/admin';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import {
   useV1AdminTerms,
@@ -135,15 +136,19 @@ export function TermsView() {
   }) => JSON.stringify(state);
 
   const currentSnapshot = useMemo(
-    () => serializeTermsState({ creatingPolicy, newCode, policyName, policyActive, placements, form }),
-    [creatingPolicy, newCode, policyName, policyActive, placements, form],
+    () =>
+      baselineSnapshot
+        ? serializeTermsState({ creatingPolicy, newCode, policyName, policyActive, placements, form })
+        : '',
+    [baselineSnapshot, creatingPolicy, newCode, policyName, policyActive, placements, form],
   );
   const isDirty = Boolean(baselineSnapshot) && currentSnapshot !== baselineSnapshot;
   const { UnsavedChangesModal, confirmLeave } = useUnsavedChangesGuard(isDirty);
 
+  const debouncedSearch = useDebouncedValue(search.trim(), 250);
   const filters = useMemo(
-    () => ({ ...(search.trim() ? { q: search.trim() } : {}), ...(context ? { context } : {}) }),
-    [search, context],
+    () => ({ ...(debouncedSearch ? { q: debouncedSearch } : {}), ...(context ? { context } : {}) }),
+    [debouncedSearch, context],
   );
   const { data, isPending, isError, error, refetch } = useV1AdminTerms(filters);
   const canWrite = useAdminCanWrite();

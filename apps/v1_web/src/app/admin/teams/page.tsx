@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -113,6 +113,10 @@ function AdminTeamsPageContent() {
   const sports = useV1MasterSports();
   const regions = useV1MasterRegions();
   const router = useRouter();
+  const regionNameById = useMemo(
+    () => new Map((regions.data ?? []).map((r) => [r.id, r.name])),
+    [regions.data],
+  );
   // ── Admin capabilities ─────────────────────────────────────────────
   const canWrite = useAdminCanWrite();
 
@@ -233,7 +237,7 @@ function AdminTeamsPageContent() {
                   ...(regions.data?.map((region) => ({
                     value: region.id,
                     label: region.parentId
-                      ? `${regions.data?.find((parent) => parent.id === region.parentId)?.name ?? ''} ${region.name}`
+                      ? `${regionNameById.get(region.parentId) ?? ''} ${region.name}`
                       : region.name,
                   })) ?? []),
                 ]}
@@ -311,6 +315,7 @@ function AdminTeamsPageContent() {
               key: 'status',
               header: '상태',
               width: 'w-[104px]',
+              sortValue: (row) => STATUS_META[row.status]?.label ?? row.status,
               render: (row) => <AdminStatusPill status={row.status} />,
             },
             {

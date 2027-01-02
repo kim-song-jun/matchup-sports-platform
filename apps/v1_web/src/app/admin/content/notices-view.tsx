@@ -149,27 +149,36 @@ export function NoticesView() {
   const isSaving = createNotice.isPending || updateNotice.isPending;
   const isMutating = isSaving || deleteNotice.isPending;
 
-  const isDirty = useMemo(() => {
-    const baseTitle = editingNotice ? editingNotice.title : '';
-    const baseContent = editingNotice
-      ? resolveRichContent(editingNotice.content, editingNotice.body)
-      : EMPTY_RICH_CONTENT;
-    const baseAudience: V1AdminNoticeAudience = editingNotice ? editingNotice.audience : 'public';
-    const baseCategory: V1AdminNoticeCategory = editingNotice ? editingNotice.category : '안내';
-    const baseStatus: Extract<V1AdminNoticeStatus, 'draft' | 'published'> = editingNotice
-      ? editingNotice.status === 'published'
-        ? 'published'
-        : 'draft'
-      : 'published';
+  const baseMeta = useMemo(
+    () => ({
+      title: editingNotice ? editingNotice.title : '',
+      audience: (editingNotice ? editingNotice.audience : 'public') as V1AdminNoticeAudience,
+      category: (editingNotice ? editingNotice.category : '안내') as V1AdminNoticeCategory,
+      status: (editingNotice
+        ? editingNotice.status === 'published'
+          ? 'published'
+          : 'draft'
+        : 'published') as Extract<V1AdminNoticeStatus, 'draft' | 'published'>,
+      contentSerialized: JSON.stringify(
+        normalizeDocForDirty(
+          editingNotice ? resolveRichContent(editingNotice.content, editingNotice.body) : EMPTY_RICH_CONTENT,
+        ),
+      ),
+    }),
+    [editingNotice],
+  );
 
-    return (
-      title !== baseTitle ||
-      audience !== baseAudience ||
-      category !== baseCategory ||
-      createStatus !== baseStatus ||
-      JSON.stringify(normalizeDocForDirty(content)) !== JSON.stringify(normalizeDocForDirty(baseContent))
-    );
-  }, [editingNotice, title, audience, category, createStatus, content]);
+  const currentContentSerialized = useMemo(
+    () => JSON.stringify(normalizeDocForDirty(content)),
+    [content],
+  );
+
+  const isDirty =
+    title !== baseMeta.title ||
+    audience !== baseMeta.audience ||
+    category !== baseMeta.category ||
+    createStatus !== baseMeta.status ||
+    currentContentSerialized !== baseMeta.contentSerialized;
 
   const { UnsavedChangesModal, confirmLeave } = useUnsavedChangesGuard(isDirty);
 

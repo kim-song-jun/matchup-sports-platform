@@ -341,7 +341,7 @@ describe('AdminDataTable Power-Grid (내장 정렬 · 너비 조절 · 순서 �
     expect(origNames).toEqual(['다 대회', '가 대회', '나 대회']);
   });
 
-  it('컬럼 경계선 드래그로 너비를 조절하고 더블클릭으로 기본 너비를 복원한다', () => {
+  it('컬럼 경계선 드래그로 너비를 조절하고 2차 축소·원복·취소 및 더블클릭 초기화를 일관되게 처리한다', () => {
     const { container } = render(
       <AdminDataTable<Item> tableId="test-resize" columns={gridCols} rows={gridRows} keyExtractor={(r) => r.id} />,
     );
@@ -356,10 +356,38 @@ describe('AdminDataTable Power-Grid (내장 정렬 · 너비 조절 · 순서 �
     fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 160 }));
     fireEvent(window, new MouseEvent('pointerup', { bubbles: true }));
     expect(nameHeader.style.width).toBe('200px');
+    expect(table.style.getPropertyValue('--tm-col-w-name')).toBe('200px');
+
+    // <td>는 고정 min-width를 두지 않고 CSS 변수로 폭을 받아 2차 축소 드래그를 막지 않는다.
+    const firstNameCell = within(table).getAllByRole('row')[1].querySelector('td') as HTMLElement;
+    expect(firstNameCell.style.minWidth).toBe('');
+
+    // 200px -> 260px -> 다시 200px로 되돌려 놓아도(React bail-out) DOM 폭이 260px에 남지 않고 200px로 flush된다.
+    fireEvent(resizer, new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 100 }));
+    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 160 }));
+    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 100 }));
+    fireEvent(window, new MouseEvent('pointerup', { bubbles: true }));
+    expect(nameHeader.style.width).toBe('200px');
+    expect(table.style.getPropertyValue('--tm-col-w-name')).toBe('200px');
+
+    // pointercancel 시 드래그 중 임시 폭은 커밋하지 않고 직전 200px로 복원한다.
+    fireEvent(resizer, new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 100 }));
+    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 40 }));
+    fireEvent(window, new MouseEvent('pointercancel', { bubbles: true }));
+    expect(nameHeader.style.width).toBe('200px');
+    expect(table.style.getPropertyValue('--tm-col-w-name')).toBe('200px');
+
+    // 2차 축소 드래그(200px -> 120px) 커밋
+    fireEvent(resizer, new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 100 }));
+    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 20 }));
+    fireEvent(window, new MouseEvent('pointerup', { bubbles: true }));
+    expect(nameHeader.style.width).toBe('120px');
+    expect(table.style.getPropertyValue('--tm-col-w-name')).toBe('120px');
 
     // 더블클릭 시 기본 너비 복원
     fireEvent.doubleClick(resizer);
     expect(nameHeader.style.width).toBe('');
+    expect(table.style.getPropertyValue('--tm-col-w-name')).toBe('');
   });
 
   it('컬럼 설정 팝오버로 순서 이동·표시/숨김·전체 초기화를 수행하고 마지막 1개 컬럼 숨김은 차단한다', () => {
@@ -389,5 +417,38 @@ describe('AdminDataTable Power-Grid (내장 정렬 · 너비 조절 · 순서 �
     // 모든 설정 초기화
     fireEvent.click(within(dialog).getByRole('button', { name: '모든 설정 초기화' }));
     expect(getHeaders()).toEqual(['대회명', '참가비', '참가팀']);
+  });
+
+  it('헤더 드래그 시 left/right data-drop-side가 정확히 계산되고 인접 열 경계에서 지워지지 않으며 드롭 시 순서가 바뀐다', () => {
+    render(<AdminDataTable<Item> tableId="test-dnd" columns={gridCols} rows={gridRows} keyExtractor={(r) => r.id} />);
+    const table = screen.getByRole('table');
+    const getHeaders = () => within(table).getAllByRole('columnheader').map((th) => th.textContent?.trim());
+    const nameTh = within(table).getByRole('columnheader', { name: '대회명' });
+    const feeTh = within(table).getByRole('columnheader', { name: '참가비' });
+    const teamsTh = within(table).getByRole('columnheader', { name: '참가팀' });
+
+    const mockRect = (left: number, width: number): DOMRect =>
+      ({ left, right: left + width, width, top: 0, bottom: 40, height: 40, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
+    vi.spyOn(nameTh, 'getBoundingClientRect').mockReturnValue(mockRect(0, 100));
+    vi.spyOn(feeTh, 'getBoundingClientRect').mockReturnValue(mockRect(100, 100));
+    vi.spyOn(teamsTh, 'getBoundingClientRect').mockReturnValue(mockRect(200, 100));
+
+    fireEvent.dragStart(nameTh);
+    expect(nameTh).toHaveAttribute('data-dragging', 'true');
+
+    // jsdom에는 DragEvent가 없어 clientX·relatedTarget이 보존되는 MouseEvent로 dragover/dragleave를 발송한다.
+    // feeTh 중심(150) 왼쪽(120) -> left, teamsTh 중심(250) 오른쪽(280) -> right
+    fireEvent(feeTh, new MouseEvent('dragover', { bubbles: true, cancelable: true, clientX: 120 }));
+    expect(feeTh).toHaveAttribute('data-drop-side', 'left');
+    fireEvent(teamsTh, new MouseEvent('dragover', { bubbles: true, cancelable: true, clientX: 280 }));
+    expect(feeTh).not.toHaveAttribute('data-drop-side');
+    expect(teamsTh).toHaveAttribute('data-drop-side', 'right');
+    fireEvent(feeTh, new MouseEvent('dragleave', { bubbles: true, relatedTarget: teamsTh }));
+    expect(teamsTh).toHaveAttribute('data-drop-side', 'right');
+
+    fireEvent.drop(teamsTh);
+    expect(nameTh).not.toHaveAttribute('data-dragging');
+    expect(teamsTh).not.toHaveAttribute('data-drop-side');
+    expect(getHeaders()).toEqual(['참가비', '참가팀', '대회명']);
   });
 });

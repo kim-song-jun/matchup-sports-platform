@@ -57,6 +57,7 @@ import {
 import { findTournamentOnSurface, findTournamentOnSurfaceOrThrow, TOURNAMENT_KINDS } from './tournament-surface-lookup';
 import { assertNewFixtureScheduleKeepsStageOrder } from './tournament-schedule-order';
 import { assertNotInOppositeFinalStageInTx, assertNotInOtherGroupInTx, assertSidesNotSlotLinked, createGroupInTx, deleteTournamentGroupInTx, ensureGroupPhaseTeamsInTx, recalculateStandingsInTx, softDeleteTournamentFixtureInTx, updateTournamentFixtureInTx } from './tournament-bracket-tx';
+import { assignFixtureLabelsBatchInTx } from './assign-fixture-labels-batch';
 import { planCompetitionStages, validateStagePlan } from './stages/stage-plan';
 import type { StoredStagePlan } from './stages/stage-view';
 import { participantDisplayName } from './participant-display-name';
@@ -1507,7 +1508,6 @@ export class TournamentBracketService {
       throw new BadRequestException({ code: 'LABEL_DUPLICATED', message: '같은 이름을 두 번 넣을 수 없어요.' });
     }
 
-    // shortcut: 경기를 하나씩 저장한다(경기 수백 개까지 45초 안). 더 늘면 한 번의 쿼리로 묶는다.
     const { result, scheduleBefore, scheduleAfter } = await this.prisma.$transaction(async (tx) => {
       await lockCompetitionForBracketMutationInTx(tx, tournament);
       const registrationIds = [...new Set(registrationByLabel.values())];
@@ -1555,18 +1555,15 @@ export class TournamentBracketService {
       await lockGameRows(tx, targets.flatMap(({ fixture }) => (fixture.teamMatch.game === null ? [] : [fixture.teamMatch.game.id])));
       const fixtureIds = targets.map(({ fixture }) => fixture.teamMatchId);
       const before = await captureFixtureScheduleBefore(tx, fixtureIds);
-      const deferredStandingsGroupIds = new Set<string>();
-      for (const { fixture, home, away } of targets) {
-        await updateTournamentFixtureInTx(tx, admin, {
+      const { deferredStandingsGroupIds } = await assignFixtureLabelsBatchInTx(tx, admin, {
+        tournamentId,
+        targets: targets.map(({ fixture, home, away }) => ({
           fixtureId: fixture.teamMatchId,
-          tournamentId,
           groupId: fixture.groupId,
           homeRegistrationId: home,
           awayRegistrationId: away,
-          deferStandings: true,
-          deferredStandingsGroupIds,
-        });
-      }
+        })),
+      });
       if (deferredStandingsGroupIds.size > 0) {
         const recalculated = await recalculateStandingsInTx(tx, tournamentId);
         await this.adminContext.logAdminAction(admin, {
@@ -1584,7 +1581,7 @@ export class TournamentBracketService {
         scheduleBefore: before,
         scheduleAfter: await captureFixtureScheduleAfter(tx, fixtureIds),
       };
-    }, { timeout: 45_000, maxWait: 5_000 });
+    });
     this.announceFixtureSchedule(tournamentId, scheduleAfter, scheduleBefore);
     return result;
   }

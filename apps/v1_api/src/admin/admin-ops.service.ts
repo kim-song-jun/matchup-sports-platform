@@ -1,9 +1,50 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, V1TournamentStatus } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import type { V1ActiveAdmin } from '../common/admin-context.service';
 import { LOGIN_SECURITY_POLICY, LOGIN_SPRAY_ANOMALY_KIND } from '../auth/login-security/login-security.policy';
+import { LEAGUE_STATE_BY_STATUS } from '../tournaments/league-competition-mirror';
+import type { LeagueState } from '../league-matches/league-state';
+
+const KST_DAY_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Seoul',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+const NOT_RUNNABLE_TOURNAMENT_STATUSES = new Set<string>(['draft', 'completed', 'cancelled']);
+
+export type AdminOpsLauncherItem =
+  | {
+      id: string;
+      kind: 'tournament';
+      title: string;
+      venue: string | null;
+      status: V1TournamentStatus;
+      startsAt: string | null;
+      endsAt: string | null;
+      runnable: boolean;
+      hasTodayGame: boolean;
+    }
+  | {
+      id: string;
+      kind: 'league';
+      title: string;
+      venue: null;
+      status: V1TournamentStatus;
+      state: LeagueState;
+      startsAt: string | null;
+      endsAt: string | null;
+      runnable: boolean;
+      hasTodayGame: boolean;
+    };
+
+export interface AdminOpsLauncherResponse {
+  todayKey: string;
+  items: AdminOpsLauncherItem[];
+}
 
 export interface PushFailureSummary {
   id: string;
@@ -365,6 +406,112 @@ export class AdminOpsService {
       }
       return { acknowledgedCount: count };
     });
+  }
+
+  /**
+   * 대회·리그 현장 운영 런처(`/admin/ops/tournaments`) 단일 조회.
+   *
+   * 기존 프론트엔드는 `/admin/tournaments` 4종 커서 순회 + `/admin/league-matches` + 상위 8곳 운영 보드
+   * 워터폴(20~176회 HTTP)로 오늘 경기를 판정했다. 기존 `(tournament_id, start_at)`·`(league_id, start_at)`
+   * B-tree 인덱스를 타는 단일 SQL `EXISTS`로 전수 판정해 상한과 팬아웃을 동시에 제거한다.
+   */
+  async launcher(now = new Date()): Promise<AdminOpsLauncherResponse> {
+    const todayKey = KST_DAY_FORMATTER.format(now);
+    const todayStartUtc = new Date(`${todayKey}T00:00:00+09:00`);
+    const todayEndUtc = new Date(todayStartUtc.getTime() + 86_400_000);
+
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        id: string;
+        title: string;
+        venue: string | null;
+        kind: string | null;
+        status: string;
+        startsAt: Date | null;
+        endsAt: Date | null;
+        hasTodayGame: boolean;
+      }>
+    >`
+      SELECT
+        t.id,
+        t.title,
+        t.venue,
+        t.kind::text AS kind,
+        t.status::text AS status,
+        t.scheduled_at AS "startsAt",
+        t.scheduled_end_at AS "endsAt",
+        CASE
+          WHEN t.kind = 'regular_league'::"V1CompetitionKind" THEN (
+            t.status = 'in_progress'::"V1TournamentStatus"
+            AND EXISTS (
+              SELECT 1 FROM v1_team_matches tm
+              WHERE tm.league_id = t.id
+                AND tm.deleted_at IS NULL
+                AND tm.start_at >= ${todayStartUtc}
+                AND tm.start_at < ${todayEndUtc}
+            )
+          )
+          ELSE (
+            t.status NOT IN ('draft'::"V1TournamentStatus", 'completed'::"V1TournamentStatus", 'cancelled'::"V1TournamentStatus")
+            AND EXISTS (
+              SELECT 1
+              FROM v1_team_matches tm
+              INNER JOIN v1_tournament_match_details d ON d.team_match_id = tm.id
+              WHERE tm.tournament_id = t.id
+                AND tm.deleted_at IS NULL
+                AND tm.start_at >= ${todayStartUtc}
+                AND tm.start_at < ${todayEndUtc}
+            )
+          )
+        END AS "hasTodayGame"
+      FROM v1_tournaments t
+      WHERE t.deleted_at IS NULL
+        AND (
+          t.kind IS NULL
+          OR t.kind = 'regular_tournament'::"V1CompetitionKind"
+          OR (
+            t.kind = 'regular_league'::"V1CompetitionKind"
+            AND t.scheduled_at IS NOT NULL
+            AND t.scheduled_end_at IS NOT NULL
+            AND t.region_id IS NOT NULL
+          )
+        )
+      ORDER BY t.scheduled_at DESC NULLS LAST, t.created_at DESC, t.id DESC
+    `;
+
+    const items: AdminOpsLauncherItem[] = rows.map((row) => {
+      const status = row.status as V1TournamentStatus;
+      const startsAt = row.startsAt ? row.startsAt.toISOString() : null;
+      const endsAt = row.endsAt ? row.endsAt.toISOString() : null;
+      if (row.kind === 'regular_league') {
+        const state = LEAGUE_STATE_BY_STATUS[status];
+        return {
+          id: row.id,
+          kind: 'league',
+          title: row.title,
+          venue: null,
+          status,
+          state,
+          startsAt,
+          endsAt,
+          runnable: state === 'active',
+          hasTodayGame: Boolean(row.hasTodayGame),
+        };
+      }
+      return {
+        id: row.id,
+        kind: 'tournament',
+        title: row.title,
+        venue: row.venue,
+        status,
+        startsAt,
+        endsAt,
+        runnable: !NOT_RUNNABLE_TOURNAMENT_STATUSES.has(row.status),
+        hasTodayGame: Boolean(row.hasTodayGame),
+      };
+    });
+
+    return { todayKey, items };
   }
 
   private async logBatchAckActions(

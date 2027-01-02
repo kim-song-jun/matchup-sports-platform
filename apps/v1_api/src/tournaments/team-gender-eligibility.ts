@@ -9,6 +9,20 @@ export type DivisionGender = 'male' | 'female';
 
 export type TeamGenderBlocker = { readonly requiredGender: DivisionGender | null };
 
+/** Pure gender-rule evaluator shared by single-team and set-based bulk admission checks. */
+export function findTeamGenderBlockerFromRule(
+  genderRule: string | null | undefined,
+  genderCategory: V1TournamentGenderCategory | null,
+): TeamGenderBlocker | null {
+  const rule = normalizeGenderRule(genderRule);
+  if (rule === null) return { requiredGender: null };
+  const requiredGender = genderRequiredByCategory(genderCategory);
+  if ((requiredGender === 'male' && rule === '여') || (requiredGender === 'female' && rule === '남')) {
+    return { requiredGender };
+  }
+  return null;
+}
+
 /** Team settings alone decide admission; player eligibility is checked separately on roster writes. */
 export async function findTeamGenderBlocker(
   db: Pick<Prisma.TransactionClient, 'v1TeamProfile'>,
@@ -18,13 +32,7 @@ export async function findTeamGenderBlocker(
     where: { teamId: input.teamId },
     select: { genderRule: true },
   });
-  const rule = normalizeGenderRule(teamProfile?.genderRule);
-  if (rule === null) return { requiredGender: null };
-  const requiredGender = genderRequiredByCategory(input.genderCategory);
-  if ((requiredGender === 'male' && rule === '여') || (requiredGender === 'female' && rule === '남')) {
-    return { requiredGender };
-  }
-  return null;
+  return findTeamGenderBlockerFromRule(teamProfile?.genderRule, input.genderCategory);
 }
 
 /** `verb` is 신청 for the applying team and 참가 for operator actions (confirm, add). */

@@ -22,6 +22,7 @@ describe('AdminOpsController', () => {
     recentSmsFailures: jest.fn(),
     ackSmsFailures: jest.fn(),
     ackAllSmsFailures: jest.fn(),
+    launcher: jest.fn(),
   };
   const adminContext = {
     getActiveAdmin: jest.fn().mockResolvedValue(admin),
@@ -84,5 +85,15 @@ describe('AdminOpsController', () => {
     expect(adminContext.getMutationAdmin).toHaveBeenCalledTimes(2);
     expect(adminOpsService.ackAllPushFailures).toHaveBeenCalledWith(admin);
     expect(adminOpsService.ackAllSmsFailures).toHaveBeenCalledWith(admin);
+  });
+
+  it('launcher gates on getActiveAdmin (read-only allowed) and delegates to adminOpsService.launcher', async () => {
+    const payload = { todayKey: '2027-01-02', items: [] };
+    adminOpsService.launcher.mockResolvedValue(payload);
+
+    await expect(controller.launcher(user)).resolves.toEqual(payload);
+    expect(adminContext.getActiveAdmin).toHaveBeenCalledWith('user-1');
+    expect(adminContext.getMutationAdmin).not.toHaveBeenCalled();
+    expect(adminOpsService.launcher).toHaveBeenCalledTimes(1);
   });
 });

@@ -87,5 +87,9 @@
   "src/admin/admin.service.ts": {
     "allowed": 3,
     "why": "어드민 전용(active admin 가드 뒤) 읽기 경로 3곳: (1) shellBadges의 삭제되지 않은 대회·리그 통합 처리 대기 신청 건수 집계 1곳(AdminRegistrationsService.pendingCount와 동일 계약), (2) globalSearch(⌘K) 단일 UNION ALL 쿼리의 대회 분기 1곳((kind='regular_tournament' OR kind IS NULL) AND deleted_at IS NULL)과 (3) 정규 리그 분기 1곳(kind='regular_league' AND deleted_at IS NULL AND scheduled_at/scheduled_end_at/region_id NOT NULL). 공개 사용자 표면과 무관하며 종류 조건을 SQL에 명시해 교차 누출을 막는다."
+  },
+  "src/admin/admin-ops.service.ts": {
+    "allowed": 1,
+    "why": "어드민 전용(active admin 가드 뒤) 현장 운영 런처(GET /admin/ops/launcher): 대회(kind IS NULL OR regular_tournament)와 완전한 정규 리그 거울(kind='regular_league' AND scheduled_at/scheduled_end_at/region_id NOT NULL)을 단일 SQL로 읽고, v1_team_matches (tournament_id/league_id, start_at) 인덱스로 오늘 경기 존재 여부(EXISTS)를 판정해 20~176회 HTTP 팬아웃과 8곳 상한을 제거한다."
   }
 }

@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, V1CompetitionKind, V1TournamentPayment, V1TournamentRegistration } from '@prisma/client';
-import { AdminContextService } from '../common/admin-context.service';
+import { AdminContextService, writeAdminActionLogsBatch } from '../common/admin-context.service';
 import { competitionNounFor, NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { V1AuthUser } from '../auth/v1-auth-user';
@@ -291,27 +291,25 @@ export class AdminRegistrationsService {
         sourceTournamentId: dto.sourceTournamentId,
         adminUserId: admin.id,
       });
-      for (const team of result.added) {
-        await this.adminContext.logAdminAction(
-          admin,
-          {
-            action: 'registration.admin_add',
-            targetType: 'tournament_registration',
-            targetId: team.registrationId,
-            afterJson: {
-              status: 'confirmed',
-              teamId: team.teamId,
-              rosterSource: team.rosterSource,
-              playerCount: team.playerCount,
-              sourceTournamentId: dto.sourceTournamentId ?? null,
-            },
-            toStatus: 'confirmed',
+      await writeAdminActionLogsBatch(
+        tx,
+        admin,
+        result.added.map((team) => ({
+          action: 'registration.admin_add',
+          targetType: 'tournament_registration',
+          targetId: team.registrationId,
+          afterJson: {
+            status: 'confirmed',
+            teamId: team.teamId,
+            rosterSource: team.rosterSource,
+            playerCount: team.playerCount,
+            sourceTournamentId: dto.sourceTournamentId ?? null,
           },
-          tx,
-        );
-      }
+          toStatus: 'confirmed',
+        })),
+      );
       return result;
-    }, { timeout: 60_000 });
+    });
   }
 
   async confirmPaymentsBulk(user: V1AuthUser, dto: AdminBulkConfirmPaymentDto) {

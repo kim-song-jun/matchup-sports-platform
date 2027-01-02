@@ -36,6 +36,7 @@ import type {
   V1SmsFailureSummary,
   V1AdminMonitoringSummary,
   V1AdminOpsSummary,
+  V1AdminOpsLauncherResponse,
   V1AdminErrorLogsPage,
   V1AdminErrorLogDetail,
   V1AdminErrorLogFilters,
@@ -461,6 +462,17 @@ export function useV1AdminOpsSummary() {
     // 같은 파일의 인박스·에러로그 훅이 쓰는 것과 같은 주기다.
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
+  });
+}
+
+/** 대회·리그 현장 운영 런처(`/admin/ops/tournaments`) 단일 조회 — 오늘 경기 판정 포함. */
+export function useV1AdminOpsLauncher() {
+  const { v1Get: sourceGet } = useV1DataSource();
+  return useQuery({
+    queryKey: v1Keys.adminOpsLauncher(),
+    queryFn: () => sourceGet<V1AdminOpsLauncherResponse>('/admin/ops/launcher'),
+    staleTime: 30_000,
+    retry: false,
   });
 }
 

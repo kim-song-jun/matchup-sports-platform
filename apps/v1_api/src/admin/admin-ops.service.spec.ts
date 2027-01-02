@@ -314,4 +314,103 @@ describe('AdminOpsService', () => {
 
     await expect(service.acknowledgeFailures(['fail-1'], admin)).rejects.toThrow('audit log write failed');
   });
+
+  it('launcher runs 1 single SQL EXISTS query with KST day boundaries and maps tournaments & leagues accurately', async () => {
+    const fixedNow = new Date('2026-12-20T15:30:00.000Z'); // KST 2026-12-21 00:30
+    prisma.$queryRaw.mockResolvedValueOnce([
+      {
+        id: 't-today',
+        title: '겨울 풋살컵',
+        venue: '강남 구장',
+        kind: 'regular_tournament',
+        status: 'in_progress',
+        startsAt: new Date('2026-12-21T01:00:00.000Z'),
+        endsAt: new Date('2026-12-21T09:00:00.000Z'),
+        hasTodayGame: true,
+      },
+      {
+        id: 't-draft',
+        title: '초안 대회',
+        venue: null,
+        kind: null,
+        status: 'draft',
+        startsAt: null,
+        endsAt: null,
+        hasTodayGame: false,
+      },
+      {
+        id: 'l-active',
+        title: '마포 주말 리그',
+        venue: '무시되는 값',
+        kind: 'regular_league',
+        status: 'in_progress',
+        startsAt: new Date('2026-09-30T00:00:00.000Z'),
+        endsAt: new Date('2027-03-01T00:00:00.000Z'),
+        hasTodayGame: true,
+      },
+      {
+        id: 'l-hold',
+        title: '보류 리그',
+        venue: null,
+        kind: 'regular_league',
+        status: 'on_hold',
+        startsAt: new Date('2026-11-01T00:00:00.000Z'),
+        endsAt: new Date('2027-03-01T00:00:00.000Z'),
+        hasTodayGame: false,
+      },
+    ]);
+
+    const res = await service.launcher(fixedNow);
+
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(res.todayKey).toBe('2026-12-21');
+    expect(res.items).toEqual([
+      {
+        id: 't-today',
+        kind: 'tournament',
+        title: '겨울 풋살컵',
+        venue: '강남 구장',
+        status: 'in_progress',
+        startsAt: '2026-12-21T01:00:00.000Z',
+        endsAt: '2026-12-21T09:00:00.000Z',
+        runnable: true,
+        hasTodayGame: true,
+      },
+      {
+        id: 't-draft',
+        kind: 'tournament',
+        title: '초안 대회',
+        venue: null,
+        status: 'draft',
+        startsAt: null,
+        endsAt: null,
+        runnable: false,
+        hasTodayGame: false,
+      },
+      {
+        id: 'l-active',
+        kind: 'league',
+        title: '마포 주말 리그',
+        venue: null,
+        status: 'in_progress',
+        state: 'active',
+        startsAt: '2026-09-30T00:00:00.000Z',
+        endsAt: '2027-03-01T00:00:00.000Z',
+        runnable: true,
+        hasTodayGame: true,
+      },
+      {
+        id: 'l-hold',
+        kind: 'league',
+        title: '보류 리그',
+        venue: null,
+        status: 'on_hold',
+        state: 'on_hold',
+        startsAt: '2026-11-01T00:00:00.000Z',
+        endsAt: '2027-03-01T00:00:00.000Z',
+        runnable: false,
+        hasTodayGame: false,
+      },
+    ]);
+  });
 });

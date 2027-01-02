@@ -95,6 +95,16 @@ export class AdminOpsController {
     return this.adminOpsService.opsSummary();
   }
 
+  /**
+   * 대회·리그 현장 운영 런처 — 모든 활성 대회와 완전한 정규 리그 거울을 단일 SQL(EXISTS)로 반환해
+   * 기존 20~176회 HTTP 워터폴과 오늘 후보 8곳 상한을 제거한다.
+   */
+  @Get('launcher')
+  async launcher(@CurrentUser() user: V1AuthUser) {
+    await this.adminContext.getActiveAdmin(user.id);
+    return this.adminOpsService.launcher();
+  }
+
   @Post('sms-failures/ack')
   async ackSmsFailures(@CurrentUser() user: V1AuthUser, @Body() dto: AckSmsFailuresDto) {
     const admin = await this.adminContext.getMutationAdmin(user.id);

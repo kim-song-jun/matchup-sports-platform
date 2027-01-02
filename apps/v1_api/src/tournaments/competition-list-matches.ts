@@ -224,13 +224,14 @@ export interface CompetitionMatchDay {
 
 const STATE_ORDER = { live: 0, scheduled: 1, ended: 2 } as const;
 
-/** 대회 목록 위 「오늘 경기」 칸 — 오늘 경기가 있으면 오늘, 없으면 가장 가까운 날의 모든 경기. */
+/** 대회 목록 위 「오늘 경기」 칸 — 오늘 경기가 있으면 오늘, 없으면 끝나지 않은 경기가 있는 가장 가까운 날. */
 export async function loadCompetitionMatchDay(db: Db, kind: CompetitionListKind, now: Date): Promise<CompetitionMatchDay> {
   const today = kstDayRange(now);
   // 접수 중에는 참가팀을 감추므로 그 대회·리그의 경기도 싣지 않는다.
   const where = publicListMatchWhere({ status: { in: ['closed', 'in_progress', 'completed'] } }, kind, now);
   const first = await db.v1TeamMatch.findFirst({
-    where: { AND: [where, { startAt: { gte: today.gte } }] },
+    // 결과를 미리 넣은 앞날의 경기는 「다음 경기」가 아니다. 오늘 경기는 끝났어도 그대로 보인다.
+    where: { AND: [where, { startAt: { gte: today.gte } }, { OR: [{ startAt: today }, { game: { is: { state: { not: 'ENDED' } } } }] }] },
     orderBy: { startAt: 'asc' },
     select: { startAt: true },
   });
@@ -314,9 +315,11 @@ export async function loadCompetitionMatchDay(db: Db, kind: CompetitionListKind,
       placeName: row.field?.name ?? row.placeName,
     }];
   });
-  matches.sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state]);
   const date = kstDayKey(first.startAt);
-  return { date, isToday: date === kstDayKey(now), matches };
+  const isToday = date === kstDayKey(now);
+  const shown = isToday ? matches : matches.filter((match) => match.state !== 'ended');
+  shown.sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state]);
+  return { date, isToday, matches: shown };
 }
 
 /** 그 달(`YYYY-MM`)에 경기가 있는 KST 날짜들 — 목록 필터 달력의 점. */

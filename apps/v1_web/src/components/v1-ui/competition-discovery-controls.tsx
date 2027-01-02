@@ -36,16 +36,19 @@ function FilterChoices({ kind, title, value, options, onChange }: {
   /** Filter kind sent with the click (`filter_chip` option). */
   kind: string;
   title: string;
-  value: string | undefined;
+  /** 여러 개를 고르는 줄은 배열이다. */
+  value: string | readonly string[] | undefined;
   options: ReadonlyArray<{ value: string; label: string }>;
   onChange: (value: string | undefined) => void;
 }) {
+  const selected = value === undefined ? [] : [value].flat();
+  const isActive = (option: string) => (option ? selected.includes(option) : selected.length === 0);
   return <fieldset className={styles.group}>
     <legend className="tm-text-label">{title}</legend>
     <div className="tm-filter-chip-wrap">
       {[{ value: '', label: '전체' }, ...options].map((option) => <button
-        key={option.value} type="button" className={`tm-chip ${value === (option.value || undefined) ? 'tm-chip-active' : ''}`}
-        aria-pressed={value === (option.value || undefined)} onClick={() => onChange(option.value || undefined)}
+        key={option.value} type="button" className={`tm-chip ${isActive(option.value) ? 'tm-chip-active' : ''}`}
+        aria-pressed={isActive(option.value)} onClick={() => onChange(option.value || undefined)}
         {...gaClick('filter_chip', { option: kind })}
       >{option.label}</button>)}
     </div>
@@ -77,13 +80,18 @@ function DiscoveryFilterSheet({ filters, page }: { filters: CompetitionDiscovery
       router.replace(competitionDiscoveryHref(draft), { scroll: false });
     }}>
       <div className="tm-filter-sheet-head">
-        <div><div className="tm-text-subhead">필터</div><p className="tm-text-caption">조건을 고른 뒤 결과 보기를 눌러 주세요.</p></div>
+        <div><div className="tm-text-subhead">필터</div><p className="tm-text-caption">조건을 고른 뒤 적용을 눌러 주세요.</p></div>
         <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={() => {
           setDraft(withoutSheetFilters(filters)); setError(null);
         }} {...gaClick('filter_reset')}>초기화</button>
       </div>
       <div className={styles.sections}>
-        <FilterChoices kind="region" title="지역" value={draft.sido} options={SIDO_NAMES.map((name) => ({ value: name, label: name }))} onChange={(value) => set('sido', value as typeof draft.sido)} />
+        <FilterChoices kind="region" title="지역" value={draft.sido?.split(',')} options={SIDO_NAMES.map((name) => ({ value: name, label: name }))} onChange={(value) => {
+          // 누를 때마다 켜고 끈다. 「전체」는 모두 해제.
+          const picked = draft.sido?.split(',') ?? [];
+          const next = value === undefined ? [] : SIDO_NAMES.filter((name) => (name === value) !== picked.includes(name));
+          set('sido', next.join(',') || undefined);
+        }} />
         {competitionStageRows(filters.kind).map((row) => {
           // 두 줄은 하나의 선택이다 — 이 줄의 값이면 그 값을, 다른 줄의 값이면 이 줄은 '전체'로 보인다.
           const own = row.options.some((option) => option.value === draft.stage);
@@ -116,7 +124,7 @@ function DiscoveryFilterSheet({ filters, page }: { filters: CompetitionDiscovery
     {/* 시트 바닥 고정은 `.tm-filter-sheet > .tm-filter-actions` 직계 자식에만 걸린다 — 폼 안에 두면 스크롤 끝에서 시트 패딩만큼 뜬다. 제출은 form 속성으로 잇는다. */}
     <div className={`tm-filter-actions ${styles.actions}`}>
       <Link className="tm-btn tm-btn-lg tm-btn-neutral" href={competitionDiscoveryHref(filters, { page })}>닫기</Link>
-      <button className="tm-btn tm-btn-lg tm-btn-primary" type="submit" form={`${id}-form`}>결과 보기</button>
+      <button className="tm-btn tm-btn-lg tm-btn-primary" type="submit" form={`${id}-form`}>적용</button>
     </div>
   </BottomSheet>;
 }
@@ -240,8 +248,9 @@ export function CompetitionDiscoveryControls({
   // 검색어·종목·날짜는 시트 밖에서 보이므로 필터 수에 넣지 않는다.
   const count = [filters.stage !== undefined, filters.sido !== undefined, filters.genderCategory !== undefined, filters.format !== undefined,
     filters.feeMin !== undefined || filters.feeMax !== undefined].filter(Boolean).length;
+  const [firstSido, ...otherSido] = filters.sido?.split(',') ?? [];
   const summary = [
-    filters.sido,
+    otherSido.length > 1 ? `${firstSido} 외 ${otherSido.length}곳` : filters.sido?.replace(',', '·'),
     filters.stage ? COMPETITION_STAGE_LABEL[filters.stage] : null,
     filters.genderCategory ? GENDER_LABELS[filters.genderCategory] : null,
     filters.format ? FORMAT_LABELS[filters.format] : null,

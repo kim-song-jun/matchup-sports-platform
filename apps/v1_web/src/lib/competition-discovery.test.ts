@@ -80,4 +80,10 @@ describe('대회·리그 필터 URL 계약', () => {
     expect(read('query=%20%20%20').query).toBeUndefined();
     expect(read(`query=${'가'.repeat(60)}`).query).toHaveLength(50);
   });
+  it('지역은 여러 곳을 읽고 모르는 값은 버리며 순서를 맞춘다', () => {
+    const result = read(`sido=${encodeURIComponent('경기,없는곳,서울,경기')}`);
+    expect(result.sido).toBe('서울,경기');
+    expect(competitionDiscoveryHref(result)).toBe(`/tournaments?sido=${encodeURIComponent('서울,경기')}`);
+    expect(read(`sido=${encodeURIComponent('없는곳')}`).sido).toBeUndefined();
+  });
 });

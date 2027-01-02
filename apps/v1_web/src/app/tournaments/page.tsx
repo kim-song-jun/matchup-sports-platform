@@ -1,4 +1,4 @@
-import { DISCOVERY_QUERY_KEYS, readCompetitionDiscovery, competitionDiscoverySeedPath } from '@/lib/competition-discovery';
+import { DISCOVERY_QUERY_KEYS, readCompetitionDiscovery, competitionDiscoverySeedPath, competitionSports } from '@/lib/competition-discovery';
 import type { Metadata } from 'next';
 import { JsonLd } from '@/components/seo/json-ld';
 import { parseCompetitionKind } from '@/components/v1-ui/competition-kind-segment';
@@ -37,7 +37,7 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
   const parsedPage = rawPage !== null && /^\d+$/.test(rawPage) ? Number(rawPage) : 1;
   const nonFirstPage = Number.isSafeInteger(parsedPage) && parsedPage > 1;
   const sports = nonFirstPage ? [] : await fetchSeoMasterSports();
-  const query = nonFirstPage ? null : competitionDiscoverySeedPath(filters, sports);
+  const query = nonFirstPage ? null : competitionDiscoverySeedPath(filters, competitionSports(sports));
   // 배너와 「오늘 경기」는 모든 페이지에 있고 종류 탭만 따른다.
   const promoQuery = tournamentPromoSeedPath(kind);
   const read = (path: string | null, label: string) => path

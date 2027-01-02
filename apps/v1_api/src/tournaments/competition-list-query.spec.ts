@@ -24,7 +24,8 @@ describe('목록 API 입력 검증', () => {
     await expect(parse({ promo })).resolves.toMatchObject({ promo });
   });
   it('시·도와 종료 미리보기를 받는다', async () => {
-    await expect(parse({ sido: '경기', completedPreview: 'true' })).resolves.toMatchObject({ sido: '경기', completedPreview: 'true' });
+    await expect(parse({ sido: '경기', completedPreview: 'true' })).resolves.toMatchObject({ sido: ['경기'], completedPreview: 'true' });
+    await expect(parse({ sido: '서울,경기' })).resolves.toMatchObject({ sido: ['서울', '경기'] });
   });
   it('이름 검색어를 받는다', async () => {
     await expect(parse({ query: 'KUFF 대학', kind: 'tournament' })).resolves.toMatchObject({ query: 'KUFF 대학', kind: 'tournament' });
@@ -41,7 +42,7 @@ describe('목록 API 입력 검증', () => {
     { promo: 'true' }, { promo: 'banner' }, { promoHome: 'true' },
     { stage: 'draft' }, { stage: 'upcoming' }, { genderCategory: 'unspecified' }, { sort: 'latest' }, { phase: 'upcoming' }, { registration: 'open' }, { format: 'unknown' },
     { feeMin: '-1' }, { feeMax: '3.5' }, { feeMax: '99999999999' },
-    { sido: '경기도' }, { sido: '수원' }, { completedPreview: 'false' },
+    { sido: '경기도' }, { sido: '수원' }, { sido: '서울,수원' }, { completedPreview: 'false' },
     { dateFrom: '0000-01-01' }, { dateFrom: '2026-02-30' }, { dateTo: '2026-11-01T00:00:00Z' }, { withTotal: 'false' }, { arbitrary: 'value' },
   ])('잘못된 필터를 400으로 거절한다: %j', async (input) => {
     await expect(parse(input)).rejects.toMatchObject({ status: 400 });

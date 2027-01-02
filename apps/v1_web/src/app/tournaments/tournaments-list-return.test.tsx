@@ -482,7 +482,7 @@ describe('MD-QA #42 — 대회 목록 페이지 복귀', () => {
     // When: 상태 필터를 바꾼다.
     await user.click(screen.getByRole('button', { name: '진행 중' }));
     expect(new URL(navigation.path, 'https://teameet.example').searchParams.get('page')).toBe('2');
-    await user.click(screen.getByRole('button', { name: '결과 보기' }));
+    await user.click(screen.getByRole('button', { name: '적용' }));
 
     // Then: URL의 페이지도 지우고 바뀐 필터의 1–24 결과를 조회한다.
     const params = new URL(navigation.path, 'https://teameet.example').searchParams;

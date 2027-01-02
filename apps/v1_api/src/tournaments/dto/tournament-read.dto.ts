@@ -1,5 +1,6 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   IsBoolean,
   IsIn,
   IsInt,
@@ -138,10 +139,12 @@ export class TournamentListQueryDto {
   @MaxLength(100)
   preferRegionId?: string;
 
-  /** 시·도 짧은 이름(「경기」)으로 거른다. 연결된 지역이 없으면 구장 주소의 첫 낱말로 판단한다 — 카드의 `region` 과 같은 규칙이다. */
+  /** 시·도 짧은 이름으로 거른다. 여러 곳은 쉼표로 잇고(「서울,경기」) 하나라도 맞으면 담는다. 연결된 지역이 없으면 구장 주소의 첫 낱말로 판단한다 — 카드의 `region` 과 같은 규칙이다. */
   @IsOptional()
-  @IsIn(PROVINCE_NAMES)
-  sido?: string;
+  @Transform(({ value }) => (typeof value === 'string' ? value.split(',') : value))
+  @ArrayMaxSize(PROVINCE_NAMES.length)
+  @IsIn(PROVINCE_NAMES, { each: true })
+  sido?: string[];
 
   /** 끝난 대회·리그를 최근 2개만 담는다(목록 첫 화면). 나머지는 `stage=completed` 로 따로 읽는다. 개수(`stageCounts`)는 전부 센다. */
   @IsOptional()

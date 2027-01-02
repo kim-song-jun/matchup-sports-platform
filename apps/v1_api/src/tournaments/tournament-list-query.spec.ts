@@ -209,10 +209,16 @@ describe('single state order and filter', () => {
   });
 
   it('sido matches the region, or the address of a row without one', async () => {
-    const statement = await build({ kind: 'all', sido: '경기' });
+    const statement = await build({ kind: 'all', sido: ['경기'] });
     expect(statement.text).toMatch(/r\.level = 1 AND r\.name = \$\d+\) OR rp\.name = \$\d+/);
     expect(statement.text).toMatch(/t\.region_id IS NULL AND split_part\(btrim\(t\.venue_address\), ' ', 1\) IN \(/);
     expect(statement.values).toEqual(expect.arrayContaining(['경기', '경기도']));
+  });
+
+  it('several sido are joined with OR', async () => {
+    const statement = await build({ kind: 'all', sido: ['서울', '경기'] });
+    expect(statement.values).toEqual(expect.arrayContaining(['서울', '서울특별시', '경기', '경기도']));
+    expect(statement.text).toMatch(/\)\)\s+OR \(EXISTS \(SELECT 1 FROM v1_regions/);
   });
 });
 

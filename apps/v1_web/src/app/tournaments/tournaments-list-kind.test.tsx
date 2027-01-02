@@ -313,3 +313,27 @@ describe('대회 목록 — 날짜 줄', () => {
     expect(strip()).toBeNull();
   });
 });
+
+describe('대회 화면 구성', () => {
+  const sports = [
+    { id: BASKETBALL_ID, code: 'futsal', name: '풋살', levels: [] },
+    { id: SWIMMING_ID, code: 'swimming', name: '수영', levels: [] },
+    { id: 'run', code: 'running', name: '러닝', levels: [] },
+  ];
+  const seed = { kind: 'all' as const, page: { items: [], pageInfo: { hasNext: false, nextCursor: null } }, query: '', sports, fetchedAt: 0 };
+
+  it('종목 탭에서 러닝·수영을 빼고, 그 종목의 옛 링크는 전체로 연다', () => {
+    search = `sportId=${SWIMMING_ID}`;
+    render(<TournamentsPage seed={seed} />);
+    const tabs = within(screen.getByRole('navigation', { name: '종목 필터' }));
+    expect(tabs.getAllByRole('button').map((tab) => tab.textContent)).toEqual(['전체', '풋살']);
+    expect(tabs.getByRole('button', { name: '전체' })).toHaveAttribute('aria-pressed', 'true');
+    expect(tournamentsMock.mock.calls.at(-1)?.[0].sportId).toBeUndefined();
+  });
+
+  it('검색 칸은 배너·오늘 경기 칸 바로 아래에 둔다', () => {
+    render(<TournamentsPage />);
+    const form = screen.getByRole('searchbox', { name: '대회 검색' }).closest('form');
+    expect(form?.previousElementSibling?.className).toContain('duo');
+  });
+});

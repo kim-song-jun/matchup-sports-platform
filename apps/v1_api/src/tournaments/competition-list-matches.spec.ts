@@ -46,6 +46,16 @@ describe('오늘 경기 칸', () => {
     expect(later).toMatchObject({ date: '2027-01-03', isToday: false });
     expect(await loadCompetitionMatchDay(matchDayDb(null, []), 'all', now)).toEqual({ date: null, isToday: false, matches: [] });
   });
+
+  it('다음 경기에는 결과를 미리 넣어 끝난 경기를 담지 않는다', async () => {
+    const db = matchDayDb(new Date('2027-01-02T16:00:00Z'), [dayMatch('done', 'ENDED'), dayMatch('later', 'SCHEDULED')]);
+    const day = await loadCompetitionMatchDay(db, 'all', now);
+    expect(day.matches.map((match) => match.id)).toEqual(['later']);
+    // 날짜를 고를 때도 끝난 경기만 있는 앞날은 건너뛴다.
+    expect(jest.mocked(db.v1TeamMatch.findFirst).mock.calls[0][0]?.where).toMatchObject({
+      AND: [expect.anything(), expect.anything(), { OR: [expect.anything(), { game: { is: { state: { not: 'ENDED' } } } }] }],
+    });
+  });
 });
 
 describe('달력의 경기 있는 날', () => {

@@ -29,7 +29,7 @@ describe('필터 선택·적용', () => {
     view.rerender(<Controls {...props} page={3} sheetOpen />);
     const dialog = within(screen.getByRole('dialog', { name: '대회·리그 필터' }));
     expect(dialog.getByRole('link', { name: '닫기' })).toHaveAttribute('href', '/tournaments?kind=tournament&page=3');
-    fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
+    fireEvent.click(dialog.getByRole('button', { name: '적용' }));
     expect(navigation.replace).toHaveBeenCalledWith('/tournaments?kind=tournament', { scroll: false });
   });
   it('필터 칩은 종류를, 열기·초기화·적용은 각자의 클릭 라벨을 싣는다', () => {
@@ -44,7 +44,7 @@ describe('필터 선택·적용', () => {
     expect(kindOf('경기 방식').every((option) => option === 'format')).toBe(true);
     expect(kindOf('참가비').every((option) => option === 'fee')).toBe(true);
     expect(dialog.getByRole('button', { name: '초기화' })).toHaveAttribute('data-ga', 'filter_reset');
-    expect(dialog.getByRole('button', { name: '결과 보기' })).not.toHaveAttribute('data-ga');
+    expect(dialog.getByRole('button', { name: '적용' })).not.toHaveAttribute('data-ga');
     expect(screen.getAllByRole('link', { name: /필터 열기/ })[0]).toHaveAttribute('data-ga', 'filter_open');
   });
   it('적용은 금액 검증을 통과해 실제로 이동할 때만 기록한다', () => {
@@ -53,15 +53,15 @@ describe('필터 선택·적용', () => {
     const dialog = within(screen.getByRole('dialog', { name: '대회·리그 필터' }));
     fireEvent.change(dialog.getByLabelText('최소 금액(원)'), { target: { value: '5000' } });
     fireEvent.change(dialog.getByLabelText('최대 금액(원)'), { target: { value: '1000' } });
-    fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
+    fireEvent.click(dialog.getByRole('button', { name: '적용' }));
     expect(navigation.replace).not.toHaveBeenCalled();
     expect(trackEvent).not.toHaveBeenCalled();
     fireEvent.change(dialog.getByLabelText('최대 금액(원)'), { target: { value: '9000' } });
-    fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
+    fireEvent.click(dialog.getByRole('button', { name: '적용' }));
     expect(navigation.replace).toHaveBeenCalledTimes(1);
     expect(trackEvent).toHaveBeenCalledWith('ui_click', { screen: 'tournaments', control: 'filter_apply' });
   });
-  it('닫기·결과 보기 줄은 시트의 직계 자식이라 바닥에 고정되고 폼 밖에서도 제출한다', () => {
+  it('닫기·적용 줄은 시트의 직계 자식이라 바닥에 고정되고 폼 밖에서도 제출한다', () => {
     render(<Controls {...props} sheetOpen />);
     const dialog = screen.getByRole('dialog', { name: '대회·리그 필터' });
     // globals.css 의 바닥 고정(sticky + 음수 margin)은 `.tm-filter-sheet > .tm-filter-actions` 에만 걸린다. 폼 안에 두면 스크롤 끝에서 시트 아래 패딩만큼 뜬다.
@@ -70,16 +70,16 @@ describe('필터 선택·적용', () => {
     const form = dialog.querySelector('form');
     expect(form).not.toBeNull();
     expect(actions?.contains(form)).toBe(false);
-    const submit = within(actions as HTMLElement).getByRole('button', { name: '결과 보기' }) as HTMLButtonElement;
+    const submit = within(actions as HTMLElement).getByRole('button', { name: '적용' }) as HTMLButtonElement;
     expect(submit.form).toBe(form);
   });
-  it('시트에서 고른 값은 결과 보기를 누르기 전 URL에 적용하지 않는다', () => {
+  it('시트에서 고른 값은 적용을 누르기 전 URL에 적용하지 않는다', () => {
     render(<Controls {...props} sheetOpen />);
     const dialog = within(screen.getByRole('dialog', { name: '대회·리그 필터' }));
     fireEvent.click(dialog.getByRole('button', { name: '혼성' }));
     fireEvent.click(dialog.getByRole('button', { name: '경기' }));
     expect(navigation.replace).not.toHaveBeenCalled();
-    fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
+    fireEvent.click(dialog.getByRole('button', { name: '적용' }));
     expect(navigation.replace).toHaveBeenCalledWith('/tournaments?kind=tournament&sido=%EA%B2%BD%EA%B8%B0&genderCategory=mixed', { scroll: false });
   });
   it.each(['league', 'all'] as const)('%s 시트는 성별 부문을 보여 주고 참가비·경기 방식은 노출하지 않으며 모집·진행 두 줄에서 상태를 하나만 고른다', (kind) => {
@@ -98,14 +98,14 @@ describe('필터 선택·적용', () => {
     expect(progress.getByRole('button', { name: '준비 중' })).toHaveAttribute('aria-pressed', 'false');
     expect(progress.getByRole('button', { name: '전체' })).toHaveAttribute('aria-pressed', 'true');
     expect(recruit.getByRole('button', { name: '신청 접수 중' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
+    fireEvent.click(dialog.getByRole('button', { name: '적용' }));
     expect(navigation.replace).toHaveBeenCalledWith(`/tournaments?${kind === 'all' ? '' : 'kind=league&'}stage=recruiting`, { scroll: false });
   });
   it('리그 탭에서 고른 성별을 주소와 요약에 그대로 싣는다', () => {
     render(<Controls {...props} filters={{ kind: 'league' }} sheetOpen />);
     const dialog = within(screen.getByRole('dialog', { name: '대회·리그 필터' }));
     fireEvent.click(within(dialog.getByRole('group', { name: '성별 부문' })).getByRole('button', { name: '여성부' }));
-    fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
+    fireEvent.click(dialog.getByRole('button', { name: '적용' }));
     expect(navigation.replace).toHaveBeenCalledWith('/tournaments?kind=league&genderCategory=female', { scroll: false });
   });
   it('한 줄의 전체는 그 줄의 선택만 해제하고 다른 줄의 선택은 건드리지 않는다', () => {
@@ -118,7 +118,7 @@ describe('필터 선택·적용', () => {
     expect(progress.getByRole('button', { name: '진행 중' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(progress.getByRole('button', { name: '전체' }));
     expect(progress.getByRole('button', { name: '전체' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
+    fireEvent.click(dialog.getByRole('button', { name: '적용' }));
     expect(navigation.replace).toHaveBeenCalledWith('/tournaments?kind=league', { scroll: false });
   });
   it('대회 시트의 성별 부문에는 미지정이 없다', () => {
@@ -139,7 +139,7 @@ describe('필터 선택·적용', () => {
     const dialog = within(screen.getByRole('dialog', { name: '대회·리그 필터' }));
     fireEvent.click(dialog.getByRole('button', { name: '초기화' }));
     expect(navigation.replace).not.toHaveBeenCalled();
-    fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
+    fireEvent.click(dialog.getByRole('button', { name: '적용' }));
     expect(navigation.replace).toHaveBeenCalledWith('/tournaments?kind=league&sportId=sport-1', { scroll: false });
   });
   it('날짜 줄에서 고른 날은 필터 수·요약에 넣지 않고 초기화해도 남긴다', () => {
@@ -151,14 +151,14 @@ describe('필터 선택·적용', () => {
     render(<Controls {...props} filters={{ kind: 'tournament', dateFrom: '2027-01-05', dateTo: '2027-01-05' }} sheetOpen />);
     const dialog = within(screen.getByRole('dialog', { name: '대회·리그 필터' }));
     fireEvent.click(dialog.getByRole('button', { name: '종료' }));
-    fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
+    fireEvent.click(dialog.getByRole('button', { name: '적용' }));
     expect(navigation.replace).toHaveBeenCalledWith('/tournaments?kind=tournament&stage=completed', { scroll: false });
   });
   it('참가비 역전 안내는 참가비 칸 바로 밑에 띄운다', () => {
     render(<Controls {...props} sheetOpen />);
     fireEvent.change(screen.getByLabelText('최소 금액(원)'), { target: { value: '50000' } });
     fireEvent.change(screen.getByLabelText('최대 금액(원)'), { target: { value: '10000' } });
-    fireEvent.click(screen.getByRole('button', { name: '결과 보기' }));
+    fireEvent.click(screen.getByRole('button', { name: '적용' }));
     expect(navigation.replace).not.toHaveBeenCalled();
     expect(within(screen.getByRole('group', { name: '참가비' })).getByRole('alert')).toHaveTextContent('최대 참가비');
   });
@@ -198,7 +198,7 @@ describe('한 벌의 목록 조작 — 폭에 따른 배치는 CSS 가 한다', 
     expect(dialog.getByRole('button', { name: /^신청 접수 중$/ })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(dialog.getByRole('button', { name: '초기화' }));
     expect(navigation.replace).not.toHaveBeenCalled();
-    fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
+    fireEvent.click(dialog.getByRole('button', { name: '적용' }));
     expect(navigation.replace).toHaveBeenCalledWith('/tournaments?kind=tournament', { scroll: false });
   });
   it('검색어 입력은 제출/지우기로 URL에 반영되고 밑줄 종목 탭 전환 시에도 검색어를 유지한다', () => {
@@ -260,5 +260,25 @@ describe('한 벌의 목록 조작 — 폭에 따른 배치는 CSS 가 한다', 
     vi.advanceTimersByTime(1000);
     expect(navigation.replace).not.toHaveBeenCalled();
     vi.useRealTimers();
+  });
+  it('지역은 여러 곳을 켜고 끄며, 전체를 누르면 모두 풀린다', () => {
+    render(<Controls {...props} sheetOpen />);
+    const region = within(screen.getByRole('group', { name: '지역' }));
+    const pressed = () => region.getAllByRole('button').filter((button) => button.getAttribute('aria-pressed') === 'true').map((button) => button.textContent);
+    for (const name of ['경기', '서울', '인천', '인천']) fireEvent.click(region.getByRole('button', { name }));
+    expect(pressed()).toEqual(['서울', '경기']);
+    fireEvent.click(screen.getByRole('button', { name: '적용' }));
+    // 누른 순서와 상관없이 주소의 순서는 같다.
+    expect(navigation.replace).toHaveBeenCalledWith(`/tournaments?kind=tournament&sido=${encodeURIComponent('서울,경기')}`, { scroll: false });
+    fireEvent.click(region.getByRole('button', { name: '전체' }));
+    expect(pressed()).toEqual(['전체']);
+  });
+  it.each([
+    ['서울,경기', '서울·경기'],
+    ['서울,경기,인천', '서울 외 2곳'],
+  ])('고른 지역 %s 는 「%s」로 요약하고 필터 수는 1이다', (sido, summary) => {
+    render(<Controls {...props} filters={{ kind: 'all', sido }} />);
+    const button = screen.getByRole('link', { name: `필터 열기 — 현재 ${summary}` });
+    expect(button).toHaveTextContent('필터 1');
   });
 });

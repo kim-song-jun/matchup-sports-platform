@@ -13,7 +13,7 @@ import {
 import { CompetitionDiscoveryControls, CompetitionSearchForm, useCompetitionSearch, type CompetitionSearch } from '@/components/v1-ui/competition-discovery-controls';
 import { CompetitionDatePicker } from '@/components/v1-ui/competition-date-picker';
 import { resolveSportIdParam } from '@/components/v1-ui/competition-filter-model';
-import { completedPreviewParam, readCompetitionDiscovery, competitionDiscoveryHref, competitionDiscoverySeedPath, type CompetitionDiscoveryFilters } from '@/lib/competition-discovery';
+import { completedPreviewParam, readCompetitionDiscovery, competitionDiscoveryHref, competitionDiscoverySeedPath, competitionSports, type CompetitionDiscoveryFilters } from '@/lib/competition-discovery';
 import { useCompetitionDiscovery } from '@/hooks/use-competition-discovery';
 import { useCompetitionMatchDay } from '@/hooks/use-competition-match-day';
 import { useListRegionPreference } from '@/hooks/use-list-region-preference';
@@ -138,17 +138,56 @@ export function TournamentsListPageClient({ seed, promoSeed, matchDaySeed }: Tou
   return (
     <div className="tm-tournament-list">
       <h1 className="sr-only">{tournamentListTitle(filters.kind)}</h1>
+      <CompetitionKindSegment active={filters.kind} filters={{ ...filters, query: search.query }} />
+      <TournamentsListTop filters={filters} matchesOpen={params.get('view') === 'matches'} onExpand={onExpand} promoSeed={promoSeed} matchDaySeed={matchDaySeed} />
       {/* 아래 내용은 필터마다 다시 마운트된다. 검색 칸이 그 안에 있으면 치는 도중 초점이 풀린다. */}
-      <div className={styles.top}>
-        <CompetitionKindSegment active={filters.kind} filters={{ ...filters, query: search.query }} />
-        {params.get('view') === 'matches' ? null : <CompetitionSearchForm search={search} className={styles.search} onSubmitted={isDesktop ? undefined : scrollToList} />}
-      </div>
-      <TournamentsListContent key={competitionDiscoveryHref(filters)} calendarOpen={calendarOpen} onCalendarOpen={setCalendarOpen} datePicked={datePicked} search={search} cardsShown={cardsShown} onExpand={onExpand} seed={seed} promoSeed={promoSeed} matchDaySeed={matchDaySeed} />
+      {params.get('view') === 'matches' ? null : <CompetitionSearchForm search={search} className={styles.search} onSubmitted={isDesktop ? undefined : scrollToList} />}
+      <TournamentsListContent key={competitionDiscoveryHref(filters)} calendarOpen={calendarOpen} onCalendarOpen={setCalendarOpen} datePicked={datePicked} search={search} cardsShown={cardsShown} onExpand={onExpand} seed={seed} matchDaySeed={matchDaySeed} />
     </div>
   );
 }
 
-function TournamentsListContent({ calendarOpen, onCalendarOpen, datePicked, search, cardsShown, onExpand, seed, promoSeed, matchDaySeed }: TournamentListSeeds & { readonly calendarOpen: boolean; readonly onCalendarOpen: (open: boolean) => void; readonly datePicked: { current: boolean }; readonly search: CompetitionSearch; readonly cardsShown: { current: boolean }; readonly onExpand: () => void }) {
+/** 배너와 「오늘 경기」. 필터에 반응하지 않아 다시 마운트되는 목록 밖에 둔다. */
+function TournamentsListTop({ filters, matchesOpen, onExpand, promoSeed, matchDaySeed }: Pick<TournamentListSeeds, 'promoSeed' | 'matchDaySeed'> & { readonly filters: CompetitionDiscoveryFilters; readonly matchesOpen: boolean; readonly onExpand: () => void }) {
+  const activeKind = filters.kind;
+  // 배너와 「오늘 경기」는 종류 탭만 따르고 종목·필터에는 반응하지 않는다.
+  const matchedPromoSeed = promoSeed?.query === tournamentPromoSeedPath(activeKind) ? promoSeed : undefined;
+  const promoTournaments = useV1AllTournaments({ status: 'open', promo: 'list', kind: activeKind },
+    { seed: matchedPromoSeed?.items, seedFetchedAt: matchedPromoSeed?.fetchedAt });
+  const matchedDaySeed = matchDaySeed?.kind === activeKind ? matchDaySeed : undefined;
+  const matchDay = useCompetitionMatchDay(activeKind, matchedDaySeed?.data, matchedDaySeed?.fetchedAt);
+  // A failed refetch drops the placeholder; the strip the server already drew stays.
+  const promoItems = promoTournaments.data ?? matchedPromoSeed?.items;
+  // Usually nothing is promoted, and a skeleton that then vanishes moves the whole page. So after a failed
+  // server read the first browser attempt holds nothing open. A retry does: the user asked for this strip,
+  // and the query is `pending` with no error again, which would otherwise remove it.
+  const holdNothing = matchedPromoSeed !== undefined && matchedPromoSeed.items === undefined
+    && promoTournaments.errorUpdateCount === 0;
+  const showDayBox = !matchesOpen && (matchDay.data?.matches.length ?? 0) > 0;
+
+  return (
+    <div className={`${styles.duo}${showDayBox ? ` ${styles.paired}` : ''}`}>
+      {/* 관리자가 목록 홍보를 켠 모집 중 대회를 우선순위 순으로 보인다. */}
+      <TournamentPromoCarousel
+        items={promoItems ?? []}
+        loading={promoItems === undefined && !holdNothing && promoTournaments.isPending}
+        error={promoItems === undefined && promoTournaments.isError}
+        onRetry={() => void promoTournaments.refetch()}
+      />
+      {showDayBox ? <CompetitionMatchDayBox day={matchDay.data} allHref={competitionDiscoveryHref(filters, { matches: true })} onOpenAll={whenFollowed(onExpand)} /> : null}
+    </div>
+  );
+}
+
+/** 「모두 보기」를 펼쳤을 때만 조회한다 — 값을 읽지 않는 조회를 목록에 두면 조회 상태가 바뀔 때마다 목록 전체가 다시 그려진다. */
+function TournamentsMatchDayAll({ kind, seed, listHref, onBackToList }: { readonly kind: CompetitionKind; readonly seed?: CompetitionMatchDaySeed; readonly listHref: string; readonly onBackToList: (event: ReactMouseEvent<HTMLAnchorElement>) => void }) {
+  const matched = seed?.kind === kind ? seed : undefined;
+  const matchDay = useCompetitionMatchDay(kind, matched?.data, matched?.fetchedAt);
+  return <CompetitionMatchDayAll day={matchDay.data} pending={matchDay.isPending} failed={matchDay.isError} checkedAt={matchDay.dataUpdatedAt}
+    onRetry={() => void matchDay.refetch()} listHref={listHref} onBackToList={onBackToList} />;
+}
+
+function TournamentsListContent({ calendarOpen, onCalendarOpen, datePicked, search, cardsShown, onExpand, seed, matchDaySeed }: Omit<TournamentListSeeds, 'promoSeed'> & { readonly calendarOpen: boolean; readonly onCalendarOpen: (open: boolean) => void; readonly datePicked: { current: boolean }; readonly search: CompetitionSearch; readonly cardsShown: { current: boolean }; readonly onExpand: () => void }) {
   const isDesktop = useMediaQuery(DESKTOP_LIST_MEDIA_QUERY);
 
   /* 유형 필터(전체/정규 대회/정규 리그)는 **URL 이 소유한다** — 링크로 공유되고 뒤로가기가
@@ -181,7 +220,7 @@ function TournamentsListContent({ calendarOpen, onCalendarOpen, datePicked, sear
 
   /* D3: 데이터드리븐 종목 필터 — DB seed 기준 유효한 종목만 노출 (하드코딩 제거) */
   const { data: sportsData } = useV1MasterSports({ seed: seed?.sports });
-  const filterSports: Array<{ id: string; label: string }> = (sportsData ?? [])
+  const filterSports: Array<{ id: string; label: string }> = competitionSports(sportsData ?? [])
     .filter((s) => s.id)
     .map((s) => ({ id: s.id, label: s.name }));
 
@@ -214,7 +253,7 @@ function TournamentsListContent({ calendarOpen, onCalendarOpen, datePicked, sear
     (savedCursor) => v1Keys.tournaments((savedCursor ? { ...mobileFilters, cursor: savedCursor } : mobileFilters) as Record<string, unknown>),
   );
 
-  const seedQuery = competitionDiscoverySeedPath({ ...filters, sportId: querySportId }, sportsData ?? seed?.sports ?? []);
+  const seedQuery = competitionDiscoverySeedPath({ ...filters, sportId: querySportId }, competitionSports(sportsData ?? seed?.sports ?? []));
   // Accept a server seed only while the effective query and pagination still match its request.
   const seedMatches = seed !== undefined
     && seed.query === seedQuery
@@ -234,20 +273,6 @@ function TournamentsListContent({ calendarOpen, onCalendarOpen, datePicked, sear
     regionPreference.hold.defaultOrder,
   );
   const regionHold = useListRegionHold(regionPreference.hold, isPending || isPlaceholderData, Boolean(data));
-  // 배너와 「오늘 경기」는 종류 탭만 따르고 종목·필터에는 반응하지 않는다.
-  const matchedPromoSeed = promoSeed?.query === tournamentPromoSeedPath(activeKind) ? promoSeed : undefined;
-  const promoTournaments = useV1AllTournaments({ status: 'open', promo: 'list', kind: activeKind },
-    { seed: matchedPromoSeed?.items, seedFetchedAt: matchedPromoSeed?.fetchedAt });
-  const matchedDaySeed = matchDaySeed?.kind === activeKind ? matchDaySeed : undefined;
-  const matchDay = useCompetitionMatchDay(activeKind, matchedDaySeed?.data, matchedDaySeed?.fetchedAt);
-  // A failed refetch drops the placeholder; the strip the server already drew stays.
-  const promoItems = promoTournaments.data ?? matchedPromoSeed?.items;
-  // Usually nothing is promoted, and a skeleton that then vanishes moves the whole page. So after a failed
-  // server read the first browser attempt holds nothing open. A retry does: the user asked for this strip,
-  // and the query is `pending` with no error again, which would otherwise remove it.
-  const holdNothing = matchedPromoSeed !== undefined && matchedPromoSeed.items === undefined
-    && promoTournaments.errorUpdateCount === 0;
-
   const pageItems = data?.items ?? [];
   // 데스크톱은 페이지를 **교체**하고, 모바일은 **누적**한다.
   const displayItems: V1TournamentListItem[] =
@@ -320,7 +345,6 @@ function TournamentsListContent({ calendarOpen, onCalendarOpen, datePicked, sear
   const allStagesHref = competitionDiscoveryHref({ ...currentFilters, stage: undefined });
   const backToList = useAppBackClick(listHref);
   const backToAllStages = useAppBackClick(allStagesHref);
-  const showDayBox = !matchesOpen && (matchDay.data?.matches.length ?? 0) > 0;
   const groups = STAGE_ORDER.flatMap((stage) => {
     const items = displayItems.filter((item) => competitionStageOf(item) === stage);
     return items.length > 0 ? [{ stage, items }] : [];
@@ -330,17 +354,6 @@ function TournamentsListContent({ calendarOpen, onCalendarOpen, datePicked, sear
     <>
       {searchParams.get('notice') === 'type-filters-cleared' && <p role="status" className={`tm-text-caption ${styles.notice}`}>유형을 바꿔 대회 전용 필터를 해제했어요. 공통 조건은 유지해요.</p>}
 
-      <div className={`${styles.duo}${showDayBox ? ` ${styles.paired}` : ''}`}>
-        {/* 관리자가 목록 홍보를 켠 모집 중 대회를 우선순위 순으로 보인다. */}
-        <TournamentPromoCarousel
-          items={promoItems ?? []}
-          loading={promoItems === undefined && !holdNothing && promoTournaments.isPending}
-          error={promoItems === undefined && promoTournaments.isError}
-          onRetry={() => void promoTournaments.refetch()}
-        />
-        {showDayBox ? <CompetitionMatchDayBox day={matchDay.data} allHref={competitionDiscoveryHref(currentFilters, { matches: true })} onOpenAll={whenFollowed(onExpand)} /> : null}
-      </div>
-
       {/* 날짜 줄은 오늘부터라 종료만 볼 때는 두지 않는다. 고른 날의 종료를 펼쳤을 때는 날짜를 풀 수 있게 남긴다. */}
       {matchesOpen || (filters.stage === 'completed' && !filters.dateFrom) ? null : (
         <CompetitionDatePicker filters={currentFilters} calendarOpen={calendarOpen} onCalendarOpen={onCalendarOpen} picked={datePicked}
@@ -348,8 +361,7 @@ function TournamentsListContent({ calendarOpen, onCalendarOpen, datePicked, sear
       )}
 
       {matchesOpen ? (
-        <CompetitionMatchDayAll day={matchDay.data} pending={matchDay.isPending} failed={matchDay.isError} checkedAt={matchDay.dataUpdatedAt}
-          onRetry={() => void matchDay.refetch()} listHref={listHref} onBackToList={backToList} />
+        <TournamentsMatchDayAll kind={activeKind} seed={matchDaySeed} listHref={listHref} onBackToList={backToList} />
       ) : (
       <section id="tournament-list" aria-label="대회 목록" className={styles.body}>
         <CompetitionDiscoveryControls filters={currentFilters} sports={filterSports}

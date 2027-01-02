@@ -128,6 +128,7 @@ export const v1Keys = {
   adminActionLogs: () => [...v1Keys.all, 'admin', 'action-logs'] as const,
   adminMe: () => [...v1Keys.all, 'admin', 'me'] as const,
   adminShellBadges: () => [...v1Keys.all, 'admin', 'shell-badges'] as const,
+  adminOpsLauncher: () => [...v1Keys.all, 'admin', 'ops', 'launcher'] as const,
   adminUsers: (filters?: Record<string, unknown>) => [...v1Keys.all, 'admin', 'users', filters ?? {}] as const,
   adminUser: (id: string) => [...v1Keys.all, 'admin', 'users', id] as const,
   adminMatches: (filters?: Record<string, unknown>) => [...v1Keys.all, 'admin', 'matches', filters ?? {}] as const,

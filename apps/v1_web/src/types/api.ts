@@ -6418,3 +6418,33 @@ export interface V1AdminBulkConfirmPaymentResult {
 export interface V1AdminAckAllResult {
   acknowledgedCount: number;
 }
+
+export type V1AdminOpsLauncherItem =
+  | {
+      id: string;
+      kind: 'tournament';
+      title: string;
+      venue: string | null;
+      status: V1TournamentStatus;
+      startsAt: string | null;
+      endsAt: string | null;
+      runnable: boolean;
+      hasTodayGame: boolean;
+    }
+  | {
+      id: string;
+      kind: 'league';
+      title: string;
+      venue: null;
+      status: V1TournamentStatus | 'on_hold';
+      state: 'draft' | 'active' | 'completed' | 'on_hold';
+      startsAt: string | null;
+      endsAt: string | null;
+      runnable: boolean;
+      hasTodayGame: boolean;
+    };
+
+export interface V1AdminOpsLauncherResponse {
+  todayKey: string;
+  items: V1AdminOpsLauncherItem[];
+}

@@ -44,6 +44,7 @@
 | `GET` | `/api/v1/admin/registrations` | `AdminGlobalRegistrationListQueryDto` (`scope?`, `status?`, `kind?`, `tournamentId?`, `q?`, `cursor?`, `limit?`) | active admin | 전체 대회·정규 리그 통합 신청·입금·명단 심사함 목록 및 상태별 집계(`summary`). 상세 계약은 [Tournaments](./tournaments.md) |
 | `POST` | `/api/v1/admin/registrations/confirm-payments` | `AdminBulkConfirmPaymentDto` (`registrationIds[1..100]`, `note?`) | owner/ops | 통합 심사함 일괄 입금 확인(단일 트랜잭션·정렬된 대회 잠금, `{ confirmedIds, failed }`). 상세 계약은 [Tournaments](./tournaments.md) |
 | `GET` | `/api/v1/admin/registrations/pending-count` | - | active admin | 전체 대회·정규 리그 처리 대기 신청 건수(`{ count }`, 레거시 개별 배지 엔드포인트) |
+| `GET` | `/api/v1/admin/ops/launcher` | - | active admin | 대회·리그 현장 운영 런처(`/admin/ops/tournaments`) 단일 조회 `{ todayKey, items }` — 모든 삭제되지 않은 대회와 완전한 정규 리그 거울을 `startsAt DESC NULLS LAST` 순으로 반환하고, 단일 SQL `EXISTS`(기존 `(tournament_id/league_id, start_at)` 인덱스)로 오늘(KST) 경기 유무(`hasTodayGame`)를 상한 없이 판정 |
 | `GET` | `/api/v1/admin/ops/recent-push-failures` | `limit? (1..100)`, `unackedOnly? (boolean)` | active admin | 최근 웹 푸시 실패 목록(미확인 행 우선 정렬 — 100건 초과 확인됨 뒤에 미확인이 매몰되지 않도록 보장) |
 | `POST` | `/api/v1/admin/ops/push-failures/ack-all` | - | owner/ops | 미확인 웹 푸시 실패 전체를 단일 트랜잭션으로 일괄 확인(`{ acknowledgedCount }`) + 요약 감사 로그 1건 |
 | `GET` | `/api/v1/admin/ops/recent-sms-failures` | `limit? (1..100)`, `unackedOnly? (boolean)` | active admin | 최근 SMS·인증 실패 목록(미확인 행 우선 정렬) |

@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, type ReactNode } from 'react';
 import { AdminInteractiveTh, AdminTableColumnPopover } from '../admin-table-column-popover';
-import { extractReactText, sortAdminRows, useAdminTableState } from '../admin-table-state';
+import { extractReactText, getAdminTableCellWidthStyle, sortAdminRows, useAdminTableState } from '../admin-table-state';
 
 export interface MetricsTableColumn<Row> {
   key: string;
@@ -74,7 +74,7 @@ export function MetricsTable<Row>({ caption, columns, rows, getKey, scrollable =
         tabIndex={0}
         className={`relative ${scrollable ? 'max-h-80' : ''} overflow-auto rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue500)]`}
       >
-        <table className="w-full border-collapse text-[length:var(--font-size-label)]">
+        <table className="w-full border-collapse text-[length:var(--font-size-label)]" style={tableState.tableStyle}>
           <caption className="sr-only">{caption}</caption>
           <colgroup>
             {tableState.visibleColumns.map((column) => {
@@ -121,11 +121,7 @@ export function MetricsTable<Row>({ caption, columns, rows, getKey, scrollable =
                   return (
                     <td
                       key={column.key}
-                      style={
-                        typeof customWidth === 'number'
-                          ? { width: `${customWidth}px`, minWidth: `${customWidth}px`, maxWidth: `${customWidth}px` }
-                          : undefined
-                      }
+                      style={getAdminTableCellWidthStyle(column.key, customWidth)}
                       className={`whitespace-nowrap px-3 py-2 text-[var(--text-strong)] ${column.numeric ? 'text-right tabular-nums' : 'text-left'} ${typeof customWidth === 'number' ? 'overflow-hidden' : ''}`}
                     >
                       {column.render(row)}

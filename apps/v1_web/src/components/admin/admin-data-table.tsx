@@ -9,6 +9,7 @@ import { AdminListSkeleton } from './admin-skeleton';
 import { AdminTableColumnPopover } from './admin-table-column-popover';
 import {
   extractReactText,
+  getAdminTableCellWidthStyle,
   sortAdminRows,
   useAdminTableState,
   type AdminTableSortDirection,
@@ -29,18 +30,18 @@ function useAdminTableViewportMode(): TableViewportMode {
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
     const mdUp = window.matchMedia('(min-width: 768px)');
-    const ltMd = window.matchMedia('(max-width: 767px)');
+    const ltMd = window.matchMedia('(max-width: 767.98px)');
     const sync = () => {
       if (mdUp.matches) setMode('desktop');
       else if (ltMd.matches) setMode('mobile');
       else setMode('both');
     };
     sync();
-    mdUp.addEventListener('change', sync);
-    ltMd.addEventListener('change', sync);
+    mdUp.addEventListener?.('change', sync);
+    ltMd.addEventListener?.('change', sync);
     return () => {
-      mdUp.removeEventListener('change', sync);
-      ltMd.removeEventListener('change', sync);
+      mdUp.removeEventListener?.('change', sync);
+      ltMd.removeEventListener?.('change', sync);
     };
   }, []);
 
@@ -356,7 +357,7 @@ export function AdminDataTable<T>({
       : [fitContainer ? 'w-full' : 'w-max min-w-full', 'text-[length:var(--font-size-label)] text-[var(--text-body)]'].join(' ');
 
     return (
-      <table className={tableClassName}>
+      <table className={tableClassName} style={!compact && !disableColumnControls ? tableState.tableStyle : undefined}>
         {!compact && !disableColumnControls ? (
           <colgroup>
             {selectionEnabled ? <col className="w-[44px]" /> : null}
@@ -568,11 +569,7 @@ export function AdminDataTable<T>({
                   return (
                     <td
                       key={col.key}
-                      style={
-                        typeof customWidth === 'number'
-                          ? { width: `${customWidth}px`, minWidth: `${customWidth}px`, maxWidth: `${customWidth}px` }
-                          : undefined
-                      }
+                      style={getAdminTableCellWidthStyle(col.key, customWidth)}
                       className={[
                         cellPad,
                         'tabular-nums align-middle',

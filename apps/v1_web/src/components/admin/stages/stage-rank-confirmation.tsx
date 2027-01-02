@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { AdminButton } from '../admin-button';
 import { AdminStatusPill } from '../admin-status-pill';
 import { AdminInteractiveTh, AdminTableColumnPopover } from '../admin-table-column-popover';
-import { sortAdminRows, useAdminTableState } from '../admin-table-state';
+import { getAdminTableCellWidthStyle, sortAdminRows, useAdminTableState } from '../admin-table-state';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useStagePlan } from '@/hooks/use-stage-plan';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
@@ -145,7 +145,7 @@ function RankEditor({ pool, teamNames, canWrite, saving, onConfirm }: {
         />
       </div>
       <div className="relative overflow-x-auto">
-        <table className="w-full whitespace-nowrap text-left tm-text-caption" aria-label={`${pool.stageName} ${pool.name} 순위표`}>
+        <table className="w-full whitespace-nowrap text-left tm-text-caption" aria-label={`${pool.stageName} ${pool.name} 순위표`} style={tableState.tableStyle}>
           <colgroup>
             {tableState.visibleColumns.map((col) => {
               const customWidth = tableState.columnWidths[col.key];
@@ -203,7 +203,7 @@ function RankEditor({ pool, teamNames, canWrite, saving, onConfirm }: {
               const customWidth = tableState.columnWidths[col.key];
               return <td
                 key={col.key}
-                style={typeof customWidth === 'number' ? { width: `${customWidth}px`, minWidth: `${customWidth}px`, maxWidth: `${customWidth}px` } : undefined}
+                style={getAdminTableCellWidthStyle(col.key, customWidth)}
                 className={`border-b border-[var(--border)] p-2 ${col.numeric ? 'tabular-nums' : ''} ${customWidth ? 'overflow-hidden' : ''}`}
               >{cellMap[col.key]}</td>;
             })}</tr>;

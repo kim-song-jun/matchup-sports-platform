@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import {
   AdminInteractiveTh,
   AdminTableColumnPopover,
+  getAdminTableCellWidthStyle,
   sortAdminRows,
   useAdminTableState,
 } from '@/components/admin';
@@ -123,7 +124,7 @@ export function AdStatsPanel({
               />
             </div>
             <div className="relative max-h-[320px] overflow-auto border-y border-[var(--list-row-border)] bg-[var(--card-surface)]">
-              <table className="w-full min-w-[320px] text-left text-[length:var(--font-size-label)] text-[var(--text-body)]">
+              <table className="w-full min-w-[320px] text-left text-[length:var(--font-size-label)] text-[var(--text-body)]" style={tableState.tableStyle}>
                 <caption className="sr-only">일별 노출·클릭 (한국 시간 기준, 최신 날짜 먼저)</caption>
                 <colgroup>
                   {tableState.visibleColumns.map((col) => {
@@ -167,10 +168,7 @@ export function AdStatsPanel({
                     <tr key={`${row.date}-${row.channel}`} className="hover:bg-[var(--card-surface-muted)] transition-colors text-[var(--text-body)]">
                       {tableState.visibleColumns.map((col) => {
                         const customWidth = tableState.columnWidths[col.key];
-                        const widthStyle =
-                          typeof customWidth === 'number'
-                            ? { width: `${customWidth}px`, minWidth: `${customWidth}px`, maxWidth: `${customWidth}px` }
-                            : undefined;
+                        const widthStyle = getAdminTableCellWidthStyle(col.key, customWidth);
                         if (col.key === 'date') {
                           return <td key={col.key} style={widthStyle} className="px-3 py-2 tabular-nums align-middle">{row.date}</td>;
                         }

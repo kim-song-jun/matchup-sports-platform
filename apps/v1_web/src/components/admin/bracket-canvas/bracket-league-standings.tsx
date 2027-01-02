@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { AdminInteractiveTh, AdminTableColumnPopover } from '../admin-table-column-popover';
-import { sortAdminRows, useAdminTableState } from '../admin-table-state';
+import { getAdminTableCellWidthStyle, sortAdminRows, useAdminTableState } from '../admin-table-state';
 import type { LeagueStandingsGroup } from '@/lib/bracket-league-standings-model';
 
 const STANDINGS_COLUMNS = [
@@ -63,7 +63,7 @@ function GroupStandingsTable({ group }: { group: LeagueStandingsGroup }) {
         />
       </div>
       <div className="relative overflow-x-auto">
-        <table className={tableState.hasCustomWidths ? 'w-max min-w-full' : 'w-full table-fixed'}>
+        <table className={tableState.hasCustomWidths ? 'w-max min-w-full' : 'w-full table-fixed'} style={tableState.tableStyle}>
           <caption className="sr-only">{group.name} 순위표</caption>
           <colgroup>
             {tableState.visibleColumns.map((col) => {
@@ -108,10 +108,7 @@ function GroupStandingsTable({ group }: { group: LeagueStandingsGroup }) {
               <tr key={row.registrationId} className="border-t border-[var(--border)]">
                 {tableState.visibleColumns.map((col) => {
                   const customWidth = tableState.columnWidths[col.key];
-                  const widthStyle =
-                    typeof customWidth === 'number'
-                      ? { width: `${customWidth}px`, minWidth: `${customWidth}px`, maxWidth: `${customWidth}px` }
-                      : undefined;
+                  const widthStyle = getAdminTableCellWidthStyle(col.key, customWidth);
                   if (col.key === 'rank') {
                     return row.rankUndecided ? (
                       <th key={col.key} scope="row" style={widthStyle} className="tm-text-caption px-1 py-2 text-center font-bold text-[var(--orange700)]">동률</th>

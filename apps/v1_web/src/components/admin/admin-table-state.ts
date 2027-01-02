@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type DragEvent,
   type ReactNode,
 } from 'react';
@@ -14,6 +15,23 @@ import {
 export const ADMIN_TABLE_MIN_COL_WIDTH = 64;
 export const ADMIN_TABLE_MAX_COL_WIDTH = 640;
 export const ADMIN_TABLE_STORAGE_PREFIX = 'tm-admin-table-v1:';
+
+export function adminTableColWidthVar(key: string): string {
+  return `--tm-col-w-${key.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+}
+
+/**
+ * 리사이즈 확정 컬럼의 <td> 폭을 단일 테이블 CSS 변수(--tm-col-w-*)로 바인딩한다.
+ * 2차 드래그 시 tableEl.style.setProperty() 1회로 모든 행 <td>가 리렌더 없이 즉시 축소/확장된다.
+ */
+export function getAdminTableCellWidthStyle(
+  key: string,
+  customWidth: number | undefined,
+): CSSProperties | undefined {
+  if (typeof customWidth !== 'number') return undefined;
+  const cssVar = `var(${adminTableColWidthVar(key)}, ${customWidth}px)`;
+  return { width: cssVar, maxWidth: cssVar };
+}
 
 export type AdminTableSortDirection = 'asc' | 'desc';
 
@@ -540,6 +558,10 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
               (el) => el.getAttribute('data-col-key') === key,
             ) ?? null
           : null;
+      const widthVarName = adminTableColWidthVar(key);
+      const prevTableVar = tableEl ? tableEl.style.getPropertyValue(widthVarName) : '';
+      const prevColStyle = colEl ? colEl.getAttribute('style') : null;
+      const prevThStyle = thElement ? thElement.getAttribute('style') : null;
 
       const prevUserSelect = document.body.style.userSelect;
       const prevCursor = document.body.style.cursor;
@@ -554,6 +576,9 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
         rafId = null;
         if (pendingWidth === null || pendingWidth === lastAppliedWidth) return;
         lastAppliedWidth = pendingWidth;
+        if (tableEl) {
+          tableEl.style.setProperty(widthVarName, `${pendingWidth}px`);
+        }
         if (colEl) {
           colEl.setAttribute('style', `width:${pendingWidth}px`);
         }
@@ -562,6 +587,21 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
             'style',
             `width:${pendingWidth}px;min-width:${pendingWidth}px;max-width:${pendingWidth}px`,
           );
+        }
+      };
+
+      const restorePreviousDomStyles = () => {
+        if (tableEl) {
+          if (prevTableVar) tableEl.style.setProperty(widthVarName, prevTableVar);
+          else tableEl.style.removeProperty(widthVarName);
+        }
+        if (colEl) {
+          if (prevColStyle !== null) colEl.setAttribute('style', prevColStyle);
+          else colEl.removeAttribute('style');
+        }
+        if (thElement) {
+          if (prevThStyle !== null) thElement.setAttribute('style', prevThStyle);
+          else thElement.removeAttribute('style');
         }
       };
 
@@ -577,10 +617,13 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
         }
       };
 
-      const finish = () => {
+      let finished = false;
+      const finish = (cancelled: boolean) => {
+        if (finished) return;
+        finished = true;
         window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', finish);
-        window.removeEventListener('pointercancel', finish);
+        window.removeEventListener('pointerup', onPointerUp);
+        window.removeEventListener('pointercancel', onPointerCancel);
         if (rafId !== null && typeof window.cancelAnimationFrame === 'function') {
           window.cancelAnimationFrame(rafId);
           rafId = null;
@@ -590,15 +633,24 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
         thElement?.removeAttribute('data-resizing');
         resizingRef.current = false;
         resizeCleanupRef.current = null;
+        if (cancelled) {
+          restorePreviousDomStyles();
+          return;
+        }
         if (pendingWidth !== null) {
+          // 마지막 move가 rAF 이전에 끝나고 원래 너비와 같아 React가 bail-out 하더라도 DOM이 어긋나지 않게 먼저 flush한다.
+          applyLiveWidth();
           setColumnWidth(key, pendingWidth);
         }
       };
 
+      const onPointerUp = () => finish(false);
+      const onPointerCancel = () => finish(true);
+
       window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', finish);
-      window.addEventListener('pointercancel', finish);
-      resizeCleanupRef.current = finish;
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerCancel);
+      resizeCleanupRef.current = () => finish(true);
     },
     [setColumnWidth],
   );
@@ -721,6 +773,16 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
     clearDragSession();
   }, [clearDragSession]);
 
+  const tableStyle = useMemo<CSSProperties | undefined>(() => {
+    const entries = Object.entries(columnWidths);
+    if (entries.length === 0) return undefined;
+    const vars: Record<string, string> = {};
+    for (const [key, width] of entries) {
+      vars[adminTableColWidthVar(key)] = `${width}px`;
+    }
+    return vars as CSSProperties;
+  }, [columnWidths]);
+
   const isOrderCustomized = !sameStringArray(reconciledOrder, defaultKeys);
   const hasCustomWidths = Object.keys(columnWidths).length > 0;
   const hasHiddenColumns = hiddenKeys.length > 0;
@@ -732,6 +794,7 @@ export function useAdminTableState<Col extends AdminTableBaseColumn>({
     visibleColumns,
     columnOrder: reconciledOrder,
     columnWidths,
+    tableStyle,
     hiddenSet,
     internalSort,
     isCustomized,

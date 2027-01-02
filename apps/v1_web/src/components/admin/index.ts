@@ -23,9 +23,11 @@ export type { AdminTableColumnPopoverProps, AdminInteractiveThProps } from './ad
 export {
   ADMIN_TABLE_MIN_COL_WIDTH,
   ADMIN_TABLE_MAX_COL_WIDTH,
+  adminTableColWidthVar,
   compareAdminValues,
   compareParsedScalars,
   extractReactText,
+  getAdminTableCellWidthStyle,
   sortAdminRows,
   useAdminTableState,
 } from './admin-table-state';

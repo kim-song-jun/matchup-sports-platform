@@ -3,7 +3,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { AdminEmpty } from './admin-empty';
 import { AdminInteractiveTh, AdminTableColumnPopover } from './admin-table-column-popover';
-import { sortAdminRows, useAdminTableState } from './admin-table-state';
+import { getAdminTableCellWidthStyle, sortAdminRows, useAdminTableState } from './admin-table-state';
 
 export interface AdminRankingRow {
   key: string;
@@ -153,7 +153,7 @@ export function AdminRankingCard({
         )
       ) : (
         <div className="relative overflow-x-auto rounded-b-xl">
-          <table className="w-full min-w-[340px] text-[length:var(--font-size-label)] text-[var(--text-body)]">
+          <table className="w-full min-w-[340px] text-[length:var(--font-size-label)] text-[var(--text-body)]" style={tableState.tableStyle}>
             <colgroup>
               {tableState.visibleColumns.map((col) => {
                 const customWidth = tableState.columnWidths[col.key];
@@ -196,10 +196,7 @@ export function AdminRankingCard({
                 <tr key={row.key} className="hover:bg-[var(--card-surface-muted)] transition-colors">
                   {tableState.visibleColumns.map((col) => {
                     const customWidth = tableState.columnWidths[col.key];
-                    const widthStyle =
-                      typeof customWidth === 'number'
-                        ? { width: `${customWidth}px`, minWidth: `${customWidth}px`, maxWidth: `${customWidth}px` }
-                        : undefined;
+                    const widthStyle = getAdminTableCellWidthStyle(col.key, customWidth);
                     if (col.key === 'rank') {
                       return (
                         <td
